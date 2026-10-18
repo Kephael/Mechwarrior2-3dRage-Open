@@ -160,14 +160,14 @@ Loaded by `FUN_1003e100`. All 20 `HUD` entries in `MW2.PRJ` have an identical 62
 
 ### Mech geometry & physics parameters (`MGEO` category, `MGDF` chunk)
 
-Loaded by `FUN_1003de10`. Exactly 28 bytes (7 32-bit integers):
+Loaded by `FUN_1003de10` (`0x1003de10`). Exactly 28 bytes (7 32-bit integers):
 1. `mass`: Mech weight class / collision mass (e.g. 750 for 75-ton Timberwolf).
 2. `max_forward_speed`: Maximum speed rating (scaled by throttle percentage).
 3. `max_reverse_speed`: Maximum reverse speed (negative).
 4. `turn_rate`: Yaw turning speed.
 5. `torso_twist_rate`: Torso horizontal azimuth angular speed.
 6. `torso_twist_limit`: Maximum torso azimuth angle (`val * (1.0 / 65536.0)` = degrees; 5,898,240 = 90.0°).
-7. `armor_points`: Total chassis internal structure points.
+7. `collision_radius`: Mech mover collision radius in world coordinate units (offset `+24` in payload, stored into mover `[esi + 0xe8]`). Used in obstacle collision `FUN_1000c5d0` (`0x1000c5d0`): `dist < obstacle.radius + mover.collision_radius`. E.g. Timber Wolf = 545, Dire Wolf = 650, Kit Fox = 450, Marauder / Warhawk = 700, Elemental = 170. (Preserved as `armor_points` for backward compatibility).
 
 ---
 
@@ -183,12 +183,12 @@ Stored in mission BWD files. Up to 128 navpoints per mission:
 - `uint16 radius`: Trigger radius (`radius * 100.0` world units).
 - `char name[22]`: Navpoint identifier string (e.g. "NAV ALPHA", "NAV BETA", "DUSTOFF").
 
-### AI Task Trees (`TSK` chunk)
+### Scene Tasks (`TSK` chunk)
 
-Dispatched to 6 core behavior routines stored in `PTR_FUN_1018e928`:
-- **Task 0 (`0x1000ef60`)**: Patrol route navigation along mission navpoints.
-- **Task 1 (`0x1000edc0`)**: Star / Lance formation follow and escort leader.
-- **Task 2 (`0x1000f130`)**: Combat engagement: intercept and attack target unit.
-- **Task 3 (`0x1000e5b0`)**: Sentry: hold position and defend base area.
-- **Task 4 (`0x1000f370`)**: Free hunt: seek and destroy nearest hostile units.
-- **Task 5 (`0x1000f4f0`)**: Tactical retreat: disengage and flee to extraction point.
+Dispatched to 6 core behavior routines stored in `PTR_FUN_1018e928` (`0x1018e928`):
+- **Task 0 (`0x1000ef60`)**: Continuous Euler rotation (`"<obj_id>;<rx>,<ry>,<rz>,<period_sec>"`).
+- **Task 1 (`0x1000edc0`)**: Representation / frame cycling (`"<obj_id>;<rep0>,<rep1>,..."`).
+- **Task 2 (`0x1000f130`)**: Circular orbit / turret sweep (`"<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"`).
+- **Task 3 (`0x1000e5b0`)**: Keyframe animation track playback (`"<obj_id>;<anim_id>,<flags>[,<track_idx>]"`).
+- **Task 4 (`0x1000f370`)**: 3D Positional sound emitter (`"<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"`).
+- **Task 5 (`0x1000f4f0` / `0x1000f863`)**: Spline path follower (`"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"`), driven by 28-byte `PTBL` control points (`x, y, z, rx, ry, rz, dur_ticks` at 181 ticks/sec). Linear position interpolation, Euler or `atan2(dx, dz)` heading yaw, and `oneshot`/`loop`/`repeat` looping.

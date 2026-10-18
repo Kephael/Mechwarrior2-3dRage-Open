@@ -34,9 +34,14 @@ void Simulation::bind_world_scene(Scene* scene) {
     if (scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
+        tasks_.bind_paths(scene->paths);
+        for (const auto& obj : scene->objects) {
+            tasks_.set_object_base_position(obj.id, obj.base_local.translation);
+        }
     } else {
         terrain_collider_.clear();
         building_collider_.clear();
+        tasks_.bind_paths({});
     }
 }
 
@@ -158,8 +163,11 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
 
         // Solid building collision push-out & velocity bounce (FUN_1000c5db)
         if (!building_collider_.empty()) {
+            const float mech_radius = physics_.collision_radius > 0
+                ? static_cast<float>(physics_.collision_radius)
+                : 545.0f; // Timber Wolf default mover radius in world units (FUN_1003de10, FUN_1000c5d0)
             const auto col = building_collider_.resolve_sphere_collision(
-                {state_.pos_x, state_.pos_y, state_.pos_z}, 6.0f, {vx, 0.0f, vz});
+                {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, {vx, 0.0f, vz});
             if (col.collided) {
                 state_.pos_x = col.resolved_position.x;
                 state_.pos_z = col.resolved_position.z;
@@ -273,6 +281,43 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         }
     }
     tasks_.step(delta_time, player_pos);
+    if (bound_scene_) {
+        bool scene_dirty = false;
+        for (const auto& task : tasks_.tasks()) {
+            const auto* st = tasks_.find_object_state(task.object_id);
+            if (!st) continue;
+            for (auto& obj : bound_scene_->objects) {
+                if (obj.id != task.object_id) continue;
+                switch (task.type) {
+                    case SceneTaskType::EulerRotation:
+                        obj.local.rotation = math::make_transform(st->euler_angles_deg).rotation;
+                        scene_dirty = true;
+                        break;
+                    case SceneTaskType::RepresentationCycling:
+                        obj.selector = st->active_representation;
+                        break;
+                    case SceneTaskType::CircularOrbitSweep:
+                        obj.local.translation = st->position;
+                        if (task.orbit_flag1 != 0) {
+                            obj.local.rotation = math::make_transform(st->euler_angles_deg).rotation;
+                        }
+                        scene_dirty = true;
+                        break;
+                    case SceneTaskType::SplinePathFollower:
+                        obj.local = math::make_transform(st->euler_angles_deg, st->position);
+                        scene_dirty = true;
+                        break;
+                    case SceneTaskType::KeyframeAnimation:
+                    case SceneTaskType::PositionalSound:
+                        break;
+                }
+                break;
+            }
+        }
+        if (scene_dirty) {
+            recompute_scene_world_transforms(*bound_scene_);
+        }
+    }
 
     // 7. Update mission timer
     mission_.update(delta_time);

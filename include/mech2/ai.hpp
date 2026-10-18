@@ -5,6 +5,7 @@
 #include "mech2/gameplay.hpp"
 #include "mech2/math.hpp"
 #include "mech2/mission.hpp"
+#include "mech2/terrain.hpp"
 #include "mech2/weapons.hpp"
 
 #include <array>
@@ -199,6 +200,12 @@ public:
     void add_task(SceneTask task);
     void set_object_base_position(std::int32_t object_id, math::Vec3 pos);
 
+    void bind_paths(std::span<const PtblPath> paths);
+    void add_path(PtblPath path);
+    [[nodiscard]] const PtblPath* find_path(std::string_view name) const noexcept;
+    [[nodiscard]] std::span<const PtblPath> bound_paths() const noexcept { return bound_paths_; }
+    [[nodiscard]] const std::vector<PtblPath>& paths() const noexcept { return paths_; }
+
     // Advances all registered scene tasks by dt_seconds and evaluates 3D sound attenuation
     void step(float dt_seconds, math::Vec3 listener_pos = {});
 
@@ -214,6 +221,8 @@ private:
     std::vector<float> task_timers_;
     std::vector<SceneObjectTaskState> object_states_;
     std::vector<ActiveSoundCue3d> sound_cues_;
+    std::vector<PtblPath> paths_;
+    std::span<const PtblPath> bound_paths_;
 };
 
 // ============================================================================

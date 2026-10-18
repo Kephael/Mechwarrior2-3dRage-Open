@@ -26,19 +26,14 @@ loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and
 | 1 | Software rasterizer | Z-buffered perspective-correct textured polygons, all polygon modes, clipper, mipmaps |
 | 1 | World scene assembly and animation | Recursive `INCL/GPS/BLK/BLKX/...` assembly, `.3DI` pose evaluator, walk cycle |
 | 2 | Terrain and buildings | Quadtree terrain height clamp and raycast (`type == 5`), `GT` destructible structures with rubble swap, building push-out, `PTBL`/`FTBL` decoding |
+| 3 | Scene tasks and path following | Driven `TSK` types 0-5 in live scene, `PTBL` path follower (`oneshot`/`loop`/`repeat`, `rotate`/`norotate`), live scene object world transform propagation |
 
 ## Remaining
 
 Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
-### 3. Scene tasks and path following
-- Drive `TSK` types 0-5 in the live scene (rotation, representation cycling, orbit, keyframe tracks, positional sound, path follower).
-- Use decoded `PTBL` paths for type 5 (loop modes `oneshot`/`loop`/`repeat`, rotate/norotate) and `FTBL` formations for AI group placement.
-- Apply terrain clamping to path-following and formation units.
-- Exit: bridge/vehicle/aircraft scenes in the corpus animate; unit tests per task type.
-
 ### 4. Fidelity pass on mech physics
-- Replace placeholder constants with decompiled values: acceleration, turn and twist rates, the collision radius (currently 6.0), heat-sink rates, bounce damping.
+- Replace remaining placeholder constants with decompiled values: acceleration, turn and twist rates, heat-sink rates, bounce damping. (Mover collision radius already completed: real `MGDF` `collision_radius` via `FUN_1003de10` / `FUN_1000c5d0` e.g. 545 for Timber Wolf).
 - Slope handling from ground normals, falling damage, jump jets and fuel, leg/torso interaction.
 - Mech-vs-mech and mech-vs-object collision (the `FUN_1000c5db` family beyond buildings); non-AABB footprints.
 - Exit: documented constants with Ghidra addresses; regression tests on slopes and jumps.
@@ -81,8 +76,8 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Release docs and a reproducible evidence ledger.
 
 ## Known gaps carried forward
-- `PTBL` paths and `FTBL` formations are decoded but not yet consumed by the simulation.
-- Building collision uses an expanded XZ AABB with a placeholder radius.
+- `FTBL` formations are decoded but not yet consumed by AI lance group placement.
+- Mech-vs-mech and dynamic mover-vs-mover collision (beyond static building push-out).
 - The `GT` hit-point offset (+16) was confirmed from corpus dumps. The other `GT` fields (offsets +18..+23, name strings at +24) are undecoded.
 - NPC mechs are not skeletally animated in `mech2 play`.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.

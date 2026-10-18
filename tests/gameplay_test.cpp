@@ -142,6 +142,7 @@ void test_synthetic_mgeo() {
     assert(phys.max_reverse_speed == -5000);
     assert(std::abs(phys.torso_twist_limit_deg - 90.0) < 1e-4);
     assert(phys.armor_points == 400);
+    assert(phys.collision_radius == 400);
 }
 
 void test_synthetic_navp() {
@@ -213,6 +214,12 @@ void test_corpus(const std::string& prj_path) {
             const auto phys = mech2::decode_mgeo(data);
             assert(phys.mass >= 0);
             assert(phys.torso_twist_limit_deg >= 0.0);
+            assert(phys.collision_radius > 0);
+            if (entry.filename == "TIMBRWLF.MGI") {
+                assert(phys.collision_radius == 545);
+            } else if (entry.filename == "DIREWOLF.MGI") {
+                assert(phys.collision_radius == 650);
+            }
             ++mgeo_count;
         }
     }

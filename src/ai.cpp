@@ -417,6 +417,28 @@ const SceneObjectTaskState* SceneTaskRunner::find_object_state(std::int32_t obje
     return nullptr;
 }
 
+void SceneTaskRunner::bind_paths(std::span<const PtblPath> paths) {
+    bound_paths_ = paths;
+}
+
+void SceneTaskRunner::add_path(PtblPath path) {
+    paths_.push_back(std::move(path));
+}
+
+const PtblPath* SceneTaskRunner::find_path(std::string_view name) const noexcept {
+    for (const auto& p : bound_paths_) {
+        if (iequals_ascii(p.name, name)) {
+            return &p;
+        }
+    }
+    for (const auto& p : paths_) {
+        if (iequals_ascii(p.name, name)) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
 void SceneTaskRunner::step(float dt_seconds, math::Vec3 listener_pos) {
     if (dt_seconds <= 0.0f) return;
 
@@ -500,18 +522,101 @@ void SceneTaskRunner::step(float dt_seconds, math::Vec3 listener_pos) {
                 break;
             }
             case SceneTaskType::SplinePathFollower: {
-                // FUN_1000f4f0: spline path progression with oneshot/loop/repeat
-                constexpr float kDefaultSplineDuration = 10.0f;
-                const float raw_u = elapsed / kDefaultSplineDuration;
-                if (task.spline_loop_mode == SplineLoopMode::OneShot) {
-                    st.spline_progress = std::clamp(raw_u, 0.0f, 1.0f);
-                    st.spline_finished = (raw_u >= 1.0f);
+                // FUN_1000f4f0 / FUN_1000f863: piecewise linear path follower driven by PTBL control points
+                const auto* path = find_path(task.path_name);
+                if (path && !path->points.empty()) {
+                    const auto& pts = path->points;
+                    if (pts.size() == 1) {
+                        st.position = {pts[0].x, pts[0].y, pts[0].z};
+                        if (!task.spline_rotate) {
+                            st.euler_angles_deg = {pts[0].rx, pts[0].ry, pts[0].rz};
+                        }
+                        st.spline_progress = 1.0f;
+                        st.spline_finished = true;
+                        break;
+                    }
+
+                    // Total duration in ticks across all segments:
+                    // In FUN_1000f863, segment i duration is in pts[i].param (at 181.0 ticks/sec).
+                    float total_ticks = 0.0f;
+                    for (std::size_t seg = 0; seg + 1 < pts.size(); ++seg) {
+                        total_ticks += std::max(1.0f, pts[seg].param);
+                    }
+
+                    float elapsed_ticks = elapsed * kTicksPerSecond;
+
+                    if (task.spline_loop_mode == SplineLoopMode::OneShot) {
+                        if (total_ticks > 0.0f && elapsed_ticks >= total_ticks) {
+                            st.spline_progress = 1.0f;
+                            st.spline_finished = true;
+                            const auto& last = pts.back();
+                            st.position = {last.x, last.y, last.z};
+                            if (!task.spline_rotate) {
+                                st.euler_angles_deg = {last.rx, last.ry, last.rz};
+                            }
+                            break;
+                        }
+                        st.spline_finished = false;
+                        st.spline_progress = (total_ticks > 0.0f) ? std::clamp(elapsed_ticks / total_ticks, 0.0f, 1.0f) : 1.0f;
+                    } else {
+                        // Loop / Repeat: wrap elapsed_ticks modulo total_ticks
+                        if (total_ticks > 0.0f) {
+                            elapsed_ticks = std::fmod(elapsed_ticks, total_ticks);
+                            if (elapsed_ticks < 0.0f) elapsed_ticks += total_ticks;
+                            st.spline_progress = elapsed_ticks / total_ticks;
+                        } else {
+                            st.spline_progress = 0.0f;
+                        }
+                        st.spline_finished = false;
+                    }
+
+                    // Locate active segment [seg, seg + 1]
+                    float accum_ticks = 0.0f;
+                    for (std::size_t seg = 0; seg + 1 < pts.size(); ++seg) {
+                        const float seg_dur = std::max(1.0f, pts[seg].param);
+                        if (accum_ticks + seg_dur >= elapsed_ticks || seg + 2 == pts.size()) {
+                            const float u = std::clamp((elapsed_ticks - accum_ticks) / seg_dur, 0.0f, 1.0f);
+                            const auto& p0 = pts[seg];
+                            const auto& p1 = pts[seg + 1];
+
+                            // Linear position interpolation (FUN_1000fa27 - FUN_1000fa76)
+                            st.position.x = p0.x + u * (p1.x - p0.x);
+                            st.position.y = p0.y + u * (p1.y - p0.y);
+                            st.position.z = p0.z + u * (p1.z - p0.z);
+
+                            if (task.spline_rotate) {
+                                // FUN_1000fac0: heading yaw from movement vector atan2(dx, dz)
+                                const float dx = p1.x - p0.x;
+                                const float dz = p1.z - p0.z;
+                                if (std::fabs(dx) > 1.0e-4f || std::fabs(dz) > 1.0e-4f) {
+                                    const float heading_deg = std::atan2(dx, dz) * kRadToDeg;
+                                    st.euler_angles_deg.y = wrap_degrees_360(heading_deg);
+                                }
+                            } else {
+                                // FUN_1000fa79 - FUN_1000fa95: interpolate Euler angles
+                                st.euler_angles_deg.x = p0.rx + u * (p1.rx - p0.rx);
+                                const float dy = shortest_angle_diff_deg(p0.ry, p1.ry);
+                                st.euler_angles_deg.y = wrap_degrees_360(p0.ry + u * dy);
+                                st.euler_angles_deg.z = p0.rz + u * (p1.rz - p0.rz);
+                            }
+                            break;
+                        }
+                        accum_ticks += seg_dur;
+                    }
                 } else {
-                    st.spline_progress = raw_u - std::floor(raw_u);
-                    st.spline_finished = false;
-                }
-                if (task.spline_rotate) {
-                    st.euler_angles_deg.y = wrap_degrees_360(st.spline_progress * 360.0f);
+                    // Fallback when no PTBL path is bound (preserves baseline normalized progress)
+                    constexpr float kDefaultSplineDuration = 10.0f;
+                    const float raw_u = elapsed / kDefaultSplineDuration;
+                    if (task.spline_loop_mode == SplineLoopMode::OneShot) {
+                        st.spline_progress = std::clamp(raw_u, 0.0f, 1.0f);
+                        st.spline_finished = (raw_u >= 1.0f);
+                    } else {
+                        st.spline_progress = raw_u - std::floor(raw_u);
+                        st.spline_finished = false;
+                    }
+                    if (task.spline_rotate) {
+                        st.euler_angles_deg.y = wrap_degrees_360(st.spline_progress * 360.0f);
+                    }
                 }
                 break;
             }

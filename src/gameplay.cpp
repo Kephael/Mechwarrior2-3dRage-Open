@@ -125,6 +125,7 @@ MechPhysics decode_mgeo(std::span<const std::uint8_t> data) {
     phys.torso_twist_rate = s32(b, 16);
     phys.torso_twist_limit_deg = static_cast<double>(s32(b, 20)) * (1.0 / 65536.0);
     phys.armor_points = s32(b, 24);
+    phys.collision_radius = s32(b, 24);
     return phys;
 }
 

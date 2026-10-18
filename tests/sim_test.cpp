@@ -266,6 +266,94 @@ void test_simulation_synthetic() {
         assert(std::abs(tsim.state().pos_y - 100.0f) < 0.01f);
     }
 
+    // 9. Real Mech Collision Radius (545 for Timber Wolf) Building Push-Out
+    {
+        mech2::Scene scene;
+        mech2::SceneObject bld;
+        bld.id = 10; bld.raw_id = 10; bld.parent_id = -1; bld.raw_parent_id = -1;
+        bld.type = 0; // Solid structure
+        mech2::Mesh m;
+        m.vertices = {{2000, 0, -500, 0, 1, 0, 0, 0}, {2500, 0, -500, 0, 1, 0, 0, 0},
+                      {2500, 1000, 500, 0, 1, 0, 0, 0}, {2000, 1000, 500, 0, 1, 0, 0, 0}};
+        m.faces.push_back(mkface({0, 3, 2, 1}));
+        bld.meshes.push_back(m);
+        scene.objects.push_back(bld);
+
+        mech2::MechPhysics tw_phys = physics;
+        tw_phys.collision_radius = 545; // Real Timber Wolf collision radius from MGDF (FUN_1003de10)
+
+        mech2::Simulation bld_sim;
+        bld_sim.init_mech(loadout, tw_phys);
+        bld_sim.init_environment(planet, climate);
+        bld_sim.bind_world_scene(&scene);
+
+        // Place mech at x = 1600, heading 90 deg (moving along +X into building)
+        bld_sim.mutable_state().pos_x = 1600.0f;
+        bld_sim.mutable_state().pos_y = 50.0f;
+        bld_sim.mutable_state().pos_z = 0.0f;
+        bld_sim.mutable_state().heading_deg = 90.0f;
+        bld_sim.mutable_state().current_speed = 20.0f; // Moving at 20 m/s forward
+
+        mech2::AnalogControlState c;
+        c.throttle = 1.0f;
+
+        // Step 10 seconds: mech reaches building edge [2000..2500] and gets pushed out
+        // Outer boundary is exp_xmin = 2000 - 545 = 1455.0f
+        for (int i = 0; i < 100; ++i) {
+            bld_sim.step(0.1f, c);
+        }
+        assert(bld_sim.state().pos_x <= 1455.01f);
+    }
+
+    // 10. PTBL Path Follower Driving Bound World Scene Objects
+    {
+        mech2::Scene scene;
+        mech2::SceneObject mover;
+        mover.id = 50; mover.raw_id = 50; mover.parent_id = -1; mover.raw_parent_id = -1;
+        mover.type = 1;
+        mover.base_local.translation = {0.0f, 0.0f, 0.0f};
+        mover.local = mover.base_local;
+        scene.objects.push_back(mover);
+
+        mech2::PtblPath path;
+        path.name = "drawbridge";
+        path.points = {
+            mech2::PtblControlPoint{0.0f, 2680.0f, 0.0f, 0.0f, 45.0f, 0.0f, 181.0f},
+            mech2::PtblControlPoint{0.0f, 2400.0f, 0.0f, 0.0f, 45.0f, 90.0f, 181.0f}
+        };
+        scene.paths.push_back(path);
+
+        mech2::Simulation task_sim;
+        task_sim.init_mech(loadout, physics);
+        task_sim.init_environment(planet, climate);
+        task_sim.bind_world_scene(&scene);
+
+        // Add Type 5 path follower task
+        mech2::SceneTask tsk;
+        tsk.type = mech2::SceneTaskType::SplinePathFollower;
+        tsk.object_id = 50;
+        tsk.path_name = "drawbridge";
+        tsk.spline_loop_mode = mech2::SplineLoopMode::OneShot;
+        tsk.spline_rotate = false;
+        task_sim.task_runner().add_task(tsk);
+
+        // Step 0.5s: bridge lowers halfway: y = 2680 -> 2540, rz = 45 deg
+        mech2::AnalogControlState c;
+        task_sim.step(0.5f, c);
+
+        assert(std::abs(scene.objects[0].local.translation.y - 2540.0f) < 2.0f);
+        const auto* st = task_sim.task_runner().find_object_state(50);
+        assert(st != nullptr && std::abs(st->position.y - 2540.0f) < 2.0f);
+        assert(std::abs(st->euler_angles_deg.z - 45.0f) < 1.0f);
+
+        // Step 1.0s (total 1.5s): bridge lowers completely to y = 2400, rz = 90 deg
+        task_sim.step(1.0f, c);
+        assert(std::abs(scene.objects[0].local.translation.y - 2400.0f) < 1.0f);
+        assert(std::abs(st->position.y - 2400.0f) < 1.0f);
+        assert(std::abs(st->euler_angles_deg.z - 90.0f) < 1.0f);
+        assert(st->spline_finished);
+    }
+
     std::cout << "test_simulation_synthetic: PASSED\n";
 }
 

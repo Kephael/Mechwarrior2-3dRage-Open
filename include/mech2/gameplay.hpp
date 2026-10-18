@@ -61,7 +61,8 @@ struct MechPhysics {
     std::int32_t turn_rate{};
     std::int32_t torso_twist_rate{};
     double torso_twist_limit_deg{}; // maximum torso twist angle in degrees
-    std::int32_t armor_points{};
+    std::int32_t armor_points{}; // legacy alias (offset +24 in MGDF)
+    std::int32_t collision_radius{}; // mover collision radius in world units (offset +24 in MGDF, FUN_1003de10)
 };
 
 struct Navpoint {

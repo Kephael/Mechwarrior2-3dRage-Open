@@ -85,7 +85,22 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
 | `3` | `0x1000e5b0` | 253 | 289 | `"<obj_id>;<anim_id>,<flags>[,<track_idx>]"` (e.g., `"1;37,129,0"`). Plays linear (`track_idx < 3`) or angular (`track_idx >= 3`) keyframe track. |
 | `4` | `0x1000f370` | 173 | 191 | `"<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"` (e.g., `"0;150000,helicptr,1"`). Resolves `sound_name` in `SNDS` (`TABL:11`) and attenuates 3D volume linearly up to `max_dist` (`FUN_10031ac0`). |
 | `5` | `0x1000f4f0` | 102 | 107 | `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` (e.g., `"2;oneshot,norotate,bridge"`). Spline path follower supporting `oneshot`/`loop`/`repeat` and `rotate`/`norotate`. |
-| **Total** | | **1,023** | **1,099** | All 1,099 raw `TSK` chunks in `MW2.PRJ` parse with 0 errors. |
+### 2.3 TSK Type 5 Spline Path Follower & `PTBL` Integration (`FUN_1000f4f0`, `FUN_1000f863`)
+- **Path Resolution:**
+  - `path_name` in descriptor `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` resolves against `PTBL` chunks loaded via `FUN_100406a0` (`0x100406a0`).
+  - Each `PTBL` chunk contains a 64-byte ASCII name followed by $N$ 28-byte control points: `[x, y, z, rx, ry, rz, dur_ticks]`.
+- **Timing & Progression (`FUN_1000f863` at `0x1000f863`):**
+  - Simulation tick rate: `kTicksPerSecond = 181.0f` (`DAT_101824dc`).
+  - Evaluates cumulative segment duration: segment $i$ from point $i$ to $i+1$ has duration `points[i].dur_ticks`.
+  - For total ticks $T = \sum \text{dur}_i$:
+    - `oneshot`: when `elapsed_ticks >= T`, clamps to final waypoint with `is_finished = true`.
+    - `loop` / `repeat`: wraps modulo total ticks (`fmod(elapsed_ticks, T)`).
+- **Interpolation (`0x1000fa27 - 0x1000fac0`):**
+  - Position: Linear interpolation along active segment `pos = P0 + u * (P1 - P0)` where `u = (elapsed_ticks - accum_ticks) / seg_dur_ticks`.
+  - Orientation:
+    - If `rotate_mode == "rotate"` (`0x1000fac0`): Computes heading yaw from trajectory delta `atan2(dx, dz) * (180.0f / pi)`.
+    - If `rotate_mode == "norotate"` (`0x1000fa79 - 0x1000fa95`): Linearly interpolates Euler angles `P0.rx/ry/rz` to `P1.rx/ry/rz` with shortest-arc yaw wrapping.
+  - Active scene propagation: Updates `bound_scene_->objects` with interpolated local translation and rotation, then calls `recompute_scene_world_transforms` to drive hierarchical world matrices (e.g. lowering drawbridges, moving convoys, dropship paths).
 
 ---
 
