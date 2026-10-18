@@ -532,12 +532,18 @@ int main(int argc, char** argv) try {
         }
         if(command=="scene") {
             const auto representation=numeric_option(argc,argv,4,"--representation");
-            scene_info(mech2::load_scene(project,entry,representation),representation);
+            mech2::Scene sc;
+            try { sc=mech2::load_scene(project,entry,representation); }
+            catch(...) { sc=mech2::load_world_scene(project,entry,representation); }
+            scene_info(sc,representation);
             return 0;
         }
         if(command=="scene-obj" && argc>=5) {
             const auto representation=numeric_option(argc,argv,5,"--representation");
-            export_scene_obj(mech2::load_scene(project,entry,representation),argv[4]);
+            mech2::Scene sc;
+            try { sc=mech2::load_scene(project,entry,representation); }
+            catch(...) { sc=mech2::load_world_scene(project,entry,representation); }
+            export_scene_obj(sc,argv[4]);
             return 0;
         }
         if(command=="textures") {

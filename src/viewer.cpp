@@ -473,8 +473,7 @@ int run_viewer(const Project& project, const ViewerOptions& options) {
     return display_view({std::move(model), resources[selected]->filename}, options, materials, font, navigate);
 }
 
-int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOptions& options) {
-    const auto scene = load_scene(project, entry, options.representation);
+Geometry build_geometry_from_scene(const Scene& scene) {
     Geometry model;
     for (const auto& object : scene.objects) {
         for (const auto& mesh : object.meshes) {
@@ -502,12 +501,72 @@ int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOpt
             model.meshes.push_back(std::move(display));
         }
     }
-    fit_geometry(model);
+    if (!model.meshes.empty()) {
+        fit_geometry(model);
+    }
+    return model;
+}
+
+const Entry* find_mech_bwd_for_mek(const Project& project, const Entry& mek_entry) {
+    const auto up = uppercase(mek_entry.filename);
+    std::string target_bwd = "TIMBRWLF.BWD";
+    if (up.starts_with("MDG")) target_bwd = "MADDOG.BWD";
+    else if (up.starts_with("DRW")) target_bwd = "DIREWOLF.BWD";
+    else if (up.starts_with("JNR")) target_bwd = "JENNER.BWD";
+    else if (up.starts_with("RFL")) target_bwd = "RIFLEMAN.BWD";
+    else if (up.starts_with("SMN")) target_bwd = "SUMMONER.BWD";
+    else if (up.starts_with("HBR")) target_bwd = "HELLBRGR.BWD";
+    else if (up.starts_with("WHM")) target_bwd = "WARHAMMR.BWD";
+    else if (up.starts_with("WHK")) target_bwd = "WARHAWK.BWD";
+    else if (up.starts_with("NVA")) target_bwd = "NOVA.BWD";
+    else if (up.starts_with("STC")) target_bwd = "STRMCROW.BWD";
+    else if (up.starts_with("KFX")) target_bwd = "KITFOX.BWD";
+    else if (up.starts_with("GAR")) target_bwd = "GARGOYLE.BWD";
+    else if (up.starts_with("FMO")) target_bwd = "FIREMOTH.BWD";
+    else if (up.starts_with("MAD")) target_bwd = "MARAUDER.BWD";
+    else if (up.starts_with("BTL")) target_bwd = "BTTLMSTR.BWD";
+
+    const Entry* fallback = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.category == "BWD") {
+            const auto fn = uppercase(e.filename);
+            if (fn == target_bwd) return &e;
+            if (fn == "TIMBRWLF.BWD") fallback = &e;
+        }
+    }
+    return fallback;
+}
+
+int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOptions& options) {
+    Scene scene;
+    bool is_world_scene = false;
+    try {
+        scene = load_scene(project, entry, options.representation);
+    } catch (...) {
+        scene = load_world_scene(project, entry, options.representation);
+        is_world_scene = true;
+    }
+    if (scene.objects.empty()) {
+        throw std::runtime_error("BWD scene produced no renderable objects: " + entry.filename);
+    }
+    auto model = build_geometry_from_scene(scene);
     for (const auto& limitation : scene.limitations) std::cerr << "Scene limitation: " << limitation << '\n';
     const auto materials = load_scene_materials(project, &entry);
     const auto font = load_default_font(project);
-    return display_view({std::move(model), entry.filename + " (static representation " +
-        std::to_string(options.representation) + ")"}, options, materials, font);
+    const auto anim = load_scene_animation(project, scene);
+    float anim_phase = 0.0f;
+    Navigate anim_nav;
+    if (anim) {
+        anim_nav = [&](int dir) -> std::optional<View> {
+            anim_phase += static_cast<float>(dir) * (1.0f / 12.0f);
+            apply_walk_cycle_pose(scene, *anim, anim_phase);
+            return View{build_geometry_from_scene(scene),
+                        entry.filename + " (walk phase " + std::to_string(anim_phase) + ")"};
+        };
+    }
+    const std::string label = entry.filename + (is_world_scene ? " (world scene " : " (representation ") +
+        std::to_string(options.representation) + ")";
+    return display_view({std::move(model), label}, options, materials, font, anim_nav);
 }
 
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
@@ -552,77 +611,31 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
     }
 
-    // Load 3D geometry (use TIMBRWLF.BWD fallback if world_entry has no direct meshes)
-    Geometry model;
+    // Load animated player mech scene (.BWD + .3DI skeletal animation) and world scene
+    Scene active_scene;
+    std::optional<Animation> active_anim;
     const Entry* active_scene_entry = &world_entry;
-    try {
-        const auto scene = load_scene(project, world_entry, options.representation);
-        for (const auto& object : scene.objects) {
-            for (const auto& mesh : object.meshes) {
-                DisplayMesh display;
-                display.vertices.reserve(mesh.vertices.size());
-                const auto& r = object.world.rotation;
-                for (const auto& raw : mesh.vertices) {
-                    const auto transformed = object.world.apply({
-                        static_cast<float>(raw.x) * object.scale.x,
-                        static_cast<float>(raw.y) * object.scale.y,
-                        static_cast<float>(raw.z) * object.scale.z});
-                    const double rot_nx = r[0] * raw.normal_x + r[1] * raw.normal_y + r[2] * raw.normal_z;
-                    const double rot_ny = r[3] * raw.normal_x + r[4] * raw.normal_y + r[5] * raw.normal_z;
-                    const double rot_nz = r[6] * raw.normal_x + r[7] * raw.normal_y + r[8] * raw.normal_z;
-                    display.vertices.emplace_back(
-                        Vec3{transformed.x, transformed.y, transformed.z},
-                        Vec3{rot_nx, rot_ny, rot_nz},
-                        static_cast<double>(raw.u),
-                        static_cast<double>(raw.v));
-                }
-                display.faces = mesh.faces;
-                model.meshes.push_back(std::move(display));
-            }
-        }
-        fit_geometry(model);
-    } catch (...) {
-        bool loaded_timbrwlf = false;
+    if (const Entry* mech_bwd = find_mech_bwd_for_mek(project, mek_entry)) {
+        try {
+            active_scene = load_scene(project, *mech_bwd, 0);
+            active_anim = load_scene_animation(project, active_scene);
+            active_scene_entry = mech_bwd;
+        } catch (...) {}
+    }
+    if (active_scene.objects.empty()) {
+        try {
+            active_scene = load_world_scene(project, world_entry, options.representation);
+            active_anim = load_scene_animation(project, active_scene);
+        } catch (...) {}
+    }
+    Geometry model;
+    if (!active_scene.objects.empty()) {
+        model = build_geometry_from_scene(active_scene);
+    } else {
         for (const auto& e : project.entries()) {
-            if (uppercase(e.filename) == "TIMBRWLF.BWD") {
-                try {
-                    const auto scene = load_scene(project, e, 0);
-                    for (const auto& object : scene.objects) {
-                        for (const auto& mesh : object.meshes) {
-                            DisplayMesh display;
-                            display.vertices.reserve(mesh.vertices.size());
-                            const auto& r = object.world.rotation;
-                            for (const auto& raw : mesh.vertices) {
-                                const auto transformed = object.world.apply({
-                                    static_cast<float>(raw.x) * object.scale.x,
-                                    static_cast<float>(raw.y) * object.scale.y,
-                                    static_cast<float>(raw.z) * object.scale.z});
-                                const double rot_nx = r[0] * raw.normal_x + r[1] * raw.normal_y + r[2] * raw.normal_z;
-                                const double rot_ny = r[3] * raw.normal_x + r[4] * raw.normal_y + r[5] * raw.normal_z;
-                                const double rot_nz = r[6] * raw.normal_x + r[7] * raw.normal_y + r[8] * raw.normal_z;
-                                display.vertices.emplace_back(
-                                    Vec3{transformed.x, transformed.y, transformed.z},
-                                    Vec3{rot_nx, rot_ny, rot_nz},
-                                    static_cast<double>(raw.u),
-                                    static_cast<double>(raw.v));
-                            }
-                            display.faces = mesh.faces;
-                            model.meshes.push_back(std::move(display));
-                        }
-                    }
-                    fit_geometry(model);
-                    active_scene_entry = &e;
-                    loaded_timbrwlf = true;
-                } catch (...) {}
+            if (uppercase(e.filename) == "MD1_HEAD.WTB") {
+                model = geometry(project, e);
                 break;
-            }
-        }
-        if (!loaded_timbrwlf) {
-            for (const auto& e : project.entries()) {
-                if (uppercase(e.filename) == "MD1_HEAD.WTB") {
-                    model = geometry(project, e);
-                    break;
-                }
             }
         }
     }
@@ -630,12 +643,22 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto materials = load_scene_materials(project, active_scene_entry);
     const auto font = load_default_font(project);
     const VfxFont* font_ptr = font ? &(*font) : nullptr;
+    float walk_phase = 0.0f;
 
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, int render_mode) {
+        if (active_anim && !active_scene.objects.empty()) {
+            apply_walk_cycle_pose(
+                active_scene,
+                *active_anim,
+                walk_phase,
+                sim.state().torso_twist_deg,
+                sim.state().torso_pitch_deg);
+            model = build_geometry_from_scene(active_scene);
+        }
         Camera cam;
-        cam.yaw = (sim.state().heading_deg + sim.state().torso_twist_deg) * 3.14159265358979323846 / 180.0;
-        cam.pitch = sim.state().torso_pitch_deg * 3.14159265358979323846 / 180.0;
-        cam.distance = 3.0;
+        cam.yaw = 2.55 + (sim.state().heading_deg + sim.state().torso_twist_deg) * 3.14159265358979323846 / 180.0;
+        cam.pitch = 0.18 + sim.state().torso_pitch_deg * 3.14159265358979323846 / 180.0;
+        cam.distance = 2.6;
         const auto hud_state = sim.build_hud_state(font_ptr);
         draw(renderer, model, cam, materials, width, height, render_mode, true, &hud_state);
     };
@@ -647,6 +670,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         controls.fire_primary = fire;
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
+            walk_phase += 0.035f;
             controls.fire_primary = false;
         }
         // Verify software audio mixing produces valid PCM samples
@@ -723,6 +747,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
         }
         sim.step(1.0f / 30.0f, controls);
+        walk_phase += (std::abs(sim.state().current_speed) / std::max(1.0f, static_cast<float>(physics.max_forward_speed))) * (1.0f / 30.0f) * 1.2f;
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         render_sim_frame(renderer.get(), width, height, options.render_mode);

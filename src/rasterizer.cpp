@@ -412,6 +412,16 @@ SceneMaterialContext load_scene_materials(
 
     if (bwd_entry && bwd_entry->category == "BWD") {
         try_merge_bwd(*bwd_entry);
+        if (bwd_entry->name.size() >= 4) {
+            const auto prefix = uppercase_str(bwd_entry->name.substr(0, 4));
+            const auto target_map = prefix + "MAP1.BWD";
+            for (const auto& entry : project.entries()) {
+                if (entry.category == "BWD" && uppercase_str(entry.filename) == target_map) {
+                    try_merge_bwd(entry);
+                    break;
+                }
+            }
+        }
     }
 
     // If static mech texture slots (256..511) are not yet populated, load TNWFMAP1.BWD (Timber Wolf map)

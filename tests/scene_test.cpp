@@ -111,6 +111,45 @@ void corpus(const std::filesystem::path& path) {
         check(variants.size()==representations,"representation mesh IDs must differ");
         std::cout<<filename<<": "<<representations<<" representations, "<<count<<" objects each\n";
     }
+
+    // Verify skeletal .3DI animation binding and walk-cycle evaluation on TIMBRWLF.BWD
+    auto tw=mech2::load_scene(project,entry(project,"TIMBRWLF.BWD"),0);
+    check(tw.anim_id==19&&tw.anim_bindings.size()==10,"TIMBRWLF ANIM and 10 TSK type 3 bindings");
+    check(tw.thng_object_ids.size()==2&&tw.eye_object_id==65556,"TIMBRWLF THNG and EYEO bindings");
+    for(const auto pofo_id:tw.pofo_object_ids)check(pofo_id!=-1,"TIMBRWLF 8 POFO muzzle origins");
+    const auto anim=mech2::load_scene_animation(project,tw);
+    check(anim.has_value()&&anim->track_count==10&&anim->frame_count==32,"resolved ANIM:19 .3DI");
+
+    // Frame 0 is rest pose; frame 11 returns to rest pose (closed 0..11 sum == 0)
+    const auto rest_foot=object_at(tw,6).world.translation;
+    mech2::apply_animation_pose(tw,*anim,0.0F);
+    near(object_at(tw,6).world.translation,rest_foot);
+    mech2::apply_animation_pose(tw,*anim,2.0F);
+    check(std::abs(object_at(tw,1).world.translation.y-610.0F)<1.0F,"pelvis vertical bob at frame 2 (+62)");
+    check(std::abs(object_at(tw,6).world.translation.z-rest_foot.z)>50.0F,"left foot swings forward at frame 2");
+    mech2::apply_animation_pose(tw,*anim,11.0F);
+    near(object_at(tw,6).world.translation,rest_foot);
+
+    // Verify periodic continuity of 6-frame walk cycle [3..8] and torso yaw/pitch pivots
+    mech2::apply_walk_cycle_pose(tw,*anim,0.0F);
+    const auto loop_start_foot=object_at(tw,6).world.translation;
+    mech2::apply_walk_cycle_pose(tw,*anim,1.0F);
+    near(object_at(tw,6).world.translation,loop_start_foot);
+    mech2::apply_walk_cycle_pose(tw,*anim,0.25F,35.0F,-15.0F);
+    check(std::abs(object_at(tw,13).world.translation.x)>20.0F,"torso yaw rotates cockpit head X");
+
+    // Verify recursive multi-document world scene assembly on AMY_SCN1.BWD, PROVWLD1.BWD, PROVPLT1.BWD
+    const auto amy_world=mech2::load_world_scene(project,entry(project,"AMY_SCN1.BWD"),0);
+    // 69 (AMY_ARE1) + 17 (AMY_ARE2) + 8 (AMY_ARE3) + 4 mechs * 26 + 1 Rifleman * 28 = 226 objects (365 BTHG/XPLO filtered out)
+    check(amy_world.objects.size()==226,"AMY_SCN1.BWD assembled world objects with BTHG/XPLO filtered");
+    check(amy_world.gps_units.size()==5&&amy_world.navpoints.size()==5,"AMY_SCN1.BWD 5 GPS units and 5 NAVPs");
+    near(amy_world.gps_units[0].spawn_position,{80858.0F,5750.0F,-83068.0F});
+    near(amy_world.gps_units[1].spawn_position,{37955.0F,2000.0F,-29233.0F});
+
+    const auto prov_world=mech2::load_world_scene(project,entry(project,"PROVWLD1.BWD"),0);
+    check(prov_world.objects.size()==65,"PROVWLD1.BWD 65 mountain/structure objects");
+    const auto prov_plt=mech2::load_world_scene(project,entry(project,"PROVPLT1.BWD"),0);
+    check(prov_plt.objects.size()==65,"PROVPLT1.BWD companion PROVWLD1.BWD fallback assembly");
 }
 }
 int main(int argc,char** argv) {

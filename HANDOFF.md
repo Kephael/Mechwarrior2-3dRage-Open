@@ -227,7 +227,7 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
 | `src/core.cpp`, `include/mech2/core.hpp` | Complete | LCG RNG, tick arithmetic, project hash, mipmap downsample pass |
 | `src/assets.cpp`, `include/mech2/assets.hpp` | Complete | PRJ catalog, WTB geometry (normals, UVs, face attributes), CEL 555 decode, PAL 6-bit decode pass |
 | `src/math.cpp`, `include/mech2/math.hpp` | Complete | Mode-0 affine transforms, compose, row-major matrices pass |
-| `src/scene.cpp`, `include/mech2/scene.hpp` | Complete | Static scene graph assembly, representations 0..4, parent hierarchy pass |
+| `src/scene.cpp`, `include/mech2/scene.hpp` | Complete | Static scene graph (`load_scene`), recursive multi-document world scene assembly (`load_world_scene`: `INCL`, `STBL`, `GPS`, `BLK`, `BLKX`, `ELSB`, `ENDB`, `POS`, `ROT`, `GOFF`, `NAVP`, `BTHG`/`XPLO` filtering), and `.3DI` skeletal animation & torso/arm pivot pose evaluator (`apply_animation_pose`, `apply_walk_cycle_pose`, `load_scene_animation`) pass |
 | `src/textures.cpp`, `include/mech2/textures.hpp` | Complete | 512-group / 512-binding bitmap animation state machine pass |
 | `src/bwd.cpp`, `include/mech2/bwd.hpp` | Complete | Recursive BWD inclusion, loose-file fallback, 1,682/1,682 corpus roots pass |
 | `src/gameplay.cpp`, `include/mech2/gameplay.hpp` | Complete | 3DI animation parser, CPIT cockpit, HUD paperdoll, MGEO physics, NAVP pass |
@@ -239,8 +239,8 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
 | `src/ai.cpp`, `include/mech2/ai.hpp` | Complete | 9 `.AIT` decision tables, 1,099 `TSK` scene tasks (`0..5`), 3D Ray-AABB slab intersection, 11-zone armor / 8-zone structure damage overflow, `AiManager` |
 | `src/hud2d.cpp`, `include/mech2/hud2d.hpp` | Complete | 297 `SHP` (385 shapes), 3 `FONT` (128 glyphs), 17 `TABL`, 3 `LUMA`, 20 `XYC`, 34 `TEXT`, 51 `NTXT`, `MTAB` (17 mechs), 2 `DISP`, `render_hud_overlay` |
 | `src/sim.cpp`, `include/mech2/sim.hpp` | Complete | Integrated combat simulation: physics, steering, heat dissipation/shutdown, ballistics, AI combat, objective completion, scene tasks, HUD state builder |
-| `src/rasterizer.cpp`, `include/mech2/rasterizer.hpp` | Complete | 40-byte `C3D_VTCF` vertex layout, 2D Sutherland-Hodgman clipper (`FUN_100266f0`), 2x2 RGB555 mipmap generator (`FUN_100643b0`), UV rotation (`FUN_1002bcd0`), Z-buffered perspective-correct `.555` `CEL` texture rasterizer across all polygon modes (`0..15`) |
-| `src/viewer.cpp`, `include/mech2/viewer.hpp` | Complete | Z-buffered perspective-correct textured, shaded, wireframe, color-keyed decal, and Mode 7 canopy translucent software renderer + 2D HUD overlay (`--hud` / `H`) + `mech2 play` loop verified |
+| `src/rasterizer.cpp`, `include/mech2/rasterizer.hpp` | Complete | 40-byte `C3D_VTCF` vertex layout, 2D Sutherland-Hodgman clipper (`FUN_100266f0`), 2x2 RGB555 mipmap generator (`FUN_100643b0`), UV rotation (`FUN_1002bcd0`), Z-buffered perspective-correct `.555` `CEL` texture rasterizer across all polygon modes (`0..15`), automatic `<PREFIX>MAP1.BWD` world texture table merging |
+| `src/viewer.cpp`, `include/mech2/viewer.hpp` | Complete | Z-buffered perspective-correct textured, shaded, wireframe, color-keyed decal, and Mode 7 canopy translucent software renderer + `.3DI` skeletal walk-cycle animation + world scene fallback + 2D HUD overlay (`--hud` / `H`) + `mech2 play` loop verified |
 | `src/main.cpp` | Complete | CLI commands: info, list, validate (all 21 categories), inspect, extract, obj, texture, palette, mipmap, scene, scene-obj, textures, trace-bwd, textures-recursive, view, view-scene, sim, play |
 
 **Test results:**
