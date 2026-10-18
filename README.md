@@ -3,7 +3,8 @@
 Binary-driven reverse engineering and modern C++20 reconstruction of the
 supplied MechWarrior 2 ATI 3D Rage edition.
 
-**See [HANDOFF.md](HANDOFF.md)** for detailed progress, verified findings, evidence
+**See [MILESTONES.md](MILESTONES.md)** for completed and remaining milestones, and
+[docs/established-findings.md](docs/established-findings.md) for verified findings, evidence
 manifests, and architecture documentation.
 
 ## Current status
@@ -68,7 +69,8 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 
 ## Documentation and evidence
 
-- [Handoff & Architecture Summary](HANDOFF.md)
+- [Milestones](MILESTONES.md)
+- [Established Findings & Architecture Summary](docs/established-findings.md)
 - [Evidence Index](evidence/index.json) (212 retained REA/Ghidra records across 7 bundles)
 - [3D Polygon Rasterization and ATI3DCIF Pipeline Observations](docs/rasterizer-observations.md)
 - [AI, Scene Tasks, and 3D Combat Observations](docs/ai-observations.md)

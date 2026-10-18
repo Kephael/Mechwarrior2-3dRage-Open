@@ -1,6 +1,10 @@
-# Reverse-engineering handoff
+# Established findings and validation status
 
-Saved at the user's request on 2026-10-18.
+> Formerly `HANDOFF.md`. Superseded by [MILESTONES.md](../MILESTONES.md) for status and
+> remaining work; this file is retained as the reference for verified binary findings,
+> evidence locations, and per-component validation.
+
+Originally saved at the user's request on 2026-10-18.
 Workspace: `/home/casey/research/mech2`.
 
 ## Objective and current state
