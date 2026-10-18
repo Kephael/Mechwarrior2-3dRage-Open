@@ -108,7 +108,7 @@ Geometry geometry(const Project& project, const Entry& entry) {
 }
 
 struct Camera {
-    double yaw{0.55}, pitch{-0.25}, distance{3.0};
+    double yaw{2.55}, pitch{-0.20}, distance{2.7};
     void reset() { *this = Camera{}; }
 };
 
@@ -130,7 +130,7 @@ void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera,
         {198, 148, 235}, {132, 219, 157}, {240, 139, 143}}};
 
     // Directional sun vector in camera space (from upper-right-front)
-    constexpr Vec3 light_dir = {0.408248, 0.707107, 0.577350};
+    constexpr Vec3 light_dir = {0.408248, 0.707107, -0.577350};
 
     SoftwareFramebuffer fb(width, height);
     fb.clear(14, 19, 28);
@@ -161,9 +161,9 @@ void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera,
             const double nz = -sy * v.normal.x + cy * v.normal.z;
             const double ny = cp * v.normal.y - sp * nz;
             const double eye_nz = sp * v.normal.y + cp * nz;
-            const double dot = -(nx * light_dir.x + ny * light_dir.y + eye_nz * light_dir.z);
+            const double dot = std::abs(nx * light_dir.x + ny * light_dir.y + eye_nz * light_dir.z);
             const double diffuse = std::clamp(dot, 0.0, 1.0);
-            const float shade = lighting ? static_cast<float>(0.35 + 0.65 * diffuse) : 1.0f;
+            const float shade = lighting ? static_cast<float>(0.45 + 0.55 * diffuse) : 1.0f;
 
             projected.push_back({
                 .sx = static_cast<float>(width / 2.0 + focal * rx / safe_depth),
@@ -181,23 +181,12 @@ void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera,
             std::vector<RasterVertex3D> poly_verts;
             for (const auto& face : mesh.faces) {
                 if (face.indices.size() < 3) continue;
-                const auto i0 = face.indices[0];
-                const auto i1 = face.indices[1];
-                const auto i2 = face.indices[2];
                 for (const auto idx : face.indices) {
                     if (idx >= projected.size())
                         throw std::runtime_error("Mesh face references absent vertex");
                 }
 
                 const bool is_glass = (face.render_mode() == 7);
-                const auto& p0 = projected[i0];
-                const auto& p1 = projected[i1];
-                const auto& p2 = projected[i2];
-
-                // Screen-space 2D cross product for back-face culling
-                const float cross = (p1.sx - p0.sx) * (p2.sy - p0.sy) - (p1.sy - p0.sy) * (p2.sx - p0.sx);
-                if (!is_glass && cross > 0.0f) continue;
-
                 poly_verts.clear();
                 poly_verts.reserve(face.indices.size());
                 for (const auto idx : face.indices) {

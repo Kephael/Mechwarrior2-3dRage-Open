@@ -63,7 +63,7 @@
     "src/sim.cpp": "172acb2b6dcbe6f6a99ac70b4a4f211f1196fa86928c735a5c5cd27fb8426f92",
     "src/terrain.cpp": "f92c22979110bfc066ac81e64071361ce58c57d57098125595e1b4645ef338e6",
     "src/textures.cpp": "86bd4a38ddcfff69a81ddf78868c691f220d923b91c15f2dab8bd0fccbe22b1b",
-    "src/viewer.cpp": "b08b8a012c88381d4fb35be01e8d859595cac38c6d1f7bee461edd5b1c1705f0",
+    "src/viewer.cpp": "48d7ed3f2f09f79f05dd7f3b48b96d50bbe1abde20a99a54b66990f405ba4342",
     "src/weapons.cpp": "8737fe168bb3b34de053a22552d09ca451923e01206cad87912f61f434ca239b",
     "tests/ai_test.cpp": "1621808b861a2589ae05f17fe28573b5624c07489fd7e4f5e62f6cbd7d6f22bd",
     "tests/assets_test.cpp": "00ecc8153074308a2db143de84220badf65c83c6f4febab757ff94ee6807dec9",
