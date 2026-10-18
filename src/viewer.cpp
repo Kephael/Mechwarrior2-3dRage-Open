@@ -1,6 +1,7 @@
 #include "mech2/viewer.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
+#include "mech2/rasterizer.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
 
@@ -113,28 +114,17 @@ struct Camera {
 
 struct ProjectedPoint {
     float sx{}, sy{};
-    double depth{};
-    Vec3 eye_normal{};
+    float cam_x{}, cam_y{}, cam_z{};
+    float u{}, v{};
+    float shade{1.0f};
 };
 
-struct RenderTriangle {
-    std::array<SDL_Vertex, 3> vertices;
-    double depth{};
-    bool is_glass{false};
-};
-
-void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera, int width, int height,
-          int render_mode, bool lighting) {
-    sdl_check(SDL_SetRenderDrawColor(renderer, 14, 19, 28, 255), "Set background color");
-    sdl_check(SDL_RenderClear(renderer), "Clear viewer");
-    // Viewport marks are inspection aids
-    sdl_check(SDL_SetRenderDrawColor(renderer, 28, 38, 51, 255), "Set viewport color");
-    sdl_check(SDL_RenderDrawLine(renderer, 0, height / 2, width, height / 2), "Draw viewport guide");
-    sdl_check(SDL_RenderDrawLine(renderer, width / 2, 0, width / 2, height), "Draw viewport guide");
-
+void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera,
+          const SceneMaterialContext& materials, int width, int height,
+          int render_mode, bool lighting, const HudOverlayState* hud_state = nullptr) {
     const double cy = std::cos(camera.yaw), sy = std::sin(camera.yaw);
     const double cp = std::cos(camera.pitch), sp = std::sin(camera.pitch);
-    const double focal = std::min(width, height) * 1.35;
+    const float focal = static_cast<float>(std::min(width, height) * 1.35);
     constexpr std::array<std::array<Uint8, 3>, 6> wire_colors{{
         {87, 215, 225}, {243, 187, 89}, {147, 182, 249},
         {198, 148, 235}, {132, 219, 157}, {240, 139, 143}}};
@@ -142,7 +132,17 @@ void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera, i
     // Directional sun vector in camera space (from upper-right-front)
     constexpr Vec3 light_dir = {0.408248, 0.707107, 0.577350};
 
-    std::vector<RenderTriangle> triangles;
+    SoftwareFramebuffer fb(width, height);
+    fb.clear(14, 19, 28);
+    // Viewport center guides
+    fb.draw_line(0.0f, static_cast<float>(height / 2), static_cast<float>(width - 1), static_cast<float>(height / 2), 28, 38, 51);
+    fb.draw_line(static_cast<float>(width / 2), 0.0f, static_cast<float>(width / 2), static_cast<float>(height - 1), 28, 38, 51);
+
+    struct DeferredPoly {
+        std::uint16_t attr{};
+        std::vector<RasterVertex3D> verts;
+    };
+    std::vector<DeferredPoly> translucent_polys;
     std::size_t mesh_number = 0;
 
     for (const auto& mesh : model.meshes) {
@@ -154,153 +154,131 @@ void draw(SDL_Renderer* renderer, const Geometry& model, const Camera& camera, i
             const double z = (v.pos.z - model.center.z) / model.radius;
             const double rx = cy * x + sy * z, rz = -sy * x + cy * z;
             const double ry = cp * y - sp * rz, depth = sp * y + cp * rz + camera.distance;
+            const double safe_depth = std::max(0.05, depth);
 
-            // Camera-space normal rotation
+            // Camera-space normal rotation & negated dot product (FUN_1003fce0)
             const double nx = cy * v.normal.x + sy * v.normal.z;
             const double nz = -sy * v.normal.x + cy * v.normal.z;
             const double ny = cp * v.normal.y - sp * nz;
             const double eye_nz = sp * v.normal.y + cp * nz;
+            const double dot = -(nx * light_dir.x + ny * light_dir.y + eye_nz * light_dir.z);
+            const double diffuse = std::clamp(dot, 0.0, 1.0);
+            const float shade = lighting ? static_cast<float>(0.35 + 0.65 * diffuse) : 1.0f;
 
             projected.push_back({
-                .sx = static_cast<float>(width / 2.0 + focal * rx / depth),
-                .sy = static_cast<float>(height / 2.0 - focal * ry / depth),
-                .depth = depth,
-                .eye_normal = {nx, ny, eye_nz}
+                .sx = static_cast<float>(width / 2.0 + focal * rx / safe_depth),
+                .sy = static_cast<float>(height / 2.0 - focal * ry / safe_depth),
+                .cam_x = static_cast<float>(rx),
+                .cam_y = static_cast<float>(ry),
+                .cam_z = static_cast<float>(depth),
+                .u = static_cast<float>(v.u),
+                .v = static_cast<float>(v.v),
+                .shade = shade
             });
         }
 
-        // Shaded mode: collect and triangulate faces
         if (render_mode != 0) {
+            std::vector<RasterVertex3D> poly_verts;
             for (const auto& face : mesh.faces) {
                 if (face.indices.size() < 3) continue;
-                const auto mode = face.render_mode();
-                const auto binding = face.is_textured() ? face.texture_binding() : -1;
-                const bool is_glass = (mode == 7);
-
-                // Material base color selection from reverse-engineered material observations
-                Uint8 base_r = 110, base_g = 125, base_b = 105, base_a = 255;
-                if (is_glass || binding == 396) {
-                    // Cockpit canopy cyan reflection glass
-                    base_r = 75; base_g = 160; base_b = 205; base_a = 220;
-                } else if (binding == 271 || binding == 276) {
-                    // Clan insignias and decals: Clan gold
-                    base_r = 210; base_g = 150; base_b = 45;
-                } else if (binding == 312) {
-                    // Plain armor panels: Dark charcoal
-                    base_r = 85; base_g = 90; base_b = 92;
-                } else if (mode == 0 || mode == 1 || mode == 4) {
-                    // Flat/Gouraud shaded structural alloy
-                    base_r = 140; base_g = 145; base_b = 150;
+                const auto i0 = face.indices[0];
+                const auto i1 = face.indices[1];
+                const auto i2 = face.indices[2];
+                for (const auto idx : face.indices) {
+                    if (idx >= projected.size())
+                        throw std::runtime_error("Mesh face references absent vertex");
                 }
 
-                // Fan triangulation
-                const auto i0 = face.indices[0];
-                for (std::size_t k = 1; k + 1 < face.indices.size(); ++k) {
-                    const auto i1 = face.indices[k];
-                    const auto i2 = face.indices[k + 1];
-                    if (i0 >= projected.size() || i1 >= projected.size() || i2 >= projected.size())
-                        throw std::runtime_error("Mesh face references absent vertex");
+                const bool is_glass = (face.render_mode() == 7);
+                const auto& p0 = projected[i0];
+                const auto& p1 = projected[i1];
+                const auto& p2 = projected[i2];
 
-                    const auto& p0 = projected[i0];
-                    const auto& p1 = projected[i1];
-                    const auto& p2 = projected[i2];
+                // Screen-space 2D cross product for back-face culling
+                const float cross = (p1.sx - p0.sx) * (p2.sy - p0.sy) - (p1.sy - p0.sy) * (p2.sx - p0.sx);
+                if (!is_glass && cross > 0.0f) continue;
 
-                    // Screen-space 2D cross product for back-face culling
-                    const float cross = (p1.sx - p0.sx) * (p2.sy - p0.sy) - (p1.sy - p0.sy) * (p2.sx - p0.sx);
-                    if (!is_glass && cross > 0.0f) continue;
+                poly_verts.clear();
+                poly_verts.reserve(face.indices.size());
+                for (const auto idx : face.indices) {
+                    const auto& pt = projected[idx];
+                    poly_verts.push_back({
+                        .cam_x = pt.cam_x,
+                        .cam_y = pt.cam_y,
+                        .cam_z = pt.cam_z,
+                        .u = pt.u,
+                        .v = pt.v,
+                        .shade = pt.shade
+                    });
+                }
 
-                    // Compute per-vertex lighting
-                    auto calc_color = [&](const ProjectedPoint& p) -> SDL_Color {
-                        if (!lighting || mode == 0 || mode == 8 || mode == 11)
-                            return {base_r, base_g, base_b, base_a};
-                        // Negated normal dot product (FUN_1003fce0)
-                        const double dot = -(p.eye_normal.x * light_dir.x +
-                                             p.eye_normal.y * light_dir.y +
-                                             p.eye_normal.z * light_dir.z);
-                        const double diffuse = std::clamp(dot, 0.0, 1.0);
-                        const double factor = 0.35 + 0.65 * diffuse;
-                        return {
-                            static_cast<Uint8>(std::clamp(base_r * factor, 0.0, 255.0)),
-                            static_cast<Uint8>(std::clamp(base_g * factor, 0.0, 255.0)),
-                            static_cast<Uint8>(std::clamp(base_b * factor, 0.0, 255.0)),
-                            base_a
-                        };
-                    };
+                if (is_glass) {
+                    translucent_polys.push_back({face.attr, poly_verts});
+                } else {
+                    fb.rasterize_polygon(face.attr, poly_verts, focal, materials, lighting);
+                }
 
-                    RenderTriangle tri;
-                    tri.vertices[0] = {{p0.sx, p0.sy}, calc_color(p0), {0.0f, 0.0f}};
-                    tri.vertices[1] = {{p1.sx, p1.sy}, calc_color(p1), {0.0f, 0.0f}};
-                    tri.vertices[2] = {{p2.sx, p2.sy}, calc_color(p2), {0.0f, 0.0f}};
-                    tri.depth = (p0.depth + p1.depth + p2.depth) / 3.0;
-                    tri.is_glass = is_glass;
-                    triangles.push_back(tri);
+                if (render_mode == 2) {
+                    for (std::size_t k = 0; k < face.indices.size(); ++k) {
+                        const auto& a = projected[face.indices[k]];
+                        const auto& b = projected[face.indices[(k + 1) % face.indices.size()]];
+                        if (a.cam_z > 0.05f && b.cam_z > 0.05f) {
+                            fb.draw_line(a.sx, a.sy, b.sx, b.sy, 30, 42, 54);
+                        }
+                    }
                 }
             }
-        }
-
-        // Pure wireframe mode: draw mesh edges with distinct part colors
-        if (render_mode == 0) {
+        } else {
+            // Pure wireframe mode (render_mode == 0)
             const auto& color = wire_colors[mesh_number % wire_colors.size()];
-            sdl_check(SDL_SetRenderDrawColor(renderer, color[0], color[1], color[2], 255), "Set mesh color");
             for (const auto& face : mesh.faces) {
                 if (face.indices.size() < 2) continue;
                 for (std::size_t i = 0; i < face.indices.size(); ++i) {
                     const auto a = face.indices[i], b = face.indices[(i + 1) % face.indices.size()];
                     if (a >= projected.size() || b >= projected.size())
                         throw std::runtime_error("Mesh face references absent vertex");
-                    sdl_check(SDL_RenderDrawLineF(renderer, projected[a].sx, projected[a].sy,
-                                                  projected[b].sx, projected[b].sy), "Draw mesh edge");
+                    if (projected[a].cam_z > 0.05f && projected[b].cam_z > 0.05f) {
+                        fb.draw_line(projected[a].sx, projected[a].sy,
+                                     projected[b].sx, projected[b].sy,
+                                     color[0], color[1], color[2]);
+                    }
                 }
             }
             if (mesh.faces.empty()) {
-                for (const auto& p : projected)
-                    sdl_check(SDL_RenderDrawPointF(renderer, p.sx, p.sy), "Draw mesh point");
+                for (const auto& p : projected) {
+                    if (p.cam_z > 0.05f) {
+                        fb.set_pixel(static_cast<int>(std::lround(p.sx)),
+                                     static_cast<int>(std::lround(p.sy)),
+                                     color[0], color[1], color[2]);
+                    }
+                }
             }
         }
         ++mesh_number;
     }
 
-    // Shaded rendering: sort triangles by depth (Painter's algorithm: furthest first)
-    if (render_mode != 0 && !triangles.empty()) {
-        std::sort(triangles.begin(), triangles.end(), [](const auto& a, const auto& b) {
-            return a.depth > b.depth;
-        });
-
-        std::vector<SDL_Vertex> flat_vertices;
-        flat_vertices.reserve(triangles.size() * 3);
-        for (const auto& tri : triangles) {
-            flat_vertices.push_back(tri.vertices[0]);
-            flat_vertices.push_back(tri.vertices[1]);
-            flat_vertices.push_back(tri.vertices[2]);
-        }
-        sdl_check(SDL_RenderGeometry(renderer, nullptr, flat_vertices.data(),
-                                     static_cast<int>(flat_vertices.size()), nullptr, 0),
-                  "Render shaded geometry");
-
-        // Mode 2: overlay subtle structural wireframe edges
-        if (render_mode == 2) {
-            sdl_check(SDL_SetRenderDrawColor(renderer, 30, 42, 54, 255), "Set wireframe overlay color");
-            for (const auto& tri : triangles) {
-                sdl_check(SDL_RenderDrawLineF(renderer, tri.vertices[0].position.x, tri.vertices[0].position.y,
-                                              tri.vertices[1].position.x, tri.vertices[1].position.y), "Draw wire");
-                sdl_check(SDL_RenderDrawLineF(renderer, tri.vertices[1].position.x, tri.vertices[1].position.y,
-                                              tri.vertices[2].position.x, tri.vertices[2].position.y), "Draw wire");
-                sdl_check(SDL_RenderDrawLineF(renderer, tri.vertices[2].position.x, tri.vertices[2].position.y,
-                                              tri.vertices[0].position.x, tri.vertices[0].position.y), "Draw wire");
-            }
-        }
+    // Second pass: Mode 7 translucent canopy glass & energy beams
+    for (const auto& poly : translucent_polys) {
+        fb.rasterize_polygon(poly.attr, poly.verts, focal, materials, lighting);
     }
 
+    // Optional 2D HUD overlay composited directly into SoftwareFramebuffer RGB24 buffer
+    if (hud_state) {
+        render_hud_overlay(fb.rgb(), width, height, *hud_state);
+    }
+
+    SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, width, height);
+    if (!tex) sdl_error("Create framebuffer texture");
+    SDL_UpdateTexture(tex, nullptr, fb.rgb().data(), width * 3);
+    SDL_RenderCopy(renderer, tex, nullptr, nullptr);
+    SDL_DestroyTexture(tex);
     SDL_RenderPresent(renderer);
 }
 
-void draw_hud_overlay(SDL_Renderer* renderer, int width, int height, const Camera& camera,
-                      const std::string& resource_name, const VfxFont* font) {
-    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3u, 0);
-    if (SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_RGB24, rgb.data(), width * 3) != 0) {
-        return;
-    }
-
+HudOverlayState make_inspector_hud_state(
+    const Camera& camera,
+    const std::string& resource_name,
+    const VfxFont* font) {
     HudOverlayState hud;
     hud.speed_kph = 64.8f;
     hud.throttle_pct = 75.0f;
@@ -323,15 +301,7 @@ void draw_hud_overlay(SDL_Renderer* renderer, int width, int height, const Camer
         {"M GUN", 3, 200, 0.0f, true, false}
     };
     hud.font = font;
-
-    render_hud_overlay(rgb, width, height, hud);
-
-    SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, width, height);
-    if (tex) {
-        SDL_UpdateTexture(tex, nullptr, rgb.data(), width * 3);
-        SDL_RenderCopy(renderer, tex, nullptr, nullptr);
-        SDL_DestroyTexture(tex);
-    }
+    return hud;
 }
 
 std::optional<VfxFont> load_default_font(const Project& project) {
@@ -349,12 +319,12 @@ std::optional<VfxFont> load_default_font(const Project& project) {
 
 struct View {
     Geometry model;
-    std::string name;
+     std::string name;
 };
 using Navigate = std::function<std::optional<View>(int)>;
 
-int display_view(View view, const ViewerOptions& options, const std::optional<VfxFont>& font,
-                 const Navigate& navigate = {}) {
+int display_view(View view, const ViewerOptions& options, const SceneMaterialContext& materials,
+                 const std::optional<VfxFont>& font, const Navigate& navigate = {}) {
     if (options.width < 64 || options.height < 64 || options.width > 8192 || options.height > 8192)
         throw std::runtime_error("Viewer dimensions must be between 64 and 8192");
     auto& model = view.model;
@@ -366,14 +336,15 @@ int display_view(View view, const ViewerOptions& options, const std::optional<Vf
 
     auto mode_str = [&]() {
         if (current_render_mode == 0) return "wireframe";
-        if (current_render_mode == 1) return "shaded";
-        return "shaded+wire";
+        if (current_render_mode == 1) return "textured+shaded";
+        return "textured+wire";
     };
 
     auto report = [&] {
-        return std::string("Mech2 material inspector | ") + view.name + " | " +
+        return std::string("Mech2 rasterizer | ") + view.name + " | " +
             std::to_string(model.vertices) + " vertices, " + std::to_string(model.faces) +
-            " faces | mode: " + mode_str() + " (1:shaded, 2:shaded+wire, 3:wire) | " +
+            " faces, " + std::to_string(materials.cel_images.size()) + " CEL textures | mode: " +
+            mode_str() + " (1:shaded, 2:shaded+wire, 3:wire) | " +
             "L: light " + (lighting ? "on" : "off") + " | H: hud " + (show_hud ? "on" : "off") +
             " | drag: orbit, wheel: zoom, " +
             (navigate ? "arrows: prev/next, " : "") + "R: reset, Esc: quit";
@@ -385,11 +356,10 @@ int display_view(View view, const ViewerOptions& options, const std::optional<Vf
         if (!surface) sdl_error("Create screenshot surface");
         Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
         if (!renderer) sdl_error("Create screenshot renderer");
-        draw(renderer.get(), model, camera, options.width, options.height, current_render_mode, lighting);
-        if (show_hud) {
-            draw_hud_overlay(renderer.get(), options.width, options.height, camera, view.name, font_ptr);
-            SDL_RenderPresent(renderer.get());
-        }
+        std::optional<HudOverlayState> hud;
+        if (show_hud) hud = make_inspector_hud_state(camera, view.name, font_ptr);
+        draw(renderer.get(), model, camera, materials, options.width, options.height,
+             current_render_mode, lighting, hud ? &(*hud) : nullptr);
         if (SDL_SaveBMP(surface.get(), options.screenshot->string().c_str()) != 0) sdl_error("Save screenshot");
         return 0;
     }
@@ -407,11 +377,10 @@ int display_view(View view, const ViewerOptions& options, const std::optional<Vf
         if (dirty) {
             int width{}, height{};
             sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read viewer size");
-            draw(renderer.get(), model, camera, width, height, current_render_mode, lighting);
-            if (show_hud) {
-                draw_hud_overlay(renderer.get(), width, height, camera, view.name, font_ptr);
-                SDL_RenderPresent(renderer.get());
-            }
+            std::optional<HudOverlayState> hud;
+            if (show_hud) hud = make_inspector_hud_state(camera, view.name, font_ptr);
+            draw(renderer.get(), model, camera, materials, width, height,
+                 current_render_mode, lighting, hud ? &(*hud) : nullptr);
             dirty = false;
         }
         SDL_Event event;
@@ -510,8 +479,9 @@ int run_viewer(const Project& project, const ViewerOptions& options) {
         }
         return std::nullopt;
     };
+    const auto materials = load_scene_materials(project, nullptr);
     const auto font = load_default_font(project);
-    return display_view({std::move(model), resources[selected]->filename}, options, font, navigate);
+    return display_view({std::move(model), resources[selected]->filename}, options, materials, font, navigate);
 }
 
 int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOptions& options) {
@@ -545,9 +515,10 @@ int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOpt
     }
     fit_geometry(model);
     for (const auto& limitation : scene.limitations) std::cerr << "Scene limitation: " << limitation << '\n';
+    const auto materials = load_scene_materials(project, &entry);
     const auto font = load_default_font(project);
     return display_view({std::move(model), entry.filename + " (static representation " +
-        std::to_string(options.representation) + ")"}, options, font);
+        std::to_string(options.representation) + ")"}, options, materials, font);
 }
 
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
@@ -594,6 +565,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 
     // Load 3D geometry (use TIMBRWLF.BWD fallback if world_entry has no direct meshes)
     Geometry model;
+    const Entry* active_scene_entry = &world_entry;
     try {
         const auto scene = load_scene(project, world_entry, options.representation);
         for (const auto& object : scene.objects) {
@@ -621,14 +593,52 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
         fit_geometry(model);
     } catch (...) {
+        bool loaded_timbrwlf = false;
         for (const auto& e : project.entries()) {
-            if (uppercase(e.filename) == "MD1_HEAD.WTB") {
-                model = geometry(project, e);
+            if (uppercase(e.filename) == "TIMBRWLF.BWD") {
+                try {
+                    const auto scene = load_scene(project, e, 0);
+                    for (const auto& object : scene.objects) {
+                        for (const auto& mesh : object.meshes) {
+                            DisplayMesh display;
+                            display.vertices.reserve(mesh.vertices.size());
+                            const auto& r = object.world.rotation;
+                            for (const auto& raw : mesh.vertices) {
+                                const auto transformed = object.world.apply({
+                                    static_cast<float>(raw.x) * object.scale.x,
+                                    static_cast<float>(raw.y) * object.scale.y,
+                                    static_cast<float>(raw.z) * object.scale.z});
+                                const double rot_nx = r[0] * raw.normal_x + r[1] * raw.normal_y + r[2] * raw.normal_z;
+                                const double rot_ny = r[3] * raw.normal_x + r[4] * raw.normal_y + r[5] * raw.normal_z;
+                                const double rot_nz = r[6] * raw.normal_x + r[7] * raw.normal_y + r[8] * raw.normal_z;
+                                display.vertices.emplace_back(
+                                    Vec3{transformed.x, transformed.y, transformed.z},
+                                    Vec3{rot_nx, rot_ny, rot_nz},
+                                    static_cast<double>(raw.u),
+                                    static_cast<double>(raw.v));
+                            }
+                            display.faces = mesh.faces;
+                            model.meshes.push_back(std::move(display));
+                        }
+                    }
+                    fit_geometry(model);
+                    active_scene_entry = &e;
+                    loaded_timbrwlf = true;
+                } catch (...) {}
                 break;
+            }
+        }
+        if (!loaded_timbrwlf) {
+            for (const auto& e : project.entries()) {
+                if (uppercase(e.filename) == "MD1_HEAD.WTB") {
+                    model = geometry(project, e);
+                    break;
+                }
             }
         }
     }
 
+    const auto materials = load_scene_materials(project, active_scene_entry);
     const auto font = load_default_font(project);
     const VfxFont* font_ptr = font ? &(*font) : nullptr;
 
@@ -637,20 +647,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         cam.yaw = (sim.state().heading_deg + sim.state().torso_twist_deg) * 3.14159265358979323846 / 180.0;
         cam.pitch = sim.state().torso_pitch_deg * 3.14159265358979323846 / 180.0;
         cam.distance = 3.0;
-        draw(renderer, model, cam, width, height, render_mode, true);
-
-        std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3u, 0);
-        if (SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_RGB24, rgb.data(), width * 3) == 0) {
-            auto hud_state = sim.build_hud_state(font_ptr);
-            render_hud_overlay(rgb, width, height, hud_state);
-            SDL_Texture* tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, width, height);
-            if (tex) {
-                SDL_UpdateTexture(tex, nullptr, rgb.data(), width * 3);
-                SDL_RenderCopy(renderer, tex, nullptr, nullptr);
-                SDL_DestroyTexture(tex);
-            }
-        }
-        SDL_RenderPresent(renderer);
+        const auto hud_state = sim.build_hud_state(font_ptr);
+        draw(renderer, model, cam, materials, width, height, render_mode, true, &hud_state);
     };
 
     if (options.screenshot) {

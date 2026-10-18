@@ -239,10 +239,11 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
 | `src/ai.cpp`, `include/mech2/ai.hpp` | Complete | 9 `.AIT` decision tables, 1,099 `TSK` scene tasks (`0..5`), 3D Ray-AABB slab intersection, 11-zone armor / 8-zone structure damage overflow, `AiManager` |
 | `src/hud2d.cpp`, `include/mech2/hud2d.hpp` | Complete | 297 `SHP` (385 shapes), 3 `FONT` (128 glyphs), 17 `TABL`, 3 `LUMA`, 20 `XYC`, 34 `TEXT`, 51 `NTXT`, `MTAB` (17 mechs), 2 `DISP`, `render_hud_overlay` |
 | `src/sim.cpp`, `include/mech2/sim.hpp` | Complete | Integrated combat simulation: physics, steering, heat dissipation/shutdown, ballistics, AI combat, objective completion, scene tasks, HUD state builder |
-| `src/viewer.cpp`, `include/mech2/viewer.hpp` | Complete | Shaded, wireframe, lighting, depth-sorted SDL_RenderGeometry + 2D HUD overlay (`--hud` / `H`) verified |
-| `src/main.cpp` | Complete | CLI commands: info, list, validate (all 21 categories), inspect, extract, obj, texture, palette, mipmap, scene, scene-obj, textures, trace-bwd, textures-recursive, view, view-scene, sim |
+| `src/rasterizer.cpp`, `include/mech2/rasterizer.hpp` | Complete | 40-byte `C3D_VTCF` vertex layout, 2D Sutherland-Hodgman clipper (`FUN_100266f0`), 2x2 RGB555 mipmap generator (`FUN_100643b0`), UV rotation (`FUN_1002bcd0`), Z-buffered perspective-correct `.555` `CEL` texture rasterizer across all polygon modes (`0..15`) |
+| `src/viewer.cpp`, `include/mech2/viewer.hpp` | Complete | Z-buffered perspective-correct textured, shaded, wireframe, color-keyed decal, and Mode 7 canopy translucent software renderer + 2D HUD overlay (`--hud` / `H`) + `mech2 play` loop verified |
+| `src/main.cpp` | Complete | CLI commands: info, list, validate (all 21 categories), inspect, extract, obj, texture, palette, mipmap, scene, scene-obj, textures, trace-bwd, textures-recursive, view, view-scene, sim, play |
 
 **Test results:**
-- Default build (`build/`): **29/29 tests pass** (`core`, `assets`, `math`, `scene`, `textures`, `bwd`, `gameplay`, `weapons`, `input`, `terrain`, `audio`, `mission`, `ai`, `hud2d`, `sim`, `original_bwd`, `original_scenes`, `original_textures`, `original_geometry`, `original_gameplay`, `original_weapons`, `original_terrain`, `original_audio`, `original_mission`, `original_ai`, `original_hud2d`, `original_sim`, `original_assets`, `original_input`).
-- Sanitizer build (`build-sanitize/`, ASan/UBSan with `ASAN_OPTIONS=detect_leaks=0`): **29/29 tests pass** cleanly with zero errors.
+- Default build (`build/`): **31/31 tests pass** (`core`, `assets`, `math`, `scene`, `textures`, `bwd`, `gameplay`, `weapons`, `input`, `terrain`, `audio`, `mission`, `ai`, `hud2d`, `sim`, `rasterizer`, `original_bwd`, `original_scenes`, `original_textures`, `original_geometry`, `original_gameplay`, `original_weapons`, `original_terrain`, `original_audio`, `original_mission`, `original_ai`, `original_hud2d`, `original_sim`, `original_rasterizer`, `original_assets`, `original_input`).
+- Sanitizer build (`build-sanitize/`, ASan/UBSan with `ASAN_OPTIONS=detect_leaks=0`): **31/31 tests pass** cleanly with zero errors.
 

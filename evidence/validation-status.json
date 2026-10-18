@@ -2,11 +2,11 @@
   "scope": "Comprehensive milestone validation; clean builds and passing suites across default and sanitizer targets.",
   "current_default_build": {
     "status": "passed",
-    "suite_results": "29/29 tests passed in build"
+    "suite_results": "31/31 tests passed in build"
   },
   "current_sanitizer_build": {
     "status": "passed",
-    "suite_results": "29/29 tests passed in build-sanitize with ASAN_OPTIONS=detect_leaks=0"
+    "suite_results": "31/31 tests passed in build-sanitize with ASAN_OPTIONS=detect_leaks=0"
   },
   "current_checks": {
     "core_test": "passed",
@@ -22,13 +22,14 @@
     "audio_test": "passed: 411 SNDS (383 SFLX + 28 RIFF WAVE), 26 MUS CD-DA tracks, two's complement TABL deciphering, mixer & WAV export",
     "mission_test": "passed: 478 OBJL, 55 INIT, 52 SDSC, 10 PDSC chunks, MissionManager objective tracking & state evaluation",
     "sim_test": "passed: physics, steering, heat shutdown, ballistics with gravity, AI combat target destruction, primary objective completion, 2D HUD telemetry",
-    "viewer": "passed: shaded surfaces, lighting, depth sorting, wireframe overlay, and 2D HUD overlay (--hud)",
+    "viewer": "passed: Z-buffered perspective-correct .555 CEL texture mapping, color-key transparency, Mode 7 canopy translucency, Gouraud lighting, wireframe overlay, and 2D HUD overlay (--hud)",
     "ai_test": "passed: all 9 .AIT decision tables, 1099 TSK scene tasks across types 0..5, 3D Ray-AABB slab intersection, 11-zone armor / 8-zone structure damage overflow, AiManager Patrol->Attack->Evade->Dead",
-    "hud2d_test": "passed: 297 SHP shape tables (385 RLE shapes), 3 FONT bitmaps (128 glyphs), 17 TABL directories, 3 LUMA shade tables, 20 XYC layouts/RLE frames, 34 TEXT, 51 NTXT, MTAB (17 mechs), 2 DISP modules, render_hud_overlay"
+    "hud2d_test": "passed: 297 SHP shape tables (385 RLE shapes), 3 FONT bitmaps (128 glyphs), 17 TABL directories, 3 LUMA shade tables, 20 XYC layouts/RLE frames, 34 TEXT, 51 NTXT, MTAB (17 mechs), 2 DISP modules, render_hud_overlay",
+    "rasterizer_test": "passed: 40-byte C3D_VTCF layout, 2D Sutherland-Hodgman clipper (FUN_100266f0), 2x2 RGB555 mipmap generator (FUN_100643b0), UV rotation (FUN_1002bcd0), Z-buffered perspective-correct textured rasterizer across all polygon modes (0..15), TIMBRWLF.BWD full .555 CEL texture mapping"
   },
   "rea_ghidra": "active MCP provider; 212 evidence records across 7 canonical bundles",
   "source_sha256": {
-    "CMakeLists.txt": "5eb65d133cb830bcdfb9d992730bcee21b6b3c895961d2d9a6e9a5dafbfcdde1",
+    "CMakeLists.txt": "bf179e63f243078b61d70a93c9a302e854c4b7ad2ceb808eb65d2f4f7cef001a",
     "include/mech2/ai.hpp": "c91c267be699d9217ce1001d4b31f78a1f00871c4839eccf2bab7e16d1852f88",
     "include/mech2/assets.hpp": "a5927cae7e5fbc059a6a64802e710a5bdf2d4cd177b48ce598c44e7a260a1aa3",
     "include/mech2/audio.hpp": "e67cb5db95d2808a9049406754c5d550f7a09da890caac6b18574114309f5939",
@@ -39,6 +40,7 @@
     "include/mech2/input.hpp": "b22caefc748c20709280e751767008cd6a721dd40852b7d5b218438b6cfe1f1b",
     "include/mech2/math.hpp": "627e05ada9179f4c1ba61311242594d9ee2ca75a90f386bb58005b14afac8a1b",
     "include/mech2/mission.hpp": "3478b005ada3fa94508018b6ef2bf88323715d0f38f4f22c41de844dd1df2250",
+    "include/mech2/rasterizer.hpp": "8ab57f247309890121be10b4d6ea6561992784566dc320130ecb5484f511d3c9",
     "include/mech2/scene.hpp": "d75ceb19a983cfc296de28bfee4dbdd1f771b4eeab5c6c321f3ba02be57bcabe",
     "include/mech2/sim.hpp": "04a327e340269c582248ca47230fc5aa07b4cc94531ca9566f9b7c1f0da80733",
     "include/mech2/terrain.hpp": "d637e51283c44e976de6ac652e327e922bbe0dca85b562b841d7e88c9d8dbf7a",
@@ -56,11 +58,12 @@
     "src/main.cpp": "9c1602a3fd9abef8d97e15505525fd10c09d18ac07e8c77f7b3928cc0a0d1cc8",
     "src/math.cpp": "ad4518b9a1427375c68ada85015f90de786fc8a5f5f67d022674cd7b0176a182",
     "src/mission.cpp": "940227f8feb109625bf7349819fa295e0994241c4324bec6c475d80d9000778a",
+    "src/rasterizer.cpp": "7ad3c144dd4d1876f17daaa8d47916d9164b6f79c993b96c24b8518989f5c09c",
     "src/scene.cpp": "75ada6ca90913a3c3746fd0d973f63c7e63127dbd80b439054e037898e1c055d",
     "src/sim.cpp": "172acb2b6dcbe6f6a99ac70b4a4f211f1196fa86928c735a5c5cd27fb8426f92",
     "src/terrain.cpp": "f92c22979110bfc066ac81e64071361ce58c57d57098125595e1b4645ef338e6",
     "src/textures.cpp": "86bd4a38ddcfff69a81ddf78868c691f220d923b91c15f2dab8bd0fccbe22b1b",
-    "src/viewer.cpp": "8ff7de5cc41c424647e2884ed0fc4e814f3a6ef1031cb78ead61a8f66737a53f",
+    "src/viewer.cpp": "b08b8a012c88381d4fb35be01e8d859595cac38c6d1f7bee461edd5b1c1705f0",
     "src/weapons.cpp": "8737fe168bb3b34de053a22552d09ca451923e01206cad87912f61f434ca239b",
     "tests/ai_test.cpp": "1621808b861a2589ae05f17fe28573b5624c07489fd7e4f5e62f6cbd7d6f22bd",
     "tests/assets_test.cpp": "00ecc8153074308a2db143de84220badf65c83c6f4febab757ff94ee6807dec9",
@@ -72,6 +75,7 @@
     "tests/input_test.cpp": "2a00451b8687d76182e4a953b1f4e2775c7f566b70ecf7c737ae5f7d03bdaa01",
     "tests/math_test.cpp": "7143ff31abc134e0fe3801c6ab6cdd01c7294f5ad2bda3129c4a867a56f4102e",
     "tests/mission_test.cpp": "36d3475a85f3fcb491efec8a0b458a8656abe7822ad4192e789b1f413c33b457",
+    "tests/rasterizer_test.cpp": "caae748607df95983aa62c504ad9be6b60a1aab6be8e5524ca688d1a221f7f20",
     "tests/scene_test.cpp": "4bc1cb868452059ea8e663553119325d0707a51a4c3a68922f8c52ab60bb30f5",
     "tests/sim_test.cpp": "c2ec36ce1e837d865e391bf972ff7aa7cf9ee85b1504a1fc8f0b823eb4e8c0ed",
     "tests/terrain_test.cpp": "b951ce40d3d36abb96e51753089bbc3a7fa5dacee3a15ec22410ae83f7f90891",

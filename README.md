@@ -8,13 +8,16 @@ manifests, and architecture documentation.
 
 ## Current status
 
-- **29/29 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
+- **31/31 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
 - **Complete 21 / 21 `MW2.PRJ` Archive Coverage (`10,896` resources)**:
   - Decodes and validates every category in `extracted/MW2.PRJ`: `POLY` (6,574 WTBO meshes), `BWD` (1,672 world containers), `CEL` (1,404 `.555` textures), `SNDS` (411 `SFLX`/`RIFF` WAVE audio clips), `SHP` (297 VFX `"1.10"` RLE sprite tables / 385 shapes), `PAL` (161 `.COL` 6-bit palettes), `MEK` (97 mech loadouts), `MGEO` (55 mech physics definitions), `NTXT` (51 `.TXT` lists), `ANIM` (38 `.3DI` skeletal tracks), `TEXT` (34 ciphered `.XXT` strings), `MUS` (26 CD-DA cues), `HUD` (20 15-zone paperdoll diagrams), `XYC` (20 HUD bitmaps & RLE monitor frames), `TABL` (17 resource lookup directories), `AIT` (9 AI decision tables), `FONT` (3 VFX `"1.\0\0"` proportional bitmap fonts), `LUMA` (3 `16x256` shade tables), `DISP` (2 embedded `MZ` DLLs), `CPIT` (1 cockpit layout), and `MTAB` (`MECH.MTB` 17-chassis table).
 - **Scene Hierarchy & Bitmap Animation**:
   - Assembles parent-child transform graphs, LOD representations, and scales across mechs and aircraft (`TIMBRWLF`, `AIRCRF1A`).
   - 512-group / 512-binding state machine with tick wrapping, frame advance, and mode-2 loop stopping.
   - Cycle-detected recursive BWD inclusion across 1,682 corpus roots with loose-file fallback.
+- **3D Polygon Rasterization & ATI3DCIF Pipeline**:
+  - Reconstructs the 40-byte `C3D_VTCF` vertex layout (`0x100e5180`), 2D Sutherland-Hodgman viewport clipper (`FUN_100266f0` / `FUN_10064eb0`), 2x2 RGB555 hardware mipmap generator (`FUN_100643b0`), canopy UV rotation (`FUN_1002bcd0`), and per-polygon material dispatcher (`FUN_10026b30` / `FUN_1002bd20`).
+  - Deterministic Z-buffered software triangle rasterizer (`SoftwareFramebuffer`) with perspective-correct $1/z, u/z, v/z$ interpolation, `.555` `CEL` texture sampling (`SPCAMO39.555`, `L1WOLFCL.555`, `V1DGNHOL.555`, `SPSKY004.555`, etc.), Mode 6/10 1-bit color-key transparency, Mode 7 canopy glass translucency, and Gouraud lighting.
 - **AI Decision Tables, BWD Scene Tasks, & 3D Combat Hit Detection**:
   - Decodes all 9 `.AIT` state machines (`FUN_10014630`, `FUN_100123a0`) and native AI state/target tables (`0x1017f9f0`).
   - Parses and executes all 1,099 `TSK` scene task chunks across all 6 task types (`EulerRotation`, `RepresentationCycling`, `CircularOrbitSweep`, `KeyframeAnimation`, `PositionalSound`, `SplinePathFollower` from `0x1018e928`).
@@ -24,7 +27,7 @@ manifests, and architecture documentation.
   - Software 2D HUD overlay compositor (`render_hud_overlay`) drawing the reticle, compass/torso-twist bar, speed/throttle/heat/jump-jet gauges, 15-zone color-coded BattleTech paperdoll damage diagram, weapon status list, and mission banner.
 - **Weapons, Input, Terrain, Audio, Mission, & Simulation**:
   - Master 31-weapon catalog (`0x1018e9b8`), 97 `.MEK` loadouts, 161 input commands (`0x1018bed0`), `GAMEKEY.MAP` & `INPUT.MAP`, 55-world terrain environment (`PLNT`, `CLIM`, `LITE`, `HRZM`, `VIEW`, `LTBL`), 411 `SNDS` mixer & WAV exporter, 478 `OBJL` mission objectives, and integrated `Simulation` loop.
-- **Inspection Frontend**: SDL2 software renderer supporting shaded surfaces, camera-space directional lighting, Painter's algorithm depth sorting, wireframe overlay, and live 2D HUD overlay (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`).
+- **Inspection & Playable Frontend**: SDL2 software renderer supporting Z-buffered perspective-correct `.555` `CEL` texture mapping, camera-space directional lighting, wireframe overlay, live 2D HUD overlay, and SDL2 audio callback (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`, `mech2 play`).
 
 ## Build and run
 
@@ -33,7 +36,7 @@ manifests, and architecture documentation.
 cmake -B build -G Ninja
 cmake --build build
 
-# Run all 29 test suites
+# Run all 31 test suites
 ctest --test-dir build --output-on-failure
 
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
@@ -52,9 +55,9 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 # Combat simulation harness with optional 2D HUD PPM snapshot
 ./build/mech2 sim extracted/MW2.PRJ PROVPLT1.BWD TBR00STD.MEK --ticks 60 --fire --hud-ppm hud.ppm
 
-# Shaded scene viewer with 2D HUD overlay and screenshot export
+# Textured 3D scene viewer with 2D HUD overlay and screenshot export
 ./build/mech2 view-scene extracted/MW2.PRJ TIMBRWLF.BWD --hud --screenshot timbrwlf_hud.bmp --mode 1
-./build/mech2 view-scene extracted/MW2.PRJ AIRCRF1A.BWD --screenshot aircrf1a_shaded.bmp --mode 1
+./build/mech2 play extracted/MW2.PRJ TIMBRWLF.BWD TBR00STD.MEK --screenshot play_hud.bmp
 
 # Export Wavefront OBJ with normals and UVs
 ./build/mech2 scene-obj extracted/MW2.PRJ TIMBRWLF.BWD timberwolf.obj
@@ -67,6 +70,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 
 - [Handoff & Architecture Summary](HANDOFF.md)
 - [Evidence Index](evidence/index.json) (212 retained REA/Ghidra records across 7 bundles)
+- [3D Polygon Rasterization and ATI3DCIF Pipeline Observations](docs/rasterizer-observations.md)
 - [AI, Scene Tasks, and 3D Combat Observations](docs/ai-observations.md)
 - [2D HUD, VFX Shapes, Fonts, and Resource Table Observations](docs/hud2d-observations.md)
 - [Sound and Audio Observations](docs/audio-observations.md)
