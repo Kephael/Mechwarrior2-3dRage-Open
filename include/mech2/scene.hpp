@@ -3,6 +3,7 @@
 #include "mech2/bwd.hpp"
 #include "mech2/gameplay.hpp"
 #include "mech2/math.hpp"
+#include "mech2/terrain.hpp"
 #include <optional>
 
 namespace mech2 {
@@ -30,10 +31,21 @@ struct GpsUnitPlacement {
     float spawn_yaw_deg{};
 };
 
+// Destructible ground target mapped into world Scene (FUN_100252e0 at 0x100252e0)
+struct SceneGroundTarget {
+    std::int32_t intact_object_id{-1};
+    std::int32_t destroyed_object_id{-1};
+    std::int16_t raw_intact_id{-1};
+    std::int16_t raw_destroyed_id{-1};
+    std::int32_t hit_points{0};
+    bool destroyed{false};
+};
+
 struct SceneObject {
     std::int32_t id{},parent_id{};
     std::int16_t raw_id{},raw_parent_id{},type{},selector{};
     std::uint32_t flags{};
+    bool hidden{false}; // GT rubble object until its intact structure is destroyed
     std::uint16_t mesh_id{};
     std::string mesh_name;
     math::Vec3 scale{1,1,1};
@@ -54,7 +66,122 @@ struct Scene {
     std::array<std::int32_t, 8> pofo_object_ids{-1,-1,-1,-1,-1,-1,-1,-1};
     std::vector<GpsUnitPlacement> gps_units;
     std::vector<Navpoint> navpoints;
+    std::vector<SceneGroundTarget> ground_targets;
+    std::vector<PtblPath> paths;
+    std::vector<FtblFormation> formations;
 };
+
+// World-space terrain polygon face extracted from object.type == 5 (FUN_1000ccc0)
+struct TerrainFace {
+    std::int32_t object_id{-1};
+    std::vector<math::Vec3> vertices;
+    math::Vec3 normal{0.0f, 1.0f, 0.0f};
+    float xmin{}, xmax{}, ymin{}, ymax{}, zmin{}, zmax{};
+};
+
+// 2D XZ Quadtree node over TerrainFace polygons (FUN_1000cdb0 at 0x1000cdb0)
+struct TerrainQuadtreeNode {
+    float xmin{}, xmax{}, ymin{}, ymax{}, zmin{}, zmax{};
+    std::array<int, 4> children{-1, -1, -1, -1}; // [0]=xL/zL, [1]=xL/zH, [2]=xH/zL, [3]=xH/zH
+    std::vector<std::size_t> face_indices;
+
+    constexpr bool is_leaf() const noexcept {
+        return children[0] < 0 && children[1] < 0 && children[2] < 0 && children[3] < 0;
+    }
+};
+
+struct TerrainSampleResult {
+    bool hit{false};
+    float ground_y{0.0f};
+    math::Vec3 normal{0.0f, 1.0f, 0.0f};
+    std::int32_t object_id{-1};
+    float distance{0.0f};
+};
+
+// 2D XZ Quadtree terrain elevation sampler & 3D raycaster for object.type == 5
+// Reconstructs FUN_1000ccc0, FUN_1000cdb0, FUN_1000d110, FUN_1000d460,
+// FUN_1000d6f0, FUN_10010550, FUN_10010d90, and FUN_10010ff0.
+class TerrainCollider {
+public:
+    static constexpr std::size_t kMaxLeafFaces = 25; // 0x19 in FUN_1000cdb0
+    static constexpr int kMaxQuadtreeDepth = 8;
+
+    void clear();
+    void build_from_scene(const Scene& scene);
+
+    bool empty() const noexcept { return faces_.empty(); }
+    const std::vector<TerrainFace>& faces() const noexcept { return faces_; }
+    const std::vector<TerrainQuadtreeNode>& nodes() const noexcept { return nodes_; }
+
+    // 2D XZ point-in-polygon test (FUN_10010ff0 at 0x10010ff0)
+    static bool point_in_polygon_xz(std::span<const math::Vec3> verts, float x, float z) noexcept;
+
+    // Solves face plane equation for Y at (x, z) (FUN_10010550 at 0x10010550)
+    static float solve_plane_y(const TerrainFace& face, float x, float z) noexcept;
+
+    // Queries terrain elevation at (x, z) via quadtree descent (FUN_1000d6f0 at 0x1000d6f0)
+    TerrainSampleResult sample_height(float x, float z, float reference_y = 0.0f) const noexcept;
+
+    // 3D raycast against terrain quadtree (FUN_1000d460 & FUN_10010d90)
+    TerrainSampleResult raycast(math::Vec3 origin, math::Vec3 dir, float max_dist) const noexcept;
+
+private:
+    int build_node(const std::vector<std::size_t>& candidate_faces,
+                   float xmin, float xmax, float zmin, float zmax, int depth);
+    void query_height_node(int node_idx, float x, float z, float reference_y,
+                           TerrainSampleResult& best, float& best_score) const noexcept;
+    void raycast_node(int node_idx, math::Vec3 origin, math::Vec3 dir,
+                      TerrainSampleResult& best) const noexcept;
+
+    std::vector<TerrainFace> faces_;
+    std::vector<TerrainQuadtreeNode> nodes_;
+};
+
+// Solid building / structure obstacle (FUN_1000e270 & FUN_1000c5db & FUN_100252e0)
+struct BuildingObstacle {
+    std::int32_t object_id{-1};
+    std::int32_t destroyed_object_id{-1};
+    math::Vec3 center{};
+    float radius{0.0f};
+    float xmin{}, xmax{}, ymin{}, ymax{}, zmin{}, zmax{};
+    float hit_points{0.0f};
+    bool destructible{false};
+    bool destroyed{false};
+};
+
+struct BuildingCollisionResult {
+    bool collided{false};
+    math::Vec3 resolved_position{};
+    math::Vec3 resolved_velocity{};
+    math::Vec3 contact_normal{0.0f, 0.0f, 1.0f};
+    std::int32_t object_id{-1};
+};
+
+// Solid building collision & GT destructible structure manager
+// Reconstructs FUN_1000e270 (solid registration), FUN_1000c5db (push-out & velocity bounce),
+// and FUN_100252e0 (GT intact -> rubble visibility swap on destruction).
+class BuildingCollider {
+public:
+    void clear();
+    void build_from_scene(const Scene& scene);
+
+    bool empty() const noexcept { return obstacles_.empty(); }
+    const std::vector<BuildingObstacle>& obstacles() const noexcept { return obstacles_; }
+    std::vector<BuildingObstacle>& obstacles() noexcept { return obstacles_; }
+
+    // Resolves mech horizontal cylinder/sphere collision against solid buildings (FUN_1000c5db)
+    BuildingCollisionResult resolve_sphere_collision(
+        math::Vec3 pos, float radius, math::Vec3 velocity) const noexcept;
+
+    // Tests projectile segment against buildings; deducts HP and swaps GT rubble state in Scene
+    bool apply_projectile_hit(
+        math::Vec3 prev_pos, math::Vec3 next_pos, float damage,
+        Scene* scene = nullptr, std::int32_t* out_hit_object_id = nullptr) noexcept;
+
+private:
+    std::vector<BuildingObstacle> obstacles_;
+};
+
 // Static single-resource OBJ assembly. Includes/blocks and procedural transform
 // commands are explicitly unsupported. Throws rather than omit their geometry.
 Scene load_scene(const Project& project,const Entry& entry,std::size_t representation=0);
@@ -76,9 +203,10 @@ void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0
 std::optional<Animation> load_scene_animation(const Project& project,const Scene& scene);
 
 // Recursive multi-document BWD world/mission scene assembly (0x1003bb70).
-// Resolves INCL, STBL, GPS, BLK, BLKX, ELSB, ENDB, POS, ROT, GOFF, NAVP, and filters
-// unspawned BTHG/XPLO effect templates.
+// Resolves INCL, STBL, GPS, BLK, BLKX, ELSB, ENDB, POS, ROT, GOFF, NAVP, GT, PTBL, FTBL,
+// and filters unspawned BTHG/XPLO effect templates.
 Scene load_world_scene(const Project& project,const Entry& entry,
                        std::size_t representation=0,
                        const BwdWalkOptions& options={});
 } // namespace mech2
+

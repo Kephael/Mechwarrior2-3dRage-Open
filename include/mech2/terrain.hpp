@@ -100,4 +100,53 @@ LightingTable decode_ltbl(std::span<const std::uint8_t> data);
 // Computes simulation fog thresholds and gravity scales according to FUN_100081d0 (FirstEnvironment)
 EnvironmentSimulation compute_first_environment(const PlanetEnvironment& planet);
 
+// GT chunk (68-byte payload; ids at +0/+2 (-1 = none), hit points at +16, name strings at +24)
+// Decoded by FUN_100252e0 (0x100252e0): pairs an intact destructible structure object
+// with its hidden destroyed rubble object and initial hit points.
+struct GroundTargetRecord {
+    std::int16_t intact_object_id{-1};    // Object ID given flag 0x400 (destructible target)
+    std::int16_t destroyed_object_id{-1}; // Rubble object ID hidden until destroyed
+    std::int16_t hit_points{0};           // Initial structure hit points (offset +16 in payload)
+};
+
+// PTBL chunk (72 + N*28 bytes total: 8-byte chunk header + 64-byte name + N*28-byte control points)
+// Decoded by FUN_100406a0 (0x100406a0): spline path table used by TSK Type 5 path followers.
+struct PtblControlPoint {
+    float x{0.0f};
+    float y{0.0f};
+    float z{0.0f};
+    float rx{0.0f};
+    float ry{0.0f};
+    float rz{0.0f};
+    float param{0.0f};
+};
+
+struct PtblPath {
+    std::string name;
+    std::vector<PtblControlPoint> points;
+};
+
+// FTBL chunk (24 + N*12 bytes total: 8-byte chunk header + 16-byte name + N*12-byte slots)
+// Decoded by FUN_10040760 (0x10040760): unit formation offset table (up to 8 slots).
+struct FtblSlot {
+    float offset_x{0.0f};
+    float offset_z{0.0f};
+    float angle_deg{0.0f}; // Scaled by 1/65536 (1.5258789e-05f) in FUN_10040760
+};
+
+struct FtblFormation {
+    std::string name;
+    std::vector<FtblSlot> slots;
+};
+
+// Decodes a GT (Ground Target) chunk (68-byte payload)
+GroundTargetRecord decode_gt(std::span<const std::uint8_t> data);
+
+// Decodes a PTBL (Path Table) chunk (64 + N*28 byte payload or full chunk)
+PtblPath decode_ptbl(std::span<const std::uint8_t> data);
+
+// Decodes an FTBL (Formation Table) chunk (16 + N*12 byte payload or full chunk)
+FtblFormation decode_ftbl(std::span<const std::uint8_t> data);
+
 } // namespace mech2
+

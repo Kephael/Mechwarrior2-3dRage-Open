@@ -197,4 +197,77 @@ EnvironmentSimulation compute_first_environment(const PlanetEnvironment& planet)
     return sim;
 }
 
+GroundTargetRecord decode_gt(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (payload.size() >= 8 &&
+        payload[0] == 'G' && payload[1] == 'T' &&
+        (payload[2] == 0 || payload[2] == ' ') && (payload[3] == 0 || payload[3] == ' ')) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 18) throw std::runtime_error("GT chunk too short");
+
+    GroundTargetRecord gt;
+    gt.intact_object_id = s16_le(payload, 0);
+    gt.destroyed_object_id = s16_le(payload, 2);
+    gt.hit_points = s16_le(payload, 16);
+    return gt;
+}
+
+PtblPath decode_ptbl(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "PTBL")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 64) throw std::runtime_error("PTBL chunk too short");
+
+    PtblPath path;
+    for (std::size_t i = 0; i < 64; ++i) {
+        if (payload[i] == 0) break;
+        path.name += static_cast<char>(payload[i]);
+    }
+
+    const std::size_t point_count = (payload.size() - 64u) / 28u;
+    path.points.reserve(point_count);
+    for (std::size_t i = 0; i < point_count; ++i) {
+        const std::size_t base = 64u + i * 28u;
+        PtblControlPoint pt;
+        pt.x = static_cast<float>(s32_le(payload, base + 0));
+        pt.y = static_cast<float>(s32_le(payload, base + 4));
+        pt.z = static_cast<float>(s32_le(payload, base + 8));
+        pt.rx = static_cast<float>(s32_le(payload, base + 12));
+        pt.ry = static_cast<float>(s32_le(payload, base + 16));
+        pt.rz = static_cast<float>(s32_le(payload, base + 20));
+        pt.param = static_cast<float>(s32_le(payload, base + 24));
+        path.points.push_back(pt);
+    }
+    return path;
+}
+
+FtblFormation decode_ftbl(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "FTBL")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 16) throw std::runtime_error("FTBL chunk too short");
+
+    FtblFormation form;
+    for (std::size_t i = 0; i < 16; ++i) {
+        if (payload[i] == 0) break;
+        form.name += static_cast<char>(payload[i]);
+    }
+
+    const std::size_t slot_count = (payload.size() - 16u) / 12u;
+    form.slots.reserve(slot_count);
+    for (std::size_t i = 0; i < slot_count; ++i) {
+        const std::size_t base = 16u + i * 12u;
+        FtblSlot slot;
+        slot.offset_x = static_cast<float>(s32_le(payload, base + 0));
+        slot.offset_z = static_cast<float>(s32_le(payload, base + 4));
+        slot.angle_deg = static_cast<float>(s32_le(payload, base + 8)) * (1.0f / 65536.0f);
+        form.slots.push_back(slot);
+    }
+    return form;
+}
+
 } // namespace mech2
+

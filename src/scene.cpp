@@ -584,6 +584,25 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 if(raw_id!=-1)hidden_effect_ids.insert(mapped(base,raw_id));
                 continue;
             }
+            if(chunk.tag=="GT"&&b.size()>=18) {
+                const auto gt=decode_gt(b);
+                SceneGroundTarget sgt;
+                sgt.raw_intact_id=gt.intact_object_id;
+                sgt.raw_destroyed_id=gt.destroyed_object_id;
+                sgt.intact_object_id=(gt.intact_object_id>=0)?mapped(base,gt.intact_object_id):-1;
+                sgt.destroyed_object_id=(gt.destroyed_object_id>=0)?mapped(base,gt.destroyed_object_id):-1;
+                sgt.hit_points=gt.hit_points;
+                result.ground_targets.push_back(sgt);
+                continue;
+            }
+            if(chunk.tag=="PTBL"&&b.size()>=64) {
+                result.paths.push_back(decode_ptbl(b));
+                continue;
+            }
+            if(chunk.tag=="FTBL"&&b.size()>=16) {
+                result.formations.push_back(decode_ftbl(b));
+                continue;
+            }
             if(chunk.tag=="NAVP"&&b.size()>=50) {
                 const auto nav=parse_navp(b);
                 const auto slot_id=u16(b,26);
@@ -682,6 +701,23 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         }
     }
 
+    // Apply GT (Ground Target) visibility flags (FUN_100252e0 at 0x100252e0):
+    // Intact object gets 0x400 (destructible); destroyed rubble object is hidden until destroyed (SceneObject::hidden; 0x800 is a native terrain flag).
+    for(const auto& gt:result.ground_targets) {
+        if(gt.intact_object_id!=-1) {
+            const auto it=objects.find(gt.intact_object_id);
+            if(it!=objects.end()) {
+                result.objects[it->second].flags|=0x400u;
+            }
+        }
+        if(gt.destroyed_object_id!=-1) {
+            const auto it=objects.find(gt.destroyed_object_id);
+            if(it!=objects.end()) {
+                result.objects[it->second].hidden=true;
+            }
+        }
+    }
+
     // Place GPS spawned units at their Star NAVP coordinates (0x1003ddc0)
     if(!result.gps_units.empty()&&!navp_slots.empty()) {
         std::unordered_map<std::uint8_t,int> star_member_count;
@@ -716,4 +752,520 @@ Scene load_world_scene(const Project& project,const Entry& entry,
     recompute_scene_world_transforms(result);
     return result;
 }
+
+// ============================================================================
+// TerrainCollider: 2D XZ Quadtree over object.type == 5 (FUN_1000ccc0, FUN_1000d6f0)
+// ============================================================================
+
+void TerrainCollider::clear() {
+    faces_.clear();
+    nodes_.clear();
+}
+
+bool TerrainCollider::point_in_polygon_xz(
+    std::span<const math::Vec3> verts, float x, float z) noexcept {
+    const std::size_t n = verts.size();
+    if (n < 3) return false;
+
+    // Fast 4-quadrant XZ bounding check matching FUN_10010ff0 (uVar8 == 0x0f)
+    unsigned int mask = 0;
+    for (std::size_t i = 0; i < n && mask != 0x0fu; ++i) {
+        mask |= (x < verts[i].x) ? 2u : 1u;
+        mask |= (z < verts[i].z) ? 8u : 4u;
+    }
+    if (mask != 0x0fu) return false;
+
+    // Jordan curve / half-plane crossing check in XZ plane (FUN_10010ff0)
+    bool inside = false;
+    for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
+        const float xi = verts[i].x, zi = verts[i].z;
+        const float xj = verts[j].x, zj = verts[j].z;
+
+        // Check if query point lies directly on a horizontal edge
+        if (zi == z && zj == z) {
+            if ((x >= std::min(xi, xj)) && (x <= std::max(xi, xj))) return true;
+            continue;
+        }
+        const bool intersects = ((zi > z) != (zj > z));
+        if (intersects) {
+            const float x_cross = xi + (z - zi) * (xj - xi) / (zj - zi);
+            if (std::abs(x_cross - x) <= 1e-4f) return true;
+            if (x < x_cross) inside = !inside;
+        }
+    }
+    return inside;
+}
+
+float TerrainCollider::solve_plane_y(const TerrainFace& face, float x, float z) noexcept {
+    if (face.vertices.empty()) return 0.0f;
+    const auto& v0 = face.vertices[0];
+    if (std::abs(face.normal.y) <= 1e-6f) return v0.y;
+    // Matches FUN_10010550: y = v0.y - ((x - v0.x)*nx + (z - v0.z)*nz) / ny
+    return v0.y - ((x - v0.x) * face.normal.x + (z - v0.z) * face.normal.z) / face.normal.y;
+}
+
+void TerrainCollider::build_from_scene(const Scene& scene) {
+    clear();
+
+    float global_xmin = 3.4e38f, global_xmax = -3.4e38f;
+    float global_zmin = 3.4e38f, global_zmax = -3.4e38f;
+
+    for (const auto& obj : scene.objects) {
+        // FUN_10040ac0 calls FUN_1000ccc0 when object.type == 5 (ground/mountain terrain mesh)
+        if (obj.type != 5 || obj.hidden) continue;
+
+        for (const auto& mesh : obj.meshes) {
+            for (const auto& face : mesh.faces) {
+                if (face.indices.size() < 3) continue;
+
+                TerrainFace tf;
+                tf.object_id = obj.id;
+                tf.vertices.reserve(face.indices.size());
+                tf.xmin = 3.4e38f; tf.xmax = -3.4e38f;
+                tf.ymin = 3.4e38f; tf.ymax = -3.4e38f;
+                tf.zmin = 3.4e38f; tf.zmax = -3.4e38f;
+
+                bool valid = true;
+                for (const auto idx : face.indices) {
+                    if (idx >= mesh.vertices.size()) {
+                        valid = false;
+                        break;
+                    }
+                    const auto& raw = mesh.vertices[idx];
+                    const auto wpos = obj.world.apply({
+                        static_cast<float>(raw.x) * obj.scale.x,
+                        static_cast<float>(raw.y) * obj.scale.y,
+                        static_cast<float>(raw.z) * obj.scale.z});
+                    tf.vertices.push_back(wpos);
+                    tf.xmin = std::min(tf.xmin, wpos.x); tf.xmax = std::max(tf.xmax, wpos.x);
+                    tf.ymin = std::min(tf.ymin, wpos.y); tf.ymax = std::max(tf.ymax, wpos.y);
+                    tf.zmin = std::min(tf.zmin, wpos.z); tf.zmax = std::max(tf.zmax, wpos.z);
+                }
+                if (!valid || tf.vertices.size() < 3) continue;
+
+                // Compute face plane normal via cross product
+                const auto& v0 = tf.vertices[0];
+                const auto& v1 = tf.vertices[1];
+                const auto& v2 = tf.vertices[2];
+                const float ux = v1.x - v0.x, uy = v1.y - v0.y, uz = v1.z - v0.z;
+                const float vx = v2.x - v0.x, vy = v2.y - v0.y, vz = v2.z - v0.z;
+                float nx = uy * vz - uz * vy;
+                float ny = uz * vx - ux * vz;
+                float nz = ux * vy - uy * vx;
+                const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+                if (len <= 1e-6f) continue;
+                nx /= len; ny /= len; nz /= len;
+
+                // Orient terrain surface normal upward for height clamping (FUN_1000d6f0 checks ny > 0)
+                if (ny < 0.0f) {
+                    nx = -nx; ny = -ny; nz = -nz;
+                }
+                if (ny <= 1e-4f) continue; // Ignore purely vertical walls for ground height clamping
+
+                tf.normal = {nx, ny, nz};
+                global_xmin = std::min(global_xmin, tf.xmin);
+                global_xmax = std::max(global_xmax, tf.xmax);
+                global_zmin = std::min(global_zmin, tf.zmin);
+                global_zmax = std::max(global_zmax, tf.zmax);
+                faces_.push_back(std::move(tf));
+            }
+        }
+    }
+
+    if (faces_.empty()) return;
+
+    std::vector<std::size_t> all_indices(faces_.size());
+    for (std::size_t i = 0; i < faces_.size(); ++i) all_indices[i] = i;
+
+    build_node(all_indices, global_xmin, global_xmax, global_zmin, global_zmax, 0);
+}
+
+int TerrainCollider::build_node(
+    const std::vector<std::size_t>& candidate_faces,
+    float xmin, float xmax, float zmin, float zmax, int depth) {
+    // Filter faces overlapping [xmin..xmax, zmin..zmax] and compute [ymin..ymax] (FUN_1000d110)
+    std::vector<std::size_t> overlapping;
+    overlapping.reserve(candidate_faces.size());
+    float ymin = 3.4e38f;
+    float ymax = -3.4e38f;
+
+    for (const auto f_idx : candidate_faces) {
+        const auto& f = faces_[f_idx];
+        if (f.xmin <= xmax && xmin <= f.xmax && f.zmin <= zmax && zmin <= f.zmax) {
+            overlapping.push_back(f_idx);
+            ymin = std::min(ymin, f.ymin);
+            ymax = std::max(ymax, f.ymax);
+        }
+    }
+    if (overlapping.empty()) return -1;
+
+    const int node_idx = static_cast<int>(nodes_.size());
+    TerrainQuadtreeNode node;
+    node.xmin = xmin; node.xmax = xmax;
+    node.ymin = ymin; node.ymax = ymax;
+    node.zmin = zmin; node.zmax = zmax;
+    nodes_.push_back(node);
+
+    // FUN_1000cdb0 subdivides if count > 25 (0x19)
+    const float dx = xmax - xmin;
+    const float dz = zmax - zmin;
+    if (overlapping.size() <= kMaxLeafFaces || depth >= kMaxQuadtreeDepth ||
+        (dx <= 1.0f && dz <= 1.0f)) {
+        nodes_[static_cast<std::size_t>(node_idx)].face_indices = std::move(overlapping);
+        return node_idx;
+    }
+
+    const float xmid = xmin + dx * 0.5f;
+    const float zmid = zmin + dz * 0.5f;
+
+    const int c0 = build_node(overlapping, xmin, xmid, zmin, zmid, depth + 1);
+    const int c1 = build_node(overlapping, xmin, xmid, zmid, zmax, depth + 1);
+    const int c2 = build_node(overlapping, xmid, xmax, zmin, zmid, depth + 1);
+    const int c3 = build_node(overlapping, xmid, xmax, zmid, zmax, depth + 1);
+
+    nodes_[static_cast<std::size_t>(node_idx)].children = {c0, c1, c2, c3};
+    return node_idx;
+}
+
+void TerrainCollider::query_height_node(
+    int node_idx, float x, float z, float reference_y,
+    TerrainSampleResult& best, float& best_score) const noexcept {
+    if (node_idx < 0 || static_cast<std::size_t>(node_idx) >= nodes_.size()) return;
+    const auto& node = nodes_[static_cast<std::size_t>(node_idx)];
+
+    // XZ bounds test matching FUN_1000d6f0
+    if (x < node.xmin || x > node.xmax || z < node.zmin || z > node.zmax) return;
+
+    if (node.is_leaf()) {
+        for (const auto f_idx : node.face_indices) {
+            const auto& face = faces_[f_idx];
+            if (face.normal.y <= 0.0f) continue;
+            if (!point_in_polygon_xz(face.vertices, x, z)) continue;
+
+            const float gy = solve_plane_y(face, x, z);
+            // If multiple overlapping layers exist, prefer highest surface or closest to reference_y
+            const float score = (reference_y != 0.0f) ? -std::abs(gy - reference_y) : gy;
+            if (!best.hit || score > best_score) {
+                best.hit = true;
+                best.ground_y = gy;
+                best.normal = face.normal;
+                best.object_id = face.object_id;
+                best_score = score;
+            }
+        }
+        return;
+    }
+
+    for (const int child : node.children) {
+        if (child >= 0) {
+            query_height_node(child, x, z, reference_y, best, best_score);
+        }
+    }
+}
+
+TerrainSampleResult TerrainCollider::sample_height(
+    float x, float z, float reference_y) const noexcept {
+    TerrainSampleResult best{};
+    if (nodes_.empty()) return best;
+    float best_score = -3.4e38f;
+    query_height_node(0, x, z, reference_y, best, best_score);
+    return best;
+}
+
+void TerrainCollider::raycast_node(
+    int node_idx, math::Vec3 origin, math::Vec3 dir,
+    TerrainSampleResult& best) const noexcept {
+    if (node_idx < 0 || static_cast<std::size_t>(node_idx) >= nodes_.size()) return;
+    const auto& node = nodes_[static_cast<std::size_t>(node_idx)];
+
+    // 3D AABB slab intersection test (FUN_1000b9a0 in FUN_1000d460)
+    float tmin = 0.0f;
+    float tmax = best.distance;
+
+    auto slab = [&](float o, float d, float bmin, float bmax) -> bool {
+        if (std::abs(d) < 1e-7f) {
+            return o >= bmin && o <= bmax;
+        }
+        float t1 = (bmin - o) / d;
+        float t2 = (bmax - o) / d;
+        if (t1 > t2) std::swap(t1, t2);
+        tmin = std::max(tmin, t1);
+        tmax = std::min(tmax, t2);
+        return tmin <= tmax;
+    };
+
+    if (!slab(origin.x, dir.x, node.xmin, node.xmax) ||
+        !slab(origin.y, dir.y, node.ymin, node.ymax) ||
+        !slab(origin.z, dir.z, node.zmin, node.zmax)) {
+        return;
+    }
+
+    if (node.is_leaf()) {
+        // Test faces via FUN_10010d90 ray-polygon intersection
+        for (const auto f_idx : node.face_indices) {
+            const auto& face = faces_[f_idx];
+            if (face.vertices.empty()) continue;
+
+            const float denom = dir.x * face.normal.x + dir.y * face.normal.y + dir.z * face.normal.z;
+            if (std::abs(denom) <= 1e-6f) continue;
+
+            const auto& v0 = face.vertices[0];
+            const float dist_plane = (v0.x - origin.x) * face.normal.x +
+                                     (v0.y - origin.y) * face.normal.y +
+                                     (v0.z - origin.z) * face.normal.z;
+            const float t = dist_plane / denom;
+            if (t < 1e-5f || t > best.distance) continue;
+
+            const float hx = origin.x + dir.x * t;
+            const float hy = origin.y + dir.y * t;
+            const float hz = origin.z + dir.z * t;
+
+            if (point_in_polygon_xz(face.vertices, hx, hz)) {
+                best.hit = true;
+                best.distance = t;
+                best.ground_y = hy;
+                best.normal = face.normal;
+                best.object_id = face.object_id;
+            }
+        }
+        return;
+    }
+
+    for (const int child : node.children) {
+        if (child >= 0) {
+            raycast_node(child, origin, dir, best);
+        }
+    }
+}
+
+TerrainSampleResult TerrainCollider::raycast(
+    math::Vec3 origin, math::Vec3 dir, float max_dist) const noexcept {
+    TerrainSampleResult best{};
+    best.distance = max_dist;
+    if (nodes_.empty() || max_dist <= 0.0f) return best;
+
+    const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+    if (len <= 1e-6f) return best;
+    const math::Vec3 unit_dir{dir.x / len, dir.y / len, dir.z / len};
+
+    raycast_node(0, origin, unit_dir, best);
+    return best;
+}
+
+// ============================================================================
+// BuildingCollider: Solid Structures & GT Rubble Swap (FUN_1000e270, FUN_1000c5db, FUN_100252e0)
+// ============================================================================
+
+void BuildingCollider::clear() {
+    obstacles_.clear();
+}
+
+void BuildingCollider::build_from_scene(const Scene& scene) {
+    clear();
+
+    std::unordered_map<std::int32_t, const SceneGroundTarget*> gt_by_intact;
+    for (const auto& gt : scene.ground_targets) {
+        if (gt.intact_object_id != -1) {
+            gt_by_intact.emplace(gt.intact_object_id, &gt);
+        }
+    }
+
+    // Collect root object IDs of GPS mechs so we don't register mechs as static buildings
+    std::unordered_set<std::int32_t> mech_object_ids;
+    for (const auto& gps : scene.gps_units) {
+        if (gps.root_object_id != -1) mech_object_ids.insert(gps.root_object_id);
+    }
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const auto& obj : scene.objects) {
+            if (!mech_object_ids.contains(obj.id) &&
+                obj.raw_parent_id != -1 && obj.raw_parent_id != -2 &&
+                mech_object_ids.contains(obj.parent_id)) {
+                mech_object_ids.insert(obj.id);
+                changed = true;
+            }
+        }
+    }
+
+    for (const auto& obj : scene.objects) {
+        if (obj.hidden) continue; // Hidden rubble object
+        if (mech_object_ids.contains(obj.id)) continue;
+
+        const auto gt_it = gt_by_intact.find(obj.id);
+        const bool is_gt = (gt_it != gt_by_intact.end()) || ((obj.flags & 0x400u) != 0);
+
+        // FUN_1000e270 registers solid structures (types 0, 1, 6, 7) and GT targets
+        if (!is_gt && obj.type != 0 && obj.type != 1 && obj.type != 6 && obj.type != 7) {
+            continue;
+        }
+        if (obj.meshes.empty()) continue;
+
+        float xmin = 3.4e38f, xmax = -3.4e38f;
+        float ymin = 3.4e38f, ymax = -3.4e38f;
+        float zmin = 3.4e38f, zmax = -3.4e38f;
+        std::size_t vcount = 0;
+
+        for (const auto& mesh : obj.meshes) {
+            for (const auto& raw : mesh.vertices) {
+                const auto wpos = obj.world.apply({
+                    static_cast<float>(raw.x) * obj.scale.x,
+                    static_cast<float>(raw.y) * obj.scale.y,
+                    static_cast<float>(raw.z) * obj.scale.z});
+                xmin = std::min(xmin, wpos.x); xmax = std::max(xmax, wpos.x);
+                ymin = std::min(ymin, wpos.y); ymax = std::max(ymax, wpos.y);
+                zmin = std::min(zmin, wpos.z); zmax = std::max(zmax, wpos.z);
+                ++vcount;
+            }
+        }
+        if (vcount == 0) continue;
+
+        BuildingObstacle obs;
+        obs.object_id = obj.id;
+        obs.xmin = xmin; obs.xmax = xmax;
+        obs.ymin = ymin; obs.ymax = ymax;
+        obs.zmin = zmin; obs.zmax = zmax;
+        obs.center = {(xmin + xmax) * 0.5f, (ymin + ymax) * 0.5f, (zmin + zmax) * 0.5f};
+        const float hx = (xmax - xmin) * 0.5f;
+        const float hz = (zmax - zmin) * 0.5f;
+        obs.radius = std::sqrt(hx * hx + hz * hz);
+
+        if (gt_it != gt_by_intact.end()) {
+            obs.destructible = true;
+            obs.destroyed_object_id = gt_it->second->destroyed_object_id;
+            obs.hit_points = static_cast<float>(gt_it->second->hit_points);
+            obs.destroyed = gt_it->second->destroyed;
+        } else if ((obj.flags & 0x400u) != 0) {
+            obs.destructible = true;
+            obs.hit_points = 25.0f;
+        }
+
+        obstacles_.push_back(obs);
+    }
+}
+
+BuildingCollisionResult BuildingCollider::resolve_sphere_collision(
+    math::Vec3 pos, float radius, math::Vec3 velocity) const noexcept {
+    BuildingCollisionResult res;
+    res.resolved_position = pos;
+    res.resolved_velocity = velocity;
+
+    for (const auto& obs : obstacles_) {
+        if (obs.destroyed) continue;
+        // Vertical overlap check
+        if (pos.y + radius * 2.0f < obs.ymin || pos.y - radius > obs.ymax) continue;
+
+        // Expanded XZ AABB check matching FUN_1000c5db
+        const float exp_xmin = obs.xmin - radius;
+        const float exp_xmax = obs.xmax + radius;
+        const float exp_zmin = obs.zmin - radius;
+        const float exp_zmax = obs.zmax + radius;
+
+        if (res.resolved_position.x > exp_xmin && res.resolved_position.x < exp_xmax &&
+            res.resolved_position.z > exp_zmin && res.resolved_position.z < exp_zmax) {
+            const float pen_left  = res.resolved_position.x - exp_xmin;
+            const float pen_right = exp_xmax - res.resolved_position.x;
+            const float pen_front = res.resolved_position.z - exp_zmin;
+            const float pen_back  = exp_zmax - res.resolved_position.z;
+
+            const float min_pen = std::min({pen_left, pen_right, pen_front, pen_back});
+            math::Vec3 normal{0.0f, 0.0f, 0.0f};
+            if (min_pen == pen_left) {
+                res.resolved_position.x = exp_xmin;
+                normal = {-1.0f, 0.0f, 0.0f};
+            } else if (min_pen == pen_right) {
+                res.resolved_position.x = exp_xmax;
+                normal = {1.0f, 0.0f, 0.0f};
+            } else if (min_pen == pen_front) {
+                res.resolved_position.z = exp_zmin;
+                normal = {0.0f, 0.0f, -1.0f};
+            } else {
+                res.resolved_position.z = exp_zmax;
+                normal = {0.0f, 0.0f, 1.0f};
+            }
+
+            // FUN_1000c5db reflects inward velocity with fVar4 = -0.5 bounce damping
+            const float vn = res.resolved_velocity.x * normal.x +
+                             res.resolved_velocity.y * normal.y +
+                             res.resolved_velocity.z * normal.z;
+            if (vn < 0.0f) {
+                res.resolved_velocity.x -= 1.5f * vn * normal.x;
+                res.resolved_velocity.y -= 1.5f * vn * normal.y;
+                res.resolved_velocity.z -= 1.5f * vn * normal.z;
+            }
+
+            res.collided = true;
+            res.contact_normal = normal;
+            res.object_id = obs.object_id;
+        }
+    }
+    return res;
+}
+
+bool BuildingCollider::apply_projectile_hit(
+    math::Vec3 prev_pos, math::Vec3 next_pos, float damage,
+    Scene* scene, std::int32_t* out_hit_object_id) noexcept {
+    const float dx = next_pos.x - prev_pos.x;
+    const float dy = next_pos.y - prev_pos.y;
+    const float dz = next_pos.z - prev_pos.z;
+
+    float best_t = 2.0f;
+    BuildingObstacle* hit_obs = nullptr;
+
+    for (auto& obs : obstacles_) {
+        if (obs.destroyed) continue;
+
+        float tmin = 0.0f;
+        float tmax = 1.0f;
+        auto slab = [&](float o, float d, float bmin, float bmax) -> bool {
+            if (std::abs(d) < 1e-7f) return o >= bmin && o <= bmax;
+            float t1 = (bmin - o) / d;
+            float t2 = (bmax - o) / d;
+            if (t1 > t2) std::swap(t1, t2);
+            tmin = std::max(tmin, t1);
+            tmax = std::min(tmax, t2);
+            return tmin <= tmax;
+        };
+
+        if (slab(prev_pos.x, dx, obs.xmin, obs.xmax) &&
+            slab(prev_pos.y, dy, obs.ymin, obs.ymax) &&
+            slab(prev_pos.z, dz, obs.zmin, obs.zmax)) {
+            if (tmin < best_t) {
+                best_t = tmin;
+                hit_obs = &obs;
+            }
+        }
+    }
+
+    if (!hit_obs) return false;
+    if (out_hit_object_id) *out_hit_object_id = hit_obs->object_id;
+
+    if (hit_obs->destructible) {
+        hit_obs->hit_points -= damage;
+        if (hit_obs->hit_points <= 0.0f) {
+            hit_obs->hit_points = 0.0f;
+            hit_obs->destroyed = true;
+
+            // FUN_100252e0 destruction state swap: hide intact object, unhide rubble object
+            if (scene) {
+                for (auto& gt : scene->ground_targets) {
+                    if (gt.intact_object_id == hit_obs->object_id) {
+                        gt.destroyed = true;
+                    }
+                }
+                for (auto& obj : scene->objects) {
+                    if (obj.id == hit_obs->object_id) {
+                        obj.hidden = true;
+                    } else if (hit_obs->destroyed_object_id != -1 &&
+                               obj.id == hit_obs->destroyed_object_id) {
+                        obj.hidden = false;
+                    }
+                }
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace mech2
+

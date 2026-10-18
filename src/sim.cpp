@@ -29,6 +29,17 @@ void Simulation::init_environment(PlanetEnvironment planet, ClimateEnvironment c
     climate_ = climate;
 }
 
+void Simulation::bind_world_scene(Scene* scene) {
+    bound_scene_ = scene;
+    if (scene) {
+        terrain_collider_.build_from_scene(*scene);
+        building_collider_.build_from_scene(*scene);
+    } else {
+        terrain_collider_.clear();
+        building_collider_.clear();
+    }
+}
+
 void Simulation::fire_weapons(int group) {
     if (state_.shutdown) return;
 
@@ -140,8 +151,21 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
 
         // Advance spatial position
         const float rad = state_.heading_deg * kDegToRad;
-        state_.pos_x += std::sin(rad) * state_.current_speed * delta_time;
-        state_.pos_z += std::cos(rad) * state_.current_speed * delta_time;
+        const float vx = std::sin(rad) * state_.current_speed;
+        const float vz = std::cos(rad) * state_.current_speed;
+        state_.pos_x += vx * delta_time;
+        state_.pos_z += vz * delta_time;
+
+        // Solid building collision push-out & velocity bounce (FUN_1000c5db)
+        if (!building_collider_.empty()) {
+            const auto col = building_collider_.resolve_sphere_collision(
+                {state_.pos_x, state_.pos_y, state_.pos_z}, 6.0f, {vx, 0.0f, vz});
+            if (col.collided) {
+                state_.pos_x = col.resolved_position.x;
+                state_.pos_z = col.resolved_position.z;
+                state_.current_speed *= 0.5f;
+            }
+        }
 
         // Firing inputs
         if (controls.fire_primary) {
@@ -157,7 +181,16 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         state_.current_speed = std::max(0.0f, state_.current_speed - 20.0f * delta_time);
     }
 
-    // 4. Projectile integration with planetary gravity
+    // Clamp player mech to 3D terrain heightfield quadtree (FUN_1000d6f0)
+    if (!terrain_collider_.empty()) {
+        const auto sample = terrain_collider_.sample_height(state_.pos_x, state_.pos_z, state_.pos_y);
+        if (sample.hit) {
+            state_.pos_y = sample.ground_y;
+            state_.ground_normal = sample.normal;
+        }
+    }
+
+    // 4. Projectile integration with planetary gravity, terrain quadtree, and GT building collision
     const float gravity_accel = 9.8f * (planet_.gravity > 0.0f ? planet_.gravity : 1.0f);
     for (auto& proj : state_.projectiles) {
         if (!proj.active) continue;
@@ -168,6 +201,8 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             continue;
         }
 
+        const math::Vec3 prev_pos{proj.pos_x, proj.pos_y, proj.pos_z};
+
         // Apply planetary gravity drop to vertical velocity
         proj.vel_y -= gravity_accel * delta_time;
 
@@ -176,9 +211,33 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         proj.pos_y += proj.vel_y * delta_time;
         proj.pos_z += proj.vel_z * delta_time;
 
-        // Ground hit check (y <= 0)
-        if (proj.pos_y <= 0.0f) {
-            proj.pos_y = 0.0f;
+        const math::Vec3 next_pos{proj.pos_x, proj.pos_y, proj.pos_z};
+
+        // Check building / GT destructible structure hit (FUN_100252e0)
+        if (!building_collider_.empty()) {
+            std::int32_t hit_obj_id = -1;
+            if (building_collider_.apply_projectile_hit(prev_pos, next_pos, proj.damage, bound_scene_, &hit_obj_id)) {
+                proj.active = false;
+                if (hit_obj_id != -1) {
+                    for (const auto& obs : building_collider_.obstacles()) {
+                        if (obs.object_id == hit_obj_id && obs.destroyed) {
+                            mission_.complete_objective(hit_obj_id);
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+        }
+
+        // Ground hit check against TerrainCollider heightfield (or y <= 0 fallback)
+        float ground_y = 0.0f;
+        if (!terrain_collider_.empty()) {
+            const auto sample = terrain_collider_.sample_height(proj.pos_x, proj.pos_z, proj.pos_y);
+            if (sample.hit) ground_y = sample.ground_y;
+        }
+        if (proj.pos_y <= ground_y) {
+            proj.pos_y = ground_y;
             proj.active = false;
         }
     }
@@ -206,6 +265,13 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // 6. Step AI units and scene tasks
     const math::Vec3 player_pos{state_.pos_x, state_.pos_y, state_.pos_z};
     ai_.step(delta_time, player_pos);
+    if (!terrain_collider_.empty()) {
+        for (auto& npc : ai_.units()) {
+            if (!npc.is_alive()) continue;
+            const auto sample = terrain_collider_.sample_height(npc.position.x, npc.position.z, npc.position.y);
+            if (sample.hit) npc.position.y = sample.ground_y;
+        }
+    }
     tasks_.step(delta_time, player_pos);
 
     // 7. Update mission timer

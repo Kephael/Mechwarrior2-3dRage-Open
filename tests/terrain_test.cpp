@@ -1,5 +1,6 @@
 #include "mech2/assets.hpp"
 #include "mech2/bwd.hpp"
+#include "mech2/scene.hpp"
 #include "mech2/terrain.hpp"
 
 #include <cassert>
@@ -8,6 +9,12 @@
 #include <vector>
 
 namespace {
+
+mech2::Face mkface(std::vector<std::uint16_t> idx) {
+    mech2::Face f;
+    f.indices = std::move(idx);
+    return f;
+}
 
 void put32(std::vector<std::uint8_t>& buf, std::size_t offset, std::int32_t val) {
     for (int i = 0; i < 4; ++i)
@@ -120,7 +127,142 @@ void test_synthetic_chunks() {
     assert(ltbl.table_id == 2);
     assert(ltbl.table_name == "standard");
 
-    // 8. Error handling on truncated payloads
+    // 8. Synthetic GT (6 bytes payload, FUN_100252e0)
+    std::vector<std::uint8_t> gt_data(68, 0);
+    put16(gt_data, 0, 37);
+    put16(gt_data, 2, 36);
+    put16(gt_data, 16, 25);
+    const auto gt = mech2::decode_gt(gt_data);
+    assert(gt.intact_object_id == 37);
+    assert(gt.destroyed_object_id == 36);
+    assert(gt.hit_points == 25);
+
+    // 9. Synthetic PTBL (64 + 2*28 = 120 bytes payload, FUN_100406a0)
+    std::vector<std::uint8_t> ptbl_data(120, 0);
+    ptbl_data[0] = 'b'; ptbl_data[1] = 'r'; ptbl_data[2] = 'i';
+    ptbl_data[3] = 'd'; ptbl_data[4] = 'g'; ptbl_data[5] = 'e';
+    put32(ptbl_data, 64 + 0, 1000);
+    put32(ptbl_data, 64 + 4, 250);
+    put32(ptbl_data, 64 + 8, -500);
+    put32(ptbl_data, 64 + 28 + 0, 2000);
+    put32(ptbl_data, 64 + 28 + 4, 500);
+    put32(ptbl_data, 64 + 28 + 8, -1000);
+    const auto ptbl = mech2::decode_ptbl(ptbl_data);
+    assert(ptbl.name == "bridge");
+    assert(ptbl.points.size() == 2);
+    assert(ptbl.points[0].x == 1000.0f && ptbl.points[0].y == 250.0f && ptbl.points[0].z == -500.0f);
+    assert(ptbl.points[1].x == 2000.0f && ptbl.points[1].y == 500.0f && ptbl.points[1].z == -1000.0f);
+
+    // 10. Synthetic FTBL (16 + 3*12 = 52 bytes payload, FUN_10040760)
+    std::vector<std::uint8_t> ftbl_data(52, 0);
+    ftbl_data[0] = 'w'; ftbl_data[1] = 'e'; ftbl_data[2] = 'd'; ftbl_data[3] = 'g'; ftbl_data[4] = 'e';
+    put32(ftbl_data, 16 + 0, -600);
+    put32(ftbl_data, 16 + 4, -600);
+    put32(ftbl_data, 16 + 8, 90 * 65536);
+    const auto ftbl = mech2::decode_ftbl(ftbl_data);
+    assert(ftbl.name == "wedge");
+    assert(ftbl.slots.size() == 3);
+    assert(ftbl.slots[0].offset_x == -600.0f && ftbl.slots[0].offset_z == -600.0f);
+    assert(std::abs(ftbl.slots[0].angle_deg - 90.0f) < 1e-3f);
+
+    // 11. Synthetic TerrainCollider quadtree subdivision (> 25 faces) & height sampling + raycast
+    {
+        mech2::Scene terrain_scene;
+        mech2::SceneObject mountain;
+        mountain.id = 1;
+        mountain.raw_id = 1;
+        mountain.raw_parent_id = -1;
+        mountain.parent_id = -1;
+        mountain.type = 5; // Terrain quadtree object type (FUN_1000ccc0)
+
+        // Create a 6x6 grid of sloped quads (36 faces > 25 leaf threshold)
+        // Height follows plane y = 0.25 * x + 0.5 * z + 100.0
+        mech2::Mesh grid;
+        const int nx = 6, nz = 6;
+        for (int iz = 0; iz <= nz; ++iz) {
+            for (int ix = 0; ix <= nx; ++ix) {
+                const std::int32_t x = ix * 100;
+                const std::int32_t z = iz * 100;
+                const std::int32_t y = static_cast<std::int32_t>(0.25f * x + 0.5f * z + 100.0f);
+                grid.vertices.push_back(mech2::Vertex{x, y, z, 0, 1, 0, 0, 0});
+            }
+        }
+        for (int iz = 0; iz < nz; ++iz) {
+            for (int ix = 0; ix < nx; ++ix) {
+                const auto v00 = static_cast<std::uint16_t>(iz * (nx + 1) + ix);
+                const auto v10 = static_cast<std::uint16_t>(iz * (nx + 1) + ix + 1);
+                const auto v11 = static_cast<std::uint16_t>((iz + 1) * (nx + 1) + ix + 1);
+                const auto v01 = static_cast<std::uint16_t>((iz + 1) * (nx + 1) + ix);
+                grid.faces.push_back(mkface({v00, v10, v11, v01}));
+            }
+        }
+        mountain.meshes.push_back(std::move(grid));
+        terrain_scene.objects.push_back(std::move(mountain));
+
+        // Add a destructible GT building (intact ID 10, destroyed rubble ID 11, 20 HP)
+        mech2::SceneObject intact_bldg;
+        intact_bldg.id = 10; intact_bldg.raw_id = 10; intact_bldg.parent_id = -1; intact_bldg.raw_parent_id = -1;
+        intact_bldg.type = 0; intact_bldg.flags = 0x400u;
+        mech2::Mesh bmesh;
+        bmesh.vertices = {
+            {-20, 0, -20, 0, 1, 0, 0, 0}, {20, 0, -20, 0, 1, 0, 0, 0},
+            {20, 50, 20, 0, 1, 0, 0, 0}, {-20, 50, 20, 0, 1, 0, 0, 0}
+        };
+        bmesh.faces.push_back(mkface({0, 1, 2, 3}));
+        intact_bldg.meshes.push_back(bmesh);
+        intact_bldg.local = mech2::math::make_transform({}, {250.0f, 0.0f, 250.0f});
+        intact_bldg.world = intact_bldg.local;
+
+        mech2::SceneObject rubble_bldg = intact_bldg;
+        rubble_bldg.id = 11; rubble_bldg.raw_id = 11;
+        rubble_bldg.flags = 0; rubble_bldg.hidden = true; // Hidden until destroyed
+
+        terrain_scene.objects.push_back(intact_bldg);
+        terrain_scene.objects.push_back(rubble_bldg);
+        terrain_scene.ground_targets.push_back(mech2::SceneGroundTarget{10, 11, 10, 11, 20, false});
+
+        mech2::TerrainCollider tc;
+        tc.build_from_scene(terrain_scene);
+        assert(tc.faces().size() == 36);
+        assert(tc.nodes().size() > 1 && "36 faces (> 25) must subdivide quadtree into child quadrants");
+
+        // Sample height at (240, 320): expected y = 0.25*240 + 0.5*320 + 100 = 60 + 160 + 100 = 320
+        const auto h = tc.sample_height(240.0f, 320.0f);
+        assert(h.hit);
+        assert(std::abs(h.ground_y - 320.0f) < 1e-2f);
+        assert(h.normal.y > 0.8f);
+
+        // Raycast straight down from (240, 500, 320): should hit at y = 320 (distance = 180)
+        const auto rc = tc.raycast({240.0f, 500.0f, 320.0f}, {0.0f, -1.0f, 0.0f}, 1000.0f);
+        assert(rc.hit);
+        assert(std::abs(rc.ground_y - 320.0f) < 1e-2f);
+        assert(std::abs(rc.distance - 180.0f) < 1e-2f);
+
+        // Test BuildingCollider push-out and GT destruction state swap
+        mech2::BuildingCollider bc;
+        bc.build_from_scene(terrain_scene);
+        assert(bc.obstacles().size() == 1);
+        assert(bc.obstacles()[0].destructible);
+        assert(bc.obstacles()[0].hit_points == 20.0f);
+
+        // Mech inside building AABB [230..270, 230..270] gets pushed out
+        const auto col = bc.resolve_sphere_collision({232.0f, 10.0f, 250.0f}, 5.0f, {10.0f, 0.0f, 0.0f});
+        assert(col.collided);
+        assert(col.resolved_position.x <= 225.01f);
+        assert(col.resolved_velocity.x < 0.0f); // Reflected velocity
+
+        // Hit building with 25 damage projectile -> destroys building & swaps 0x800 flag to rubble
+        std::int32_t hit_id = -1;
+        const bool hit = bc.apply_projectile_hit(
+            {200.0f, 25.0f, 250.0f}, {300.0f, 25.0f, 250.0f}, 25.0f, &terrain_scene, &hit_id);
+        assert(hit && hit_id == 10);
+        assert(bc.obstacles()[0].destroyed);
+        assert(terrain_scene.ground_targets[0].destroyed);
+        assert(terrain_scene.objects[1].hidden); // Intact building now hidden
+        assert(!terrain_scene.objects[2].hidden); // Rubble mesh now visible
+    }
+
+    // 12. Error handling on truncated payloads
     bool plnt_truncated_caught = false;
     try {
         std::vector<std::uint8_t> truncated(10, 0);
@@ -130,7 +272,7 @@ void test_synthetic_chunks() {
     }
     assert(plnt_truncated_caught);
 
-    std::cout << "All synthetic chunk tests passed successfully.\n";
+    std::cout << "All synthetic chunk & quadtree collision tests passed successfully.\n";
 }
 
 void test_corpus_bwd_terrain(const std::string& prj_path) {
@@ -143,9 +285,17 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
     std::size_t ltbl_count = 0;
     std::size_t ltbl_standard_count = 0;
     std::size_t ltbl_training_count = 0;
+    std::size_t gt_count = 0;
+    std::size_t ptbl_count = 0;
+    std::size_t ftbl_count = 0;
+
+    const mech2::Entry* amy_scn1 = nullptr;
+    const mech2::Entry* prov_wld1 = nullptr;
 
     for (const auto& entry : prj.entries()) {
         if (entry.category == "BWD") {
+            if (entry.filename == "AMY_SCN1.BWD") amy_scn1 = &entry;
+            if (entry.filename == "PROVWLD1.BWD") prov_wld1 = &entry;
             const auto chunks = mech2::parse_bwd(prj.data(entry));
             for (const auto& chunk : chunks) {
                 if (chunk.tag == "PLNT") {
@@ -211,15 +361,67 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
                         ++ltbl_training_count;
                     }
                     ++ltbl_count;
+                } else if (chunk.tag == "GT" && chunk.payload.size() >= 18) {
+                    const auto gt = mech2::decode_gt(chunk.payload);
+                    assert(gt.intact_object_id >= 0 && gt.destroyed_object_id >= -1);
+                    assert(gt.hit_points >= 0);
+                    ++gt_count;
+                } else if (chunk.tag == "PTBL" && chunk.payload.size() >= 64) {
+                    const auto ptbl = mech2::decode_ptbl(chunk.payload);
+                    assert(!ptbl.name.empty());
+                    assert(!ptbl.points.empty());
+                    ++ptbl_count;
+                } else if (chunk.tag == "FTBL" && chunk.payload.size() >= 16) {
+                    const auto ftbl = mech2::decode_ftbl(chunk.payload);
+                    assert(!ftbl.name.empty());
+                    assert(!ftbl.slots.empty());
+                    ++ftbl_count;
                 }
             }
         }
     }
 
+    // Verify TerrainCollider & BuildingCollider on real mission scenes (AMY_SCN1.BWD & PROVWLD1.BWD)
+    assert(amy_scn1 != nullptr && prov_wld1 != nullptr);
+    {
+        auto amy_scene = mech2::load_world_scene(prj, *amy_scn1, 0);
+        assert(!amy_scene.ground_targets.empty() && "AMY_SCN1 includes GT destructible targets");
+        
+
+        mech2::TerrainCollider amy_tc;
+        amy_tc.build_from_scene(amy_scene);
+        assert(!amy_tc.empty() && "AMY_SCN1 must extract object.type == 5 terrain quadtree faces");
+        assert(amy_tc.nodes().size() > 1 && "AMY_SCN1 terrain quadtree must subdivide");
+
+        // Sample height at the centroid of the first terrain face
+        const auto& f0 = amy_tc.faces().front();
+        float cx = 0.0f, cz = 0.0f;
+        for (const auto& v : f0.vertices) {
+            cx += v.x;
+            cz += v.z;
+        }
+        cx /= static_cast<float>(f0.vertices.size());
+        cz /= static_cast<float>(f0.vertices.size());
+        const auto h_sample = amy_tc.sample_height(cx, cz);
+        assert(h_sample.hit && std::isfinite(h_sample.ground_y));
+
+        mech2::BuildingCollider amy_bc;
+        amy_bc.build_from_scene(amy_scene);
+        assert(!amy_bc.obstacles().empty());
+    }
+    {
+        auto prov_scene = mech2::load_world_scene(prj, *prov_wld1, 0);
+        mech2::TerrainCollider prov_tc;
+        prov_tc.build_from_scene(prov_scene);
+        assert(!prov_tc.empty() && "PROVWLD1 must extract object.type == 5 mountain terrain faces");
+        assert(prov_tc.nodes().size() > 1);
+    }
+
     std::cout << "Verified " << plnt_count << " PLNT, " << clim_count << " CLIM, "
               << lite_count << " LITE, " << hrzm_count << " HRZM, "
-              << view_count << " VIEW, " << ltbl_count << " LTBL chunks ("
-              << ltbl_standard_count << " standard, " << ltbl_training_count << " training) "
+              << view_count << " VIEW, " << ltbl_count << " LTBL ("
+              << ltbl_standard_count << " standard, " << ltbl_training_count << " training), "
+              << gt_count << " GT, " << ptbl_count << " PTBL, " << ftbl_count << " FTBL chunks "
               << "across BWD corpus.\n";
 
     assert(plnt_count == 55 && "Corpus must contain exactly 55 PLNT chunks");
@@ -230,6 +432,9 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
     assert(ltbl_count == 55 && "Corpus must contain exactly 55 LTBL chunks");
     assert(ltbl_standard_count == 53 && "Corpus must contain exactly 53 standard LTBL chunks");
     assert(ltbl_training_count == 2 && "Corpus must contain exactly 2 training LTBL chunks");
+    assert(gt_count > 0 && "Corpus must contain GT destructible target chunks");
+    assert(ptbl_count > 0 && "Corpus must contain PTBL path chunks");
+    assert(ftbl_count > 0 && "Corpus must contain FTBL formation chunks");
 }
 
 } // namespace
@@ -248,3 +453,4 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 }
+

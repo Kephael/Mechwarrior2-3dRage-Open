@@ -476,6 +476,7 @@ int run_viewer(const Project& project, const ViewerOptions& options) {
 Geometry build_geometry_from_scene(const Scene& scene) {
     Geometry model;
     for (const auto& object : scene.objects) {
+        if (object.hidden) continue; // Hidden GT rubble object until intact structure is destroyed
         for (const auto& mesh : object.meshes) {
             DisplayMesh display;
             display.vertices.reserve(mesh.vertices.size());
@@ -622,11 +623,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             active_scene_entry = mech_bwd;
         } catch (...) {}
     }
-    if (active_scene.objects.empty()) {
-        try {
-            active_scene = load_world_scene(project, world_entry, options.representation);
-            active_anim = load_scene_animation(project, active_scene);
-        } catch (...) {}
+    Scene world_collision_scene;
+    try {
+        world_collision_scene = load_world_scene(project, world_entry, options.representation);
+        sim.bind_world_scene(&world_collision_scene);
+    } catch (...) {}
+
+    if (active_scene.objects.empty() && !world_collision_scene.objects.empty()) {
+        active_scene = world_collision_scene;
+        active_anim = load_scene_animation(project, active_scene);
     }
     Geometry model;
     if (!active_scene.objects.empty()) {

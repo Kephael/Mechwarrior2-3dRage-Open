@@ -15,6 +15,12 @@
 
 namespace {
 
+mech2::Face mkface(std::vector<std::uint16_t> idx) {
+    mech2::Face f;
+    f.indices = std::move(idx);
+    return f;
+}
+
 void test_simulation_synthetic() {
     mech2::Simulation sim;
 
@@ -236,6 +242,28 @@ void test_simulation_synthetic() {
         assert(sim.mission_manager().is_primary_complete());
         assert(!sim.mission_manager().is_failed());
         assert(sim.mission_manager().is_success());
+    }
+
+    // 8. Terrain heightfield clamping and building collision
+    {
+        mech2::Scene scene;
+        mech2::SceneObject ground;
+        ground.id = 1; ground.raw_id = 1; ground.parent_id = -1; ground.raw_parent_id = -1;
+        ground.type = 5;
+        mech2::Mesh m;
+        m.vertices = {{-1000, 100, -1000, 0, 1, 0, 0, 0}, {1000, 100, -1000, 0, 1, 0, 0, 0},
+                      {1000, 100, 1000, 0, 1, 0, 0, 0}, {-1000, 100, 1000, 0, 1, 0, 0, 0}};
+        m.faces.push_back(mkface({0, 3, 2, 1}));
+        ground.meshes.push_back(m);
+        scene.objects.push_back(ground);
+
+        mech2::Simulation tsim;
+        tsim.init_mech(loadout, physics);
+        tsim.init_environment(planet, climate);
+        tsim.bind_world_scene(&scene);
+        mech2::AnalogControlState c;
+        tsim.step(0.1f, c);
+        assert(std::abs(tsim.state().pos_y - 100.0f) < 0.01f);
     }
 
     std::cout << "test_simulation_synthetic: PASSED\n";
