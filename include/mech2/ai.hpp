@@ -1,0 +1,438 @@
+#pragma once
+
+#include "mech2/assets.hpp"
+#include "mech2/bwd.hpp"
+#include "mech2/gameplay.hpp"
+#include "mech2/math.hpp"
+#include "mech2/mission.hpp"
+#include "mech2/weapons.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mech2 {
+
+#ifndef MECH2_ACTIVE_PROJECTILE_DEFINED
+#define MECH2_ACTIVE_PROJECTILE_DEFINED
+struct ActiveProjectile {
+    std::size_t weapon_id{0};
+    float pos_x{0.0f}, pos_y{0.0f}, pos_z{0.0f};
+    float vel_x{0.0f}, vel_y{0.0f}, vel_z{0.0f};
+    float life_remaining{0.0f}; // seconds
+    float damage{0.0f};
+    bool active{true};
+};
+#endif
+
+// Type aliases matching reverse-engineering nomenclature and codebase types
+using PrjArchive = Project;
+using BwdDocument = std::vector<Chunk>;
+using MekLoadout = MechLoadout;
+using NavPoint = Navpoint;
+
+// ============================================================================
+// 1. AI Decision Tables (.AIT in MW2.PRJ, FUN_10014630 / FUN_100123a0 / FUN_10014290)
+// ============================================================================
+
+// Native AI state codes from MW2.DLL table at VA 0x1017f9f0
+enum class AitNativeStateId : std::uint16_t {
+    Nil      = 0xFFFF, // "nil" (-1)
+    Idle     = 0x0000, // "idl"
+    Avoid    = 0x0001, // "avd"
+    Target   = 0x0002, // "tgt"
+    Attack   = 0x0003, // "atk"
+    Flee     = 0x0004, // "fle"
+    Follow   = 0x0005, // "fol"
+    Recon    = 0x0006, // "rec"
+    Patrol   = 0x0007, // "ptl"
+    Guard    = 0x0008, // "god" (Go Destination / Guard)
+    Restart  = 0x000A, // "res"
+    Shutdown = 0x000B, // "shu"
+    Dead     = 0x000C  // "ded"
+};
+
+// 12-byte transition rule (6 x uint16_t) evaluated in FUN_100123a0 / FUN_10012520
+struct AitStateRule {
+    std::uint16_t condition_type{0};
+    std::uint16_t sub_condition{0};
+    std::int16_t param0{0};
+    std::int16_t param1{0};
+    std::int16_t next_ait_index{-1};
+    std::uint16_t next_state_id{0};
+};
+
+// 4-byte state header entry (state_id, rule_count) + associated 12-byte rules
+struct AitStateBlock {
+    std::uint16_t state_id{0};
+    std::uint16_t rule_count{0};
+    std::vector<AitStateRule> rules;
+};
+
+struct AitTable {
+    std::string name;
+    std::uint16_t id{0};
+    std::uint16_t state_count{0};
+    std::vector<AitStateBlock> states;
+    // Some shipped .AIT files (FDEFEND, FDESTROY, FRECON, LDEFEND, LDESTROY)
+    // retain unreferenced 12-byte rules from the fixed compiler buffer after the
+    // active state rules; we parse both the active state rules and trailing rules
+    // so that 2 + state_count * 4 + total_rules_in_file * 12 == raw_byte_size.
+    std::vector<AitStateRule> trailing_rules;
+    std::vector<std::uint8_t> trailing_slack;
+    std::size_t raw_byte_size{0};
+
+    [[nodiscard]] std::size_t active_rule_count() const noexcept {
+        std::size_t total = 0;
+        for (const auto& s : states) {
+            total += s.rules.size();
+        }
+        return total;
+    }
+
+    [[nodiscard]] std::size_t total_rule_count() const noexcept {
+        return active_rule_count() + trailing_rules.size();
+    }
+
+    [[nodiscard]] std::size_t active_byte_size() const noexcept {
+        return 2 + static_cast<std::size_t>(state_count) * 4 + active_rule_count() * 12;
+    }
+
+    [[nodiscard]] const AitStateBlock* find_state(std::uint16_t state_id) const noexcept;
+};
+
+AitTable parse_ait_table(std::span<const std::byte> data, std::string name = "");
+AitTable parse_ait_table(std::span<const std::uint8_t> data, std::string name = "");
+std::vector<AitTable> load_all_ait_tables(const PrjArchive& archive);
+
+// ============================================================================
+// 2. BWD Scene Task (TSK) Chunk Parser & Executor (VA 0x1018e928, FUN_1003c320)
+// ============================================================================
+
+enum class SceneTaskType : std::uint16_t {
+    EulerRotation         = 0, // FUN_1000ef60: "<obj_id>;<rx>,<ry>,<rz>,<period_sec>"
+    RepresentationCycling = 1, // FUN_1000edc0: "<obj_id>;<rep0>,<rep1>,..."
+    CircularOrbitSweep    = 2, // FUN_1000f130: "<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"
+    KeyframeAnimation     = 3, // FUN_1000e5b0: "<obj_id>;<anim_id>,<flags>,<track_idx>"
+    PositionalSound       = 4, // FUN_1000f370: "<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"
+    SplinePathFollower    = 5  // FUN_1000f4f0: "<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"
+};
+
+enum class SplineLoopMode : std::uint8_t {
+    OneShot = 0, // "oneshot"
+    Loop    = 1, // "loop"
+    Repeat  = 2  // "repeat"
+};
+
+struct SceneTask {
+    SceneTaskType type{SceneTaskType::EulerRotation};
+    std::uint16_t param1{0}; // frame delay / period parameter
+    std::uint16_t param2{0}; // secondary flags
+    std::int32_t object_id{0};
+    std::string raw_descriptor;
+
+    // Type 0: Continuous Euler rotation
+    math::Vec3 rotation_degrees{};
+    float period_seconds{0.0f};
+
+    // Type 1: Representation / frame cycling (up to 16 int16 IDs)
+    std::vector<std::int16_t> representation_ids;
+
+    // Type 2: Circular orbit / turret sweep
+    float orbit_radius{0.0f};
+    std::int32_t orbit_flag1{0};
+    std::int32_t orbit_flag2{0};
+
+    // Type 3: Keyframe animation track playback
+    std::int32_t anim_id{0};
+    std::int32_t anim_flags{0};
+    std::int32_t track_index{0};
+
+    // Type 4: 3D positional sound emitter
+    float max_sound_distance{0.0f};
+    std::string sound_name;
+    bool sound_loop{false};
+
+    // Type 5: Spline path follower
+    SplineLoopMode spline_loop_mode{SplineLoopMode::OneShot};
+    bool spline_rotate{false};
+    std::string path_name;
+};
+
+SceneTask parse_tsk_chunk(std::span<const std::byte> payload);
+SceneTask parse_tsk_chunk(std::span<const std::uint8_t> payload);
+std::vector<SceneTask> extract_bwd_scene_tasks(const BwdDocument& chunks);
+std::vector<SceneTask> extract_bwd_scene_tasks(std::span<const std::uint8_t> bwd_bytes);
+
+struct SceneObjectTaskState {
+    std::int32_t object_id{0};
+    math::Vec3 position{};
+    math::Vec3 euler_angles_deg{};
+    std::int16_t active_representation{0};
+    float orbit_angle_deg{0.0f};
+    float tangential_speed{0.0f};
+    float keyframe_cursor{0.0f};
+    bool keyframe_is_angular{false};
+    float spline_progress{0.0f};
+    bool spline_finished{false};
+};
+
+struct ActiveSoundCue3d {
+    std::int32_t object_id{0};
+    std::string sound_name;
+    float max_distance{0.0f};
+    float current_distance{0.0f};
+    float attenuated_volume{0.0f}; // 0.0 .. 1.0 (FUN_10031ac0 linear attenuation)
+    bool loop{false};
+};
+
+class SceneTaskRunner {
+public:
+    static constexpr float kTicksPerSecond = 181.0f; // 181.0f ticks/sec in FUN_1000ef60
+
+    void load_tasks(std::vector<SceneTask> tasks);
+    void add_task(SceneTask task);
+    void set_object_base_position(std::int32_t object_id, math::Vec3 pos);
+
+    // Advances all registered scene tasks by dt_seconds and evaluates 3D sound attenuation
+    void step(float dt_seconds, math::Vec3 listener_pos = {});
+
+    [[nodiscard]] const std::vector<SceneTask>& tasks() const noexcept { return tasks_; }
+    [[nodiscard]] const SceneObjectTaskState* find_object_state(std::int32_t object_id) const noexcept;
+    [[nodiscard]] const std::vector<SceneObjectTaskState>& object_states() const noexcept { return object_states_; }
+    [[nodiscard]] const std::vector<ActiveSoundCue3d>& sound_cues() const noexcept { return sound_cues_; }
+
+private:
+    SceneObjectTaskState& get_or_create_state(std::int32_t object_id);
+
+    std::vector<SceneTask> tasks_;
+    std::vector<float> task_timers_;
+    std::vector<SceneObjectTaskState> object_states_;
+    std::vector<ActiveSoundCue3d> sound_cues_;
+};
+
+// ============================================================================
+// 3. 3D Ray-AABB Hit Detection (FUN_1000da80, FUN_1000b9a0, FUN_1000dc90)
+//    & BattleTech 11-Zone Armor / 8-Zone Internal Structure Damage Model
+// ============================================================================
+
+struct Aabb3d {
+    math::Vec3 min{};
+    math::Vec3 max{};
+
+    [[nodiscard]] math::Vec3 center() const noexcept {
+        return {
+            0.5f * (min.x + max.x),
+            0.5f * (min.y + max.y),
+            0.5f * (min.z + max.z)
+        };
+    }
+
+    [[nodiscard]] math::Vec3 extents() const noexcept {
+        return {
+            0.5f * (max.x - min.x),
+            0.5f * (max.y - min.y),
+            0.5f * (max.z - min.z)
+        };
+    }
+};
+
+struct Ray3d {
+    math::Vec3 origin{};
+    math::Vec3 direction{}; // need not be normalized; max_distance scales along direction if unit
+    float max_distance{1.0e6f};
+};
+
+struct RayHitResult {
+    bool hit{false};
+    float distance{0.0f};
+    math::Vec3 point{};
+    math::Vec3 normal{};
+    int hit_axis{0}; // 0 = X, 1 = Y, 2 = Z (matches %edi in FUN_1000da80)
+};
+
+// Matches FUN_1000da80 + FUN_1000b9a0 3-axis slab intersection
+[[nodiscard]] RayHitResult intersect_ray_aabb(const Ray3d& ray, const Aabb3d& box) noexcept;
+
+// Matches FUN_1000dc90 2D horizontal (XZ plane) point-in-AABB containment test
+[[nodiscard]] bool point_in_aabb_xz(math::Vec3 point, const Aabb3d& box) noexcept;
+
+// 11 BattleTech Armor Zones matching MechLoadout::armor in include/mech2/weapons.hpp:
+// 0=HD, 1=CT, 2=CTR, 3=LT, 4=LTR, 5=RT, 6=RTR, 7=LA, 8=RA, 9=LL, 10=RL
+enum class ArmorZone : std::uint8_t {
+    Head             = 0,
+    CenterTorso      = 1,
+    CenterTorsoRear  = 2,
+    LeftTorso        = 3,
+    LeftTorsoRear    = 4,
+    RightTorso       = 5,
+    RightTorsoRear   = 6,
+    LeftArm          = 7,
+    RightArm         = 8,
+    LeftLeg          = 9,
+    RightLeg         = 10
+};
+
+// 8 BattleTech Internal Structure Zones matching MechLoadout::internal_structure:
+// 0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL
+enum class StructureZone : std::uint8_t {
+    Head        = 0,
+    CenterTorso = 1,
+    LeftTorso   = 2,
+    RightTorso  = 3,
+    LeftArm     = 4,
+    RightArm    = 5,
+    LeftLeg     = 6,
+    RightLeg    = 7
+};
+
+[[nodiscard]] StructureZone armor_to_structure_zone(ArmorZone az) noexcept;
+
+struct DamageApplicationResult {
+    ArmorZone armor_zone{ArmorZone::CenterTorso};
+    StructureZone structure_zone{StructureZone::CenterTorso};
+    float armor_damage_applied{0.0f};
+    float structure_damage_applied{0.0f};
+    bool zone_destroyed{false};
+    bool mech_destroyed{false};
+};
+
+class MechHealthState {
+public:
+    MechHealthState();
+    explicit MechHealthState(const MekLoadout& loadout);
+
+    void init_from_loadout(const MekLoadout& loadout);
+
+    // Resolves which of the 11 armor zones was struck given world hit point,
+    // incoming ray direction, mech world AABB, and mech heading in degrees.
+    [[nodiscard]] ArmorZone resolve_hit_zone(math::Vec3 hit_point,
+                                             math::Vec3 incoming_dir,
+                                             const Aabb3d& mech_box,
+                                             float mech_heading_deg) const noexcept;
+
+    // Applies damage to the specified armor zone, overflowing excess into internal structure.
+    DamageApplicationResult apply_damage(ArmorZone zone, float damage) noexcept;
+
+    [[nodiscard]] float armor(ArmorZone zone) const noexcept {
+        return armor_[static_cast<std::size_t>(zone)];
+    }
+    [[nodiscard]] float structure(StructureZone zone) const noexcept {
+        return internal_structure_[static_cast<std::size_t>(zone)];
+    }
+    [[nodiscard]] bool is_zone_destroyed(StructureZone zone) const noexcept {
+        return zone_destroyed_[static_cast<std::size_t>(zone)];
+    }
+    [[nodiscard]] bool is_destroyed() const noexcept;
+    [[nodiscard]] float total_armor_remaining() const noexcept;
+    [[nodiscard]] float total_structure_remaining() const noexcept;
+    [[nodiscard]] float health_fraction() const noexcept;
+
+private:
+    std::array<float, 11> armor_{};
+    std::array<float, 8> internal_structure_{};
+    std::array<bool, 8> zone_destroyed_{};
+    float initial_total_health_{1.0f};
+};
+
+// ============================================================================
+// 4. NPC Mech AI Controller (AiBehaviorState, NpcMechUnit, AiManager)
+// ============================================================================
+
+enum class AiBehaviorState : std::uint8_t {
+    Idle    = 0,
+    Patrol  = 1,
+    Defend  = 2,
+    Attack  = 3,
+    Evade   = 4, // Retreat / FLEAVE.AIT when heavily damaged
+    Dead    = 5
+};
+
+struct InitRecord {
+    float x{0.0f};
+    float y{0.0f};
+    float z{0.0f};
+    std::uint16_t unit_type{0};
+    std::uint16_t group_id{0};
+    std::string config_str;
+};
+
+struct NpcMechUnit {
+    std::uint32_t unit_id{0};
+    InitRecord spawn_record{};
+    math::Vec3 position{};
+    float heading_deg{0.0f};
+    float torso_twist_deg{0.0f};
+    float current_speed{0.0f};
+    float max_speed{64.8f};     // m/s
+    float turn_rate_deg{60.0f}; // deg/s
+
+    MekLoadout loadout{};
+    MechHealthState health{};
+    std::vector<float> weapon_cooldowns;
+
+    AiBehaviorState behavior{AiBehaviorState::Idle};
+    std::size_t active_ait_index{0};
+    std::uint16_t native_state_id{0}; // matches AitStateBlock::state_id
+    std::size_t current_navpoint_index{0};
+    math::Vec3 defend_center{};
+    float defend_radius{300.0f};
+
+    [[nodiscard]] Aabb3d world_aabb() const noexcept {
+        // Standard BattleTech Mech bounding box (~12m tall, 6m wide/deep)
+        return Aabb3d{
+            {position.x - 3.0f, position.y, position.z - 3.0f},
+            {position.x + 3.0f, position.y + 12.0f, position.z + 3.0f}
+        };
+    }
+
+    [[nodiscard]] bool is_alive() const noexcept {
+        return !health.is_destroyed() && behavior != AiBehaviorState::Dead;
+    }
+};
+
+class AiManager {
+public:
+    void set_ait_tables(std::vector<AitTable> tables);
+    void set_navpoints(std::vector<NavPoint> navpoints);
+
+    std::size_t spawn_unit(const InitRecord& record,
+                           const MekLoadout& loadout,
+                           AiBehaviorState initial_behavior = AiBehaviorState::Idle,
+                           std::size_t ait_index = 0);
+
+    // Steps all NPC mechs forward by dt_seconds, evaluating AIT state rules,
+    // steering/moving, and firing cooled-down weapons at player_pos.
+    void step(float dt_seconds, math::Vec3 player_pos);
+
+    // Evaluates a weapon ray against all living NPC mechs and applies damage to the closest hit.
+    std::optional<DamageApplicationResult> resolve_ray_attack(
+        const Ray3d& ray,
+        float damage,
+        std::uint32_t* out_hit_unit_id = nullptr);
+
+    // Evaluates active projectiles against all living NPC mech AABBs.
+    std::size_t resolve_projectiles(std::vector<ActiveProjectile>& projectiles);
+
+    [[nodiscard]] std::vector<NpcMechUnit>& units() noexcept { return units_; }
+    [[nodiscard]] const std::vector<NpcMechUnit>& units() const noexcept { return units_; }
+    [[nodiscard]] const std::vector<ActiveProjectile>& npc_projectiles() const noexcept {
+        return npc_projectiles_;
+    }
+    [[nodiscard]] const std::vector<AitTable>& ait_tables() const noexcept { return ait_tables_; }
+
+private:
+    void evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player);
+
+    std::vector<AitTable> ait_tables_;
+    std::vector<NavPoint> navpoints_;
+    std::vector<NpcMechUnit> units_;
+    std::vector<ActiveProjectile> npc_projectiles_;
+};
+
+} // namespace mech2

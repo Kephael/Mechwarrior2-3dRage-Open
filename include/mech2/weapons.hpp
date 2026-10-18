@@ -1,0 +1,61 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mech2 {
+
+enum class WeaponType : std::uint8_t {
+    Energy,
+    Ballistic,
+    Missile
+};
+
+struct WeaponDef {
+    std::string name;
+    WeaponType type{WeaponType::Energy};
+    float damage{0.0f};
+    float heat{0.0f};
+    float recycle_time{0.0f}; // seconds
+    float velocity{0.0f};     // projectile speed (0 for hitscan beam)
+    std::int32_t min_range{0};
+    std::int32_t short_range{0};
+    std::int32_t med_range{0};
+    std::int32_t long_range{0};
+    std::int32_t ammo_per_ton{0};
+    float tonnage{0.0f};
+    std::int32_t critical_slots{0};
+};
+
+struct WeaponHardpoint {
+    std::int32_t weapon_id{0};
+    std::int32_t location{0}; // 0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL
+    std::int32_t ammo_count{0};
+    std::int32_t weapon_group{0}; // 1..5
+};
+
+struct MechLoadout {
+    std::int32_t tonnage{0};
+    std::int32_t walk_mp{0};
+    std::int32_t jump_jets{0};
+    std::int32_t heat_sinks{0};
+    std::int32_t engine_rating{0};
+    // Armor per zone (11 BattleTech zones: HD, CT, CTR, LT, LTR, RT, RTR, LA, RA, LL, RL)
+    std::array<std::int32_t, 11> armor{};
+    // Internal structure points per zone (0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL)
+    std::array<std::int32_t, 8> internal_structure{};
+    std::vector<WeaponHardpoint> weapons;
+};
+
+// Returns standard weapon catalog dictionary indexed by weapon ID (0..30 matching MW2.DLL)
+const std::vector<WeaponDef>& get_standard_weapon_catalog();
+const WeaponDef* find_weapon_by_id(std::size_t weapon_id);
+const WeaponDef* find_weapon_by_name(std::string_view name);
+
+// Decodes a 394..514 byte .MEK asset payload
+MechLoadout decode_mek(std::span<const std::uint8_t> data);
+
+} // namespace mech2

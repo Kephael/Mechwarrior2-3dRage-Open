@@ -1,0 +1,577 @@
+#include "mech2/assets.hpp"
+#include "mech2/core.hpp"
+#include "mech2/bwd.hpp"
+#include "mech2/scene.hpp"
+#include "mech2/sim.hpp"
+#include "mech2/textures.hpp"
+#ifdef MECH2_HAS_VIEWER
+#include "mech2/viewer.hpp"
+#endif
+
+#include <algorithm>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iomanip>
+#include <limits>
+#include <map>
+#include <span>
+#include <stdexcept>
+#include <string>
+
+namespace {
+using Bytes = std::span<const std::uint8_t>;
+
+std::string upper(std::string text) {
+    for (auto& c : text) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    return text;
+}
+
+std::uint32_t number(std::string_view text) {
+    std::uint32_t value{};
+    int base = 10;
+    if (text.starts_with("0x") || text.starts_with("0X")) { text.remove_prefix(2); base = 16; }
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value, base);
+    if (text.empty() || result.ec != std::errc{} || result.ptr != text.data() + text.size())
+        throw std::runtime_error("invalid unsigned integer");
+    return value;
+}
+
+std::uint16_t u16(Bytes data, std::size_t offset) {
+    if (offset > data.size() || data.size() - offset < 2) throw std::runtime_error("short image header");
+    return static_cast<std::uint16_t>(data[offset] | (std::uint16_t(data[offset+1]) << 8));
+}
+
+const mech2::Entry& select(const mech2::Project& project, const std::string& query) {
+    const auto colon = query.find(':');
+    const auto key = upper(query);
+    const mech2::Entry* match = nullptr;
+    for (const auto& entry : project.entries()) {
+        const bool matches = colon == std::string::npos
+            ? upper(entry.filename) == key
+            : upper(entry.category) == key.substr(0, colon) && entry.id == number(key.substr(colon+1));
+        if (matches) {
+            if (match) throw std::runtime_error("ambiguous filename; use CATEGORY:ID");
+            match = &entry;
+        }
+    }
+    if (!match) throw std::runtime_error("resource not found: " + query);
+    return *match;
+}
+
+std::ofstream output_file(const std::filesystem::path& path) {
+    if (std::filesystem::exists(path)) throw std::runtime_error("output already exists: " + path.string());
+    std::ofstream out(path, std::ios::binary);
+    if (!out) throw std::runtime_error("cannot create output: " + path.string());
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    return out;
+}
+
+void record(const mech2::Entry& entry) {
+    std::cout << entry.category << ':' << entry.id << '\t' << entry.filename << '\t'
+              << entry.payload_size << '\t' << entry.offset << '\n';
+}
+
+void validate_image(const mech2::Entry& entry, Bytes data) {
+    if (entry.filename.ends_with(".555")) {
+        const auto width = u16(data,0), height = u16(data,2);
+        if (width == 0 || height == 0 || data.size() != 4ull + 2ull*width*height)
+            throw std::runtime_error("RGB555 image dimensions/length mismatch");
+    }
+    if (entry.filename.ends_with(".COL")) {
+        if (data.size() != 768 || std::any_of(data.begin(),data.end(),[](auto v) { return v > 63; }))
+            throw std::runtime_error("unsupported palette layout");
+    }
+}
+
+void validate(const mech2::Project& project) {
+    std::size_t bwds=0, wtbs=0, meshes=0, vertices=0, faces=0, images=0, palettes=0;
+    std::size_t aits=0, shps=0, fonts=0, tabls=0, lumas=0, xycs=0, texts=0, ntxts=0, mtabs=0, disps=0, tsks=0;
+    for (const auto& entry : project.entries()) {
+        try {
+            const auto data = project.data(entry);
+            if (entry.category == "BWD") {
+                const auto chunks = mech2::parse_bwd(data);
+                tsks += mech2::extract_bwd_scene_tasks(chunks).size();
+                ++bwds;
+            }
+            if (entry.category == "POLY") {
+                for (const auto& mesh : mech2::parse_wtb(data)) {
+                    ++meshes; vertices += mesh.vertices.size(); faces += mesh.faces.size();
+                }
+                ++wtbs;
+            }
+            if (entry.category == "AIT") { (void)mech2::parse_ait_table(data, entry.filename); ++aits; }
+            if (entry.category == "SHP") { (void)mech2::parse_vfx_shape_table(data, entry.filename); ++shps; }
+            if (entry.category == "FONT") { (void)mech2::parse_vfx_font(data, entry.filename); ++fonts; }
+            if (entry.category == "TABL") { (void)mech2::parse_tabl_directory(data); ++tabls; }
+            if (entry.category == "LUMA") { (void)mech2::parse_luma_table(data, entry.filename); ++lumas; }
+            if (entry.category == "XYC") { (void)mech2::parse_xyc_table(data, entry.filename); ++xycs; }
+            if (entry.category == "TEXT") { (void)mech2::decode_xxt_text(data); ++texts; }
+            if (entry.category == "NTXT") { (void)mech2::parse_ntxt_lines(data); ++ntxts; }
+            if (entry.category == "MTAB") { (void)mech2::parse_mtab_table(data); ++mtabs; }
+            if (entry.category == "DISP") { (void)mech2::inspect_disp_module(data, entry.filename); ++disps; }
+            validate_image(entry,data);
+            images += entry.filename.ends_with(".555");
+            palettes += entry.filename.ends_with(".COL");
+        } catch (const std::exception& error) {
+            throw std::runtime_error(entry.category + ':' + std::to_string(entry.id) + ' ' + entry.filename + ": " + error.what());
+        }
+    }
+    std::cout << "Validated " << project.entries().size() << " archive entries across all 21 categories\n"
+              << wtbs << " WTB resources; " << meshes << " meshes; " << vertices
+              << " vertices; " << faces << " faces\n"
+              << bwds << " BWD resources (" << tsks << " TSK scene tasks); " << images << " RGB555 images; " << palettes << " palettes\n"
+              << aits << " AIT tables; " << shps << " SHP shape tables; " << fonts << " FONT bitmaps; "
+              << tabls << " TABL directories; " << lumas << " LUMA tables; " << xycs << " XYC layouts; "
+              << texts << " TEXT strings; " << ntxts << " NTXT lists; " << mtabs << " MTAB tables; " << disps << " DISP modules\n";
+}
+
+void export_obj(const mech2::Project& project, const mech2::Entry& entry, const std::filesystem::path& path) {
+    const auto meshes = mech2::parse_wtb(project.data(entry));
+    auto out = output_file(path);
+    out << "# Recovered WTBO coordinates; original integer units. No inferred transforms/materials.\n";
+    std::size_t base=1, object=0;
+    for (const auto& mesh : meshes) {
+        out << "o mesh_" << object++ << '\n';
+        for (const auto& v : mesh.vertices) out << "v " << v.x << ' ' << v.y << ' ' << v.z << '\n';
+        for (const auto& face : mesh.faces) {
+            out << 'f';
+            for (const auto index : face.indices) out << ' ' << base+index;
+            out << '\n';
+        }
+        base += mesh.vertices.size();
+    }
+    out.close();
+}
+
+void export_texture(const mech2::Project& project, const mech2::Entry& entry, const std::filesystem::path& path) {
+    if (!entry.filename.ends_with(".555")) throw std::runtime_error("texture requires a .555 resource");
+    const auto image = mech2::decode_cel(project.data(entry));
+    auto out=output_file(path);
+    out << "P6\n" << image.width << ' ' << image.height << "\n255\n";
+    for (const auto& pixel : image.pixels) {
+        out.put(static_cast<char>(pixel.r));
+        out.put(static_cast<char>(pixel.g));
+        out.put(static_cast<char>(pixel.b));
+    }
+    out.close();
+}
+
+void export_palette(const mech2::Project& project, const mech2::Entry& entry, const std::filesystem::path& path) {
+    if (!entry.filename.ends_with(".COL")) throw std::runtime_error("palette requires a .COL resource");
+    const auto palette = mech2::decode_pal(project.data(entry));
+    auto out=output_file(path);
+    out << "P6\n256 256\n255\n";
+    for (int y = 0; y < 256; ++y) {
+        const int row = y / 16;
+        for (int x = 0; x < 256; ++x) {
+            const int col = x / 16;
+            const auto& c = palette.colors[static_cast<std::size_t>(row * 16 + col)];
+            out.put(static_cast<char>(c.r));
+            out.put(static_cast<char>(c.g));
+            out.put(static_cast<char>(c.b));
+        }
+    }
+    out.close();
+}
+
+void export_mipmap(const mech2::Project& project, const mech2::Entry& entry, const std::filesystem::path& path) {
+    if (!entry.filename.ends_with(".555")) throw std::runtime_error("mipmap requires a .555 resource");
+    const auto data=project.data(entry);
+    validate_image(entry,data);
+    const auto width=u16(data,0);
+    if (width!=u16(data,2)) throw std::runtime_error("original mipmap routine requires a square image");
+    std::vector<std::uint16_t> pixels;
+    pixels.reserve((data.size()-4)/2);
+    for(std::size_t i=4;i<data.size();i+=2) pixels.push_back(u16(data,i));
+    const auto result=mech2::downsample_555(pixels,width);
+    auto out=output_file(path);
+    const auto put=[&](std::uint16_t value) { out.put(static_cast<char>(value&255)); out.put(static_cast<char>(value>>8)); };
+    put(width/2); put(width/2);
+    for(const auto pixel:result) put(pixel);
+    out.close();
+}
+
+std::uint32_t numeric_option(int argc,char** argv,int begin,std::string_view option) {
+    if(argc==begin) return 0;
+    if(argc!=begin+2 || std::string_view(argv[begin])!=option)
+        throw std::runtime_error("expected "+std::string(option)+" followed by a number");
+    return number(argv[begin+1]);
+}
+
+void scene_info(const mech2::Scene& scene,std::size_t representation) {
+    std::size_t meshes=0,vertices=0,faces=0,textured=0;
+    std::map<std::uint16_t,std::size_t> modes;
+    for(const auto& object:scene.objects) for(const auto& mesh:object.meshes) {
+        ++meshes;vertices+=mesh.vertices.size();faces+=mesh.faces.size();
+        for(const auto& f:mesh.faces) {
+            ++modes[f.render_mode()];
+            if(f.is_textured()) ++textured;
+        }
+    }
+    std::cout << "Representation " << representation << " of " << scene.representation_count
+              << "; " << scene.objects.size() << " objects; " << meshes << " meshes; "
+              << vertices << " vertices; " << faces << " faces (" << textured << " textured)\n"
+              << "Render modes:";
+    for(const auto& [mode,count]:modes) std::cout << " mode_" << mode << ':' << count;
+    std::cout << "\nObject\tParent\tMesh\tWorld X\tWorld Y\tWorld Z\n";
+    for(const auto& object:scene.objects) {
+        const auto position=object.world.translation;
+        std::cout << object.id << '\t' << object.parent_id << '\t' << object.mesh_name << '\t'
+                  << position.x << '\t' << position.y << '\t' << position.z << '\n';
+    }
+    for(const auto& limitation:scene.limitations) std::cerr << limitation << '\n';
+}
+
+void export_scene_obj(const mech2::Scene& scene,const std::filesystem::path& path) {
+    auto out=output_file(path);
+    out << "# Static BWD object hierarchy; recovered scales and affine transforms.\n"
+        << std::setprecision(9);
+    std::size_t base=1,part=0;
+    for(const auto& object:scene.objects) for(const auto& mesh:object.meshes) {
+        out << "o object_" << object.id << "_part_" << part++ << '\n';
+        for(const auto& v:mesh.vertices) {
+            const auto point=object.world.apply({static_cast<float>(v.x)*object.scale.x,
+                static_cast<float>(v.y)*object.scale.y,static_cast<float>(v.z)*object.scale.z});
+            out << "v " << point.x << ' ' << point.y << ' ' << point.z << '\n';
+            out << "vn " << v.normal_x << ' ' << v.normal_y << ' ' << v.normal_z << '\n';
+            out << "vt " << v.u << ' ' << v.v << '\n';
+        }
+        for(const auto& face:mesh.faces) {
+            out << 'f';
+            for(const auto index:face.indices) {
+                const auto idx=base+index;
+                out << ' ' << idx << '/' << idx << '/' << idx;
+            }
+            out << '\n';
+        }
+        base+=mesh.vertices.size();
+    }
+    out.close();
+    for(const auto& limitation:scene.limitations) std::cerr << limitation << '\n';
+}
+
+void texture_table_info(const mech2::Project& project,const mech2::TextureTable& table) {
+    std::cout << table.group_count() << " image groups; " << table.binding_count() << " bindings\n"
+              << "Binding\tGroup\tFrame\tPeriod\tMode\tCEL\tFilename\n";
+    for(std::size_t id=0;id<mech2::TextureTable::capacity;++id) {
+        const auto& binding=table.binding(static_cast<int>(id));
+        if(binding.group<0) continue;
+        const auto image=table.image_id(static_cast<int>(id));
+        std::string filename;
+        if(image) for(const auto& entry:project.entries())
+            if(entry.category=="CEL" && entry.id==*image) {filename=entry.filename;break;}
+        std::cout << id << '\t' << binding.group << '\t' << binding.frame << '\t'
+                  << binding.period << '\t' << binding.mode << '\t';
+        if(image) std::cout << *image;
+        std::cout << '\t' << filename << '\n';
+    }
+}
+
+void run_sim(const mech2::Project& project, const std::string& bwd_name, const std::string& mek_name, int ticks, bool fire,
+             const std::optional<std::filesystem::path>& hud_ppm = std::nullopt) {
+    const auto& bwd_entry = select(project, bwd_name);
+    const auto& mek_entry = select(project, mek_name);
+
+    const auto chunks = mech2::parse_bwd(project.data(bwd_entry));
+    const auto loadout = mech2::decode_mek(project.data(mek_entry));
+
+    mech2::PlanetEnvironment planet;
+    mech2::ClimateEnvironment climate;
+    mech2::MissionInit mission_init;
+    std::vector<mech2::MissionObjective> objectives;
+
+    for (const auto& c : chunks) {
+        if (c.tag == "PLNT") planet = mech2::decode_plnt(c.payload);
+        else if (c.tag == "CLIM") climate = mech2::decode_clim(c.payload);
+        else if (c.tag == "INIT") mission_init = mech2::decode_init(c.payload);
+        else if (c.tag == "OBJL") objectives.push_back(mech2::decode_objl(c.payload));
+    }
+
+    mech2::Simulation sim;
+    mech2::MechPhysics physics;
+    physics.max_forward_speed = static_cast<std::int32_t>(loadout.walk_mp * 5);
+    physics.max_reverse_speed = static_cast<std::int32_t>(physics.max_forward_speed / 2);
+    physics.turn_rate = 30;
+    physics.torso_twist_limit_deg = 90.0;
+    physics.torso_twist_rate = 45;
+
+    sim.init_mech(loadout, physics);
+    sim.init_environment(planet, climate);
+    sim.mission_manager().init(mission_init);
+    for (const auto& obj : objectives) {
+        sim.mission_manager().add_objective(obj);
+    }
+
+    // Load AIT tables and BWD scene tasks
+    sim.ai_manager().set_ait_tables(mech2::load_all_ait_tables(project));
+    sim.task_runner().load_tasks(mech2::extract_bwd_scene_tasks(chunks));
+
+    std::cout << "Loaded Mech: " << mek_entry.filename << " (" << loadout.tonnage << " tons, "
+              << loadout.weapons.size() << " weapons, " << loadout.heat_sinks << " heat sinks)\n"
+              << "Loaded World: " << bwd_entry.filename << " (Gravity=" << planet.gravity
+              << " G, Temp=" << climate.ambient_temperature << " C, Objectives=" << objectives.size()
+              << ", SceneTasks=" << sim.task_runner().tasks().size()
+              << ", AIT=" << sim.ai_manager().ait_tables().size() << ")\n";
+
+    mech2::AnalogControlState controls;
+    controls.throttle = 0.5f;
+    controls.rudder = 0.1f;
+    controls.fire_primary = fire;
+
+    constexpr float dt = 0.05f;
+    for (int t = 0; t < ticks; ++t) {
+        sim.step(dt, controls);
+    }
+
+    if (hud_ppm) {
+        std::optional<mech2::VfxFont> font;
+        for (const auto& e : project.entries()) {
+            if (upper(e.filename) == "BASE6X7.FNT") {
+                font = mech2::parse_vfx_font(project.data(e), e.filename);
+                break;
+            }
+        }
+        const int w = 640, h = 480;
+        std::vector<std::uint8_t> rgb(static_cast<std::size_t>(w * h * 3), 12);
+        const auto hud_state = sim.build_hud_state(font ? &(*font) : nullptr);
+        mech2::render_hud_overlay(rgb, w, h, hud_state);
+        auto out = output_file(*hud_ppm);
+        out << "P6\n" << w << ' ' << h << "\n255\n";
+        out.write(reinterpret_cast<const char*>(rgb.data()), static_cast<std::streamsize>(rgb.size()));
+        out.close();
+    }
+
+    const auto& s = sim.state();
+    std::cout << "Simulation after " << ticks << " ticks (" << ticks * dt << " s):\n"
+              << "  Position: (" << s.pos_x << ", " << s.pos_y << ", " << s.pos_z << ")\n"
+              << "  Speed: " << s.current_speed << " m/s (Heading: " << s.heading_deg << " deg)\n"
+              << "  Torso Twist: " << s.torso_twist_deg << " deg\n"
+              << "  Heat: " << s.current_heat << " / " << s.max_heat << (s.shutdown ? " [SHUTDOWN]" : "") << "\n"
+              << "  Armor Remaining: " << sim.player_health().total_armor_remaining() << "\n"
+              << "  Active Projectiles: " << s.projectiles.size() << "\n"
+              << "  Mission Time Remaining: " << sim.mission_manager().time_remaining() << " s\n"
+              << "  Mission Status: " << (sim.mission_manager().is_success() ? "SUCCESS" : (sim.mission_manager().is_failed() ? "FAILED" : "IN_PROGRESS")) << '\n';
+}
+
+void usage() {
+    std::cout << "MechWarrior 2 ATI binary reconstruction tools (not yet a playable game)\n"
+              << "  mech2 info <MW2.PRJ>\n"
+              << "  mech2 list <MW2.PRJ> [filename substring]\n"
+              << "  mech2 validate <MW2.PRJ>\n"
+              << "  mech2 inspect <MW2.PRJ> <filename|CATEGORY:ID>\n"
+              << "  mech2 extract <MW2.PRJ> <resource> <output>\n"
+              << "  mech2 obj <MW2.PRJ> <resource> <output.obj>\n"
+              << "  mech2 texture <MW2.PRJ> <resource.555> <output.ppm>\n"
+              << "  mech2 palette <MW2.PRJ> <resource.COL> <output.ppm>\n"
+              << "  mech2 mipmap <MW2.PRJ> <resource.555> <output.555>\n"
+              << "  mech2 view <MW2.PRJ> [filename.wtb] [--screenshot output.bmp] [--wireframe] [--mode N] [--hud]\n"
+              << "  mech2 scene <MW2.PRJ> <resource.BWD> [--representation N]\n"
+              << "  mech2 view-scene <MW2.PRJ> <resource.BWD> [--representation N] [--screenshot output.bmp] [--wireframe] [--mode N] [--hud]\n"
+              << "  mech2 scene-obj <MW2.PRJ> <resource.BWD> <output.obj> [--representation N]\n"
+              << "  mech2 textures <MW2.PRJ> <resource.BWD> [--tick N]\n"
+              << "  mech2 trace-bwd <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--summary]\n"
+              << "  mech2 textures-recursive <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--tick N]\n"
+              << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--hud-ppm output.ppm]\n"
+              << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire]\n"
+              << "  mech2 rng <seed> <count>\n";
+}
+}
+
+int main(int argc, char** argv) try {
+    if (argc < 2 || std::string_view(argv[1]) == "--help") { usage(); return 0; }
+    const std::string command=argv[1];
+    if (command == "rng") {
+        if (argc != 4) throw std::runtime_error("rng needs seed and count");
+        mech2::LegacyRandom random(number(argv[2]));
+        const auto count=number(argv[3]);
+        for (std::uint32_t i=0;i<count;++i) std::cout << random.next() << '\n';
+        return 0;
+    }
+    if (argc < 3) throw std::runtime_error("missing project path; see --help");
+    const auto project=mech2::Project::load(argv[2]);
+    if (command == "validate" && argc == 3) { validate(project); return 0; }
+    if (command == "info" && argc == 3) {
+        std::map<std::string,std::pair<std::size_t,std::size_t>> counts;
+        for (const auto& e : project.entries()) { ++counts[e.category].first; counts[e.category].second+=e.payload_size; }
+        std::cout << "Category\tEntries\tPayload bytes\n";
+        for (const auto& [category,count] : counts) std::cout << category << '\t' << count.first << '\t' << count.second << '\n';
+        return 0;
+    }
+    if (command == "list" && (argc == 3 || argc == 4)) {
+        const auto filter=argc == 4 ? upper(argv[3]) : "";
+        std::cout << "Resource\tFilename\tBytes\tPayload offset\n";
+        for (const auto& e : project.entries()) if (upper(e.filename).find(filter) != std::string::npos) record(e);
+        return 0;
+    }
+    if (command == "view" || command == "view-scene") {
+#ifdef MECH2_HAS_VIEWER
+        mech2::ViewerOptions options;
+        for (int i=3;i<argc;++i) {
+            if (std::string_view(argv[i]) == "--screenshot") {
+                if (++i == argc) throw std::runtime_error("missing screenshot path");
+                options.screenshot=argv[i];
+                if (std::filesystem::exists(*options.screenshot)) throw std::runtime_error("screenshot output already exists");
+            } else if(std::string_view(argv[i])=="--representation") {
+                if(command!="view-scene") throw std::runtime_error("representation selection requires view-scene");
+                if(++i==argc) throw std::runtime_error("missing representation number");
+                options.representation=number(argv[i]);
+            } else if(std::string_view(argv[i])=="--wireframe") {
+                options.render_mode = 0;
+            } else if(std::string_view(argv[i])=="--mode") {
+                if(++i==argc) throw std::runtime_error("missing render mode number (0=wireframe, 1=shaded, 2=shaded+wire)");
+                options.render_mode = number(argv[i]);
+            } else if(std::string_view(argv[i])=="--hud") {
+                options.show_hud = true;
+            } else if (!options.resource) options.resource=argv[i];
+            else throw std::runtime_error("unexpected viewer argument");
+        }
+        if(command=="view-scene") {
+            if(!options.resource) throw std::runtime_error("view-scene requires a BWD resource");
+            return mech2::run_scene_viewer(project,select(project,*options.resource),options);
+        }
+        return mech2::run_viewer(project,options);
+#else
+        throw std::runtime_error("viewer not built; configure with SDL2 available");
+#endif
+    }
+    if (command == "play") {
+#ifdef MECH2_HAS_VIEWER
+        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire]");
+        const std::string world_query = argv[3];
+        const std::string mek_query = argv[4];
+        const auto& world_entry = select(project, world_query);
+        const auto& mek_entry = select(project, mek_query);
+        mech2::ViewerOptions options;
+        options.show_hud = true;
+        int ticks = 60;
+        bool fire = true;
+        for (int i = 5; i < argc; ++i) {
+            const std::string_view opt = argv[i];
+            if (opt == "--screenshot") {
+                if (++i == argc) throw std::runtime_error("missing screenshot path");
+                options.screenshot = argv[i];
+            } else if (opt == "--ticks") {
+                if (++i == argc) throw std::runtime_error("missing tick count");
+                ticks = static_cast<int>(number(argv[i]));
+            } else if (opt == "--fire") {
+                fire = true;
+            } else {
+                throw std::runtime_error("unknown play option: " + std::string(opt));
+            }
+        }
+        return mech2::run_playable_sim(project, world_entry, mek_entry, options, ticks, fire);
+#else
+        throw std::runtime_error("viewer not built; configure with SDL2 available");
+#endif
+    }
+    if (command == "sim") {
+        if (argc < 5) throw std::runtime_error("sim requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--hud-ppm output.ppm]");
+        const std::string bwd_name = argv[3];
+        const std::string mek_name = argv[4];
+        int ticks = 100;
+        bool fire = false;
+        std::optional<std::filesystem::path> hud_ppm;
+        for (int i = 5; i < argc; ++i) {
+            const std::string_view opt = argv[i];
+            if (opt == "--ticks") {
+                if (++i == argc) throw std::runtime_error("missing tick count");
+                ticks = static_cast<int>(number(argv[i]));
+            } else if (opt == "--fire") {
+                fire = true;
+            } else if (opt == "--hud-ppm") {
+                if (++i == argc) throw std::runtime_error("missing hud-ppm output path");
+                hud_ppm = argv[i];
+            } else {
+                throw std::runtime_error("unknown option: " + std::string(opt));
+            }
+        }
+        run_sim(project, bwd_name, mek_name, ticks, fire, hud_ppm);
+        return 0;
+    }
+    if (argc >= 4) {
+        const std::string resource_query=argv[3];
+        const auto& entry=select(project,resource_query);
+        if(command=="trace-bwd" || command=="textures-recursive") {
+            mech2::BwdWalkOptions options;
+            bool summary=false,has_tick=false;
+            std::uint32_t tick=0;
+            for(int i=4;i<argc;++i) {
+                const std::string_view option=argv[i];
+                if(option=="--loose-dir") {
+                    if(++i==argc) throw std::runtime_error("missing loose directory");
+                    options.loose_directory=argv[i];
+                } else if(option=="--prefer-loose") options.prefer_loose_files=true;
+                else if(option=="--summary" && command=="trace-bwd") summary=true;
+                else if(option=="--tick" && command=="textures-recursive") {
+                    if(++i==argc) throw std::runtime_error("missing tick number");
+                    tick=number(argv[i]);has_tick=true;
+                } else throw std::runtime_error("unknown loader option: "+std::string(option));
+            }
+            if(command=="textures-recursive") {
+                auto table=mech2::load_texture_table_recursive(project,entry,options);
+                if(has_tick) table.advance(tick);
+                texture_table_info(project,table);
+            } else {
+                std::map<std::string,std::size_t> tags;
+                if(!summary) std::cout << "Depth\tSource\tOffset\tTag\tPayload bytes\n";
+                const auto result=mech2::walk_bwd(project,entry,options,
+                    [&](const mech2::BwdSource& source,const mech2::Chunk& chunk,std::size_t depth) {
+                        ++tags[chunk.tag];
+                        if(!summary) std::cout << depth << '\t'
+                            << (source.archive_entry?source.archive_entry->filename:source.loose_path.filename().string())
+                            << '\t' << chunk.offset << '\t' << chunk.tag << '\t' << chunk.payload.size() << '\n';
+                    });
+                std::cout << result.documents << " document visits (" << result.archive_documents << " archive, "
+                          << result.loose_documents << " loose); " << result.chunks << " chunks; depth " << result.max_depth << '\n';
+                for(const auto& [tag,count]:tags) std::cout << tag << '\t' << count << '\n';
+            }
+            return 0;
+        }
+        if(command=="scene") {
+            const auto representation=numeric_option(argc,argv,4,"--representation");
+            scene_info(mech2::load_scene(project,entry,representation),representation);
+            return 0;
+        }
+        if(command=="scene-obj" && argc>=5) {
+            const auto representation=numeric_option(argc,argv,5,"--representation");
+            export_scene_obj(mech2::load_scene(project,entry,representation),argv[4]);
+            return 0;
+        }
+        if(command=="textures") {
+            const auto tick=numeric_option(argc,argv,4,"--tick");
+            auto table=mech2::load_texture_table(project,entry);
+            if(argc>4) table.advance(tick);
+            texture_table_info(project,table);
+            return 0;
+        }
+        if (command == "inspect" && argc == 4) {
+            record(entry);
+            if (entry.category == "BWD") {
+                for (const auto& c : mech2::parse_bwd(project.data(entry)))
+                    std::cout << "chunk\t" << c.offset << '\t' << c.tag << '\t' << c.payload.size() << '\n';
+            } else if (entry.category == "POLY") {
+                for (const auto& m : mech2::parse_wtb(project.data(entry)))
+                    std::cout << "mesh\t" << m.name << '\t' << m.vertices.size() << " vertices\t" << m.faces.size() << " faces\tflags=" << m.flags << '\n';
+            }
+            return 0;
+        }
+        if (argc == 5 && command == "extract") {
+            const auto data=project.data(entry);
+            auto out=output_file(argv[4]);
+            out.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()));
+            out.close();
+            return 0;
+        }
+        if (argc == 5 && command == "obj") { export_obj(project,entry,argv[4]); return 0; }
+        if (argc == 5 && command == "texture") { export_texture(project,entry,argv[4]); return 0; }
+        if (argc == 5 && command == "palette") { export_palette(project,entry,argv[4]); return 0; }
+        if (argc == 5 && command == "mipmap") { export_mipmap(project,entry,argv[4]); return 0; }
+    }
+    throw std::runtime_error("unknown command or incorrect arguments; see --help");
+} catch (const std::exception& error) {
+    std::cerr << "mech2: " << error.what() << '\n';
+    return 1;
+}

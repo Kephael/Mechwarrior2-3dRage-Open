@@ -1,0 +1,390 @@
+#include "mech2/assets.hpp"
+#include "mech2/bwd.hpp"
+#include "mech2/mission.hpp"
+#include "mech2/sim.hpp"
+#include "mech2/terrain.hpp"
+#include "mech2/weapons.hpp"
+
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <numeric>
+#include <string>
+#include <vector>
+
+namespace {
+
+void test_simulation_synthetic() {
+    mech2::Simulation sim;
+
+    // 1. Setup Mech loadout: 2 Clan PPCs (id 21) + 1 Machine Gun (id 10)
+    mech2::MechLoadout loadout;
+    loadout.tonnage = 75;
+    loadout.heat_sinks = 15; // 15 double heat sinks
+    loadout.jump_jets = 0;
+
+    mech2::WeaponHardpoint hp_ppc1;
+    hp_ppc1.location = 5; // Right Arm
+    hp_ppc1.weapon_id = 21; // PPC
+    hp_ppc1.weapon_group = 1;
+    loadout.weapons.push_back(hp_ppc1);
+
+    mech2::WeaponHardpoint hp_ppc2;
+    hp_ppc2.location = 4; // Left Arm
+    hp_ppc2.weapon_id = 21; // PPC
+    hp_ppc2.weapon_group = 1;
+    loadout.weapons.push_back(hp_ppc2);
+
+    mech2::WeaponHardpoint hp_mg;
+    hp_mg.location = 3; // Right Torso
+    hp_mg.weapon_id = 10; // Machine Gun
+    hp_mg.weapon_group = 2;
+    hp_mg.ammo_count = 200;
+    loadout.weapons.push_back(hp_mg);
+
+    // Setup Mech physics
+    mech2::MechPhysics physics;
+    physics.max_forward_speed = 24; // 24 m/s (~86.4 km/h)
+    physics.max_reverse_speed = 12; // 12 m/s
+    physics.turn_rate = 30;         // 30 deg/s
+    physics.torso_twist_limit_deg = 90.0;
+    physics.torso_twist_rate = 45;
+
+    // Setup Environment
+    mech2::PlanetEnvironment planet;
+    planet.gravity = 1.0f; // 1.0 G
+    planet.atmospheric_density = 1000.0f;
+    planet.horizon_distance = 15000.0f;
+
+    mech2::ClimateEnvironment climate;
+    climate.ambient_temperature = 25;
+
+    sim.init_mech(loadout, physics);
+    sim.init_environment(planet, climate);
+
+    // Initial state checks
+    assert(sim.state().current_speed == 0.0f);
+    assert(sim.state().heading_deg == 0.0f);
+    assert(sim.state().torso_twist_deg == 0.0f);
+    assert(sim.state().torso_pitch_deg == 0.0f);
+    assert(sim.state().current_heat == 0.0f);
+    assert(!sim.state().shutdown);
+    assert(sim.state().weapon_cooldowns.size() == 3);
+
+    // 2. Throttle and Acceleration stepping
+    mech2::AnalogControlState controls;
+    controls.throttle = 1.0f; // Full throttle forward
+
+    // Step 1.0 second: speed increases by accel_rate (15 m/s^2) up to 15 m/s
+    sim.step(1.0f, controls);
+    assert(std::abs(sim.state().current_speed - 15.0f) < 0.01f);
+    assert(sim.state().pos_z > 0.0f); // Moving along +Z when heading is 0 deg
+    assert(std::abs(sim.state().pos_x) < 0.001f);
+
+    // Step another 1.0 second: speed clamps at max_forward_speed (24 m/s)
+    sim.step(1.0f, controls);
+    assert(std::abs(sim.state().current_speed - 24.0f) < 0.01f);
+
+    // Neutral throttle: target speed 0, decelerates
+    controls.throttle = 0.0f;
+    sim.step(1.0f, controls);
+    assert(sim.state().current_speed < 24.0f);
+    sim.step(2.0f, controls);
+    assert(sim.state().current_speed == 0.0f);
+
+    // 3. Rudder and Torso Yaw / Pitch limits
+    controls.rudder = 1.0f; // Turn right (30 deg/s)
+    sim.step(2.0f, controls);
+    assert(std::abs(sim.state().heading_deg - 60.0f) < 0.1f);
+
+    // Rudder wrapping around 360 deg
+    sim.step(11.0f, controls); // 60 + 330 = 390 -> 30 deg
+    assert(sim.state().heading_deg >= 0.0f && sim.state().heading_deg < 360.0f);
+    assert(std::abs(sim.state().heading_deg - 30.0f) < 0.1f);
+    controls.rudder = 0.0f;
+
+    // Torso twist clamping
+    controls.torso_yaw = 1.0f; // Twist right (45 deg/s)
+    sim.step(3.0f, controls); // 45 * 3 = 135 deg -> clamped to 90 deg
+    assert(std::abs(sim.state().torso_twist_deg - 90.0f) < 0.001f);
+
+    controls.torso_yaw = -1.0f; // Twist left
+    sim.step(5.0f, controls); // Clamped to -90 deg
+    assert(std::abs(sim.state().torso_twist_deg - (-90.0f)) < 0.001f);
+    controls.torso_yaw = 0.0f;
+
+    // Torso pitch clamping (-30 to +30 deg)
+    controls.torso_pitch = 1.0f;
+    sim.step(2.0f, controls); // Clamped to +30 deg
+    assert(std::abs(sim.state().torso_pitch_deg - 30.0f) < 0.001f);
+
+    controls.torso_pitch = -1.0f;
+    sim.step(3.0f, controls); // Clamped to -30 deg
+    assert(std::abs(sim.state().torso_pitch_deg - (-30.0f)) < 0.001f);
+    controls.torso_pitch = 0.0f;
+
+    // Center torso
+    sim.step(1.0f, controls);
+
+    // 4. Weapon Firing, Cooldowns, Ammo, and Projectiles
+    controls.fire_primary = true;
+    sim.step(0.01f, controls);
+    controls.fire_primary = false;
+
+    // Both PPCs (12.5 heat each) + MG fired -> heat = 25.0
+    // Cooldown on PPCs = 3.5s
+    assert(sim.state().current_heat > 20.0f);
+    assert(sim.state().weapon_cooldowns[0] > 3.0f);
+    assert(sim.state().weapon_cooldowns[1] > 3.0f);
+    assert(sim.loadout().weapons[2].ammo_count == 199); // MG ammo consumed
+    assert(!sim.state().projectiles.empty());            // Projectiles spawned
+
+    // Cooldown test: firing immediately while on cooldown does not fire PPCs again
+    const float heat_before = sim.state().current_heat;
+    controls.fire_group[1] = true; // Group 1 is PPCs
+    sim.step(0.01f, controls);
+    controls.fire_group[1] = false;
+    assert(sim.state().current_heat <= heat_before); // No additional heat added
+
+    // 5. Emergency Reactor Shutdown and Auto-Restart
+    {
+        mech2::Simulation shutdown_sim;
+        mech2::MechLoadout hot_loadout = loadout;
+        // Give 4 PPCs to trigger immediate overheat
+        hot_loadout.weapons.push_back(hp_ppc1);
+        hot_loadout.weapons.push_back(hp_ppc2);
+        shutdown_sim.init_mech(hot_loadout, physics);
+        shutdown_sim.init_environment(planet, climate);
+
+        // Alpha strike 4 PPCs: 4 * 12.5 = 50.0 heat > 30.0 threshold!
+        shutdown_sim.fire_weapons(0);
+        assert(shutdown_sim.state().current_heat >= 50.0f);
+
+        // Step one frame: shutdown triggers!
+        shutdown_sim.step(0.01f, controls);
+        assert(shutdown_sim.state().shutdown);
+
+        // While shut down, throttle input produces no speed
+        controls.throttle = 1.0f;
+        shutdown_sim.step(1.0f, controls);
+        assert(shutdown_sim.state().current_speed == 0.0f);
+
+        // Step until cooled down to <= 10.0 heat points
+        // Dissipation is 10.0 heat/s, so ~5 seconds needed
+        for (int i = 0; i < 50; ++i) {
+            shutdown_sim.step(0.1f, controls);
+        }
+        assert(shutdown_sim.state().current_heat <= 10.0f);
+        assert(!shutdown_sim.state().shutdown); // Auto-restarted!
+        controls.throttle = 0.0f;
+    }
+
+    // 6. Ballistic Projectile Physics under Gravity
+    {
+        mech2::Simulation ballistics_sim;
+        mech2::MechLoadout b_loadout;
+        mech2::WeaponHardpoint hp_ac;
+        hp_ac.weapon_id = 10; // Machine gun (vel = 400 m/s)
+        hp_ac.ammo_count = 500;
+        b_loadout.weapons.push_back(hp_ac);
+        ballistics_sim.init_mech(b_loadout, physics);
+        ballistics_sim.init_environment(planet, climate);
+
+        ballistics_sim.fire_weapons(0);
+        assert(ballistics_sim.state().projectiles.size() == 1);
+
+        const auto& proj = ballistics_sim.state().projectiles[0];
+        assert(proj.active);
+        assert(proj.pos_y == 10.0f); // Cockpit height
+        assert(proj.damage == 1.0f);
+
+        // Step 0.5s: projectile descends under gravity (vel_y decreases by 9.8 * 0.5 = 4.9 m/s)
+        ballistics_sim.step(0.5f, controls);
+        assert(!ballistics_sim.state().projectiles.empty());
+        assert(ballistics_sim.state().projectiles[0].vel_y < 0.0f);
+
+        // Step until projectile hits ground (y <= 0) and is cleaned up
+        for (int i = 0; i < 50; ++i) {
+            ballistics_sim.step(0.1f, controls);
+        }
+        assert(ballistics_sim.state().projectiles.empty());
+    }
+
+    // 7. Mission Manager Integration
+    {
+        mech2::MissionInit minit;
+        minit.time_limit_seconds = 100;
+        sim.mission_manager().init(minit);
+
+        mech2::MissionObjective obj_kill;
+        obj_kill.target_id = 42;
+        obj_kill.type = mech2::ObjectiveType::Primary;
+        sim.mission_manager().add_objective(obj_kill);
+
+        assert(sim.mission_manager().time_remaining() == 100.0f);
+        assert(!sim.mission_manager().is_primary_complete());
+
+        // Step simulation 20 seconds
+        for (int i = 0; i < 20; ++i) {
+            sim.step(1.0f, controls);
+        }
+        assert(std::abs(sim.mission_manager().time_remaining() - 80.0f) < 0.01f);
+
+        // Complete objective
+        sim.mission_manager().complete_objective(42);
+        assert(sim.mission_manager().is_primary_complete());
+        assert(!sim.mission_manager().is_failed());
+        assert(sim.mission_manager().is_success());
+    }
+
+    std::cout << "test_simulation_synthetic: PASSED\n";
+}
+
+void test_simulation_archive(const std::string& prj_path) {
+    const auto project = mech2::Project::load(prj_path);
+
+    // 1. Load TBR00STD.MEK (Timber Wolf)
+    const mech2::Entry* mek_entry = nullptr;
+    for (const auto& entry : project.entries()) {
+        if (entry.filename == "TBR00STD.MEK") {
+            mek_entry = &entry;
+            break;
+        }
+    }
+    assert(mek_entry != nullptr && "TBR00STD.MEK must exist in MW2.PRJ");
+    const auto loadout = mech2::decode_mek(project.data(*mek_entry));
+    assert(loadout.tonnage == 75);
+    const int total_armor = std::accumulate(loadout.armor.begin(), loadout.armor.end(), 0);
+    assert(total_armor == 230);
+    assert(!loadout.weapons.empty());
+
+    // 2. Load PROVPLT1.BWD (World environment)
+    const mech2::Entry* bwd_entry = nullptr;
+    for (const auto& entry : project.entries()) {
+        if (entry.filename == "PROVPLT1.BWD") {
+            bwd_entry = &entry;
+            break;
+        }
+    }
+    assert(bwd_entry != nullptr && "PROVPLT1.BWD must exist in MW2.PRJ");
+    const auto chunks = mech2::parse_bwd(project.data(*bwd_entry));
+
+    mech2::PlanetEnvironment planet;
+    mech2::ClimateEnvironment climate;
+    bool found_plnt = false, found_clim = false;
+
+    for (const auto& chunk : chunks) {
+        if (chunk.tag == "PLNT") {
+            planet = mech2::decode_plnt(chunk.payload);
+            found_plnt = true;
+        } else if (chunk.tag == "CLIM") {
+            climate = mech2::decode_clim(chunk.payload);
+            found_clim = true;
+        }
+    }
+    assert(found_plnt);
+    assert(found_clim);
+
+    // 3. Initialize simulation with archive data
+    mech2::Simulation sim;
+    mech2::MechPhysics physics;
+    physics.max_forward_speed = static_cast<std::int32_t>(loadout.walk_mp * 5); // Walk MP to m/s
+    physics.max_reverse_speed = static_cast<std::int32_t>(physics.max_forward_speed / 2);
+    physics.turn_rate = 30;
+    physics.torso_twist_limit_deg = 90.0;
+    physics.torso_twist_rate = 45;
+
+    sim.init_mech(loadout, physics);
+    sim.init_environment(planet, climate);
+
+    // 4. Step through combat simulation maneuvers
+    mech2::AnalogControlState controls;
+    controls.throttle = 0.8f;
+    controls.rudder = 0.2f;
+
+    for (int step = 0; step < 100; ++step) {
+        // Fire weapons occasionally
+        if (step % 20 == 0) {
+            controls.fire_primary = true;
+        } else {
+            controls.fire_primary = false;
+        }
+
+        sim.step(0.05f, controls);
+
+        // Invariants
+        assert(!std::isnan(sim.state().pos_x));
+        assert(!std::isnan(sim.state().pos_y));
+        assert(!std::isnan(sim.state().pos_z));
+        assert(!std::isnan(sim.state().current_speed));
+        assert(!std::isnan(sim.state().current_heat));
+        assert(sim.state().current_heat >= 0.0f);
+        assert(sim.state().heading_deg >= 0.0f && sim.state().heading_deg < 360.0f);
+        assert(sim.state().torso_twist_deg >= -90.0f && sim.state().torso_twist_deg <= 90.0f);
+        assert(sim.state().torso_pitch_deg >= -30.0f && sim.state().torso_pitch_deg <= 30.0f);
+    }
+
+    // 5. Verify AI Manager, SceneTaskRunner, and HUD overlay integration in Simulation
+    sim.ai_manager().set_ait_tables(mech2::load_all_ait_tables(project));
+    assert(sim.ai_manager().ait_tables().size() == 9);
+    sim.task_runner().load_tasks(mech2::extract_bwd_scene_tasks(chunks));
+
+    // Spawn an enemy target right in front of the player and register an objective for its destruction
+    mech2::Simulation combat_sim;
+    combat_sim.init_mech(loadout, physics);
+    combat_sim.init_environment(planet, climate);
+    combat_sim.ai_manager().set_ait_tables(sim.ai_manager().ait_tables());
+
+    mech2::InitRecord enemy_spawn{};
+    enemy_spawn.x = 0.0f;
+    enemy_spawn.y = 0.0f;
+    enemy_spawn.z = 50.0f; // 50m directly ahead along +Z
+    enemy_spawn.group_id = 77;
+    mech2::MechLoadout light_target = loadout;
+    light_target.armor.fill(1);
+    light_target.internal_structure.fill(1);
+    combat_sim.ai_manager().spawn_unit(enemy_spawn, light_target, mech2::AiBehaviorState::Defend, 0);
+
+    mech2::MissionInit minit;
+    minit.time_limit_seconds = 300;
+    combat_sim.mission_manager().init(minit);
+    mech2::MissionObjective kill_obj;
+    kill_obj.target_id = 77;
+    kill_obj.type = mech2::ObjectiveType::Primary;
+    combat_sim.mission_manager().add_objective(kill_obj);
+
+    mech2::AnalogControlState fire_ctrl{};
+    fire_ctrl.fire_primary = true;
+    for (int t = 0; t < 40; ++t) {
+        combat_sim.step(0.02f, fire_ctrl);
+        fire_ctrl.fire_primary = false;
+    }
+    assert(!combat_sim.ai_manager().units()[0].is_alive());
+    assert(combat_sim.mission_manager().is_primary_complete());
+    assert(combat_sim.mission_manager().is_success());
+
+    // Build and render 2D HUD overlay from simulation telemetry
+    const auto hud_state = combat_sim.build_hud_state();
+    assert(!hud_state.weapons.empty());
+    assert(hud_state.mission_status == "MISSION SUCCESSFUL");
+    std::vector<std::uint8_t> fb(320 * 200 * 3, 0);
+    mech2::render_hud_overlay(fb, 320, 200, hud_state);
+    const bool any_lit = std::any_of(fb.begin(), fb.end(), [](std::uint8_t v) { return v > 0; });
+    assert(any_lit);
+
+    std::cout << "test_simulation_archive (Timber Wolf on PROVPLT1 + AI + HUD): PASSED\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    test_simulation_synthetic();
+
+    if (argc >= 2) {
+        test_simulation_archive(argv[1]);
+    }
+
+    std::cout << "All simulation tests PASSED.\n";
+    return 0;
+}

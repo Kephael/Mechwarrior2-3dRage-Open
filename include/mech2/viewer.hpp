@@ -1,0 +1,30 @@
+#pragma once
+#include <cstddef>
+#include <filesystem>
+#include <optional>
+#include <string>
+
+namespace mech2 {
+class Project;
+struct Entry;
+struct ViewerOptions {
+    std::optional<std::string> resource;
+    // A screenshot renders once with no window or display server and exits.
+    std::optional<std::filesystem::path> screenshot;
+    int width{960};
+    int height{720};
+    std::size_t representation{0};
+    // 0 = wireframe, 1 = shaded, 2 = shaded + wireframe overlay
+    int render_mode{1};
+    bool show_hud{false};
+};
+// A new inspection frontend for recovered geometry, not the original renderer.
+// Project must remain alive throughout this call. Throws on SDL or asset errors.
+int run_viewer(const Project& project, const ViewerOptions& options = {});
+// Static assembled BWD hierarchy in its initial pose, with material/lighting preview.
+int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOptions& options = {});
+// Interactive / headless playable combat simulation loop with 3D world rendering,
+// 2D cockpit/HUD overlay, AI units, projectiles, and SDL2 audio mixer callback.
+int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
+                     const ViewerOptions& options = {}, int max_ticks = 60, bool fire = true);
+} // namespace mech2

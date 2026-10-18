@@ -1,0 +1,200 @@
+#include "mech2/terrain.hpp"
+#include <bit>
+#include <cmath>
+#include <stdexcept>
+
+namespace mech2 {
+
+namespace {
+
+std::int32_t s32_le(std::span<const std::uint8_t> data, std::size_t offset) {
+    if (offset + 4 > data.size()) throw std::runtime_error("Terrain buffer overrun reading int32");
+    std::uint32_t val = static_cast<std::uint32_t>(data[offset]) |
+                       (static_cast<std::uint32_t>(data[offset + 1]) << 8) |
+                       (static_cast<std::uint32_t>(data[offset + 2]) << 16) |
+                       (static_cast<std::uint32_t>(data[offset + 3]) << 24);
+    return std::bit_cast<std::int32_t>(val);
+}
+
+std::int16_t s16_le(std::span<const std::uint8_t> data, std::size_t offset) {
+    if (offset + 2 > data.size()) throw std::runtime_error("Terrain buffer overrun reading int16");
+    std::uint16_t val = static_cast<std::uint16_t>(data[offset]) |
+                       (static_cast<std::uint16_t>(data[offset + 1]) << 8);
+    return std::bit_cast<std::int16_t>(val);
+}
+
+bool has_chunk_tag(std::span<const std::uint8_t> data, const char tag[4]) {
+    return data.size() >= 8 &&
+           data[0] == static_cast<std::uint8_t>(tag[0]) &&
+           data[1] == static_cast<std::uint8_t>(tag[1]) &&
+           data[2] == static_cast<std::uint8_t>(tag[2]) &&
+           data[3] == static_cast<std::uint8_t>(tag[3]);
+}
+
+} // namespace
+
+PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "PLNT")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 72) throw std::runtime_error("PLNT chunk too short");
+
+    PlanetEnvironment env;
+    // Offset 0 in payload (piVar5[2] in Ghidra FUN_1003bb70) is gravity fixed-point 16.16
+    const auto raw_gravity = s32_le(payload, 0);
+    env.gravity = static_cast<float>(raw_gravity) * (1.0f / 65536.0f);
+
+    // Offset 4: Sky color index (piVar5[3])
+    env.sky_color_index = s32_le(payload, 4);
+
+    // Offset 8: Orbital year length in days (piVar5[4], DAT_1017edf0)
+    env.days_per_year = s32_le(payload, 8);
+
+    // Offset 12: Atmospheric density (piVar5[5], DAT_1017edec)
+    env.atmospheric_density = static_cast<float>(s32_le(payload, 12));
+
+    // Offset 16: Ground color index (piVar5[6])
+    env.ground_color_index = s32_le(payload, 16);
+
+    // Offset 20: Day rotation period in ticks/ms (piVar5[7])
+    env.day_length_ticks = s32_le(payload, 20);
+
+    // Offset 28: Ambient temperature in Celsius (piVar5[9], DAT_1017ee00)
+    env.ambient_temperature = static_cast<std::int16_t>(s32_le(payload, 28));
+
+    // Offset 32: Horizon visibility distance in world units (piVar5[10], DAT_101808c0)
+    const auto raw_horizon = s32_le(payload, 32);
+    if (raw_horizon > 0) {
+        env.horizon_distance = static_cast<float>(raw_horizon);
+    } else {
+        env.horizon_distance = static_cast<float>(s32_le(payload, 8));
+    }
+
+    // Offset 36 & 40: Far and near clipping plane distances (piVar5[11] & piVar5[12])
+    env.max_clip_distance = static_cast<float>(s32_le(payload, 36));
+    env.min_clip_distance = static_cast<float>(s32_le(payload, 40));
+
+    return env;
+}
+
+ClimateEnvironment decode_clim(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "CLIM")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 6) throw std::runtime_error("CLIM chunk too short");
+
+    ClimateEnvironment env;
+    env.climate_type = s32_le(payload, 0);
+    // Ghidra line 110: (short)piVar5[3] -> offset 4 in payload (DAT_1017ede8)
+    env.ambient_temperature = s16_le(payload, 4);
+    if (payload.size() >= 8) {
+        env.weather_flags = s16_le(payload, 6);
+    }
+    return env;
+}
+
+SunLight decode_lite(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "LITE")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 12) throw std::runtime_error("LITE chunk too short");
+
+    SunLight sun;
+    // Shipped BWD files store sun direction at payload offsets 8, 12, 16 with leading padding
+    if (payload.size() >= 24 && payload[0] == 0 && payload[1] == 0 && payload[2] == 0 && payload[3] == 0 &&
+        payload[4] == 0 && payload[5] == 0 && payload[6] == 0 && payload[7] == 0) {
+        sun.dir_x = static_cast<float>(s32_le(payload, 8)) * (1.0f / 65536.0f);
+        sun.dir_y = static_cast<float>(s32_le(payload, 12)) * (1.0f / 65536.0f);
+        sun.dir_z = static_cast<float>(s32_le(payload, 16)) * (1.0f / 65536.0f);
+        if (payload.size() >= 22) {
+            sun.raw_ambient = s16_le(payload, 20);
+            sun.ambient_intensity = sun.raw_ambient > 1 ? static_cast<float>(sun.raw_ambient) / 100.0f
+                                                        : static_cast<float>(sun.raw_ambient);
+        }
+        if (payload.size() >= 28) {
+            sun.raw_diffuse = s32_le(payload, 24);
+            sun.diffuse_intensity = static_cast<float>(sun.raw_diffuse) * (1.0f / 65536.0f);
+        }
+    } else {
+        // Compact synthetic buffer starting direction at offset 0
+        sun.dir_x = static_cast<float>(s32_le(payload, 0)) * (1.0f / 65536.0f);
+        sun.dir_y = static_cast<float>(s32_le(payload, 4)) * (1.0f / 65536.0f);
+        sun.dir_z = static_cast<float>(s32_le(payload, 8)) * (1.0f / 65536.0f);
+        if (payload.size() >= 16) {
+            sun.ambient_intensity = static_cast<float>(s32_le(payload, 12)) * (1.0f / 65536.0f);
+        }
+        if (payload.size() >= 20) {
+            sun.diffuse_intensity = static_cast<float>(s32_le(payload, 16)) * (1.0f / 65536.0f);
+        }
+    }
+    return sun;
+}
+
+HorizonBackdrop decode_hrzm(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "HRZM")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 4) throw std::runtime_error("HRZM chunk too short");
+
+    HorizonBackdrop hrzm;
+    hrzm.horizon_mesh_id = s16_le(payload, 0);
+    if (payload.size() >= 8) {
+        hrzm.height_offset = static_cast<float>(s32_le(payload, 4));
+    }
+    if (payload.size() >= 12 && s32_le(payload, 8) != 0) {
+        hrzm.rotation_scale = static_cast<float>(s32_le(payload, 8)) * (1.0f / 65536.0f);
+    } else {
+        hrzm.rotation_scale = 1.0f;
+    }
+    return hrzm;
+}
+
+ViewportView decode_view(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "VIEW")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 8) throw std::runtime_error("VIEW chunk too short");
+
+    ViewportView view;
+    view.camera_object_id = s16_le(payload, 0);
+    view.viewport_index = s16_le(payload, 2);
+    view.view_distance = static_cast<float>(s32_le(payload, 4));
+    return view;
+}
+
+LightingTable decode_ltbl(std::span<const std::uint8_t> data) {
+    std::span<const std::uint8_t> payload = data;
+    if (has_chunk_tag(payload, "LTBL")) {
+        payload = payload.subspan(8);
+    }
+    if (payload.size() < 2) throw std::runtime_error("LTBL chunk too short");
+
+    LightingTable tbl;
+    tbl.table_id = s16_le(payload, 0);
+    std::string name;
+    for (std::size_t i = 2; i < payload.size() && i < 16; ++i) {
+        if (payload[i] == 0) break;
+        name += static_cast<char>(payload[i]);
+    }
+    tbl.table_name = std::move(name);
+    return tbl;
+}
+
+EnvironmentSimulation compute_first_environment(const PlanetEnvironment& planet) {
+    EnvironmentSimulation sim;
+    const std::int32_t base_fog = static_cast<std::int32_t>(planet.atmospheric_density) / 24;
+    sim.fog_distances[0] = base_fog * 5;
+    sim.fog_distances[1] = base_fog * 7;
+    sim.fog_distances[2] = base_fog * 17;
+    sim.fog_distances[3] = base_fog * 19;
+    sim.simulation_gravity = planet.gravity * 0.0296f;
+    sim.earth_gravity = sim.simulation_gravity * 33.783783f;
+    return sim;
+}
+
+} // namespace mech2

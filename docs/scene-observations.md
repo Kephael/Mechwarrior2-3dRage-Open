@@ -1,0 +1,97 @@
+# Verified static OBJ assembly
+
+`load_scene(project, entry, representation)` in `src/scene.cpp` assembles the
+common OBJ records and one explicitly selected REPR group from a single BWD.
+This is an inspection of the initial static pose, not a recovered game loop or
+automatic representation-selection policy. It retains all concatenated WTBO
+objects and records that their internal selection policy remains unknown.
+
+## Source evidence
+
+The source DLL is `extracted/MW2.DLL`, SHA-256
+`c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`.
+The following retained records are in `evidence/rea-ghidra-session.json`:
+
+| Function | Static evidence ID | Established behavior |
+| --- | --- | --- |
+| `0x10040ac0` | `ev_a621b37b2417329eb81764065b7be8351e32b61cce9dd5433402c369f033f38e` | OBJ signed field decoding; geometry lookup; graph versus direct-parent branch |
+| `0x10040aa0` | `ev_a3276eb508dfe09d9b9b85f9aa9f6ab191afdeebfdae696cca2c4ce9ec4c890a` | Add current namespace base to IDs, including negative IDs |
+| `0x1003bb70` | `ev_14bf0a29badaab74a004b6235c825c0809c3d859ddc40d2c1f46c61cd3508680` | MON/MOFF dispatch and representation markers |
+| `0x1000fcb0` | `ev_33ce898c401f6a5508184c22dfb1e55077dc04cfe792e312c4a1d5e4ae8b5fd6` | Graph-node construction |
+| `0x10010230` | `ev_b866a58bbbb97a79c89ec5b8a70178e14937eaac09b9860abda39bd8f3574b7f` | Parent/local world-transform composition |
+| `0x1003fce0` | `ev_88cbfb26f77c58658aca2d023ee49eafc73d410f082965c8fa482de9b459642e` | Geometry conversion and use of scale |
+
+Read-only instruction inspection of `0x1003fc50` corroborates replacement of
+per-axis scales with 1 when absolute value is below the stored epsilon. OBJ
+scales originate as signed integers, so only stored integer zero enters this
+branch. Negative scales are preserved. See `docs/transform-observations.md`
+for the independently translated rotation constructor and numerical limitations.
+
+## API and explicit boundaries
+
+`SceneObject` preserves raw signed IDs, mapped IDs, type, selector, flags, mesh
+reference/name, effective scale, local and world transforms, and parsed meshes.
+The meshes retain raw byte spans borrowing the Project lifetime. Rendering a
+vertex requires componentwise object scale followed by the world transform.
+Scale is not included in the parent transform and does not multiply child
+translation. The tests distinguish these cases with a scaled, rotated parent.
+
+MON increments a local namespace counter by 65536 and selects that base. MOFF
+selects base zero without resetting the counter. Thus two MON scopes can both
+contain raw ID 0 while producing mapped IDs 65536 and 131072. Parent -1 is
+also mapped. If its lookup misses, the object has the identity parent. Parent
+-2 is handled before mapping and receives a direct geometry transform.
+
+The original falls back to no graph parent for a failed lookup. For a named
+non-root parent, the port instead throws an explicit missing/forward-parent
+diagnostic. It also throws when a child references an object created by the
+direct-transform path, whose geometry has no graph node. These are deliberate
+conservative inspection boundaries, not claims about original error behavior.
+
+Only one contiguous sequence of REPR alternatives is accepted. Root/common OBJ
+records before and after the group remain selected. Duplicate IDs within the
+chosen assembly throw; duplicates in unselected alternatives are not flattened
+into a common map. A resource with no REPR markers has one implicit view.
+MON/MOFF inside alternatives is explicitly unsupported because broader scope
+interaction is not yet reconstructed.
+
+INCL, blocks, POS/ROT, actor/group placement and PLGO throw rather than omit
+their geometry or invent transformations. Known animation, cockpit, sound,
+bitmap-table and actor-metadata commands are listed in `Scene::limitations`
+as commands not executed by the static preview. Unknown commands also throw;
+they are not assumed to be harmless metadata. External/negative mesh references
+and missing archive meshes are explicit errors. Recursive include loading is
+still separate future work.
+
+## Completed validation
+
+`tests/scene_test.cpp` uses a generated minimal PRJ with independent OBJ and
+WTBO fixtures. Temporary files are removed automatically. Synthetic checks cover:
+
+- Zero and negative scales; raw mesh coordinates remain unchanged.
+- Parent rotation/translation composition and absence of inherited scale.
+- MON/MOFF counters, remapped positive/negative IDs and the -2 sentinel.
+- Common geometry plus selected representation, including common records after ENDR.
+- Duplicate IDs, missing/forward parents, absent meshes, external references,
+  invalid marker ordering, short OBJ records and unsupported commands.
+
+The same executable optionally loads `extracted/MW2.PRJ` and verifies every
+requested representation against independently inspected bytes:
+
+| Resource | Representations | Objects per selected scene | Object 1 mesh filenames |
+| --- | ---: | ---: | --- |
+| TIMBRWLF.BWD | 0–4 | 26 | TW1_HIPS, TW2_HIPS, TW3_HIPS, TW4_HIPS, DUMMY (all `.WTB`) |
+| AIRCRF1A.BWD | 0–3 | 11 | AA1_MAIN through AA4_MAIN (all `.WTB`) |
+
+TIMBRWLF alternatives change attachment offsets as well as geometry. Its first
+object world translations are `(0,548,66)`, `(-10,661,1)`, `(-10,665,1)`,
+`(-8,579,75)`, `(-13,814,27)`. The fifth group's DUMMY reference is observed;
+its intended runtime meaning has not been assigned. Tests also verify composed
+upper/lower-leg positions for every group. AIRCRF1A's object 1 is `(0,10000,0)`
+in every group; its descendant objects 9 and 10 are `(165,9980,790)` and
+`(-169,9980,790)` respectively.
+
+Standalone warning-enabled C++20 compilation and all synthetic/corpus tests
+passed. This is static binary-informed validation, not an original-runtime
+differential test. Integrated CMake and sanitizer status belongs to the root
+validation report rather than being inferred from this standalone result.
