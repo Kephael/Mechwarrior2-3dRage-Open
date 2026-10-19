@@ -27,7 +27,8 @@ void test_simulation_synthetic() {
     // 1. Setup Mech loadout: 2 Clan PPCs (id 21) + 1 Machine Gun (id 10)
     mech2::MechLoadout loadout;
     loadout.tonnage = 75;
-    loadout.heat_sinks = 15; // 15 double heat sinks
+    loadout.walk_mp = 5;
+    loadout.heat_sinks = 15; // Synthetic dissipation capacity, not sink count
     loadout.jump_jets = 0;
 
     mech2::WeaponHardpoint hp_ppc1;
@@ -51,11 +52,7 @@ void test_simulation_synthetic() {
 
     // Setup Mech physics
     mech2::MechPhysics physics;
-    physics.max_forward_speed = 24; // 24 m/s (~86.4 km/h)
-    physics.max_reverse_speed = 12; // 12 m/s
-    physics.turn_rate = 30;         // 30 deg/s
     physics.torso_twist_limit_deg = 90.0;
-    physics.torso_twist_rate = 45;
 
     // Setup Environment
     mech2::PlanetEnvironment planet;
@@ -82,50 +79,59 @@ void test_simulation_synthetic() {
     mech2::AnalogControlState controls;
     controls.throttle = 1.0f; // Full throttle forward
 
-    // Step 1.0 second: speed increases by accel_rate (15 m/s^2) up to 15 m/s
+    // Physics consumes prior controller targets: throttle then speed each
+    // require a controller phase before their response can advance.
     sim.step(1.0f, controls);
-    assert(std::abs(sim.state().current_speed - 15.0f) < 0.01f);
+    assert(sim.state().current_speed == 0.0f);
+    sim.step(1.0f, controls);
+    assert(sim.state().current_speed == 0.0f);
+    // A step longer than the recovered response duration reaches the MEK maximum.
+    sim.step(1.0f, controls);
+    assert(std::abs(sim.state().current_speed - sim.maximum_forward_speed()) < 0.01f);
     assert(sim.state().pos_z > 0.0f); // Moving along +Z when heading is 0 deg
     assert(std::abs(sim.state().pos_x) < 0.001f);
 
-    // Step another 1.0 second: speed clamps at max_forward_speed (24 m/s)
+    // The speed remains at the MEK-derived maximum.
     sim.step(1.0f, controls);
-    assert(std::abs(sim.state().current_speed - 24.0f) < 0.01f);
+    assert(std::abs(sim.state().current_speed - sim.maximum_forward_speed()) < 0.01f);
 
-    // Neutral throttle: target speed 0, decelerates
+    // Neutral throttle propagates through both response targets.
     controls.throttle = 0.0f;
-    sim.step(1.0f, controls);
-    assert(sim.state().current_speed < 24.0f);
-    sim.step(2.0f, controls);
+    for (int i = 0; i < 3; ++i) sim.step(1.0f, controls);
     assert(sim.state().current_speed == 0.0f);
 
     // 3. Rudder and Torso Yaw / Pitch limits
-    controls.rudder = 1.0f; // Turn right (30 deg/s)
+    controls.rudder = 1.0f; // Turn right (90 deg/s at rest)
+    sim.step(1.0f, controls); // Controller sets next-frame yaw target.
     sim.step(2.0f, controls);
-    assert(std::abs(sim.state().heading_deg - 60.0f) < 0.1f);
+    assert(std::abs(sim.state().heading_deg - 180.0f) < 0.1f);
 
     // Rudder wrapping around 360 deg
-    sim.step(11.0f, controls); // 60 + 330 = 390 -> 30 deg
+    sim.step(11.0f, controls); // 180 + 990 = 1170 -> 90 deg
     assert(sim.state().heading_deg >= 0.0f && sim.state().heading_deg < 360.0f);
-    assert(std::abs(sim.state().heading_deg - 30.0f) < 0.1f);
+    assert(std::abs(sim.state().heading_deg - 90.0f) < 0.1f);
     controls.rudder = 0.0f;
 
     // Torso twist clamping
     controls.torso_yaw = 1.0f; // Twist right (45 deg/s)
+    sim.step(3.0f, controls); // Set the native absolute target.
     sim.step(3.0f, controls); // 45 * 3 = 135 deg -> clamped to 90 deg
     assert(std::abs(sim.state().torso_twist_deg - 90.0f) < 0.001f);
 
     controls.torso_yaw = -1.0f; // Twist left
+    sim.step(5.0f, controls); // Set next-frame target.
     sim.step(5.0f, controls); // Clamped to -90 deg
     assert(std::abs(sim.state().torso_twist_deg - (-90.0f)) < 0.001f);
     controls.torso_yaw = 0.0f;
 
     // Torso pitch clamping (-30 to +30 deg)
     controls.torso_pitch = 1.0f;
+    sim.step(2.0f, controls); // Set next-frame target.
     sim.step(2.0f, controls); // Clamped to +30 deg
     assert(std::abs(sim.state().torso_pitch_deg - 30.0f) < 0.001f);
 
     controls.torso_pitch = -1.0f;
+    sim.step(3.0f, controls); // Set next-frame target.
     sim.step(3.0f, controls); // Clamped to -30 deg
     assert(std::abs(sim.state().torso_pitch_deg - (-30.0f)) < 0.001f);
     controls.torso_pitch = 0.0f;
@@ -157,32 +163,31 @@ void test_simulation_synthetic() {
     {
         mech2::Simulation shutdown_sim;
         mech2::MechLoadout hot_loadout = loadout;
-        // Give 4 PPCs to trigger immediate overheat
+        // Four PPCs provide 50 heat, below the original shutdown warning band.
         hot_loadout.weapons.push_back(hp_ppc1);
         hot_loadout.weapons.push_back(hp_ppc2);
         shutdown_sim.init_mech(hot_loadout, physics);
         shutdown_sim.init_environment(planet, climate);
 
-        // Alpha strike 4 PPCs: 4 * 12.5 = 50.0 heat > 30.0 threshold!
+        // Weapon heat is in the recovered catalog units; 50 is not shutdown heat.
         shutdown_sim.fire_weapons(0);
         assert(shutdown_sim.state().current_heat >= 50.0f);
-
-        // Step one frame: shutdown triggers!
         shutdown_sim.step(0.01f, controls);
+        assert(!shutdown_sim.state().shutdown);
+
+        // Enter the native 80..100 pending-shutdown region, then wait >1086 ticks.
+        shutdown_sim.mutable_state().current_heat = 90.0f;
+        shutdown_sim.step(0.01f, controls);
+        assert(!shutdown_sim.state().shutdown);
+        shutdown_sim.step(6.125f, controls);
         assert(shutdown_sim.state().shutdown);
 
-        // While shut down, throttle input produces no speed
         controls.throttle = 1.0f;
         shutdown_sim.step(1.0f, controls);
         assert(shutdown_sim.state().current_speed == 0.0f);
-
-        // Step until cooled down to <= 10.0 heat points
-        // Dissipation is 10.0 heat/s, so ~5 seconds needed
-        for (int i = 0; i < 50; ++i) {
-            shutdown_sim.step(0.1f, controls);
-        }
-        assert(shutdown_sim.state().current_heat <= 10.0f);
-        assert(!shutdown_sim.state().shutdown); // Auto-restarted!
+        for (int i = 0; i < 80; ++i) shutdown_sim.step(0.125f, controls);
+        assert(shutdown_sim.state().current_heat <= 65.0f);
+        assert(!shutdown_sim.state().shutdown);
         controls.throttle = 0.0f;
     }
 
@@ -405,11 +410,7 @@ void test_simulation_archive(const std::string& prj_path) {
     // 3. Initialize simulation with archive data
     mech2::Simulation sim;
     mech2::MechPhysics physics;
-    physics.max_forward_speed = static_cast<std::int32_t>(loadout.walk_mp * 5); // Walk MP to m/s
-    physics.max_reverse_speed = static_cast<std::int32_t>(physics.max_forward_speed / 2);
-    physics.turn_rate = 30;
-    physics.torso_twist_limit_deg = 90.0;
-    physics.torso_twist_rate = 45;
+    physics.torso_twist_limit_deg = 90.0; // Until the selected chassis MGDF is bound
 
     sim.init_mech(loadout, physics);
     sim.init_environment(planet, climate);

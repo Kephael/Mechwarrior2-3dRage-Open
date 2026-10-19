@@ -17,6 +17,7 @@ struct ViewerOptions {
     // 0 = wireframe, 1 = shaded, 2 = shaded + wireframe overlay
     int render_mode{1};
     bool show_hud{false};
+    bool jumpjets{false}; // Headless play harness: hold vertical jets.
 };
 // A new inspection frontend for recovered geometry, not the original renderer.
 // Project must remain alive throughout this call. Throws on SDL or asset errors.

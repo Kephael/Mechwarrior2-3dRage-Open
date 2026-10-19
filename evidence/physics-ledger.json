@@ -1,0 +1,748 @@
+{
+  "scope": "Milestone 4 physics subset; static binary derivation and reconstruction tests, not original-runtime equivalence",
+  "date": "2026-10-18",
+  "target": {
+    "path": "extracted/MW2.DLL",
+    "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739"
+  },
+  "analysis_profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+  "bundles": [
+    {
+      "path": "scratch/rea-movement-session.json",
+      "ignored_local_export": true,
+      "sha256": "5192af18f31ec199f0f90bb4d6ad9a7d73210bfcaecb4abfa94750ec76607faa",
+      "record_count": 83,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_1788bcab5c1507bb9cb57ce361a022c3c8f27d4655e67d4491a9777fed520e0f",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10008210",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_5609fd544f86d04e8dfa71e3f357cea333d4381615f09b8a519146fc3e1c69dc",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003a240",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_639991ee3e3f05a37cb5f0006245057ddb988183319f47ced2d3ea8983faba3c",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003a280",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_690ad8a21c36a4a93065aa2cdea098dd45f7341457ba8c49362878601e4f9160",
+          "operation": "procedure_assembly",
+          "selector": "0x1003efc0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_6fa37335f0ca913766c384aa81c31013229c7f006e97cdb2a9ed374f9c3d7703",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003efc0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a6a7406d12921ba37befe067bc1ca8d078f5dfa3c58d784439ab396cc7ef1981",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10036440",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x100196a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b666bd26181fee4bcb715b33f83fa910bae83408063925a442d18a9337fabd37",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10016360",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b741006a933b9703838645232531324cda173ec9d0072ad221764320a90db239",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1002f090",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_bd00d885efce12d838c384c13c9c8f0cf228b3450f34494c824fbfdedb12f9ab",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1001a530",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_d36ee2e844216d9211e7f65f7ffea31133ddf6414550659d449591c3a2e7f83a",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10019460",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_e078d8f22703a89485e73b6c301901891ed448a32d1ed1a16c090750a7b4a8bc",
+          "operation": "procedure_assembly",
+          "selector": "0x10019460",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_ec850ce74fe5b1776c0d14635e6e1972b008b0eaf592d93ebf27f6d417352843",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000c5d0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-physics-session.json",
+      "ignored_local_export": true,
+      "sha256": "26ead7d5b8aaad351bfe0602ff4d7870e0d4c4330788df136cb5a1a4f8ba973e",
+      "record_count": 4,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x100196a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b21ec3951c8d293cf55436db7ad6d8a2ff67e3a7b3f4876508b5030613336d7c",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003de10",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b666bd26181fee4bcb715b33f83fa910bae83408063925a442d18a9337fabd37",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10016360",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_ec850ce74fe5b1776c0d14635e6e1972b008b0eaf592d93ebf27f6d417352843",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000c5d0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-vertical-session.json",
+      "ignored_local_export": true,
+      "sha256": "6a7ba969b0bab4b34dcabc2fc2dbf2d58d8233e146c3e93fbb1b6eb0180750bf",
+      "record_count": 12,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_152ebdde487c597ef55d9ce53a4d2293b42d5a1ec75bfc79699075c5f13ff2f7",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10010550"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_1cadd6a87180b461be132fe614ec498be4efb657a479f12779f33e867e84a63d",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x100105e0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_2bc03e3f95ccba55e6a7d3dda91b1de994a83099887773683ccf2fa613fca273",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x101808c0",
+            "length": 8
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_3763c9caa22a37ceefc09fdc42e9cdf21feb4b080b90bb88b6c14a524acf41c1",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1001c3d0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_3b7493a9f23b0fc9589eaf12b55fd13d143105305fb561c153576d0a7fa6ec62",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x100175d0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_5ec5e15b63340fb244b8be24b1a9d366d881fad0e109ff00efc246632ebf103e",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1000de00"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_66008253e7efbbde63bc80c224aae83fe47570c5f68ed024d8d95ec5a5cdfc29",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x1017b3b8",
+            "length": 8
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_9c9ee293381ff55ea3f05f2eb23a68b66b6805291a906ce7619a3493aceb2433",
+          "operation": "procedure_assembly",
+          "parameters": {
+            "procedure": "0x100196a0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_ce0013a9229e83d70f8527d475e8e65594962d631e00c1746a4b3e3b7dd837e8",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1000d6f0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_eff4bab5cd8ffcac7aa3a71ea7fa723ffc9295f9c28c7e851045c1cf878e1737",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x1017b3c0",
+            "length": 4
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_fb54d80e938bcb9e9a2cb8f0ec385f484c1b2a715dad40e455312049988ad28f",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1001c2c0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-vertical-normals-session.json",
+      "ignored_local_export": true,
+      "sha256": "d31bb2f0973eb3f8f724873a0f89dbf8e10dcf44d4a93830bd85b26995185e01",
+      "record_count": 9,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_44454fd6d284057c6c07fba28060f3df7d46ac63a0f19227018c59c9f310566f",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10028ed0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_55c52293ce11012006aabe63f9f2bb76c2ef9a3a438fa4ac10a9a584d15485f3",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1003f830"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_88cbfb26f77c58658aca2d023ee49eafc73d410f082965c8fa482de9b459642e",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1003fce0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_8dfe426dcf29e4e8525f711d46c29a4a7150f3962da59d997f8c8016d2a1f11d",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x100295e0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a04b01ba5f6fc8637a4d3be74331486ea51e9b2f45187aacf42fc19d4dbb1ed6",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x100294f0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a375cc54f5b3b763a299d0b09b04b324da3d59512fabb05624446515ee3faf98",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1002f470"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b866a58bbbb97a79c89ec5b8a70178e14937eaac09b9860abda39bd8f3574b7f",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10010230"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_b98602abd6d30711112f44ac5cb0ee401c0d6fe84771d0d1f4b926b390d82449",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10010290"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_f8303c93f5f843836f4ab22910797d6f773ac9ff1b8fac374baaad11cfc967b4",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10029840"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-jump-controls-session.json",
+      "ignored_local_export": true,
+      "sha256": "5412a5d16cd4cecf91f9fc07f777355148974174c723f2a3b27242fdb9ab43ed",
+      "record_count": 4,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_207a8da00575a85f174d1dab2d0025cbd515770139af88800c54c9069e313a2e",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1000fe80"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_94fba15cdac21aeed54c021e61f7f6e0cc004ac2c3e3248aa13be5b8d4318f0f",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10043430"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_98dfd44179a3cca6482fbc69413adc2cfe76a1029e26eb080208f369c976361b",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x100433f0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_fb54d80e938bcb9e9a2cb8f0ec385f484c1b2a715dad40e455312049988ad28f",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1001c2c0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-airborne-session.json",
+      "ignored_local_export": true,
+      "sha256": "6016c2c6c47a140364075eef89bc25038448d6c93b496b327ada984acd5351cf",
+      "record_count": 5,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_123041e68cf29bc424beb2809a75f25730d9ab28bd25ef1fbc3b1ceda8889fb1",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x1017b368",
+            "length": 28
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_14bf0a29badaab74a004b6235c825c0809c3d859ddc40d2c1f46c61cd3508680",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1003bb70"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_5abf9253252d1582ba3d6ef37063c49263892584567d1a0aedc067f49da7c86c",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x1017c4c4",
+            "length": 4
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_924a77c620adac5898f6155e0eb0db952d7f739203440e2585a3621475c0141e",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x1017c4e8",
+            "length": 4
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a11d9f70e5198d0e108d85d0684535e92f9bc89052bcbde8b1a0ecd66838d55a",
+          "operation": "xrefs",
+          "parameters": {
+            "address": "0x101808c0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    },
+    {
+      "path": "scratch/rea-jump-integration-session.json",
+      "ignored_local_export": true,
+      "sha256": "28939abdba42ffd5c73b22e697f5d653e59c2bdb58cfae54986cfdf09d63b4aa",
+      "record_count": 9,
+      "selected_queries": [
+        {
+          "evidence_id": "ev_391af16cdd5d8e3a20d784547b27aef0ce45703f8f25796a36e0fd47223dd3ab",
+          "operation": "read_bytes",
+          "parameters": {
+            "address": "0x101806c0",
+            "length": 80
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_3d91dbc562b297b400b971f4d5b87af27a5e6f72d2b51dcac7413562c453227e",
+          "operation": "xrefs",
+          "parameters": {
+            "address": "0x1001a530"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_55aaaead2248c1da89bbe5dc599397f82589d70db138833c7d99c2c7cabbfcc0",
+          "operation": "xrefs",
+          "parameters": {
+            "address": "0x100196a0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_7ac0875e585d3c494f27112ce9c5494b258d5b1ce10f64cf10c1bff033a7f2ff",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x1000b4d0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_8aeace5ac757b111ac865cf23024cbddaff57520c04fa6d63d8b18304d1b4125",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10018c40"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_acf9d27025cfb8c10ec93f9a571012e0bc66d22167d622e705aff88a9b7aeaca",
+          "operation": "xrefs",
+          "parameters": {
+            "address": "0x101806d0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_ad270a6632539f7d374ca748c8373800af4a2e342aab07d8427b74568a235a1c",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10018c00"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_f1d6c0f9abfc2cb0bfd49e050d4350bee407655624f876adff047d5236568708",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10018bc0"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_f705eb34efabca2464cf91e52bfe828009a279df809e2187fb996a85675fdc9e",
+          "operation": "procedure_pseudo_code",
+          "parameters": {
+            "procedure": "0x10018b80"
+          },
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
+    }
+  ],
+  "observations": [
+    "docs/chassis-observations.md",
+    "docs/physics-movement-observations.md",
+    "docs/physics-thermal-observations.md",
+    "docs/physics-vertical-observations.md",
+    "docs/physics-collision-observations.md",
+    "docs/physics-jump-controls-observations.md",
+    "docs/physics-airborne-observations.md",
+    "docs/physics-jump-integration-observations.md"
+  ],
+  "validation": {
+    "debug": "41/41 CTest passed",
+    "asan_ubsan": "41/41 CTest passed with ASAN_OPTIONS=detect_leaks=0",
+    "release": "8/8 physics/chassis/jump suites passed with checks enabled",
+    "asset_smoke": "Nova CLI sim --ticks60 --jumpjets and headless play --ticks20 --jumpjets completed; ignored screenshot scratch/nova-jump-milestone4.bmp",
+    "original_runtime": "not performed"
+  },
+  "remaining": [
+    "native collision dispatch/registration and mover contacts",
+    "gait/MASC/damage and leg/torso centering",
+    "full startup/manual power/override and over-100 heat damage",
+    "jet and landing effects/audio/animation, special equipment and remote/disabled mover gates",
+    "chassis selection beyond MECH.MTB",
+    "native missing-surface and terrain-normal equivalence",
+    "original-game runtime comparison"
+  ],
+  "provider_limitations": [
+    "Assembly is Ghidra Listing text and does not claim textual equivalence with Hopper output.",
+    "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+    "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+    "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+    "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+    "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+    "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+    "This session uses Ghidra 12.1.2. The bridge is verified against 12.1.4; other 12.1.x builds are accepted and the observed version is reported."
+  ],
+  "chassis_asset_ledger": "evidence/chassis-bindings.json",
+  "jump_thrust_correction": {
+    "formula": "MEK[+8] / MEK[+4] * 0.1184",
+    "denominator": "movement rating, not tonnage",
+    "nova_header_fields": {
+      "tonnage": 50,
+      "movement_rating": 6,
+      "jump_rating": 5
+    },
+    "evidence_id": "ev_6fa37335f0ca913766c384aa81c31013229c7f006e97cdb2a9ed374f9c3d7703",
+    "assembly_evidence_id": "ev_690ad8a21c36a4a93065aa2cdea098dd45f7341457ba8c49362878601e4f9160"
+  }
+}

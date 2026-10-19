@@ -1155,7 +1155,7 @@ BuildingCollisionResult BuildingCollider::resolve_sphere_collision(
         // Vertical overlap check
         if (pos.y + radius * 2.0f < obs.ymin || pos.y - radius > obs.ymax) continue;
 
-        // Expanded XZ AABB check matching FUN_1000c5db
+        // Prototype expanded XZ AABB check; native type-6 uses sphere overlap.
         const float exp_xmin = obs.xmin - radius;
         const float exp_xmax = obs.xmax + radius;
         const float exp_zmin = obs.zmin - radius;
@@ -1184,7 +1184,7 @@ BuildingCollisionResult BuildingCollider::resolve_sphere_collision(
                 normal = {0.0f, 0.0f, 1.0f};
             }
 
-            // FUN_1000c5db reflects inward velocity with fVar4 = -0.5 bounce damping
+            // Prototype inward-velocity reflection, not the native type-6 rule.
             const float vn = res.resolved_velocity.x * normal.x +
                              res.resolved_velocity.y * normal.y +
                              res.resolved_velocity.z * normal.z;
@@ -1268,4 +1268,3 @@ bool BuildingCollider::apply_projectile_hit(
 }
 
 } // namespace mech2
-

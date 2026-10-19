@@ -1,8 +1,13 @@
 #include "mech2/sim.hpp"
+#include "mech2/movement.hpp"
+#include "mech2/vertical.hpp"
+#include "mech2/airborne.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <limits>
+#include <stdexcept>
 
 namespace mech2 {
 
@@ -20,6 +25,18 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     physics_ = physics;
 
     state_ = MechSimState{};
+    state_.pos_y = static_cast<float>(physics_.ground_clearance);
+    tick_remainder_ = 0.0;
+    simulation_ticks_ = 0;
+    thermal_power_ = {};
+    yaw_rate_deg_ = 0.0f;
+    throttle_ = 0.0f;
+    throttle_target_ = 0.0f;
+    speed_target_ = 0.0f;
+    yaw_target_ = 0.0f;
+    state_.jump = initialize_native_jump(loadout_.jump_jets, static_cast<float>(loadout_.walk_mp));
+    torso_yaw_target_ = 0.0f;
+    torso_pitch_target_ = 0.0f;
     state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
     player_health_.init_from_loadout(loadout_);
 }
@@ -100,19 +117,21 @@ void Simulation::fire_weapons(int group) {
 }
 
 void Simulation::step(float delta_time, const AnalogControlState& controls) {
+    if (!std::isfinite(delta_time) ||
+        static_cast<double>(delta_time) * kMovementTicksPerSecond > std::numeric_limits<int>::max()) {
+        throw std::invalid_argument("simulation delta time is not a finite tick interval");
+    }
     if (delta_time <= 0.0f) return;
 
-    // 1. Heat dissipation: double heat sinks dissipate ~0.2 heat/s per sink
-    const float heat_sink_rate = std::max(10.0f, static_cast<float>(loadout_.heat_sinks) * 0.2f);
-    state_.current_heat = std::max(0.0f, state_.current_heat - heat_sink_rate * delta_time);
-
-    // Heat shutdown check (30 heat points = emergency reactor shutdown in BattleTech)
-    if (state_.current_heat >= state_.max_heat) {
-        state_.shutdown = true;
-    } else if (state_.shutdown && state_.current_heat <= 10.0f) {
-        state_.shutdown = false; // Auto-restart when cooled
-    }
-
+    // Retain fractional ticks across frames instead of rounding each frame's
+    // cooling independently. FUN_1003a240 establishes the 181 Hz time scale.
+    tick_remainder_ += static_cast<double>(delta_time) * kMovementTicksPerSecond;
+    const int elapsed_ticks = static_cast<int>(tick_remainder_);
+    tick_remainder_ -= elapsed_ticks;
+    simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
+    const float movement_delta = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
+    const float cooling = heat_sink_cooling_per_tick(loadout_.heat_sinks,
+        planet_.ambient_temperature, thermal_difficulty_);
     // 2. Weapon cooldown timers
     for (auto& cd : state_.weapon_cooldowns) {
         if (cd > 0.0f) {
@@ -120,83 +139,151 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         }
     }
 
-    // 3. Movement & steering (if not shut down)
-    if (!state_.shutdown) {
-        // Target speed from throttle (-1.0 to +1.0)
-        float target_speed = 0.0f;
-        if (controls.throttle > 0.0f) {
-            target_speed = controls.throttle * static_cast<float>(physics_.max_forward_speed);
-        } else if (controls.throttle < 0.0f) {
-            target_speed = controls.throttle * static_cast<float>(physics_.max_reverse_speed);
-        }
+    // The native ground stage uses cached sine/cosine from the previous heading;
+    // FUN_100196a0 refreshes that cache after integrating yaw at the end.
+    const float movement_heading_deg = state_.heading_deg;
 
-        // Smooth acceleration/braking
-        const float accel_rate = 15.0f; // m/s^2
-        if (state_.current_speed < target_speed) {
-            state_.current_speed = std::min(target_speed, state_.current_speed + accel_rate * delta_time);
-        } else if (state_.current_speed > target_speed) {
-            state_.current_speed = std::max(target_speed, state_.current_speed - accel_rate * delta_time);
-        }
+    // Native physics consumes the previous controller targets. FUN_10018bc0
+    // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
+    state_.current_speed = movement_response(state_.current_speed, speed_target_,
+                                              movement_delta, kSpeedResponseSeconds);
+    throttle_ = movement_response(throttle_, throttle_target_, movement_delta, kSpeedResponseSeconds);
+    yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
+    state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
+    if (state_.heading_deg < 0) state_.heading_deg += 360.0f;
+    state_.torso_twist_deg = movement_response(state_.torso_twist_deg, torso_yaw_target_,
+                                              movement_delta, kPlayerTorsoResponseSeconds);
+    state_.torso_pitch_deg = movement_response(state_.torso_pitch_deg, torso_pitch_target_,
+                                              movement_delta, kPlayerTorsoResponseSeconds);
 
-        // Heading turn from rudder
-        const float turn_speed = physics_.turn_rate > 0 ? static_cast<float>(physics_.turn_rate) : 30.0f;
-        state_.heading_deg += controls.rudder * turn_speed * delta_time;
-        while (state_.heading_deg >= 360.0f) state_.heading_deg -= 360.0f;
-        while (state_.heading_deg < 0.0f) state_.heading_deg += 360.0f;
-
-        // Torso twist within angular limits (typically 90 degrees for combat mechs)
-        const float twist_limit = physics_.torso_twist_limit_deg > 0.0 ? static_cast<float>(physics_.torso_twist_limit_deg) : 90.0f;
-        const float twist_rate = physics_.torso_twist_rate > 0 ? static_cast<float>(physics_.torso_twist_rate) : 45.0f;
-        state_.torso_twist_deg = std::clamp(state_.torso_twist_deg + controls.torso_yaw * twist_rate * delta_time,
-                                           -twist_limit, twist_limit);
-
-        // Torso pitch (-30 to +30 degrees)
-        state_.torso_pitch_deg = std::clamp(state_.torso_pitch_deg + controls.torso_pitch * 30.0f * delta_time,
-                                           -30.0f, 30.0f);
-
-        // Advance spatial position
-        const float rad = state_.heading_deg * kDegToRad;
-        const float vx = std::sin(rad) * state_.current_speed;
-        const float vz = std::cos(rad) * state_.current_speed;
-        state_.pos_x += vx * delta_time;
-        state_.pos_z += vz * delta_time;
-
-        // Solid building collision push-out & velocity bounce (FUN_1000c5db)
-        if (!building_collider_.empty()) {
-            const float mech_radius = physics_.collision_radius > 0
-                ? static_cast<float>(physics_.collision_radius)
-                : 545.0f; // Timber Wolf default mover radius in world units (FUN_1003de10, FUN_1000c5d0)
-            const auto col = building_collider_.resolve_sphere_collision(
-                {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, {vx, 0.0f, vz});
-            if (col.collided) {
-                state_.pos_x = col.resolved_position.x;
-                state_.pos_z = col.resolved_position.z;
-                state_.current_speed *= 0.5f;
-            }
-        }
-
-        // Firing inputs
-        if (controls.fire_primary) {
-            fire_weapons(0);
-        }
-        for (int g = 1; g <= 4; ++g) {
-            if (controls.fire_group[g]) {
-                fire_weapons(g);
-            }
-        }
+    const bool jump_held = controls.jumpjets || controls.jet_left || controls.jet_right ||
+                           controls.jet_forward || controls.jet_backward;
+    const bool powered = !state_.shutdown;
+    const float rad = movement_heading_deg * kDegToRad;
+    const float native_gravity = native_vertical_gravity(planet_.gravity > 0 ? planet_.gravity : 1.0f);
+    state_.jump_jets_firing = jump_held && state_.jump.fuel_ticks > 0 && powered;
+    if (native_uses_airborne_motion(state_.grounded, jump_held, state_.jump.fuel_ticks)) {
+        NativeAirborneInput input;
+        input.velocity = {state_.ground_velocity.x / kMovementTicksPerSecond,
+                          state_.vertical_velocity / kMovementTicksPerSecond,
+                          state_.ground_velocity.z / kMovementTicksPerSecond};
+        input.heading_sine = std::sin(rad);
+        input.heading_cosine = std::cos(rad);
+        input.gravity = native_gravity;
+        input.speed_coefficient = maximum_forward_speed() / kMovementTicksPerSecond * 64.0f;
+        input.jet_thrust = state_.jump.vertical_acceleration;
+        input.vertical_damping_denominator = planet_.horizon_distance > 0
+            ? planet_.horizon_distance : 100000.0f;
+        input.rudder = controls.rudder * 1024.0f;
+        input.grounded = state_.grounded;
+        input.jump_held = jump_held;
+        input.fuel_ticks = state_.jump.fuel_ticks; // Before this frame's burn.
+        input.operational = powered;
+        input.jet_left = controls.jet_left;
+        input.jet_right = controls.jet_right;
+        input.jet_forward = controls.jet_forward;
+        input.jet_backward = controls.jet_backward;
+        const auto motion = native_airborne_motion(input, elapsed_ticks);
+        state_.pos_x += motion.displacement.x;
+        state_.pos_y += motion.displacement.y;
+        state_.pos_z += motion.displacement.z;
+        state_.ground_velocity = {motion.velocity.x * kMovementTicksPerSecond, 0,
+                                  motion.velocity.z * kMovementTicksPerSecond};
+        state_.vertical_velocity = motion.velocity.y * kMovementTicksPerSecond;
     } else {
-        // Decelerate to stop when shut down
-        state_.current_speed = std::max(0.0f, state_.current_speed - 20.0f * delta_time);
+        const auto x_motion = native_ground_axis(state_.ground_velocity.x / kMovementTicksPerSecond,
+            std::sin(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
+        const auto z_motion = native_ground_axis(state_.ground_velocity.z / kMovementTicksPerSecond,
+            std::cos(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
+        state_.pos_x += x_motion.displacement;
+        state_.pos_z += z_motion.displacement;
+        state_.ground_velocity = {x_motion.velocity * kMovementTicksPerSecond, 0,
+                                  z_motion.velocity * kMovementTicksPerSecond};
+        const float vy = state_.vertical_velocity / kMovementTicksPerSecond;
+        const auto vertical = native_vertical_axis(vy,
+            state_.grounded && std::abs(vy) < 1.0e-7f ? 0.0f : -native_gravity, elapsed_ticks);
+        state_.pos_y += vertical.displacement;
+        state_.vertical_velocity = vertical.velocity * kMovementTicksPerSecond;
     }
 
-    // Clamp player mech to 3D terrain heightfield quadtree (FUN_1000d6f0)
+    // Static buildings still use the prototype AABB proxy. Preserve the
+    // collider's returned vector; halving only the scalar discarded its bounce.
+    if (!building_collider_.empty()) {
+        const float mech_radius = physics_.collision_radius > 0
+            ? static_cast<float>(physics_.collision_radius) : 545.0f;
+        const auto col = building_collider_.resolve_sphere_collision(
+            {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, state_.ground_velocity);
+        if (col.collided) {
+            state_.pos_x = col.resolved_position.x;
+            state_.pos_z = col.resolved_position.z;
+            state_.ground_velocity = col.resolved_velocity;
+        }
+    }
+
+    // FUN_100196a0 contact preserves airborne motion until penetration, then
+    // snaps to terrain + clearance. Missing terrain keeps the prototype Y=0 plane.
+    float ground_y = 0.0f;
+    state_.ground_normal = {0.0f, 1.0f, 0.0f};
     if (!terrain_collider_.empty()) {
         const auto sample = terrain_collider_.sample_height(state_.pos_x, state_.pos_z, state_.pos_y);
         if (sample.hit) {
-            state_.pos_y = sample.ground_y;
+            ground_y = sample.ground_y;
             state_.ground_normal = sample.normal;
         }
     }
+    const auto contact = native_ground_contact(state_.pos_y,
+        state_.vertical_velocity / kMovementTicksPerSecond, ground_y,
+        static_cast<float>(physics_.ground_clearance), falling_damage_enabled_);
+    state_.pos_y = contact.position_y;
+    state_.vertical_velocity = contact.velocity * kMovementTicksPerSecond;
+    state_.grounded = contact.grounded;
+    state_.airborne = contact.airborne;
+    if (contact.damage_per_leg > 0.0f) {
+        // Native locations 8 then 7 are the one-based MEK right and left legs.
+        player_health_.apply_damage(ArmorZone::RightLeg, contact.damage_per_leg);
+        player_health_.apply_damage(ArmorZone::LeftLeg, contact.damage_per_leg);
+    }
+    // Native slope response changes the scalar command for the next update.
+    const float slope_delta = native_terrain_slope_speed_adjustment(
+        state_.ground_normal.x, state_.ground_normal.z, std::sin(rad), std::cos(rad),
+        native_vertical_gravity(planet_.gravity > 0.0f ? planet_.gravity : 1.0f),
+        elapsed_ticks, state_.grounded);
+    state_.current_speed += slope_delta * kMovementTicksPerSecond;
+
+    // Native controller follows physics: burn/refill fuel, set next-frame
+    // response targets, add this frame's heat, then evaluate thermal power.
+    const auto jump = native_jump_controls(state_.jump, jump_held, powered,
+                                           elapsed_ticks, controls.rudder);
+    if (jump.thrusting) state_.airborne = false; // Controller clears native object flag 4.
+    float incoming_heat = jump.incoming_heat;
+    if (powered) {
+        throttle_target_ = std::clamp(controls.throttle, -1.0f, 1.0f);
+        speed_target_ = std::abs(throttle_) < 0.03125f ? 0.0f :
+            throttle_ * maximum_forward_speed() * (throttle_ < 0 ? 0.5f : 1.0f);
+        yaw_target_ = jump.commanded ? jump.yaw_target_deg_per_second :
+            (state_.airborne ? 0.0f : native_ground_yaw_rate(
+                state_.current_speed / kMovementTicksPerSecond,
+                std::clamp(controls.rudder, -1.0f, 1.0f)));
+        // Keyboard rate controls adapt to native absolute torso targets.
+        const float limit = std::max(0.0f, static_cast<float>(physics_.torso_twist_limit_deg));
+        torso_yaw_target_ = std::clamp(torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta,
+                                     -limit, limit);
+        torso_pitch_target_ = std::clamp(torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta,
+                                       -30.0f, 30.0f);
+        incoming_heat += std::abs(throttle_) * cooling * 0.1f; // FUN_1001a530 +0x94.
+        if (controls.fire_primary) fire_weapons(0);
+        for (int group = 1; group <= 4; ++group) {
+            if (controls.fire_group[group]) fire_weapons(group);
+        }
+    } else {
+        throttle_target_ = speed_target_ = yaw_target_ = 0;
+        torso_yaw_target_ = torso_pitch_target_ = 0;
+    }
+    state_.current_heat = cool_heat(state_.current_heat, incoming_heat, cooling,
+                                    elapsed_ticks, state_.shutdown);
+    thermal_power_.shutdown = state_.shutdown;
+    update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_);
+    state_.shutdown = thermal_power_.shutdown;
 
     // 4. Projectile integration with planetary gravity, terrain quadtree, and GT building collision
     const float gravity_accel = 9.8f * (planet_.gravity > 0.0f ? planet_.gravity : 1.0f);
@@ -323,17 +410,22 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     mission_.update(delta_time);
 }
 
+float Simulation::maximum_forward_speed() const {
+    return native_maximum_ground_speed(loadout_.walk_mp,
+        planet_.gravity > 0.0f ? planet_.gravity : 1.0f) * kMovementTicksPerSecond;
+}
+
 HudOverlayState Simulation::build_hud_state(
     const VfxFont* font,
     const CockpitConfig* cockpit,
     const HudDiagramConfig* diagram) const {
     HudOverlayState hud;
-    hud.speed_kph = state_.current_speed * 3.6f;
-    const float max_fwd = physics_.max_forward_speed > 0 ? static_cast<float>(physics_.max_forward_speed) : 24.0f;
+    hud.speed_kph = state_.current_speed / kMovementTicksPerSecond * kNativeSpeedToKph;
+    const float max_fwd = std::max(1.0f, maximum_forward_speed());
     hud.throttle_pct = std::clamp((state_.current_speed / max_fwd) * 100.0f, -100.0f, 100.0f);
     hud.heat = state_.current_heat;
     hud.max_heat = state_.max_heat;
-    hud.jump_jet_fuel_pct = loadout_.jump_jets > 0 ? 100.0f : 0.0f;
+    hud.jump_jet_fuel_pct = native_jump_fuel_percent(state_.jump);
     hud.heading_deg = state_.heading_deg;
     hud.torso_twist_deg = state_.torso_twist_deg;
     hud.torso_pitch_deg = state_.torso_pitch_deg;

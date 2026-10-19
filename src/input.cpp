@@ -956,11 +956,12 @@ void InputDispatcher::update(float dt) {
     state_.fire_group[1] = is_action_active("weapon_fire_group_2");
     state_.fire_group[2] = is_action_active("weapon_fire_group_3");
 
-    state_.jumpjets = is_action_active("jumpjet_enabled") ||
-                      is_action_active("jumpjet_fire_forward") ||
-                      is_action_active("jumpjet_fire_backward") ||
-                      is_action_active("jumpjet_fire_left") ||
-                      is_action_active("jumpjet_fire_right");
+    state_.jet_forward = is_action_active("jumpjet_fire_forward");
+    state_.jet_backward = is_action_active("jumpjet_fire_backward");
+    state_.jet_left = is_action_active("jumpjet_fire_left");
+    state_.jet_right = is_action_active("jumpjet_fire_right");
+    state_.jumpjets = is_action_active("jumpjet_enabled") || state_.jet_forward ||
+                      state_.jet_backward || state_.jet_left || state_.jet_right;
 
     // 4. Update analog axes (mouse, joystick)
     for (const auto& axis : input_map_.axis_bindings()) {

@@ -19,7 +19,7 @@ enum WeatherFlagBits : std::int16_t {
 // Decoded by FUN_1003bb70, configured by FUN_100081d0 (FirstEnvironment)
 struct PlanetEnvironment {
     float gravity{1.0f};                 // In Earth Gs (1.0 = standard gravity, 65536 in 16.16 fixed-point)
-    float horizon_distance{0.0f};        // Visibility / horizon distance in world units (DAT_101808c0)
+    float horizon_distance{0.0f};        // DAT_101808c0; also native rising-jet damping denominator
     float atmospheric_density{0.0f};     // Atmospheric density / barometric scale (DAT_1017edec)
     std::int32_t sky_color_index{0};     // Sky color palette index (offset 4)
     std::int32_t ground_color_index{0};  // Ground color palette index (offset 16)
@@ -149,4 +149,3 @@ PtblPath decode_ptbl(std::span<const std::uint8_t> data);
 FtblFormation decode_ftbl(std::span<const std::uint8_t> data);
 
 } // namespace mech2
-

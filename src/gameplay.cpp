@@ -119,6 +119,7 @@ MechPhysics decode_mgeo(std::span<const std::uint8_t> data) {
     if (b.size() < 28) invalid("truncated MGEO physics parameters");
     MechPhysics phys;
     phys.mass = s32(b, 0);
+    phys.ground_clearance = s32(b, 0);
     phys.max_forward_speed = s32(b, 4);
     phys.max_reverse_speed = s32(b, 8);
     phys.turn_rate = s32(b, 12);

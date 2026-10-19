@@ -6,6 +6,8 @@
 #include "mech2/scene.hpp"
 #include "mech2/terrain.hpp"
 #include "mech2/weapons.hpp"
+#include "mech2/thermal.hpp"
+#include "mech2/jump_controls.hpp"
 
 #include "mech2/ai.hpp"
 #include "mech2/hud2d.hpp"
@@ -32,12 +34,18 @@ struct MechSimState {
     float heading_deg{0.0f};     // Legs orientation (0..360)
     float torso_twist_deg{0.0f}; // Torso relative twist (clamped to [-twist_limit, +twist_limit])
     float torso_pitch_deg{0.0f}; // Elevation (-30 to +30)
-    float current_speed{0.0f};   // Current forward/reverse speed (m/s)
+    float current_speed{0.0f};   // Smoothed forward/reverse command (world units/second)
+    math::Vec3 ground_velocity{}; // Ground integration stage (world units/second)
+    float vertical_velocity{};   // World units/second; native helpers use world units/tick
+    bool grounded{true};
+    bool airborne{false};        // Native flag uses a separate clearance threshold
+    NativeJumpState jump;
+    bool jump_jets_firing{false}; // Thrust selected in this update's physics phase
     math::Vec3 ground_normal{0.0f, 1.0f, 0.0f}; // Current terrain surface normal
 
     // Heat management
     float current_heat{0.0f};
-    float max_heat{30.0f};       // Shutdown threshold
+    float max_heat{100.0f};      // HUD scale; native critical damage region is >100
     bool shutdown{false};
 
     // Weapon recycle cooldown timers (seconds remaining per hardpoint)
@@ -53,6 +61,8 @@ public:
 
     void init_mech(MechLoadout loadout, MechPhysics physics);
     void init_environment(PlanetEnvironment planet, ClimateEnvironment climate);
+    void set_thermal_difficulty(ThermalDifficulty difficulty) { thermal_difficulty_ = difficulty; }
+    void set_falling_damage_enabled(bool enabled) { falling_damage_enabled_ = enabled; }
     void bind_world_scene(Scene* scene);
 
     // Advances the simulation by delta_time seconds
@@ -71,6 +81,7 @@ public:
     const MechSimState& state() const { return state_; }
     const MechLoadout& loadout() const { return loadout_; }
     const MechPhysics& physics() const { return physics_; }
+    float maximum_forward_speed() const; // World units/second, derived from MEK and gravity
     const PlanetEnvironment& planet() const { return planet_; }
     MechHealthState& player_health() { return player_health_; }
     const MechHealthState& player_health() const { return player_health_; }
@@ -103,7 +114,18 @@ private:
     TerrainCollider terrain_collider_;
     BuildingCollider building_collider_;
     Scene* bound_scene_{nullptr};
+    ThermalDifficulty thermal_difficulty_{ThermalDifficulty::Normal};
+    ThermalPowerState thermal_power_;
+    bool falling_damage_enabled_{true};
+    double tick_remainder_{};
+    std::uint32_t simulation_ticks_{};
+    float yaw_rate_deg_{};
+    float throttle_{};
+    float throttle_target_{};
+    float speed_target_{};
+    float yaw_target_{};
+    float torso_yaw_target_{};
+    float torso_pitch_target_{};
 };
 
 } // namespace mech2
-

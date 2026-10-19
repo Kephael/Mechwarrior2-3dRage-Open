@@ -9,7 +9,7 @@ manifests, and architecture documentation.
 
 ## Current status
 
-- **31/31 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
+- **41/41 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
 - **Complete 21 / 21 `MW2.PRJ` Archive Coverage (`10,896` resources)**:
   - Decodes and validates every category in `extracted/MW2.PRJ`: `POLY` (6,574 WTBO meshes), `BWD` (1,672 world containers), `CEL` (1,404 `.555` textures), `SNDS` (411 `SFLX`/`RIFF` WAVE audio clips), `SHP` (297 VFX `"1.10"` RLE sprite tables / 385 shapes), `PAL` (161 `.COL` 6-bit palettes), `MEK` (97 mech loadouts), `MGEO` (55 mech physics definitions), `NTXT` (51 `.TXT` lists), `ANIM` (38 `.3DI` skeletal tracks), `TEXT` (34 ciphered `.XXT` strings), `MUS` (26 CD-DA cues), `HUD` (20 15-zone paperdoll diagrams), `XYC` (20 HUD bitmaps & RLE monitor frames), `TABL` (17 resource lookup directories), `AIT` (9 AI decision tables), `FONT` (3 VFX `"1.\0\0"` proportional bitmap fonts), `LUMA` (3 `16x256` shade tables), `DISP` (2 embedded `MZ` DLLs), `CPIT` (1 cockpit layout), and `MTAB` (`MECH.MTB` 17-chassis table).
 - **Scene Hierarchy & Bitmap Animation**:
@@ -30,6 +30,14 @@ manifests, and architecture documentation.
   - Master 31-weapon catalog (`0x1018e9b8`), 97 `.MEK` loadouts, 161 input commands (`0x1018bed0`), `GAMEKEY.MAP` & `INPUT.MAP`, 55-world terrain environment (`PLNT`, `CLIM`, `LITE`, `HRZM`, `VIEW`, `LTBL`), 411 `SNDS` mixer & WAV exporter, 478 `OBJL` mission objectives, and integrated `Simulation` loop.
 - **Inspection & Playable Frontend**: SDL2 software renderer supporting Z-buffered perspective-correct `.555` `CEL` texture mapping, camera-space directional lighting, wireframe overlay, live 2D HUD overlay, and SDL2 audio callback (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`, `mech2 play`).
 
+Milestone 4 is in progress: selected-chassis physics/model binding, native ground
+movement, falling, leg landing damage, slope correction, cooling and automatic
+shutdown/restart are integrated. See [chassis observations](docs/chassis-observations.md)
+and [vertical physics observations](docs/physics-vertical-observations.md).
+Jump jets now include fuel, heat, directional thrust and airborne motion; see
+[jump integration](docs/physics-jump-integration-observations.md). Native collision
+dispatch and full gait/power behavior remain unfinished.
+
 ## Build and run
 
 ```sh
@@ -37,7 +45,7 @@ manifests, and architecture documentation.
 cmake -B build -G Ninja
 cmake --build build
 
-# Run all 31 test suites
+# Run all 41 test suites
 ctest --test-dir build --output-on-failure
 
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
@@ -90,3 +98,8 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 - [Transforms and Matrix Math](docs/transform-observations.md)
 - [World Byte Observations](docs/world-byte-observations.md)
 
+
+Jump harness example: `./build/mech2 sim extracted/MW2.PRJ PROVPLT1.BWD
+NVA00STD.MEK --ticks 60 --jumpjets`. Interactive play uses J for vertical jets
+and U/O/I/K for directional jets. These prototype keys are separate from the
+remaining full GAMEKEY/INPUT.MAP runtime wiring.

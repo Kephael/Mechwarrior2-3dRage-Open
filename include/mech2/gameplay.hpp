@@ -55,6 +55,8 @@ struct DamageDiagram {
 };
 
 struct MechPhysics {
+    // Legacy inferred names retained for source compatibility. MGDF +4..+16
+    // have not been verified as speeds/rates; see physics-movement-observations.
     std::int32_t mass{};
     std::int32_t max_forward_speed{};
     std::int32_t max_reverse_speed{};
@@ -63,6 +65,7 @@ struct MechPhysics {
     double torso_twist_limit_deg{}; // maximum torso twist angle in degrees
     std::int32_t armor_points{}; // legacy alias (offset +24 in MGDF)
     std::int32_t collision_radius{}; // mover collision radius in world units (offset +24 in MGDF, FUN_1003de10)
+    std::int32_t ground_clearance{}; // MGDF +0; mover +0xcc in FUN_100196a0
 };
 
 struct Navpoint {

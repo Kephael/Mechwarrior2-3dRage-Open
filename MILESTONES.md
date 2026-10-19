@@ -5,7 +5,7 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** 31/31 tests pass in the default and ASan/UBSan builds. A complete playable game
+**Status:** 41/41 tests pass in the default and ASan/UBSan builds. A complete playable game
 loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and basic combat.
 
 **Ground rules (apply to every milestone)**
@@ -33,9 +33,46 @@ loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and
 Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
 ### 4. Fidelity pass on mech physics
+
+**In progress (2026-10-18):** MEK-derived speed, 181 Hz time conversion,
+control responses, grounded motion, temperature/difficulty cooling and delayed
+automatic power transitions are integrated. Selected-chassis MGDF binding now
+supplies clearance/radius/twist to CLI and play; the viewer uses the same model
+selection. Falling, support/airborne states, leg landing damage, slope correction and
+ordinary jump jets/fuel/heat/directional flight are integrated with regressions.
+Physics now precedes fuel/control/heat updates, matching native dispatch.
+Jet thrust uses jump rating divided by movement rating, not tonnage. All 76 table-listed
+loadouts resolve; 21 unlisted archive loadouts report explicit errors. Timber
+Wolf clearance is 550 (the earlier 750 example was synthetic). Debug and
+ASan/UBSan: 41/41; physics/chassis Release: 8/8. Original-game runtime parity is
+untested. Evidence, equations and limitations:
+[chassis](docs/chassis-observations.md),
+[movement](docs/physics-movement-observations.md),
+[thermal](docs/physics-thermal-observations.md),
+[vertical/slope/landing](docs/physics-vertical-observations.md),
+[collision](docs/physics-collision-observations.md), and
+[evidence ledger](evidence/physics-ledger.json).
+
+Next steps, in order:
+1. Recover dispatch at `FUN_1000bd50` and type-6 registration; implement the
+   `FUN_1000c5d0` sphere branch and remaining mover/object contacts. Building
+   AABBs and bounce remain proxies; stairs and native missing-surface behavior
+   remain unvalidated.
+2. Complete gait/MASC/damage modifiers, leg/torso centering and full power/override
+   dispatch; recover over-100 heat damage (`FUN_10016220`, `FUN_10016690`).
+3. Complete jet/landing effects/audio and special-equipment/disabled/remote
+   mover gates; the ordinary active-player jump path is integrated. Phase and
+   jump evidence: [integration](docs/physics-jump-integration-observations.md),
+   [fuel/control](docs/physics-jump-controls-observations.md),
+   [airborne motion](docs/physics-airborne-observations.md).
+4. Extend chassis selection beyond MECH.MTB and validate terrain-normal
+   equivalence; compare original-game input/output recordings. Slope and jump
+   regressions now exist, but milestone 4 remains open for the above fidelity work.
+
+Original milestone scope:
 - Replace remaining placeholder constants with decompiled values: acceleration, turn and twist rates, heat-sink rates, bounce damping. (Mover collision radius already completed: real `MGDF` `collision_radius` via `FUN_1003de10` / `FUN_1000c5d0` e.g. 545 for Timber Wolf).
 - Slope handling from ground normals, falling damage, jump jets and fuel, leg/torso interaction.
-- Mech-vs-mech and mech-vs-object collision (the `FUN_1000c5db` family beyond buildings); non-AABB footprints.
+- Mech-vs-mech and mech-vs-object collision (the `FUN_1000c5d0` family beyond buildings); non-AABB footprints.
 - Exit: documented constants with Ghidra addresses; regression tests on slopes and jumps.
 
 ### 5. Combat fidelity

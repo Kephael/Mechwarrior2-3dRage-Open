@@ -1,3 +1,4 @@
+#include "mech2/chassis.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/core.hpp"
 #include "mech2/bwd.hpp"
@@ -270,7 +271,7 @@ void texture_table_info(const mech2::Project& project,const mech2::TextureTable&
     }
 }
 
-void run_sim(const mech2::Project& project, const std::string& bwd_name, const std::string& mek_name, int ticks, bool fire,
+void run_sim(const mech2::Project& project, const std::string& bwd_name, const std::string& mek_name, int ticks, bool fire, bool jumpjets,
              const std::optional<std::filesystem::path>& hud_ppm = std::nullopt) {
     const auto& bwd_entry = select(project, bwd_name);
     const auto& mek_entry = select(project, mek_name);
@@ -291,14 +292,8 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
     }
 
     mech2::Simulation sim;
-    mech2::MechPhysics physics;
-    physics.max_forward_speed = static_cast<std::int32_t>(loadout.walk_mp * 5);
-    physics.max_reverse_speed = static_cast<std::int32_t>(physics.max_forward_speed / 2);
-    physics.turn_rate = 30;
-    physics.torso_twist_limit_deg = 90.0;
-    physics.torso_twist_rate = 45;
-
-    sim.init_mech(loadout, physics);
+    const auto chassis = mech2::load_mech_chassis(project, mek_entry);
+    sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
     sim.mission_manager().init(mission_init);
     for (const auto& obj : objectives) {
@@ -310,7 +305,11 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
     sim.task_runner().load_tasks(mech2::extract_bwd_scene_tasks(chunks));
 
     std::cout << "Loaded Mech: " << mek_entry.filename << " (" << loadout.tonnage << " tons, "
-              << loadout.weapons.size() << " weapons, " << loadout.heat_sinks << " heat sinks)\n"
+              << loadout.weapons.size() << " weapons, " << loadout.heat_sinks << " cooling capacity)\n"
+              << "  Chassis: " << chassis.model->filename << ", " << chassis.parameters->filename
+              << " (Clearance=" << chassis.physics.ground_clearance
+              << ", Radius=" << chassis.physics.collision_radius
+              << ", Twist=" << chassis.physics.torso_twist_limit_deg << " deg)\n"
               << "Loaded World: " << bwd_entry.filename << " (Gravity=" << planet.gravity
               << " G, Temp=" << climate.ambient_temperature << " C, Objectives=" << objectives.size()
               << ", SceneTasks=" << sim.task_runner().tasks().size()
@@ -318,7 +317,8 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
 
     mech2::AnalogControlState controls;
     controls.throttle = 0.5f;
-    controls.rudder = 0.1f;
+    controls.rudder = jumpjets ? 0.0f : 0.1f;
+    controls.jumpjets = jumpjets;
     controls.fire_primary = fire;
 
     constexpr float dt = 0.05f;
@@ -347,7 +347,9 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
     const auto& s = sim.state();
     std::cout << "Simulation after " << ticks << " ticks (" << ticks * dt << " s):\n"
               << "  Position: (" << s.pos_x << ", " << s.pos_y << ", " << s.pos_z << ")\n"
-              << "  Speed: " << s.current_speed << " m/s (Heading: " << s.heading_deg << " deg)\n"
+              << "  Speed: " << s.current_speed << " world units/s (Heading: " << s.heading_deg << " deg)\n"
+              << "  Jump Fuel: " << s.jump.fuel_ticks << " ticks"
+              << (s.jump_jets_firing ? " [FIRING]" : "") << "\n"
               << "  Torso Twist: " << s.torso_twist_deg << " deg\n"
               << "  Heat: " << s.current_heat << " / " << s.max_heat << (s.shutdown ? " [SHUTDOWN]" : "") << "\n"
               << "  Armor Remaining: " << sim.player_health().total_armor_remaining() << "\n"
@@ -374,8 +376,8 @@ void usage() {
               << "  mech2 textures <MW2.PRJ> <resource.BWD> [--tick N]\n"
               << "  mech2 trace-bwd <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--summary]\n"
               << "  mech2 textures-recursive <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--tick N]\n"
-              << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--hud-ppm output.ppm]\n"
-              << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire]\n"
+              << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]\n"
+              << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -439,7 +441,7 @@ int main(int argc, char** argv) try {
     }
     if (command == "play") {
 #ifdef MECH2_HAS_VIEWER
-        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire]");
+        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets]");
         const std::string world_query = argv[3];
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
@@ -458,6 +460,8 @@ int main(int argc, char** argv) try {
                 ticks = static_cast<int>(number(argv[i]));
             } else if (opt == "--fire") {
                 fire = true;
+            } else if (opt == "--jumpjets") {
+                options.jumpjets = true;
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
@@ -468,11 +472,12 @@ int main(int argc, char** argv) try {
 #endif
     }
     if (command == "sim") {
-        if (argc < 5) throw std::runtime_error("sim requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--hud-ppm output.ppm]");
+        if (argc < 5) throw std::runtime_error("sim requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]");
         const std::string bwd_name = argv[3];
         const std::string mek_name = argv[4];
         int ticks = 100;
         bool fire = false;
+        bool jumpjets = false;
         std::optional<std::filesystem::path> hud_ppm;
         for (int i = 5; i < argc; ++i) {
             const std::string_view opt = argv[i];
@@ -481,6 +486,8 @@ int main(int argc, char** argv) try {
                 ticks = static_cast<int>(number(argv[i]));
             } else if (opt == "--fire") {
                 fire = true;
+            } else if (opt == "--jumpjets") {
+                jumpjets = true;
             } else if (opt == "--hud-ppm") {
                 if (++i == argc) throw std::runtime_error("missing hud-ppm output path");
                 hud_ppm = argv[i];
@@ -488,7 +495,7 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error("unknown option: " + std::string(opt));
             }
         }
-        run_sim(project, bwd_name, mek_name, ticks, fire, hud_ppm);
+        run_sim(project, bwd_name, mek_name, ticks, fire, jumpjets, hud_ppm);
         return 0;
     }
     if (argc >= 4) {

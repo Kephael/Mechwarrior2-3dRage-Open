@@ -256,6 +256,7 @@ struct AnalogControlState {
     bool fire_primary{false};
     bool fire_group[5]{false, false, false, false, false};
     bool jumpjets{false};
+    bool jet_left{false}, jet_right{false}, jet_forward{false}, jet_backward{false};
 };
 
 class InputMap {

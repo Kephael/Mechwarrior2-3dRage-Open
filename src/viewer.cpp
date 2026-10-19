@@ -1,3 +1,4 @@
+#include "mech2/chassis.hpp"
 #include "mech2/viewer.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
@@ -508,35 +509,6 @@ Geometry build_geometry_from_scene(const Scene& scene) {
     return model;
 }
 
-const Entry* find_mech_bwd_for_mek(const Project& project, const Entry& mek_entry) {
-    const auto up = uppercase(mek_entry.filename);
-    std::string target_bwd = "TIMBRWLF.BWD";
-    if (up.starts_with("MDG")) target_bwd = "MADDOG.BWD";
-    else if (up.starts_with("DRW")) target_bwd = "DIREWOLF.BWD";
-    else if (up.starts_with("JNR")) target_bwd = "JENNER.BWD";
-    else if (up.starts_with("RFL")) target_bwd = "RIFLEMAN.BWD";
-    else if (up.starts_with("SMN")) target_bwd = "SUMMONER.BWD";
-    else if (up.starts_with("HBR")) target_bwd = "HELLBRGR.BWD";
-    else if (up.starts_with("WHM")) target_bwd = "WARHAMMR.BWD";
-    else if (up.starts_with("WHK")) target_bwd = "WARHAWK.BWD";
-    else if (up.starts_with("NVA")) target_bwd = "NOVA.BWD";
-    else if (up.starts_with("STC")) target_bwd = "STRMCROW.BWD";
-    else if (up.starts_with("KFX")) target_bwd = "KITFOX.BWD";
-    else if (up.starts_with("GAR")) target_bwd = "GARGOYLE.BWD";
-    else if (up.starts_with("FMO")) target_bwd = "FIREMOTH.BWD";
-    else if (up.starts_with("MAD")) target_bwd = "MARAUDER.BWD";
-    else if (up.starts_with("BTL")) target_bwd = "BTTLMSTR.BWD";
-
-    const Entry* fallback = nullptr;
-    for (const auto& e : project.entries()) {
-        if (e.category == "BWD") {
-            const auto fn = uppercase(e.filename);
-            if (fn == target_bwd) return &e;
-            if (fn == "TIMBRWLF.BWD") fallback = &e;
-        }
-    }
-    return fallback;
-}
 
 int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOptions& options) {
     Scene scene;
@@ -587,14 +559,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     }
 
     Simulation sim;
-    MechPhysics physics;
-    physics.max_forward_speed = static_cast<std::int32_t>(loadout.walk_mp * 5);
-    physics.max_reverse_speed = static_cast<std::int32_t>(physics.max_forward_speed / 2);
-    physics.turn_rate = 30;
-    physics.torso_twist_limit_deg = 90.0;
-    physics.torso_twist_rate = 45;
-
-    sim.init_mech(loadout, physics);
+    const auto chassis = load_mech_chassis(project, mek_entry);
+    sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
     sim.mission_manager().init(mission_init);
     for (const auto& obj : objectives) sim.mission_manager().add_objective(obj);
@@ -616,7 +582,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     Scene active_scene;
     std::optional<Animation> active_anim;
     const Entry* active_scene_entry = &world_entry;
-    if (const Entry* mech_bwd = find_mech_bwd_for_mek(project, mek_entry)) {
+    {
+        const Entry* mech_bwd = chassis.model;
         try {
             active_scene = load_scene(project, *mech_bwd, 0);
             active_anim = load_scene_animation(project, active_scene);
@@ -671,7 +638,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (options.screenshot) {
         AnalogControlState controls;
         controls.throttle = 0.6f;
-        controls.rudder = 0.1f;
+        controls.rudder = options.jumpjets ? 0.0f : 0.1f;
+        controls.jumpjets = options.jumpjets;
         controls.fire_primary = fire;
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
@@ -728,6 +696,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (!renderer) sdl_error("Create play renderer");
 
     AnalogControlState controls;
+    controls.jumpjets = options.jumpjets;
     bool running = true;
     while (running) {
         SDL_Event event;
@@ -743,16 +712,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (key == SDLK_q) controls.torso_yaw = -1.0f;
                 if (key == SDLK_e) controls.torso_yaw = 1.0f;
                 if (key == SDLK_SPACE) controls.fire_primary = true;
+                if (key == SDLK_j) controls.jumpjets = true;
+                if (key == SDLK_u) controls.jet_left = true;
+                if (key == SDLK_o) controls.jet_right = true;
+                if (key == SDLK_i) controls.jet_forward = true;
+                if (key == SDLK_k) controls.jet_backward = true;
             }
             if (event.type == SDL_KEYUP) {
                 const auto key = event.key.keysym.sym;
                 if (key == SDLK_a || key == SDLK_d || key == SDLK_LEFT || key == SDLK_RIGHT) controls.rudder = 0.0f;
                 if (key == SDLK_q || key == SDLK_e) controls.torso_yaw = 0.0f;
                 if (key == SDLK_SPACE) controls.fire_primary = false;
+                if (key == SDLK_j) controls.jumpjets = false;
+                if (key == SDLK_u) controls.jet_left = false;
+                if (key == SDLK_o) controls.jet_right = false;
+                if (key == SDLK_i) controls.jet_forward = false;
+                if (key == SDLK_k) controls.jet_backward = false;
             }
         }
         sim.step(1.0f / 30.0f, controls);
-        walk_phase += (std::abs(sim.state().current_speed) / std::max(1.0f, static_cast<float>(physics.max_forward_speed))) * (1.0f / 30.0f) * 1.2f;
+        walk_phase += (std::abs(sim.state().current_speed) / std::max(1.0f, sim.maximum_forward_speed())) * (1.0f / 30.0f) * 1.2f;
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         render_sim_frame(renderer.get(), width, height, options.render_mode);

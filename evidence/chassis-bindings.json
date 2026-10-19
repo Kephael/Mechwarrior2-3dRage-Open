@@ -1,0 +1,369 @@
+{
+  "date": "2026-10-18",
+  "target": {
+    "path": "extracted/MW2.PRJ",
+    "sha256": "3487f669d46de6d4949e85147e1e035c76fc511e24339c7817689a2ae26f198e"
+  },
+  "scope": "Corpus chassis associations and payload hashes, cross-checked by chassis_test; shell selection paths and original runtime parity untested",
+  "master_table": {
+    "category": "MTAB",
+    "id": 1,
+    "filename": "MECH.MTB",
+    "payload_sha256": "1e4d5bddf2610f3487e6caf2cababccd93748acb1aaa45c7ccab3545815fc057"
+  },
+  "mgdf_name_table": {
+    "category": "TABL",
+    "id": 5,
+    "filename": "MGDTABLE.TBL",
+    "payload_sha256": "cf348e8c77bd93a84e876a276ecf5c73fcf062fe449d4711cde99fe33d8c8bd8"
+  },
+  "matched_loadouts": 76,
+  "unsupported_loadouts": [
+    "AERO.MEK",
+    "BHM00STD.MEK",
+    "BTM00NET.MEK",
+    "BTM00STD.MEK",
+    "BTM01STD.MEK",
+    "DOR00CYN.MEK",
+    "DOR00MGU.MEK",
+    "DOR00MLA.MEK",
+    "DOR00PPC.MEK",
+    "DOR00STD.MEK",
+    "DRP00RED.MEK",
+    "DRP00SPC.MEK",
+    "TCK00STD.MEK",
+    "TUR00DRP.MEK",
+    "TUR00MGU.MEK",
+    "TUR00MLA.MEK",
+    "TUR00MPL.MEK",
+    "TUR00PPC.MEK",
+    "TUR00SLA.MEK",
+    "TUR00STD.MEK",
+    "TUR01DRP.MEK"
+  ],
+  "bindings": [
+    {
+      "code3": "FRM",
+      "model": {
+        "category": "BWD",
+        "id": 24,
+        "filename": "FIREMOTH.BWD",
+        "payload_sha256": "a8ad37208f94160bca2c3f1298b18477a54073fb15467a58ebc656bd6388badc"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 21,
+        "filename": "FIREMOTH.MGI",
+        "payload_sha256": "140f3e7cacdc473ed69031e3a84746572109f8d3675be92339a021e5e7389606"
+      },
+      "clearance": 661,
+      "collision_radius": 550,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 9
+    },
+    {
+      "code3": "KTF",
+      "model": {
+        "category": "BWD",
+        "id": 28,
+        "filename": "KITFOX.BWD",
+        "payload_sha256": "5486902f6e755a5a28df1d22d3a6b83025072ed65378c2a665697148122718c3"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 25,
+        "filename": "KITFOX.MGI",
+        "payload_sha256": "0faeec2c0bbad9d1e949851a97c5bcf710046a0b6071e011607d10534ca27640"
+      },
+      "clearance": 480,
+      "collision_radius": 450,
+      "twist_limit_degrees": 15.0,
+      "loadout_count": 8
+    },
+    {
+      "code3": "JNR",
+      "model": {
+        "category": "BWD",
+        "id": 27,
+        "filename": "JENNER.BWD",
+        "payload_sha256": "450045712ea7f8f6b03d8697ef9f8cbef34c5f115f65a5387abc0fe7cd951def"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 24,
+        "filename": "JENNER.MGI",
+        "payload_sha256": "a131b6d8cca7d13c4322e963446e081a823778946d7b5d9af3d77c5109eed8e0"
+      },
+      "clearance": 575,
+      "collision_radius": 550,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 4
+    },
+    {
+      "code3": "NVA",
+      "model": {
+        "category": "BWD",
+        "id": 31,
+        "filename": "NOVA.BWD",
+        "payload_sha256": "58a37de7e1e5591ddfe3bb5ea89ee9c534ce3aeda148e67c95a8c27e15c596ca"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 28,
+        "filename": "NOVA.MGI",
+        "payload_sha256": "3d72c555ea01e45fdc5339bd17b7181f4f13dba44407159979f0db1c4fd88899"
+      },
+      "clearance": 675,
+      "collision_radius": 600,
+      "twist_limit_degrees": 15.0,
+      "loadout_count": 5
+    },
+    {
+      "code3": "STM",
+      "model": {
+        "category": "BWD",
+        "id": 33,
+        "filename": "STRMCROW.BWD",
+        "payload_sha256": "fc7fad1d4889eca11f1c2670ffe2533ce74620ccf65c000bbfed522209c8122f"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 30,
+        "filename": "STRMCROW.MGI",
+        "payload_sha256": "7b3b81935aaee6750f1bbf2aa49de3462faeb5c67c5a9887eda363f9efdc0b10"
+      },
+      "clearance": 580,
+      "collision_radius": 575,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 5
+    },
+    {
+      "code3": "MDG",
+      "model": {
+        "category": "BWD",
+        "id": 29,
+        "filename": "MADDOG.BWD",
+        "payload_sha256": "a96142a5ec698ae745db50cfae975e81671df6159f81c60dced0f1366de837dc"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 26,
+        "filename": "MADDOG.MGI",
+        "payload_sha256": "241fcc42cf4fe8e3acf6c53adb448d519ebbc19ec417d9eed33f13d43718d0cb"
+      },
+      "clearance": 550,
+      "collision_radius": 500,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 7
+    },
+    {
+      "code3": "HLB",
+      "model": {
+        "category": "BWD",
+        "id": 26,
+        "filename": "HELLBRGR.BWD",
+        "payload_sha256": "eb26e14b17e0e656f61a7a2d01453cf1781afc1dd6564cc9ceaf4fdb3e99cd8b"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 23,
+        "filename": "HELLBRGR.MGI",
+        "payload_sha256": "241fcc42cf4fe8e3acf6c53adb448d519ebbc19ec417d9eed33f13d43718d0cb"
+      },
+      "clearance": 550,
+      "collision_radius": 500,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 3
+    },
+    {
+      "code3": "RFL",
+      "model": {
+        "category": "BWD",
+        "id": 32,
+        "filename": "RIFLEMAN.BWD",
+        "payload_sha256": "de19043b3e4b496dd4cf3be145fc54c8c5d9f83db6d283bb5db79b11cb859858"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 29,
+        "filename": "RIFLEMAN.MGI",
+        "payload_sha256": "9c99f54eb11dea7275eaa5e063b03b06e161720d8e1431ead8a2dd80547aa81c"
+      },
+      "clearance": 790,
+      "collision_radius": 750,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 4
+    },
+    {
+      "code3": "SMN",
+      "model": {
+        "category": "BWD",
+        "id": 34,
+        "filename": "SUMMONER.BWD",
+        "payload_sha256": "828e4e647585fca63ea438fbc4e82894e5152c48f225ded876f079a17cc9540b"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 31,
+        "filename": "SUMMONER.MGI",
+        "payload_sha256": "241fcc42cf4fe8e3acf6c53adb448d519ebbc19ec417d9eed33f13d43718d0cb"
+      },
+      "clearance": 550,
+      "collision_radius": 500,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 5
+    },
+    {
+      "code3": "TBR",
+      "model": {
+        "category": "BWD",
+        "id": 38,
+        "filename": "TIMBRWLF.BWD",
+        "payload_sha256": "4048b9568a41e4e4a2fff0bdbc6aede634f606742915a6fd7228d9fe43565d8d"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 36,
+        "filename": "TIMBRWLF.MGI",
+        "payload_sha256": "43571b34b6f2556856b16ab63bda135279df4c67dbff560849c543cde6883163"
+      },
+      "clearance": 550,
+      "collision_radius": 545,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 7
+    },
+    {
+      "code3": "GRG",
+      "model": {
+        "category": "BWD",
+        "id": 25,
+        "filename": "GARGOYLE.BWD",
+        "payload_sha256": "bffa34e754fa0905d3647c997228198e82fa78810390b516194fc23e1ae3da97"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 22,
+        "filename": "GARGOYLE.MGI",
+        "payload_sha256": "2c070ed0dea5660aec0c1acf3ae708a220d595ebfeb541bd47b3b2b608e80ac5"
+      },
+      "clearance": 750,
+      "collision_radius": 700,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 4
+    },
+    {
+      "code3": "WHM",
+      "model": {
+        "category": "BWD",
+        "id": 55,
+        "filename": "WARHAMMR.BWD",
+        "payload_sha256": "73c475dd5b0c3d51126e5a8a17378d347cdd04ba19cdf56ebd82661652429b69"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 54,
+        "filename": "WARHAMMR.MGI",
+        "payload_sha256": "77f38f105a4028354cfe85d2e35c5e60a7d95ab9f24516ab5e52ba747b0e7b09"
+      },
+      "clearance": 650,
+      "collision_radius": 600,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 2
+    },
+    {
+      "code3": "MRD",
+      "model": {
+        "category": "BWD",
+        "id": 30,
+        "filename": "MARAUDER.BWD",
+        "payload_sha256": "94d820788620653b29266e521132cf26c2372afccce1b4a8c22185f68c46f4d8"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 27,
+        "filename": "MARAUDER.MGI",
+        "payload_sha256": "a940d3c39f6490293b7b3350f535877fe6e59f3e09727ae8b81c1de70c416910"
+      },
+      "clearance": 730,
+      "collision_radius": 700,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 2
+    },
+    {
+      "code3": "WHK",
+      "model": {
+        "category": "BWD",
+        "id": 56,
+        "filename": "WARHAWK.BWD",
+        "payload_sha256": "17e3c4561682d9ba56b38b98ecb62d606c638ca261c65685903889433f011565"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 55,
+        "filename": "WARHAWK.MGI",
+        "payload_sha256": "2c070ed0dea5660aec0c1acf3ae708a220d595ebfeb541bd47b3b2b608e80ac5"
+      },
+      "clearance": 750,
+      "collision_radius": 700,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 4
+    },
+    {
+      "code3": "DRW",
+      "model": {
+        "category": "BWD",
+        "id": 17,
+        "filename": "DIREWOLF.BWD",
+        "payload_sha256": "bbc7eebf1ccef021faf8b3ea75de579b06d6469dc6400d7d9fbc16621e3a32d6"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 15,
+        "filename": "DIREWOLF.MGI",
+        "payload_sha256": "2de39b25b38355c913e03423b8fcd5c394c2ca6cf160941cd7784c1c0860bcb3"
+      },
+      "clearance": 700,
+      "collision_radius": 650,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 3
+    },
+    {
+      "code3": "ELE",
+      "model": {
+        "category": "BWD",
+        "id": 1671,
+        "filename": "ELEMENTA.BWD",
+        "payload_sha256": "7efe8f3b7f069e1aca64abe82113c1c90e89b2539071227e0f8ff32ed485432f"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 20,
+        "filename": "ELEMENTL.MGI",
+        "payload_sha256": "e0c095ca4d5fee1e7ccb7c7d1753d1fb5522ae0d2eb43e773aa37cf6240fefe2"
+      },
+      "clearance": 175,
+      "collision_radius": 170,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 2
+    },
+    {
+      "code3": "TAR",
+      "model": {
+        "category": "BWD",
+        "id": 37,
+        "filename": "TARANTUL.BWD",
+        "payload_sha256": "c2067c6a2715ec3fff51684f0e9b8af4d6e6b7d822b6ca2acfde89df6bdd6b10"
+      },
+      "parameters": {
+        "category": "MGEO",
+        "id": 35,
+        "filename": "TARANTUL.MGI",
+        "payload_sha256": "b23d6a866b6c0e3d30430313dc913fd36956477fa70183036497ed7d24633920"
+      },
+      "clearance": 545,
+      "collision_radius": 850,
+      "twist_limit_degrees": 90.0,
+      "loadout_count": 2
+    }
+  ]
+}

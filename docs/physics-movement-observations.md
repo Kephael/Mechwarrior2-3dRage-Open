@@ -1,0 +1,226 @@
+# Ground movement and control response
+
+Inspected 2026-10-18 with REA/Ghidra 12.1.2, default analysis profile
+`17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed`.
+Target: `extracted/MW2.DLL`, SHA-256
+`c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`.
+This is static binary evidence; the original game has not been executed for comparison.
+
+## Reconstructed subset
+
+`include/mech2/movement.hpp` and `src/movement.cpp` implement the scalar response,
+grounded horizontal velocity integration, and ordinary grounded yaw command.
+`tests/movement_test.cpp` checks numerical examples, direction changes, overshoot,
+the velocity deadband, long steps and invalid inputs. The executable's float state
+is often misrepresented as `int`/`uint` in the untyped decompilation; float bit
+comparisons must not be interpreted as numeric integer conversions.
+
+### Time and scalar response
+
+`FUN_1003a240` (`0x1003a240`) stores a duration as `seconds * 181.0` native ticks.
+`FUN_1003a280` (`0x1003a280`) updates a four-word response state: last update tick,
+target, current, response duration. For a positive duration and elapsed time:
+
+```
+gap = target - current
+increment = elapsed_ticks * gap / duration_ticks
+current = current + increment, clamped against crossing target
+```
+
+If `abs(gap) < 1e-7`, current snaps to target. Each update uses the remaining gap;
+this is a discrete approach toward the target, not a fixed acceleration. For a
+20-unit target and 0.2-second response, two 0.05-second updates produce 5 then
+8.75, not 5 then 10. Updates as long as the response snap to target.
+
+`FUN_10019460` (`0x10019460`), confirmed with assembly, initializes these mover
+states. Offsets here are relative to the mover, whose first word points to its
+world object:
+
+| Mover state base | Target/current offsets | Response duration | Use confirmed by consumers |
+| --- | --- | --- | --- |
+| `+0x04` | `+0x08` / `+0x0c` | 0.2 seconds player; 0.6 for nonplayer in the non-network branch | Torso azimuth |
+| `+0x14` | `+0x18` / `+0x1c` | 0.2 seconds | Torso elevation |
+| `+0x24` | `+0x28` / `+0x2c` | 0.2 seconds | Scalar movement speed |
+| `+0x34` | `+0x38` / `+0x3c` | 0.3 seconds | Leg yaw rate |
+| `+0x44` | `+0x48` / `+0x4c` | 0.2 seconds | Throttle state, initialized to 0.015625 |
+
+`FUN_1001a530` (`0x1001a530`) can replace speed response duration with 90.5 native
+ticks (0.5 seconds) when the object's movement flag `+0x80 & 2` applies and it is
+neither jumping nor paused. That branch also handles MASC. The default 0.2-second
+response is therefore not a claim about every gait or state.
+
+### Ground velocity integration
+
+The grounded, non-jumping branch of `FUN_100196a0` (`0x100196a0`) projects the
+smoothed scalar speed onto the heading: X uses sine and Z uses cosine. Each
+horizontal velocity component then follows:
+
+```
+acceleration = (target_velocity - velocity) / max(elapsed_ticks, 45)
+displacement = (velocity + acceleration * elapsed_ticks / 2) * elapsed_ticks
+velocity += acceleration * elapsed_ticks
+```
+
+After integration, an axis whose absolute velocity is below `0.0625` has both
+velocity and displacement zeroed. Current velocity is at mover `+0xf4/+0xfc`,
+with the proposed velocity at `+0x100/+0x108`. `native_ground_axis` exposes the
+same native units: world coordinate units per tick for velocity, world coordinate
+units for displacement. It must not be passed metres-per-second values without a
+separately justified conversion. The 45-tick velocity response is about 0.248619
+seconds. The binary's vector integration is an additional stage after scalar
+speed smoothing.
+
+### Yaw and torso/leg relationships
+
+`FUN_1001a530` computes the ordinary ground leg yaw target from the smoothed
+scalar speed at mover `+0x2c`:
+
+```
+angle = min(native_speed * 6.516, 80 degrees)
+yaw_target = cos(angle) * raw_rudder / 1024 * 90 degrees/second
+```
+
+The sine lookup helper `FUN_1002f090` is called with `angle + 90`, giving cosine.
+The C++ helper uses `std::cos`; it does not duplicate the original table's
+quantization, so bit-for-bit angular results are not claimed.
+The upper cap is applied to the signed angle, not its absolute value. At rest,
+full rudder commands 90 degrees/second. At the cap it commands about 15.6283.
+This target passes through the 0.3-second response. `FUN_100196a0` integrates
+heading as `current_yaw_rate * elapsed_ticks / 181` and wraps the angle.
+
+Torso azimuth is an absolute relative target in the original control record,
+clamped to the loaded mover `+0xe0` limit by `FUN_1001a530`, then smoothed by the
+response at `+0x04`. `FUN_100196a0` applies its current value to the torso child
+transform relative to the leg/world orientation. The reconstruction's current
+`AnalogControlState::torso_yaw` is a rate input; converting that UI contract into
+the original absolute control record requires explicit integration. The special
+leg-to-torso centering branch in `FUN_1001a530` compensates torso target/current
+when legs change heading and commands a fixed signed 55-degree/second leg yaw
+until within one degree. This branch is documented but not implemented here.
+
+## MGDF interpretation corrections and remaining uncertainties
+
+The old `docs/gameplay-observations.md` labels were inferred from a loader that
+only converts seven words into floats. Do not treat all of those labels as
+verified movement semantics.
+
+`FUN_1003de10` (`0x1003de10`) and world chunk dispatcher `FUN_1003bb70`
+(`0x1003bb70`) map the MGDF payload to mover offsets:
+
+| Payload | Mover | Loader observation / consumer evidence |
+| --- | --- | --- |
+| `+0` | `+0xcc` | Standing model/ground clearance: reset translates model up by this amount; physics tests `object.y - field - terrain_height` and restores `y = terrain_height + field`. Legacy source calls this `mass`; mass semantics have not been established. |
+| `+4` | `+0xd0` | Integer-to-float only; legacy `max_forward_speed` label is unverified. |
+| `+8` | `+0xd4` | Integer-to-float only; legacy `max_reverse_speed` label is unverified. |
+| `+12` | `+0xd8` | Integer-to-float only; legacy `turn_rate` label is unverified. |
+| `+16` | `+0xdc` | Integer-to-float only; legacy `torso_twist_rate` label is unverified. |
+| `+20` | `+0xe0` | Integer multiplied by `1/65536`; torso azimuth limit consumed in controller. |
+| `+24` | `+0xe8` | Integer-to-float collision radius consumed by `FUN_1000c5d0`. |
+
+### Maximum speed and throttle normalization
+
+The ordinary speed target in `FUN_1001a530` uses mover `+0x88`, not either raw
+MGDF speed-labelled word. MEK loader `FUN_1003efc0` initializes this coefficient
+as `walk_mp * 105.49451` (assembly at `0x1003f63c` through `0x1003f675`
+confirms the load at MEK `+4`, float multiplication and store at mover `+0x88`).
+`FUN_10019460` subsequently divides it by `DAT_1017ede4`.
+
+`FUN_100081d0` sets that divisor to native gravity times `33.783783`.
+`FUN_1003bb70` loads native gravity as PLNT's decoded 16.16 gravity multiplier
+times `0.0296`. For the default gravity multiplier 1, the divisor is effectively
+1 at float precision. This gravity dependency is an observed executable rule;
+it should not be replaced by an assumed real-world movement model.
+
+`FUN_10036440`'s discrete throttle-set commands use indices 0 through 9 and write
+`index * 0.0017361111` into the input record at `0x1008de58`. Index 9 is full
+throttle, `0.015625`. `FUN_1001a530` adds another `0.015625` neutral offset before
+the throttle response; it subtracts the offset when forming speed target.
+An undamaged mover's input multiplier at `+0xb0` is initialized to 1. Thus:
+
+```
+native_forward_max = (walk_mp * 105.49451)
+                     / (planet_gravity_multiplier * 0.0296 * 33.783783)
+                     * 0.015625
+world_units_per_second = native_forward_max * 181
+```
+
+Reverse gait (`object +0x84 == 2`) multiplies speed target by `-0.5`.
+`native_maximum_ground_speed` implements the undamaged, full-throttle forward
+formula. For 5 MP at default gravity it yields about 8.241758 world units/tick;
+8 MP yields about 13.186813 world units/tick, or 2386.813 world units/second.
+The native-to-km/h factor `6.516` corresponds to `181 * 3.6 / 100` (100 world
+units per metre); 8 MP gives about 85.9253 km/h. The same factor appears in the
+controller's speed-dependent yaw calculation, which caps at 80 km/h.
+
+Gait selection, damage multipliers beyond the default, MASC and environmental
+state interactions remain to be integrated. Legacy raw MGDF movement labels and
+the prototype's old `walk_mp * 5` speed conversion do not match this derivation.
+
+Next work: finish gait/input-state normalization and compare recorded inputs
+and outputs against the original. Vertical, slope and landing formulas are now
+covered separately in [physics-vertical-observations.md](physics-vertical-observations.md);
+jumping, airborne drag and native collisions remain incomplete.
+
+## Evidence and validation ledger
+
+Raw evidence is local and ignored: `scratch/rea-movement-session.json`, 83 records,
+SHA-256 `5192af18f31ec199f0f90bb4d6ad9a7d73210bfcaecb4abfa94750ec76607faa`.
+No raw decompiler output is part of the commit-ready files.
+
+| Query | REA evidence ID |
+| --- | --- |
+| Response initializer `0x1003a240` pseudocode | `ev_5609fd544f86d04e8dfa71e3f357cea333d4381615f09b8a519146fc3e1c69dc` |
+| Response update `0x1003a280` pseudocode | `ev_639991ee3e3f05a37cb5f0006245057ddb988183319f47ced2d3ea8983faba3c` |
+| Mover reset `0x10019460` pseudocode | `ev_d36ee2e844216d9211e7f65f7ffea31133ddf6414550659d449591c3a2e7f83a` |
+| Mover reset `0x10019460` assembly | `ev_e078d8f22703a89485e73b6c301901891ed448a32d1ed1a16c090750a7b4a8bc` |
+| Mover physics `0x100196a0` pseudocode | `ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842` |
+| Mover control `0x1001a530` pseudocode | `ev_bd00d885efce12d838c384c13c9c8f0cf228b3450f34494c824fbfdedb12f9ab` |
+| MEK loader `0x1003efc0` pseudocode | `ev_6fa37335f0ca913766c384aa81c31013229c7f006e97cdb2a9ed374f9c3d7703` |
+| MEK loader `0x1003efc0` assembly | `ev_690ad8a21c36a4a93065aa2cdea098dd45f7341457ba8c49362878601e4f9160` |
+| Gravity divisor initializer `0x100081d0` (interior selector `0x10008210`) | `ev_1788bcab5c1507bb9cb57ce361a022c3c8f27d4655e67d4491a9777fed520e0f` |
+| Discrete throttle setter `0x10036440` | `ev_a6a7406d12921ba37befe067bc1ca8d078f5dfa3c58d784439ab396cc7ef1981` |
+| Sine lookup helper `0x1002f090` | `ev_b741006a933b9703838645232531324cda173ec9d0072ad221764320a90db239` |
+| Original MGDF loader (retained gameplay bundle) | `ev_b21ec3951c8d293cf55436db7ad6d8a2ff67e3a7b3f4876508b5030613336d7c` |
+| Original world dispatcher (retained gameplay bundle) | `ev_14bf0a29badaab74a004b6235c825c0809c3d859ddc40d2c1f46c61cd3508680` |
+
+Standalone validation: `g++ -std=c++20 -Wall -Wextra -Wpedantic -Iinclude
+src/movement.cpp tests/movement_test.cpp -o scratch/movement_test` and the
+resulting executable pass without warnings. Checks throw on failure and stay
+enabled in release builds. Whole-project and sanitizer integration is tracked
+in the milestone/validation records.
+
+Standalone ASan/UBSan validation also passes with `ASAN_OPTIONS=detect_leaks=0`;
+this host's LeakSanitizer exits with a ptrace limitation when enabled. This does
+not establish leak-check coverage or original-runtime parity.
+
+## Simulation integration (2026-10-18)
+
+`Simulation` now derives the ordinary forward coefficient from MEK and planet
+gravity, maps signed prototype throttle to forward or half-speed reverse, and
+uses the recovered throttle/speed, yaw and torso response stages. Its fractional
+time adapter supplies whole 181 Hz ticks; state exposes scalar speed and
+horizontal velocity in world units/second, converting to native units at the
+ground-stage boundary. Position uses the recovered quadratic displacement, and
+the ground projection uses heading from before this frame's yaw update, matching
+the native cached sine/cosine ordering. HUD speed uses native speed times 6.516.
+
+The prototype's signed-throttle/gait mapping is an adapter, not a complete native
+gait-state machine. Keyboard torso rate controls are integrated into absolute
+targets, then smoothed; 45-degree yaw and 30-degree pitch rates remain explicit
+UI choices. Leg/torso centering, MASC/damage gait modifiers and lookup-table
+quantization remain incomplete. Ground-clearance decoding and terrain-origin
+offset are implemented. CLI/play now bind the selected model and MGDF through
+MECH.MTB; see [chassis-observations.md](chassis-observations.md).
+
+Debug and ASan/UBSan whole-project suites pass 41/41. The eight physics/chassis suites
+pass in Release with checks enabled. `physics_integration_test` verifies the
+combined native tick/response/position and HUD contracts using synthetic inputs.
+The real-asset `mech2 sim ... PROVPLT1.BWD TBR00STD.MEK --ticks 60 --fire` smoke
+test completes with finite movement/heat telemetry. This validates reconstruction
+behavior and asset integration; no original-game runtime parity is claimed.
+
+The jump integration also corrected response phase ordering: physics now consumes
+previous controller targets before current controls set the next targets.
+See [phase evidence](physics-jump-integration-observations.md). The earlier
+same-frame integration examples remain standalone helper equations, not a claim
+that fresh input bypasses controller latency in the combined simulation.

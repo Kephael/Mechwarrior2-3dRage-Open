@@ -128,16 +128,17 @@ void test_synthetic_mgeo() {
         for (int i = 0; i < 4; ++i)
             data[offset + i] = static_cast<std::uint8_t>((val >> (i * 8)) & 0xff);
     };
-    put32(0, 750);      // mass
+    put32(0, 750);      // ground clearance (legacy mass alias)
     put32(4, 5000);     // max forward speed
     put32(8, -5000);    // max reverse speed
     put32(12, 100);     // turn rate
     put32(16, 200);     // torso twist rate
     put32(20, 5898240); // 90 degrees (5898240 / 65536)
-    put32(24, 400);     // armor points
+    put32(24, 400);     // collision radius (legacy armor_points alias)
 
     const auto phys = mech2::decode_mgeo(data);
     assert(phys.mass == 750);
+    assert(phys.ground_clearance == 750);
     assert(phys.max_forward_speed == 5000);
     assert(phys.max_reverse_speed == -5000);
     assert(std::abs(phys.torso_twist_limit_deg - 90.0) < 1e-4);

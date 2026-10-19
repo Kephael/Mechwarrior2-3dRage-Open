@@ -139,8 +139,7 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
 - **HUD Paperdoll Damage (`HUD` / `HUDF`)**: 20 files in PRJ (one per mech). 62-byte header + 292-byte payload.
   5 anchor points, 3 scale parameters, and 15 screen percentage rectangles (0..100) defining the BattleTech mech
   paperdoll damage zones (Head, CT front/rear, LT front/rear, RT front/rear, LA, LAW, RA, RAW, LL, LF, RL, RF).
-- **Mech Physics (`MGEO` / `MGDF`)**: 55 files in PRJ. 28-byte payload: mass, max speed, reverse speed, turn rate,
-  torso twist rate, torso twist angle limit (`val * (1.0 / 65536.0)` = degrees; 90.0° for combat mechs, 0.0° for static fixtures), armor points.
+- **Mech Physics (`MGEO` / `MGDF`)**: 55 files in PRJ. Seven-word payload: standing ground clearance, four unresolved integer-to-float fields, torso twist angle limit (`1/65536` degrees), collision radius. Earlier mass/speed/rate/armor labels were inferred and have been corrected using mover consumers. See [physics-movement-observations.md](physics-movement-observations.md).
 - **Navpoints (`NAVP` / `NAVO`)**: World coordinates (X, Y, Z), yaw heading (degrees), type, flags, trigger radius (`* 100.0`), 21-byte name string.
 - **AI Task Trees (`TSK`)**: Dispatched to 6 core behavior routines at `0x1018e928`:
   Task 0 (`0x1000ef60`): Patrol navpoint route.
@@ -242,12 +241,62 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
 | `src/mission.cpp`, `include/mech2/mission.hpp` | Complete | 478 OBJL, 55 INIT, 52 SDSC, 10 PDSC chunks, MissionManager objective tracking & state evaluation |
 | `src/ai.cpp`, `include/mech2/ai.hpp` | Complete | 9 `.AIT` decision tables, 1,099 `TSK` scene tasks (`0..5`), 3D Ray-AABB slab intersection, 11-zone armor / 8-zone structure damage overflow, `AiManager` |
 | `src/hud2d.cpp`, `include/mech2/hud2d.hpp` | Complete | 297 `SHP` (385 shapes), 3 `FONT` (128 glyphs), 17 `TABL`, 3 `LUMA`, 20 `XYC`, 34 `TEXT`, 51 `NTXT`, `MTAB` (17 mechs), 2 `DISP`, `render_hud_overlay` |
-| `src/sim.cpp`, `include/mech2/sim.hpp` | Complete | Integrated combat simulation: physics, steering, heat dissipation/shutdown, ballistics, AI combat, objective completion, scene tasks, HUD state builder |
+| `src/sim.cpp`, `include/mech2/sim.hpp` | Prototype; milestone 4 in progress | Integrated combat simulation: physics, steering, heat dissipation/shutdown, ballistics, AI combat, objective completion, scene tasks, HUD state builder |
 | `src/rasterizer.cpp`, `include/mech2/rasterizer.hpp` | Complete | 40-byte `C3D_VTCF` vertex layout, 2D Sutherland-Hodgman clipper (`FUN_100266f0`), 2x2 RGB555 mipmap generator (`FUN_100643b0`), UV rotation (`FUN_1002bcd0`), Z-buffered perspective-correct `.555` `CEL` texture rasterizer across all polygon modes (`0..15`), automatic `<PREFIX>MAP1.BWD` world texture table merging |
 | `src/viewer.cpp`, `include/mech2/viewer.hpp` | Complete | Z-buffered perspective-correct textured, shaded, wireframe, color-keyed decal, and Mode 7 canopy translucent software renderer + `.3DI` skeletal walk-cycle animation + world scene fallback + 2D HUD overlay (`--hud` / `H`) + `mech2 play` loop verified |
 | `src/main.cpp` | Complete | CLI commands: info, list, validate (all 21 categories), inspect, extract, obj, texture, palette, mipmap, scene, scene-obj, textures, trace-bwd, textures-recursive, view, view-scene, sim, play |
 
 **Test results:**
-- Default build (`build/`): **31/31 tests pass** (`core`, `assets`, `math`, `scene`, `textures`, `bwd`, `gameplay`, `weapons`, `input`, `terrain`, `audio`, `mission`, `ai`, `hud2d`, `sim`, `rasterizer`, `original_bwd`, `original_scenes`, `original_textures`, `original_geometry`, `original_gameplay`, `original_weapons`, `original_terrain`, `original_audio`, `original_mission`, `original_ai`, `original_hud2d`, `original_sim`, `original_rasterizer`, `original_assets`, `original_input`).
-- Sanitizer build (`build-sanitize/`, ASan/UBSan with `ASAN_OPTIONS=detect_leaks=0`): **31/31 tests pass** cleanly with zero errors.
+- Default build (`build/`): **41/41 tests pass** (`core`, `assets`, `math`, `scene`, `textures`, `bwd`, `gameplay`, `weapons`, `input`, `terrain`, `audio`, `mission`, `ai`, `hud2d`, `sim`, `movement`, `thermal`, `physics_integration`, `chassis`, `vertical`, `jump_controls`, `airborne`, `jump_sim`, `rasterizer`, `original_bwd`, `original_scenes`, `original_textures`, `original_geometry`, `original_gameplay`, `original_weapons`, `original_terrain`, `original_audio`, `original_mission`, `original_ai`, `original_hud2d`, `original_sim`, `original_chassis`, `original_jump`, `original_rasterizer`, `original_assets`, `original_input`).
+- Sanitizer build (`build-sanitize/`, ASan/UBSan with `ASAN_OPTIONS=detect_leaks=0`): **41/41 tests pass** cleanly with zero errors.
 
+
+## Physics fidelity update (2026-10-18)
+
+Milestone 4 remains open. The recovered subset now includes MEK-derived speed,
+throttle/speed/ground velocity response, speed-sensitive yaw, torso target
+response, PLNT/difficulty cooling and automatic shutdown/restart delays. MGDF
+standing clearance replaces the earlier inferred mass interpretation; the four
+speed/rate names remain compatibility labels with unresolved semantics. Building
+collision is an AABB proxy, not an exact `FUN_1000c5d0` reconstruction.
+
+Evidence and limits are recorded in [movement](physics-movement-observations.md),
+[thermal](physics-thermal-observations.md), [collision](physics-collision-observations.md)
+and [the compact ledger](../evidence/physics-ledger.json). Raw decompiler output
+stays in ignored scratch exports. Debug and ASan/UBSan pass 41/41 (LSan disabled);
+three physics suites pass in Release with checks enabled. Original-game runtime
+parity is untested. Follow the ordered remaining work in MILESTONES.md.
+
+### Chassis and vertical continuation
+
+Selected chassis now resolves through MECH.MTB and the model's MGDF; both CLI
+and play use its geometry parameters. The real Timber Wolf clearance is 550,
+not the earlier synthetic 750 example. Corpus coverage is 76 bound loadouts and
+21 explicitly unsupported archive MEKs. The hardcoded viewer prefix map and
+Timber Wolf fallback have been removed.
+
+Falling now preserves positive terrain gaps until penetration, uses native
+gravity and quadratic displacement, and applies hard-impact damage to both
+legs with an explicit option gate. Ground support and airborne flags retain
+the native distinct thresholds. Slope response uses unit face normals and the
+verified small 1/65536 multiplier. See [chassis](chassis-observations.md),
+[vertical observations](physics-vertical-observations.md), and
+[asset hash ledger](../evidence/chassis-bindings.json). Debug/ASan/UBSan pass
+41/41; five physics/chassis Release suites pass. Jump jets and native collision
+dispatch remain open.
+
+### Jump and update-phase continuation
+
+Ordinary configured jump jets now lift and land, burn/refill the native integer
+fuel counter, generate heat, redirect thrust for rudder/directional input, and
+retain native airborne momentum/drag behavior. HUD and prototype input are wired.
+Nova corpus tests confirm thrust uses jump rating / movement rating; tonnage
+was an earlier mistaken denominator. Native dispatch evidence also corrected
+physics-before-controller ordering and next-frame response targets.
+
+See [jump integration](physics-jump-integration-observations.md),
+[fuel/control](physics-jump-controls-observations.md), and
+[airborne motion](physics-airborne-observations.md). Debug/ASan/UBSan: 41/41;
+eight physics/chassis suites pass Release. Ordinary Nova jump CLI/headless-play
+smokes complete; original-runtime parity remains untested. Milestone 4 remains
+open for collisions, gait/power completion, effects and recorded comparisons.

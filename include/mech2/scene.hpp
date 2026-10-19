@@ -137,7 +137,7 @@ private:
     std::vector<TerrainQuadtreeNode> nodes_;
 };
 
-// Solid building / structure obstacle (FUN_1000e270 & FUN_1000c5db & FUN_100252e0)
+// Solid building / structure proxy (registration and GT evidence below).
 struct BuildingObstacle {
     std::int32_t object_id{-1};
     std::int32_t destroyed_object_id{-1};
@@ -158,8 +158,9 @@ struct BuildingCollisionResult {
 };
 
 // Solid building collision & GT destructible structure manager
-// Reconstructs FUN_1000e270 (solid registration), FUN_1000c5db (push-out & velocity bounce),
-// and FUN_100252e0 (GT intact -> rubble visibility swap on destruction).
+// Uses FUN_1000e270 solid registration and FUN_100252e0 GT rubble swapping.
+// Movement collision currently uses an AABB approximation; it does not reproduce
+// the sphere branch at FUN_1000c5d0. See physics-collision-observations.md.
 class BuildingCollider {
 public:
     void clear();
@@ -169,7 +170,7 @@ public:
     const std::vector<BuildingObstacle>& obstacles() const noexcept { return obstacles_; }
     std::vector<BuildingObstacle>& obstacles() noexcept { return obstacles_; }
 
-    // Resolves mech horizontal cylinder/sphere collision against solid buildings (FUN_1000c5db)
+    // Prototype horizontal push-out against expanded building AABBs.
     BuildingCollisionResult resolve_sphere_collision(
         math::Vec3 pos, float radius, math::Vec3 velocity) const noexcept;
 
@@ -209,4 +210,3 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                        std::size_t representation=0,
                        const BwdWalkOptions& options={});
 } // namespace mech2
-

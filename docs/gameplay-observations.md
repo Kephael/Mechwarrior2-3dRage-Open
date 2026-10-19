@@ -48,7 +48,7 @@ at `0x1018e7a0`. Every chunk tag corresponds to a specific engine subsystem:
 | `PITF` | `0x1018e828` + 4 | Cockpit 3D interior | Cockpit 3D model container (nested BWD) |
 | `VPTF` | `0x1018e828` + 8 | Viewport 3D frame | Cockpit canopy frame model container (nested BWD) |
 | `HUDF` | `0x1018e828` + 12 | HUD layout (.HDI) | 15-zone mech paperdoll damage display (`FUN_1003e100`) |
-| `MGDF` | `0x1018e828` + 16 | Mech geometry/physics | Mass, speed, torso twist limits (`FUN_1003de10`) |
+| `MGDF` | `0x1018e828` + 16 | Mech geometry/physics | Ground clearance, unresolved words, torso twist limit, collision radius (`FUN_1003de10`) |
 | `EYEO` | `0x1018e828` + 20 | Eye / pilot viewpoint | Pilot camera node attached to mech joint |
 | `GT\0\0` | `0x1018e840` | Ground target | Weapon target / hardpoint attachment |
 | `OBJL` | `0x1018e844` + 0 | Object link | Hierarchy link / constraint |
@@ -161,13 +161,17 @@ Loaded by `FUN_1003e100`. All 20 `HUD` entries in `MW2.PRJ` have an identical 62
 ### Mech geometry & physics parameters (`MGEO` category, `MGDF` chunk)
 
 Loaded by `FUN_1003de10` (`0x1003de10`). Exactly 28 bytes (7 32-bit integers):
-1. `mass`: Mech weight class / collision mass (e.g. 750 for 75-ton Timberwolf).
-2. `max_forward_speed`: Maximum speed rating (scaled by throttle percentage).
-3. `max_reverse_speed`: Maximum reverse speed (negative).
-4. `turn_rate`: Yaw turning speed.
-5. `torso_twist_rate`: Torso horizontal azimuth angular speed.
+1. `ground_clearance`: Standing model origin above terrain (550 for Timber Wolf), confirmed by `FUN_10019460` and `FUN_100196a0`. The earlier `mass` name remains only as a compatibility alias.
+2. Payload `+4`: Integer converted to float. Legacy `max_forward_speed` interpretation is unverified.
+3. Payload `+8`: Integer converted to float. Legacy `max_reverse_speed` interpretation is unverified.
+4. Payload `+12`: Integer converted to float. Legacy `turn_rate` interpretation is unverified.
+5. Payload `+16`: Integer converted to float. Legacy `torso_twist_rate` interpretation is unverified.
 6. `torso_twist_limit`: Maximum torso azimuth angle (`val * (1.0 / 65536.0)` = degrees; 5,898,240 = 90.0°).
 7. `collision_radius`: Mech mover collision radius in world coordinate units (offset `+24` in payload, stored into mover `[esi + 0xe8]`). Used in obstacle collision `FUN_1000c5d0` (`0x1000c5d0`): `dist < obstacle.radius + mover.collision_radius`. E.g. Timber Wolf = 545, Dire Wolf = 650, Kit Fox = 450, Marauder / Warhawk = 700, Elemental = 170. (Preserved as `armor_points` for backward compatibility).
+
+Movement speed is derived from `.MEK`, not those raw MGDF words. See
+[physics-movement-observations.md](physics-movement-observations.md) for consumers,
+equations, evidence IDs and the corrected field interpretations.
 
 ---
 
