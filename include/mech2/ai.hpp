@@ -21,6 +21,7 @@
 namespace mech2 {
 
 struct NativeDamageState;
+class TerrainCollider;
 
 #ifndef MECH2_ACTIVE_PROJECTILE_DEFINED
 #define MECH2_ACTIVE_PROJECTILE_DEFINED
@@ -440,7 +441,7 @@ public:
 
     // Steps all NPC mechs forward by dt_seconds, evaluating AIT state rules,
     // steering/moving, and firing cooled-down weapons at player_pos.
-    void step(float dt_seconds, math::Vec3 player_pos);
+    void step(float dt_seconds, math::Vec3 player_pos, const TerrainCollider* terrain = nullptr);
 
     // Evaluates a weapon ray against all living NPC mechs and applies damage to the closest hit.
     std::optional<DamageApplicationResult> resolve_ray_attack(
@@ -453,13 +454,17 @@ public:
 
     [[nodiscard]] std::vector<NpcMechUnit>& units() noexcept { return units_; }
     [[nodiscard]] const std::vector<NpcMechUnit>& units() const noexcept { return units_; }
+    [[nodiscard]] std::vector<ActiveProjectile>& npc_projectiles() noexcept {
+        return npc_projectiles_;
+    }
     [[nodiscard]] const std::vector<ActiveProjectile>& npc_projectiles() const noexcept {
         return npc_projectiles_;
     }
     [[nodiscard]] const std::vector<AitTable>& ait_tables() const noexcept { return ait_tables_; }
+    [[nodiscard]] const std::vector<NavPoint>& navpoints() const noexcept { return navpoints_; }
 
 private:
-    void evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player);
+    void evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player, const TerrainCollider* terrain, math::Vec3 player_pos);
 
     std::vector<AitTable> ait_tables_;
     std::vector<NavPoint> navpoints_;

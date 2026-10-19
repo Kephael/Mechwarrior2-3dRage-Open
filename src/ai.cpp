@@ -1,4 +1,6 @@
 #include "mech2/ai.hpp"
+#include "mech2/collision.hpp"
+#include "mech2/combat.hpp"
 #include "mech2/native_damage.hpp"
 #include "mech2/movement.hpp"
 
@@ -949,7 +951,7 @@ std::size_t AiManager::spawn_unit(const InitRecord& record,
     return units_.size() - 1;
 }
 
-void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player) {
+void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player, const TerrainCollider* terrain, math::Vec3 player_pos) {
     // Heavily damaged units switch to Evade / FLEAVE.AIT (index 3 in 0-based AIT list)
     if (unit.health.health_fraction() < 0.25f) {
         unit.behavior = AiBehaviorState::Evade;
@@ -967,11 +969,69 @@ void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player
         const auto& tbl = ait_tables_[unit.active_ait_index];
         if (const auto* block = tbl.find_state(unit.native_state_id)) {
             for (const auto& rule : block->rules) {
-                const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 800.0f;
-                if (rule.condition_type == 0 || dist_to_player <= threshold) {
+                bool condition_met = false;
+                switch (rule.condition_type) {
+                    case 0: // Unconditional
+                        condition_met = true;
+                        break;
+                    case 1: { // Range (FUN_100123a0)
+                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 800.0f;
+                        condition_met = (rule.sub_condition == 0) ? (dist_to_player <= threshold)
+                                                                  : (dist_to_player > threshold);
+                        break;
+                    }
+                    case 2: { // Line of Sight
+                        bool has_los = true;
+                        if (terrain) {
+                            const math::Vec3 eye_pos{unit.position.x, unit.position.y + 8.0f, unit.position.z};
+                            const math::Vec3 target_pos{player_pos.x, player_pos.y + 6.0f, player_pos.z};
+                            has_los = check_line_of_sight(eye_pos, target_pos, *terrain);
+                        }
+                        condition_met = (rule.sub_condition == 0) ? has_los : !has_los;
+                        break;
+                    }
+                    case 3: { // Facing angle
+                        const float dx = player_pos.x - unit.position.x;
+                        const float dz = player_pos.z - unit.position.z;
+                        const float target_yaw = wrap_degrees_360(std::atan2(dx, dz) * kRadToDeg);
+                        const float aim_error = std::fabs(shortest_angle_diff_deg(unit.heading_deg, target_yaw));
+                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 45.0f;
+                        condition_met = (rule.sub_condition == 0) ? (aim_error <= threshold)
+                                                                  : (aim_error > threshold);
+                        break;
+                    }
+                    case 4: { // Health fraction
+                        const float threshold = (rule.param0 > 0) ? (static_cast<float>(rule.param0) / 100.0f) : 0.5f;
+                        const float health_frac = unit.health.health_fraction();
+                        condition_met = (rule.sub_condition == 0) ? (health_frac <= threshold)
+                                                                  : (health_frac > threshold);
+                        break;
+                    }
+                    default: {
+                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 800.0f;
+                        condition_met = (dist_to_player <= threshold);
+                        break;
+                    }
+                }
+
+                if (condition_met) {
                     if (rule.next_ait_index >= 0 &&
                         static_cast<std::size_t>(rule.next_ait_index) < ait_tables_.size()) {
                         unit.active_ait_index = static_cast<std::size_t>(rule.next_ait_index);
+                    }
+                    unit.native_state_id = rule.next_state_id;
+                    switch (unit.native_state_id) {
+                        case 0x0000: unit.behavior = AiBehaviorState::Idle; break;
+                        case 0x0001: unit.behavior = AiBehaviorState::Evade; break;
+                        case 0x0002:
+                        case 0x0003: unit.behavior = AiBehaviorState::Attack; break;
+                        case 0x0004: unit.behavior = AiBehaviorState::Evade; break;
+                        case 0x0005:
+                        case 0x0006:
+                        case 0x0007: unit.behavior = AiBehaviorState::Patrol; break;
+                        case 0x0008: unit.behavior = AiBehaviorState::Defend; break;
+                        case 0x000C: unit.behavior = AiBehaviorState::Dead; break;
+                        default: break;
                     }
                     break;
                 }
@@ -996,7 +1056,7 @@ void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player
     }
 }
 
-void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
+void AiManager::step(float dt_seconds, math::Vec3 player_pos, const TerrainCollider* terrain) {
     if (dt_seconds <= 0.0f) return;
 
     for (auto& unit : units_) {
@@ -1017,9 +1077,12 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
         const float dist_to_player = std::sqrt(
             dx_player * dx_player + dy_player * dy_player + dz_player * dz_player);
 
-        evaluate_ait_transitions(unit, dist_to_player);
-        unit.target_speed=0;
-        unit.target_yaw_rate=0;
+        evaluate_ait_transitions(unit, dist_to_player, terrain, player_pos);
+        unit.target_speed = 0;
+        unit.target_yaw_rate = 0;
+
+        const float leg_mult = compute_leg_speed_multiplier(unit.health);
+        const float effective_max_speed = unit.max_speed * leg_mult;
 
         auto steer_toward = [&](math::Vec3 target_pos, float desired_speed) {
             const float tx = target_pos.x - unit.position.x;
@@ -1027,12 +1090,12 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
             const float desired_yaw = wrap_degrees_360(std::atan2(tx, tz) * kRadToDeg);
             const float diff = shortest_angle_diff_deg(unit.heading_deg, desired_yaw);
             if (unit.physics_bound) {
-                unit.target_speed=desired_speed;
+                unit.target_speed = desired_speed;
                 // AI intent remains a prototype. Its rudder goes through the
                 // recovered speed-sensitive turn law and response next frame.
-                unit.target_yaw_rate=native_ground_yaw_rate(
-                    unit.current_speed/kMovementTicksPerSecond,
-                    std::clamp(diff/30.0f,-1.0f,1.0f));
+                unit.target_yaw_rate = native_ground_yaw_rate(
+                    unit.current_speed / kMovementTicksPerSecond,
+                    std::clamp(diff / 30.0f, -1.0f, 1.0f));
                 return;
             }
             const float max_turn = unit.turn_rate_deg * dt_seconds;
@@ -1063,7 +1126,7 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
                     if (nx * nx + nz * nz <= reach_r * reach_r) {
                         unit.current_navpoint_index = (unit.current_navpoint_index + 1) % navpoints_.size();
                     } else {
-                        steer_toward(nav_pos, unit.max_speed * 0.6f);
+                        steer_toward(nav_pos, effective_max_speed * 0.6f);
                     }
                 }
                 break;
@@ -1072,7 +1135,7 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
                 const float gx = unit.defend_center.x - unit.position.x;
                 const float gz = unit.defend_center.z - unit.position.z;
                 if (gx * gx + gz * gz > 25.0f * 25.0f) {
-                    steer_toward(unit.defend_center, unit.max_speed * 0.5f);
+                    steer_toward(unit.defend_center, effective_max_speed * 0.5f);
                 } else {
                     unit.current_speed = 0.0f;
                 }
@@ -1080,41 +1143,51 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
             }
             case AiBehaviorState::Attack: {
                 // Close to optimal weapon range (~200m) and fire cooled-down weapons
-                const float desired_speed = (dist_to_player > 200.0f) ? unit.max_speed : 0.0f;
+                const float desired_speed = (dist_to_player > 200.0f) ? effective_max_speed : 0.0f;
                 steer_toward(player_pos, desired_speed);
 
                 const float target_yaw = wrap_degrees_360(std::atan2(dx_player, dz_player) * kRadToDeg);
                 const float aim_error = std::fabs(shortest_angle_diff_deg(unit.heading_deg, target_yaw));
                 if (aim_error <= 45.0f) {
-                    for (std::size_t w = 0; w < unit.loadout.weapons.size(); ++w) {
-                        if (unit.weapon_cooldowns[w] > 0.0f) continue;
-                        auto& hp = unit.loadout.weapons[w];
-                        const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
-                        if (!def) continue;
-                        const float max_r = (def->long_range > 0)
-                                                ? static_cast<float>(def->long_range)
-                                                : 600.0f;
-                        if (dist_to_player > max_r) continue;
-                        if (def->type != WeaponType::Energy && hp.ammo_count <= 0) continue;
-                        if (def->type != WeaponType::Energy) {
-                            --hp.ammo_count;
-                        }
-                        unit.weapon_cooldowns[w] = std::max(0.5f, def->recycle_time);
+                    bool clear_los = true;
+                    if (terrain) {
+                        const math::Vec3 eye_pos{unit.position.x, unit.position.y + 8.0f, unit.position.z};
+                        const math::Vec3 target_center{player_pos.x, player_pos.y + 6.0f, player_pos.z};
+                        clear_los = check_line_of_sight(eye_pos, target_center, *terrain);
+                    }
+                    if (clear_los) {
+                        for (std::size_t w = 0; w < unit.loadout.weapons.size(); ++w) {
+                            if (unit.weapon_cooldowns[w] > 0.0f) continue;
+                            auto& hp = unit.loadout.weapons[w];
+                            if (!is_weapon_hardpoint_functional(hp, unit.health)) continue;
 
-                        const float speed = (def->velocity > 0.0f) ? def->velocity : 800.0f;
-                        const float inv_d = (dist_to_player > 1.0e-3f) ? (1.0f / dist_to_player) : 0.0f;
-                        ActiveProjectile proj;
-                        proj.weapon_id = static_cast<std::size_t>(hp.weapon_id);
-                        proj.pos_x = unit.position.x;
-                        proj.pos_y = unit.position.y + 8.0f;
-                        proj.pos_z = unit.position.z;
-                        proj.vel_x = dx_player * inv_d * speed;
-                        proj.vel_y = dy_player * inv_d * speed;
-                        proj.vel_z = dz_player * inv_d * speed;
-                        proj.damage = def->damage;
-                        proj.life_remaining = max_r / speed;
-                        proj.active = true;
-                        npc_projectiles_.push_back(proj);
+                            const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+                            if (!def) continue;
+                            const float max_r = (def->long_range > 0)
+                                                    ? static_cast<float>(def->long_range)
+                                                    : 600.0f;
+                            if (dist_to_player > max_r) continue;
+                            if (def->type != WeaponType::Energy && hp.ammo_count <= 0) continue;
+                            if (def->type != WeaponType::Energy) {
+                                --hp.ammo_count;
+                            }
+                            unit.weapon_cooldowns[w] = std::max(0.5f, def->recycle_time);
+
+                            const float speed = (def->velocity > 0.0f) ? def->velocity : 800.0f;
+                            const float inv_d = (dist_to_player > 1.0e-3f) ? (1.0f / dist_to_player) : 0.0f;
+                            ActiveProjectile proj;
+                            proj.weapon_id = static_cast<std::size_t>(hp.weapon_id);
+                            proj.pos_x = unit.position.x;
+                            proj.pos_y = unit.position.y + 8.0f;
+                            proj.pos_z = unit.position.z;
+                            proj.vel_x = dx_player * inv_d * speed;
+                            proj.vel_y = dy_player * inv_d * speed;
+                            proj.vel_z = dz_player * inv_d * speed;
+                            proj.damage = def->damage;
+                            proj.life_remaining = max_r / speed;
+                            proj.active = true;
+                            npc_projectiles_.push_back(proj);
+                        }
                     }
                 }
                 break;
@@ -1126,7 +1199,7 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
                     unit.position.y,
                     unit.position.z - dz_player
                 };
-                steer_toward(away_target, unit.max_speed);
+                steer_toward(away_target, effective_max_speed);
                 break;
             }
             case AiBehaviorState::Dead:

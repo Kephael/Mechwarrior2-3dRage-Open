@@ -16,6 +16,7 @@
 #include "mech2/native_damage.hpp"
 
 #include "mech2/ai.hpp"
+#include "mech2/combat.hpp"
 #include "mech2/hud2d.hpp"
 
 #include <vector>
@@ -127,6 +128,10 @@ public:
     const TerrainCollider& terrain_collider() const { return terrain_collider_; }
     BuildingCollider& building_collider() { return building_collider_; }
     const BuildingCollider& building_collider() const { return building_collider_; }
+    TargetingSystem& targeting_system() noexcept { return targeting_system_; }
+    const TargetingSystem& targeting_system() const noexcept { return targeting_system_; }
+    const std::vector<CombatProjectile>& combat_projectiles() const noexcept { return combat_projectiles_; }
+    const std::vector<CombatHitEffect>& hit_effects() const noexcept { return hit_effects_; }
 
 private:
     MechLoadout loadout_;
@@ -143,6 +148,9 @@ private:
     SceneTaskRunner tasks_;
     TerrainCollider terrain_collider_;
     BuildingCollider building_collider_;
+    TargetingSystem targeting_system_;
+    std::vector<CombatProjectile> combat_projectiles_;
+    std::vector<CombatHitEffect> hit_effects_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
     std::int32_t collision_self_id_{};
     std::vector<NativeMoverCollisionPeer> collision_peers_;

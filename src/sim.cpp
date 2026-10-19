@@ -16,6 +16,10 @@ namespace {
 
 constexpr float kDegToRad = static_cast<float>(std::numbers::pi / 180.0);
 
+inline float dot(const math::Vec3& a, const math::Vec3& b) noexcept {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
 } // namespace
 
 Simulation::Simulation()
@@ -216,6 +220,9 @@ void Simulation::apply_player_damage(ArmorZone zone,float amount,std::int32_t at
 void Simulation::fire_weapons(int group) {
     if (state_.shutdown || !native_power_is_active(thermal_power_)) return;
 
+    const float total_yaw_deg = state_.heading_deg + state_.torso_twist_deg;
+    const float total_pitch_deg = state_.torso_pitch_deg;
+
     for (std::size_t i = 0; i < loadout_.weapons.size(); ++i) {
         auto& hp = loadout_.weapons[i];
         if (group != 0 && hp.weapon_group != group) continue;
@@ -223,8 +230,14 @@ void Simulation::fire_weapons(int group) {
         // Check cooldown
         if (state_.weapon_cooldowns[i] > 0.0f) continue;
 
+        // Check if mounted limb is functional
+        if (!is_weapon_hardpoint_functional(hp, player_health_)) continue;
+
         const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
         if (!def) continue;
+
+        // Streak SRM requires confirmed target lock before firing
+        if (def->requires_lock && !targeting_system_.has_lock()) continue;
 
         // Check ammo if ballistic or missile
         if (def->type != WeaponType::Energy && hp.ammo_count <= 0) continue;
@@ -237,26 +250,34 @@ void Simulation::fire_weapons(int group) {
         state_.current_heat += def->heat;
         state_.weapon_cooldowns[i] = def->recycle_time;
 
-        // Spawn projectile if non-hitscan
-        const float total_yaw = (state_.heading_deg + state_.torso_twist_deg) * kDegToRad;
-        const float total_pitch = state_.torso_pitch_deg * kDegToRad;
+        const math::Vec3 muzzle_pos{state_.pos_x, state_.pos_y + 10.0f, state_.pos_z};
+        auto salvo = spawn_weapon_salvo(
+            *def,
+            hp,
+            -1,
+            muzzle_pos,
+            total_yaw_deg,
+            total_pitch_deg,
+            targeting_system_.current_target(),
+            random_
+        );
 
-        const float speed = def->velocity > 0.0f ? def->velocity : 1000.0f; // Hitscan uses high velocity
-        ActiveProjectile proj;
-        proj.weapon_id = static_cast<std::size_t>(hp.weapon_id);
-        proj.pos_x = state_.pos_x;
-        proj.pos_y = state_.pos_y + 10.0f; // Cockpit/torso height
-        proj.pos_z = state_.pos_z;
+        for (auto& cp : salvo) {
+            ActiveProjectile ap;
+            ap.weapon_id = cp.weapon_id;
+            ap.pos_x = cp.position.x;
+            ap.pos_y = cp.position.y;
+            ap.pos_z = cp.position.z;
+            ap.vel_x = cp.velocity.x;
+            ap.vel_y = cp.velocity.y;
+            ap.vel_z = cp.velocity.z;
+            ap.life_remaining = cp.life_remaining;
+            ap.damage = cp.damage;
+            ap.active = true;
+            state_.projectiles.push_back(ap);
 
-        proj.vel_x = std::sin(total_yaw) * std::cos(total_pitch) * speed;
-        proj.vel_y = std::sin(total_pitch) * speed;
-        proj.vel_z = std::cos(total_yaw) * std::cos(total_pitch) * speed;
-
-        proj.damage = def->damage;
-        proj.life_remaining = def->long_range > 0 ? (static_cast<float>(def->long_range) / speed) : 2.0f;
-        proj.active = true;
-
-        state_.projectiles.push_back(proj);
+            combat_projectiles_.push_back(std::move(cp));
+        }
 
         const auto snd_id = static_cast<std::uint16_t>(hp.weapon_id + 1);
         if (sound_.get_sound(snd_id)) {
@@ -278,6 +299,69 @@ void Simulation::dispatch_command(CommandId command) {
         break;
     case CommandId::FeetToTorso:
         leg_center_.active = true;
+        break;
+    case CommandId::NextTarget:
+    case CommandId::NextGamething:
+    case CommandId::NextGamepiece:
+        targeting_system_.cycle_target(
+            +1,
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg + state_.torso_twist_deg,
+            ai_.units(),
+            tasks_.object_states(),
+            ai_.navpoints(),
+            &terrain_collider_
+        );
+        break;
+    case CommandId::PrevTarget:
+    case CommandId::PrevGamething:
+    case CommandId::PrevGamepiece:
+        targeting_system_.cycle_target(
+            -1,
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg + state_.torso_twist_deg,
+            ai_.units(),
+            tasks_.object_states(),
+            ai_.navpoints(),
+            &terrain_collider_
+        );
+        break;
+    case CommandId::TargetNearestEnemy:
+        targeting_system_.target_nearest_enemy(
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg + state_.torso_twist_deg,
+            ai_.units(),
+            &terrain_collider_
+        );
+        break;
+    case CommandId::TargetFriendly:
+        targeting_system_.target_friendly(
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg + state_.torso_twist_deg,
+            ai_.units(),
+            &terrain_collider_
+        );
+        break;
+    case CommandId::TargetAtReticle: {
+        const float total_yaw = (state_.heading_deg + state_.torso_twist_deg) * kDegToRad;
+        const float total_pitch = state_.torso_pitch_deg * kDegToRad;
+        const math::Vec3 aim_dir{
+            std::sin(total_yaw) * std::cos(total_pitch),
+            std::sin(total_pitch),
+            std::cos(total_yaw) * std::cos(total_pitch)
+        };
+        targeting_system_.target_at_reticle(
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            aim_dir,
+            ai_.units(),
+            tasks_.object_states(),
+            &terrain_collider_
+        );
+        break;
+    }
+    case CommandId::ResetTarget:
+    case CommandId::ResetTargetting:
+        targeting_system_.clear_target();
         break;
     default: break;
     }
@@ -509,39 +593,73 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     state_.shutdown = thermal_power_.shutdown;
     state_.power_phase=native_power_phase(thermal_power_);
 
-    // 4. Projectile integration with planetary gravity, terrain quadtree, and GT building collision
-    const float gravity_accel = 9.8f * (planet_.gravity > 0.0f ? planet_.gravity : 1.0f);
-    for (auto& proj : state_.projectiles) {
+    // Update targeting system with current aim direction
+    const float aim_yaw_deg = state_.heading_deg + state_.torso_twist_deg;
+    const float aim_pitch_deg = state_.torso_pitch_deg;
+    const float aim_yaw_rad = aim_yaw_deg * kDegToRad;
+    const float aim_pitch_rad = aim_pitch_deg * kDegToRad;
+    const math::Vec3 aim_dir{
+        std::sin(aim_yaw_rad) * std::cos(aim_pitch_rad),
+        std::sin(aim_pitch_rad),
+        std::cos(aim_yaw_rad) * std::cos(aim_pitch_rad)
+    };
+    targeting_system_.update(
+        delta_time,
+        {state_.pos_x, state_.pos_y, state_.pos_z},
+        aim_yaw_deg,
+        aim_dir,
+        ai_.units(),
+        tasks_.object_states(),
+        ai_.navpoints(),
+        &terrain_collider_
+    );
+
+    // Apply leg loss speed multiplier
+    const float leg_mult = compute_leg_speed_multiplier(player_health_);
+    if (leg_mult < 1.0f) {
+        state_.movement_damage_multiplier *= leg_mult;
+    }
+
+    // 4. Projectile integration with missile guidance, ballistic drop, and collision
+    for (auto& proj : combat_projectiles_) {
         if (!proj.active) continue;
 
-        proj.life_remaining -= delta_time;
-        if (proj.life_remaining <= 0.0f) {
-            proj.active = false;
-            continue;
+        std::optional<math::Vec3> target_pos = std::nullopt;
+        if (proj.guided && proj.target_category != TargetCategory::None) {
+            if (proj.target_category == TargetCategory::Mech &&
+                proj.target_id >= 0 &&
+                static_cast<std::size_t>(proj.target_id) < ai_.units().size() &&
+                ai_.units()[static_cast<std::size_t>(proj.target_id)].is_alive()) {
+                const auto& u_pos = ai_.units()[static_cast<std::size_t>(proj.target_id)].position;
+                target_pos = math::Vec3{u_pos.x, u_pos.y + 6.0f, u_pos.z};
+            } else if (proj.target_category == TargetCategory::Object &&
+                       proj.target_id >= 0 &&
+                       static_cast<std::size_t>(proj.target_id) < tasks_.object_states().size()) {
+                target_pos = tasks_.object_states()[static_cast<std::size_t>(proj.target_id)].position;
+            } else if (proj.target_category == TargetCategory::Navpoint &&
+                       proj.target_id >= 0 &&
+                       static_cast<std::size_t>(proj.target_id) < ai_.navpoints().size()) {
+                const auto& nav = ai_.navpoints()[static_cast<std::size_t>(proj.target_id)];
+                target_pos = math::Vec3{static_cast<float>(nav.x), static_cast<float>(nav.y), static_cast<float>(nav.z)};
+            }
         }
 
-        const math::Vec3 prev_pos{proj.pos_x, proj.pos_y, proj.pos_z};
-
-        // Apply planetary gravity drop to vertical velocity
-        proj.vel_y -= gravity_accel * delta_time;
-
-        // Numerical integration: x = x0 + v*dt + 0.5*a*dt^2
-        proj.pos_x += proj.vel_x * delta_time;
-        proj.pos_y += proj.vel_y * delta_time;
-        proj.pos_z += proj.vel_z * delta_time;
-
-        const math::Vec3 next_pos{proj.pos_x, proj.pos_y, proj.pos_z};
+        const math::Vec3 prev_pos = proj.position;
+        step_combat_projectile(proj, delta_time, planet_.gravity, target_pos);
+        const math::Vec3 next_pos = proj.position;
 
         // Check building / GT destructible structure hit (FUN_100252e0)
         if (!building_collider_.empty()) {
             std::int32_t hit_obj_id = -1;
             if (building_collider_.apply_projectile_hit(prev_pos, next_pos, proj.damage, bound_scene_, &hit_obj_id)) {
-                if (bound_scene_) native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
+                if (bound_scene_) native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
                 proj.active = false;
+                hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, next_pos, 1.0f, 0.4f, 0.0f, true});
                 if (hit_obj_id != -1) {
                     for (const auto& obs : building_collider_.obstacles()) {
                         if (obs.object_id == hit_obj_id && obs.destroyed) {
                             mission_.complete_objective(hit_obj_id);
+                            hit_effects_.push_back(CombatHitEffect{CombatEffectType::Explosion, next_pos, 3.0f, 0.8f, 0.0f, true});
                             break;
                         }
                     }
@@ -550,41 +668,109 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             }
         }
 
-        // Ground hit check against TerrainCollider heightfield (or y <= 0 fallback)
+        // Ground hit check against TerrainCollider heightfield
         float ground_y = 0.0f;
         if (!terrain_collider_.empty()) {
-            const auto sample = terrain_collider_.sample_height(proj.pos_x, proj.pos_z, proj.pos_y);
+            const auto sample = terrain_collider_.sample_height(proj.position.x, proj.position.z, proj.position.y);
             if (sample.hit) ground_y = sample.ground_y;
         }
-        if (proj.pos_y <= ground_y) {
-            proj.pos_y = ground_y;
+        if (proj.position.y <= ground_y) {
+            proj.position.y = ground_y;
             proj.active = false;
+            hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, {proj.position.x, ground_y, proj.position.z}, 0.8f, 0.3f, 0.0f, true});
+            continue;
         }
-    }
 
-    // 5. Resolve player projectiles against NPC units and check objective completion
-    if (!ai_.units().empty()) {
-        std::vector<bool> was_alive(ai_.units().size(), false);
-        for (std::size_t i = 0; i < ai_.units().size(); ++i) {
-            was_alive[i] = ai_.units()[i].is_alive();
-        }
-        ai_.resolve_projectiles(state_.projectiles);
-        for (std::size_t i = 0; i < ai_.units().size(); ++i) {
-            if (was_alive[i] && !ai_.units()[i].is_alive()) {
-                mission_.complete_objective(ai_.units()[i].unit_id);
-                if (ai_.units()[i].spawn_record.group_id != 0) {
-                    mission_.complete_objective(ai_.units()[i].spawn_record.group_id);
+        // Mech hit check (continuous segment collision from prev_pos to next_pos)
+        const math::Vec3 move_vec{next_pos.x - prev_pos.x, next_pos.y - prev_pos.y, next_pos.z - prev_pos.z};
+        const float move_dist = std::sqrt(dot(move_vec, move_vec));
+        const Ray3d ray{
+            prev_pos,
+            (move_dist > 1.0e-4f) ? math::Vec3{move_vec.x / move_dist, move_vec.y / move_dist, move_vec.z / move_dist}
+                                  : math::Vec3{0.0f, 0.0f, 1.0f},
+            move_dist + 2.0f
+        };
+
+        if (proj.shooter_id == -1) {
+            std::uint32_t hit_unit_id = 0;
+            auto hit_res = ai_.resolve_ray_attack(ray, proj.damage, &hit_unit_id);
+            if (hit_res.has_value()) {
+                proj.active = false;
+                hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, next_pos, 1.2f, 0.4f, 0.0f, true});
+                if (hit_res->mech_destroyed) {
+                    hit_effects_.push_back(CombatHitEffect{CombatEffectType::Explosion, next_pos, 4.0f, 1.2f, 0.0f, true});
+                    mission_.complete_objective(hit_unit_id);
+                    for (const auto& u : ai_.units()) {
+                        if (u.unit_id == hit_unit_id && u.spawn_record.group_id != 0) {
+                            mission_.complete_objective(u.spawn_record.group_id);
+                            break;
+                        }
+                    }
                 }
+            }
+        } else {
+            const Aabb3d player_box{
+                {state_.pos_x - 3.0f, state_.pos_y, state_.pos_z - 3.0f},
+                {state_.pos_x + 3.0f, state_.pos_y + 12.0f, state_.pos_z + 3.0f}
+            };
+            const auto hit = intersect_ray_aabb(ray, player_box);
+            if (hit.hit) {
+                proj.active = false;
+                const ArmorZone zone = player_health_.resolve_hit_zone(hit.point, ray.direction, player_box, state_.heading_deg);
+                apply_player_damage(zone, proj.damage, proj.shooter_id);
+                hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, hit.point, 1.2f, 0.4f, 0.0f, true});
             }
         }
     }
 
-    // Clean up expired projectiles
-    std::erase_if(state_.projectiles, [](const ActiveProjectile& p) { return !p.active; });
+    // Clean up expired combat projectiles
+    std::erase_if(combat_projectiles_, [](const CombatProjectile& p) { return !p.active; });
+
+    // Synchronize state_.projectiles from combat_projectiles_ for backwards compatibility
+    state_.projectiles.clear();
+    for (const auto& cp : combat_projectiles_) {
+        if (cp.active && cp.shooter_id == -1) {
+            ActiveProjectile ap;
+            ap.weapon_id = cp.weapon_id;
+            ap.pos_x = cp.position.x;
+            ap.pos_y = cp.position.y;
+            ap.pos_z = cp.position.z;
+            ap.vel_x = cp.velocity.x;
+            ap.vel_y = cp.velocity.y;
+            ap.vel_z = cp.velocity.z;
+            ap.life_remaining = cp.life_remaining;
+            ap.damage = cp.damage;
+            ap.active = true;
+            state_.projectiles.push_back(ap);
+        }
+    }
+
+    // Step active hit effects
+    for (auto& fx : hit_effects_) {
+        if (!fx.active) continue;
+        fx.age += delta_time;
+        if (fx.age >= fx.lifetime) {
+            fx.active = false;
+        }
+    }
+    std::erase_if(hit_effects_, [](const CombatHitEffect& fx) { return !fx.active; });
 
     // 6. Step AI units and scene tasks
     const math::Vec3 player_pos{state_.pos_x, state_.pos_y, state_.pos_z};
-    ai_.step(delta_time, player_pos);
+    ai_.step(delta_time, player_pos, &terrain_collider_);
+    for (auto& np : ai_.npc_projectiles()) {
+        if (!np.active) continue;
+        CombatProjectile cp;
+        cp.weapon_id = np.weapon_id;
+        cp.position = {np.pos_x, np.pos_y, np.pos_z};
+        cp.velocity = {np.vel_x, np.vel_y, np.vel_z};
+        cp.damage = np.damage;
+        cp.life_remaining = np.life_remaining;
+        cp.active = true;
+        cp.shooter_id = 1;
+        combat_projectiles_.push_back(cp);
+    }
+    ai_.npc_projectiles().clear();
     if (!terrain_collider_.empty()) {
         for (auto& npc : ai_.units()) {
             if (!npc.is_alive()) continue;

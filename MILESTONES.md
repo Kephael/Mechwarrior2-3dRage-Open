@@ -5,7 +5,7 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** 51/51 tests pass in the default and ASan/UBSan builds. A complete playable game
+**Status:** 53/53 tests pass in the default and ASan/UBSan builds. A complete playable game
 loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and basic combat.
 
 **Ground rules (apply to every milestone)**
@@ -28,17 +28,11 @@ loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and
 | 2 | Terrain and buildings | Quadtree terrain height clamp and raycast (`type == 5`), `GT` destructible structures with rubble swap, building push-out, `PTBL`/`FTBL` decoding |
 | 3 | Scene tasks and path following | Driven `TSK` types 0-5 in live scene, `PTBL` path follower (`oneshot`/`loop`/`repeat`, `rotate`/`norotate`), live scene object world transform propagation |
 | 4 | Fidelity pass on mech physics | MEK-derived speed, 181 Hz timing, grounded/slope motion, jump jets/fuel/heat, terrain/stair dispatch, polygon collision kinds (0, 1, 2, 3, 5, 6, 7), non-AABB footprints, 3DI gait master tracks, 8-zone critical damage runtime, equipment degradation, ammo explosions, NPC mover peer collision snapshots, collision damage scaling, camera impulses, landing effects (51/51 tests pass). |
+| 5 | Combat fidelity | Weapon catalog visuals/burst/guidance/lock, salvo cluster spread, missile guidance with terminal homing, radar target selection/cycling, LOS checks via TerrainCollider, limb loss functional checks & mobility penalties, hit/explosion effect spawning, AI .AIT decision table evaluation (53/53 tests pass). |
 
 ## Remaining
 
 Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
-
-### 5. Combat fidelity
-- Weapon behavior beyond the catalog: missile guidance and spread, ballistic burst, beam duration, projectile visuals.
-- Line-of-sight and targeting using `TerrainCollider::raycast`; target lock and range logic.
-- Location-based damage, ammo explosions, heat damage, limb loss affecting movement and weapons, `BTHG`/`XPLO` effect spawning.
-- AI execution of `.AIT` state tables (conditions and transitions) using terrain, LOS and `PTBL` paths.
-- Exit: scripted engagements in a corpus mission behave per decompiled rules.
 
 ### 6. Cockpit and rendering integration
 - First-person camera, canopy and cockpit overlay (`CPIT`), HUD, radar and MFDs positioned from `XYC` tables.

@@ -28,6 +28,13 @@ struct WeaponDef {
     std::int32_t ammo_per_ton{0};
     float tonnage{0.0f};
     std::int32_t critical_slots{0};
+    // Reverse-engineered fields from MW2.DLL table at VA 0x1018e9b8
+    std::int32_t visual_type{0}; // 0..7 matching ProjectileVisualType
+    std::int32_t volley_count{1}; // Volley / missile count (e.g. 20 for LRM20, 6 for SRM6, 2 for Pulse)
+    bool gravity_affected{false}; // 1 = ballistic drop under planet gravity
+    float beam_duration{0.0f};    // Sustained duration for laser beams in seconds
+    bool is_guided{false};        // Guided missile tracking (LRMs, Streak SRMs, Narc)
+    bool requires_lock{false};    // Streak SRMs require target lock to fire
 };
 
 struct WeaponHardpoint {
