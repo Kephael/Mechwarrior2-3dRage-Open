@@ -5,7 +5,7 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** 41/41 tests pass in the default and ASan/UBSan builds. A complete playable game
+**Status:** 46/46 tests pass in the default and ASan/UBSan builds. A complete playable game
 loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and basic combat.
 
 **Ground rules (apply to every milestone)**
@@ -44,7 +44,7 @@ Physics now precedes fuel/control/heat updates, matching native dispatch.
 Jet thrust uses jump rating divided by movement rating, not tonnage. All 76 table-listed
 loadouts resolve; 21 unlisted archive loadouts report explicit errors. Timber
 Wolf clearance is 550 (the earlier 750 example was synthetic). Debug and
-ASan/UBSan: 41/41; physics/chassis Release: 8/8. Original-game runtime parity is
+ASan/UBSan: 46/46; Release results are tracked in the validation ledger. Original-game runtime parity is
 untested. Evidence, equations and limitations:
 [chassis](docs/chassis-observations.md),
 [movement](docs/physics-movement-observations.md),
@@ -53,13 +53,27 @@ untested. Evidence, equations and limitations:
 [collision](docs/physics-collision-observations.md), and
 [evidence ledger](evidence/physics-ledger.json).
 
+Continuation: native type6 endpoint spheres and type0/1 extended box rays now
+replace those movement proxies. Mover contact is integrated through explicit
+registry snapshots; the prototype AI does not yet generate them. The native
+approximate vector metric corrects diagonal collision and directional jet drag.
+Manual power toggles, timed startup, native RNG, turn creep and feet-to-torso
+centering are integrated. Gait/MASC/critical-damage modifiers and excess-heat
+decisions have tested helpers; their remaining runtime bindings are not complete.
+See [mover contacts](docs/physics-mover-collision-observations.md),
+[movement modifiers](docs/physics-movement-modifiers-observations.md), and
+[power/startup](docs/physics-power-observations.md).
+
 Next steps, in order:
-1. Recover dispatch at `FUN_1000bd50` and type-6 registration; implement the
-   `FUN_1000c5d0` sphere branch and remaining mover/object contacts. Building
-   AABBs and bounce remain proxies; stairs and native missing-surface behavior
-   remain unvalidated.
-2. Complete gait/MASC/damage modifiers, leg/torso centering and full power/override
-   dispatch; recover over-100 heat damage (`FUN_10016220`, `FUN_10016690`).
+1. Complete terrain/stair dispatch, other collision kinds/non-AABB footprints,
+   collision counters/damage/effects and the 0x50 impulse branch. Populate native
+   mover snapshots from actual NPC chassis/movement state. Type0/1 box and type6
+   sphere responses are reconstructed; native missing-surface behavior is open.
+2. Bind ANIM phase timing to gait/MASC response gates and actual component-critical
+   events to damage modifiers. Wire first-eligible ammo explosion/destruction
+   side effects (`FUN_10016220`, `FUN_10016690`); excess-heat decisions, manual
+   startup/override and leg/torso centering are already implemented. Complete
+   warning/audio/terminal lifecycle and shared RNG consumer ordering.
 3. Complete jet/landing effects/audio and special-equipment/disabled/remote
    mover gates; the ordinary active-player jump path is integrated. Phase and
    jump evidence: [integration](docs/physics-jump-integration-observations.md),

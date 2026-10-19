@@ -1,0 +1,142 @@
+# Ordinary mover contact and native vector metric
+
+Inspected 2026-10-18 with REA/Ghidra 12.1.2. Target `extracted/MW2.DLL`,
+SHA-256 `c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`,
+analysis profile `17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed`.
+Static evidence only: no execution of the original game or runtime comparison.
+
+`include/mech2/native_metric.hpp` and `src/native_metric.cpp` recover the vector
+magnitude helper. `include/mech2/mover_collision.hpp` and `src/mover_collision.cpp`
+recover ordinary mover contact and expose a separate lifecycle-effect request.
+The caller supplies explicit model radii and registry ordering; no geometry is
+inferred from a default chassis.
+
+## Approximate magnitude, not Euclidean distance
+
+`FUN_1002f390` takes absolute values, swaps the largest component into its first
+slot, then computes:
+
+```
+length = ((largest * 4 + other_z_slot) + other_y_slot) * 0.25
+```
+
+Mathematically this is the largest absolute component plus one quarter of the
+other two. `(3,4,5)` gives 6.75, and `(1,1,1)` gives 1.5. Both pseudocode and
+assembly prove this formula; it is not a square-root routine. Its callers can
+therefore produce a normalized vector whose Euclidean length differs from one.
+The C++ helper retains the native ordering with double intermediates and stores
+a float result; exhaustive equivalence with the original x87 extended precision
+is not claimed.
+
+`FUN_1000c190` uses this magnitude for overlap, normalization, and response speed.
+`FUN_100196a0` also uses it for directional-jet horizontal drag magnitude. The
+static collision dispatcher and ray helpers require the same distinction; see
+the static collision observations for their integration. It must not replace a
+separate square-root routine merely because both are called a length operation.
+
+## Candidate scan and persistent-peer guard
+
+The outer `FUN_1000bd50` dispatches collision only for mover lifecycle/power
+states 2 and 4. `FUN_1000c190` scans the world object registry in ascending index
+order. It skips null world entries, the current object's ID, null mover pointers,
+candidate mover byte `+0x10d & 1`, and candidate world byte `+0x15 & 0x40`.
+The helper represents those exact gates. This query does not independently prove
+the complete lifecycle/network meaning of both flag bits; the filtering itself
+is established by assembly.
+
+Each candidate supplies world position `+0x50..58`, proposed velocity from its
+mover `+0x100..108`, and actual collision radius mover `+0xe8` decoded from MGDF.
+Normally contact requires:
+
+```
+native_approximate_length(proposed_position - peer_position)
+    < mover_radius + peer_radius
+```
+
+Exact tangency is excluded. A persistent-peer guard overrides that geometry
+test: if candidate world `+0x7c` equals the current mover object ID and the
+candidate's registry index is strictly less than that ID, the function handles
+contact even when the spheres no longer overlap. Do not compare registry index
+to the candidate's object ID instead. `FUN_1000bd50` stores the other object ID
+into current world `+0x7c` after an ordinary mover contact; the primitive returns
+that ID and leaves persistence to its caller. The first accepted registry entry
+wins, including a lifecycle effect that stops the scan.
+
+## Ordinary response and asymmetric Z assignment
+
+The separation vector is divided by its approximate magnitude; for magnitude
+at or below native `1e-7`, the normal is `(0,0,1)`. The proposed world position is
+replaced with `peer_position + normal * (self_radius + peer_radius)`.
+
+The response has an unusual, instruction-proven Z operand. In both geometry
+branches, the function copies candidate proposed Z velocity directly into the
+current mover proposed Z field, then passes these operands to `FUN_1002f390`:
+
+```
+response_speed = max(1, 0.5 * native_approximate_length({
+    self_proposed_velocity.x - peer_proposed_velocity.x,
+    self_proposed_velocity.y - peer_proposed_velocity.y,
+    peer_proposed_velocity.z
+}))
+current_velocity = normal * response_speed
+self_proposed_velocity.z = peer_proposed_velocity.z
+```
+
+Self proposed X and Y remain unchanged. The current response is written to mover
+`+0xf4..fc`, a separate vector from proposed `+0x100..108`. Replacing the third
+operand with a Z difference would change the executable's behavior. Assembly
+`0x1000c53c` loads `[peer+0x108]`, `0x1000c552` pushes that word as the third
+argument, and `0x1000c553` stores it to `[self+0x108]`; the forced-peer branch has
+the same sequence at `0x1000c3ec..403`. The primitive returns both vectors so its
+caller can preserve this distinction.
+
+## State 4 is a separate lifecycle effect
+
+If an accepted candidate has mover state `+0xa0 == 4`, the native code calls
+`FUN_1000cc40` and immediately returns false. It does not perform the ordinary
+position/velocity response or continue looking for another peer. The outer
+dispatcher can consequently continue to static collision handling.
+
+The state check is mover lifecycle state, not world object type 4. This primitive
+does not replace projectile collision handling. `FUN_1000cc40` invokes a model
+callback, marks mover byte `+0x10d` bit 0, and requests sound `0xb5`, subject to its
+multiplayer/player gate. The reconstruction returns `State4Effect` with the peer
+ID for a caller to handle this lifecycle separately; it does not pretend these
+model/network/audio effects have been reconstructed.
+
+## Evidence and validation
+
+Ignored raw bundle: `scratch/rea-mover-contacts-continuation.json`, 9 records,
+SHA-256 `4f4c12f29bbe5456bb28a30cfa07bfc91aab2173d739735a14f3d138eafc9d15`.
+
+| Query | Evidence ID |
+| --- | --- |
+| Mover contact `0x1000c190` pseudocode | `ev_63449ee448816d57e5302a57909f00c97b0ef2f82b698a50787be2f16f430521` |
+| Mover contact `0x1000c190` assembly | `ev_397c15d2b39daa41abacc0fb4c125dc05115aed8416ba8e5f23f2152eeea10e4` |
+| Approximate magnitude `0x1002f390` pseudocode | `ev_0117dcc8270318a482c58e4249b236264ed545e3dc47215273d6af361aebe7c1` |
+| Approximate magnitude `0x1002f390` assembly | `ev_504afd866314ac1ee187909e02d4a329c657954a3572f41c0df10aee6031331e` |
+| Outer collision dispatch `0x1000bd50` | `ev_8c4fe6c1ff52bbe9b1c68edf2d03b0973deb85df372eaf0a424ff0f55ceecdf5` |
+| Lifecycle effect `0x1000cc40` | `ev_b8c2a38a6abb2614714cf893958b12af421c86fbc5a1ad0bb0ecfdcb66a6fe00` |
+| Epsilon bytes `0x1017b0fc`: `95 bf d6 33` | `ev_eb973e5280035f19d528f87514c7f35cf41208b15dacfc4539e49e491f83a76e` |
+| Half multiplier `0x1017b100`: `00 00 00 3f` | `ev_c41e9b62f4492761728411333df523b6f8fb57c5cd53fd1f6a03ffae94e1d9c7` |
+| Minimum response `0x1017b0ec`: `00 00 80 3f` | `ev_7c73ca11dc5bb9afc1959a32668e4ef833fe8efaf046f6d60553a4b3bc4b93fb` |
+
+`tests/mover_collision_test.cpp` passes standalone Debug, Release with
+`-DNDEBUG -O2`, and ASan/UBSan with `ASAN_OPTIONS=detect_leaks=0`. All builds use
+C++20 and `-Wall -Wextra -Wpedantic`, without warnings. Leak checking is excluded
+because of this host's ptrace limitation. Throwing checks remain active in Release.
+
+Tests distinguish the approximate metric from Euclidean length, actual-radius
+projection, Z-copy response, minimum speed, tangency, coincident fallback,
+persistent-peer/index conditions, all candidate gates, shutdown peers, exact
+flag masks, registry precedence, state-4 effect dispatch, and eligible self states.
+`Simulation::set_mover_collision_peers` accepts an explicit self object ID and
+caller-supplied peer snapshot, preserving native registry order and actual radii.
+The simulation evaluates this mover stage before type-6 static objects and the
+type-0/1 sweep. The collision recheck preserves the first response, doubles it
+when the second pass hits, and cancels displacement when the second object
+differs. Cross-kind integration validation is tracked in the project tests.
+An automatic producer from the prototype AI manager to that snapshot remains
+open; NPC radii are not guessed to populate it. Further gaps include lifecycle
+effects, complete remote-mover state, and original world-registry scheduling and
+state persistence. Original-runtime parity still needs recorded comparison.

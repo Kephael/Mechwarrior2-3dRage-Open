@@ -8,6 +8,10 @@
 #include "mech2/weapons.hpp"
 #include "mech2/thermal.hpp"
 #include "mech2/jump_controls.hpp"
+#include "mech2/collision.hpp"
+#include "mech2/movement_modifiers.hpp"
+#include "mech2/native_random.hpp"
+#include "mech2/mover_collision.hpp"
 
 #include "mech2/ai.hpp"
 #include "mech2/hud2d.hpp"
@@ -47,6 +51,8 @@ struct MechSimState {
     float current_heat{0.0f};
     float max_heat{100.0f};      // HUD scale; native critical damage region is >100
     bool shutdown{false};
+    NativePowerPhase power_phase{NativePowerPhase::Active};
+    float movement_damage_multiplier{1.0f}; // Native component-critical field +0xb0.
 
     // Weapon recycle cooldown timers (seconds remaining per hardpoint)
     std::vector<float> weapon_cooldowns;
@@ -67,6 +73,14 @@ public:
 
     // Advances the simulation by delta_time seconds
     void step(float delta_time, const AnalogControlState& controls);
+    // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
+    void dispatch_command(CommandId command);
+    const ThermalPowerState& power_state() const { return thermal_power_; }
+    // Snapshot adapter for native mover contacts. Callers supply registry order,
+    // actual MGDF radii, origins and native proposed velocities; no guessed NPC
+    // geometry is substituted. The prototype AI does not yet produce snapshots.
+    void set_mover_collision_peers(std::int32_t self_id,
+                                   std::vector<NativeMoverCollisionPeer> peers);
 
     // Triggers weapon firing for specified weapon group (1..5; 0 = primary/all)
     void fire_weapons(int group = 0);
@@ -113,9 +127,15 @@ private:
     SceneTaskRunner tasks_;
     TerrainCollider terrain_collider_;
     BuildingCollider building_collider_;
+    std::vector<NativeStaticObstacle> native_static_obstacles_;
+    std::int32_t collision_self_id_{};
+    std::vector<NativeMoverCollisionPeer> collision_peers_;
     Scene* bound_scene_{nullptr};
     ThermalDifficulty thermal_difficulty_{ThermalDifficulty::Normal};
     ThermalPowerState thermal_power_;
+    NativeRandomSequence random_;
+    NativeLegCenterState leg_center_;
+    bool override_requested_{};
     bool falling_damage_enabled_{true};
     double tick_remainder_{};
     std::uint32_t simulation_ticks_{};

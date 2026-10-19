@@ -300,3 +300,36 @@ See [jump integration](physics-jump-integration-observations.md),
 eight physics/chassis suites pass Release. Ordinary Nova jump CLI/headless-play
 smokes complete; original-runtime parity remains untested. Milestone 4 remains
 open for collisions, gait/power completion, effects and recorded comparisons.
+
+### Static contacts, movement modifiers and reactor startup continuation
+
+The simulation now uses native endpoint type6 contacts and extended type0/1
+world-AABB rays, with actual MGDF radius/clearance, signed backing distance and
+the native second-dispatch rule. Ordinary mover contacts run through explicit
+registry snapshots; NPC snapshot creation still needs the real geometry and
+movement fields. Other object kinds, terrain/stair dispatch, persistent contact
+counters, lifecycle/damage effects and the special0x50 impulse branch remain open.
+
+The key correction is `FUN_1002f390`: it returns the largest absolute vector
+component plus one quarter of the other two, rather than Euclidean length.
+Collision overlap, normalization, response and directional jet drag now use
+that metric. Geometry bounding radii and terrain face normals use separate
+square-root routines and retain Euclidean normalization.
+
+Manual power toggles, four operational/startup phases, native timed startup RNG,
+override requests, turn creep and feet-to-torso centering are integrated.
+Gait/MASC/critical-damage and excess-heat decision helpers are tested, but actual
+ANIM/equipment/critical-event binding and ammo/destruction effects remain open.
+The seeded127-entry native random ring is reconstructed; complete consumer order
+and original runtime parity are not established.
+
+Validation: Debug and ASan/UBSan46/46; Release12/12 physics/chassis/RNG suites
+with checks enabled. LeakSanitizer remains disabled on this host. Headless
+AMY_SCN1/Nova play with jets completed. The selected two-scene collision corpus
+contains23 supported boxes and no type6 spheres; sphere tests are synthetic.
+All owned REA sessions were exported and closed. Evidence IDs, ignored raw export
+hashes, limits and next steps are in [static contacts](physics-collision-observations.md),
+[mover contacts](physics-mover-collision-observations.md),
+[movement modifiers](physics-movement-modifiers-observations.md),
+[reactor power](physics-power-observations.md), and
+[the compact ledger](../evidence/physics-ledger.json). Milestone4 remains open.

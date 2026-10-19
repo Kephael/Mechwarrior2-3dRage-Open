@@ -29,6 +29,11 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     tick_remainder_ = 0.0;
     simulation_ticks_ = 0;
     thermal_power_ = {};
+    random_ = NativeRandomSequence{};
+    leg_center_ = {};
+    override_requested_ = false;
+    collision_self_id_ = 0;
+    collision_peers_.clear();
     yaw_rate_deg_ = 0.0f;
     throttle_ = 0.0f;
     throttle_target_ = 0.0f;
@@ -51,6 +56,7 @@ void Simulation::bind_world_scene(Scene* scene) {
     if (scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
+        native_static_obstacles_ = build_native_static_obstacles(*scene);
         tasks_.bind_paths(scene->paths);
         for (const auto& obj : scene->objects) {
             tasks_.set_object_base_position(obj.id, obj.base_local.translation);
@@ -58,12 +64,13 @@ void Simulation::bind_world_scene(Scene* scene) {
     } else {
         terrain_collider_.clear();
         building_collider_.clear();
+        native_static_obstacles_.clear();
         tasks_.bind_paths({});
     }
 }
 
 void Simulation::fire_weapons(int group) {
-    if (state_.shutdown) return;
+    if (state_.shutdown || !native_power_is_active(thermal_power_)) return;
 
     for (std::size_t i = 0; i < loadout_.weapons.size(); ++i) {
         auto& hp = loadout_.weapons[i];
@@ -116,6 +123,31 @@ void Simulation::fire_weapons(int group) {
     }
 }
 
+void Simulation::dispatch_command(CommandId command) {
+    switch (command) {
+    case CommandId::StartupMech:
+    case CommandId::ShutdownMech:
+        queue_power_toggle(thermal_power_);
+        break;
+    case CommandId::OverrideShutdown:
+        override_requested_ = true;
+        break;
+    case CommandId::FeetToTorso:
+        leg_center_.active = true;
+        break;
+    default: break;
+    }
+}
+
+void Simulation::set_mover_collision_peers(std::int32_t self_id,
+    std::vector<NativeMoverCollisionPeer> peers) {
+    if (!std::is_sorted(peers.begin(),peers.end(),[](const auto& a,const auto& b) {
+            return a.registry_index<b.registry_index;
+        })) throw std::invalid_argument("mover collision peers must be in native registry order");
+    collision_self_id_=self_id;
+    collision_peers_=std::move(peers);
+}
+
 void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (!std::isfinite(delta_time) ||
         static_cast<double>(delta_time) * kMovementTicksPerSecond > std::numeric_limits<int>::max()) {
@@ -142,6 +174,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // The native ground stage uses cached sine/cosine from the previous heading;
     // FUN_100196a0 refreshes that cache after integrating yaw at the end.
     const float movement_heading_deg = state_.heading_deg;
+    const math::Vec3 previous_position{state_.pos_x, state_.pos_y, state_.pos_z};
 
     // Native physics consumes the previous controller targets. FUN_10018bc0
     // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
@@ -158,7 +191,8 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
 
     const bool jump_held = controls.jumpjets || controls.jet_left || controls.jet_right ||
                            controls.jet_forward || controls.jet_backward;
-    const bool powered = !state_.shutdown;
+    thermal_power_.shutdown = state_.shutdown;
+    const bool powered = native_power_is_active(thermal_power_);
     const float rad = movement_heading_deg * kDegToRad;
     const float native_gravity = native_vertical_gravity(planet_.gravity > 0 ? planet_.gravity : 1.0f);
     state_.jump_jets_firing = jump_held && state_.jump.fuel_ticks > 0 && powered;
@@ -206,13 +240,39 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         state_.vertical_velocity = vertical.velocity * kMovementTicksPerSecond;
     }
 
-    // Static buildings still use the prototype AABB proxy. Preserve the
-    // collider's returned vector; halving only the scalar discarded its bounce.
+    // Native static dispatch: type-6 endpoint spheres precede the type-0/1
+    // extended AABB ray. Velocity response uses native units per tick in 3D.
+    const float mech_radius = std::max(0.0f, static_cast<float>(physics_.collision_radius));
+    math::Vec3 proposed_velocity{state_.ground_velocity.x/kMovementTicksPerSecond,
+         state_.vertical_velocity/kMovementTicksPerSecond,
+         state_.ground_velocity.z/kMovementTicksPerSecond};
+    const auto resolve_collision=[&](math::Vec3 position) {
+        const auto mover=native_mover_collision({collision_self_id_,2,mech_radius,
+                                                 position,proposed_velocity},collision_peers_);
+        proposed_velocity=mover.proposed_velocity;
+        if (mover.kind==NativeMoverContactKind::Contact)
+            return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
+        return native_static_collision(previous_position,
+            {position.x-previous_position.x,position.y-previous_position.y,position.z-previous_position.z},
+            proposed_velocity,mech_radius,static_cast<float>(physics_.ground_clearance),native_static_obstacles_);
+    };
+    auto collision=powered ? resolve_collision({state_.pos_x,state_.pos_y,state_.pos_z}) : NativeCollisionResult{};
+    if (collision.collided) {
+        const auto second=resolve_collision(collision.position);
+        if (second.collided) {
+            if (second.object_id!=collision.object_id) collision.position=previous_position;
+            collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+        }
+        state_.pos_x=collision.position.x; state_.pos_y=collision.position.y;
+        state_.pos_z=collision.position.z;
+        state_.ground_velocity={collision.velocity.x*kMovementTicksPerSecond, 0,
+                                collision.velocity.z*kMovementTicksPerSecond};
+        state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
+    }
+    // Unsupported static kinds retain the existing prototype proxy.
     if (!building_collider_.empty()) {
-        const float mech_radius = physics_.collision_radius > 0
-            ? static_cast<float>(physics_.collision_radius) : 545.0f;
         const auto col = building_collider_.resolve_sphere_collision(
-            {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, state_.ground_velocity);
+            {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, state_.ground_velocity, true);
         if (col.collided) {
             state_.pos_x = col.resolved_position.x;
             state_.pos_z = col.resolved_position.z;
@@ -252,14 +312,23 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
 
     // Native controller follows physics: burn/refill fuel, set next-frame
     // response targets, add this frame's heat, then evaluate thermal power.
-    const auto jump = native_jump_controls(state_.jump, jump_held, powered,
+    dispatch_power_command(thermal_power_);
+    if (override_requested_) request_shutdown_override(thermal_power_);
+    override_requested_ = false;
+    state_.shutdown = thermal_power_.shutdown;
+    const bool controller_powered = native_power_is_active(thermal_power_);
+    const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
                                            elapsed_ticks, controls.rudder);
     if (jump.thrusting) state_.airborne = false; // Controller clears native object flag 4.
     float incoming_heat = jump.incoming_heat;
-    if (powered) {
-        throttle_target_ = std::clamp(controls.throttle, -1.0f, 1.0f);
-        speed_target_ = std::abs(throttle_) < 0.03125f ? 0.0f :
-            throttle_ * maximum_forward_speed() * (throttle_ < 0 ? 0.5f : 1.0f);
+    if (controller_powered) {
+        throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
+            controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
+        // ANIM's speed gate and MASC equipment are not yet bound; preserve the
+        // ordinary response until their actual native state is available.
+        speed_target_ = native_ground_speed_command(throttle_,
+            maximum_forward_speed()/kMovementTicksPerSecond, controls.throttle<0,
+            false, jump.commanded, false).target * kMovementTicksPerSecond;
         yaw_target_ = jump.commanded ? jump.yaw_target_deg_per_second :
             (state_.airborne ? 0.0f : native_ground_yaw_rate(
                 state_.current_speed / kMovementTicksPerSecond,
@@ -270,6 +339,14 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                                      -limit, limit);
         torso_pitch_target_ = std::clamp(torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta,
                                        -30.0f, 30.0f);
+        if (leg_center_.active) {
+            const auto centered=native_center_legs(leg_center_,state_.heading_deg,
+                                                   torso_yaw_target_,state_.torso_twist_deg);
+            yaw_target_=centered.yaw_target;
+            torso_yaw_target_=std::clamp(centered.torso_target,-limit,limit);
+            state_.torso_twist_deg=centered.torso_current;
+            if (centered.completed) yaw_rate_deg_=0;
+        }
         incoming_heat += std::abs(throttle_) * cooling * 0.1f; // FUN_1001a530 +0x94.
         if (controls.fire_primary) fire_weapons(0);
         for (int group = 1; group <= 4; ++group) {
@@ -283,7 +360,10 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                                     elapsed_ticks, state_.shutdown);
     thermal_power_.shutdown = state_.shutdown;
     update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_);
+    const auto jitter=thermal_power_.startup_requested ? random_.next(kPowerStartupJitterTicks) : 0;
+    advance_power_startup(thermal_power_,simulation_ticks_,jitter);
     state_.shutdown = thermal_power_.shutdown;
+    state_.power_phase=native_power_phase(thermal_power_);
 
     // 4. Projectile integration with planetary gravity, terrain quadtree, and GT building collision
     const float gravity_accel = 9.8f * (planet_.gravity > 0.0f ? planet_.gravity : 1.0f);
@@ -312,6 +392,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         if (!building_collider_.empty()) {
             std::int32_t hit_obj_id = -1;
             if (building_collider_.apply_projectile_hit(prev_pos, next_pos, proj.damage, bound_scene_, &hit_obj_id)) {
+                if (bound_scene_) native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
                 proj.active = false;
                 if (hit_obj_id != -1) {
                     for (const auto& obs : building_collider_.obstacles()) {
@@ -403,6 +484,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         }
         if (scene_dirty) {
             recompute_scene_world_transforms(*bound_scene_);
+            native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
         }
     }
 

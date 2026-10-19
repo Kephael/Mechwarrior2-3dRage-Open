@@ -73,7 +73,8 @@ PLNT payload offset 32 (chunk offset 40) when that value is positive.
 `PlanetEnvironment::horizon_distance` already exposes this field. Its use for
 jet damping is observed regardless of the earlier horizon-oriented name.
 
-The drag candidate is a fitted curve, with `s = sqrt(vx*vx + vz*vz)`,
+The drag candidate is a fitted curve, with
+`s = max(abs(vx),abs(vz)) + min(abs(vx),abs(vz))*0.25`,
 `m = speed_coefficient * 0.0390625`, and `t = jet_thrust`:
 
 ```

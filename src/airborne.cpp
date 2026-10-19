@@ -1,4 +1,5 @@
 #include "mech2/airborne.hpp"
+#include "mech2/native_metric.hpp"
 
 #include <bit>
 #include <cmath>
@@ -8,8 +9,7 @@ namespace {
 constexpr float kEpsilon = std::bit_cast<float>(std::uint32_t{0x33d6bf95});
 
 math::Vec3 directional_drag(const NativeAirborneInput& in) {
-    const float speed = std::sqrt(in.velocity.x * in.velocity.x +
-                                  in.velocity.z * in.velocity.z);
+    const float speed = native_approximate_length({in.velocity.x,0,in.velocity.z});
     const float reference_speed = in.speed_coefficient * 0.0390625f;
     if (speed <= kEpsilon || reference_speed <= kEpsilon ||
         in.jet_thrust <= kEpsilon) {

@@ -9,7 +9,7 @@ manifests, and architecture documentation.
 
 ## Current status
 
-- **41/41 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
+- **46/46 tests pass** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
 - **Complete 21 / 21 `MW2.PRJ` Archive Coverage (`10,896` resources)**:
   - Decodes and validates every category in `extracted/MW2.PRJ`: `POLY` (6,574 WTBO meshes), `BWD` (1,672 world containers), `CEL` (1,404 `.555` textures), `SNDS` (411 `SFLX`/`RIFF` WAVE audio clips), `SHP` (297 VFX `"1.10"` RLE sprite tables / 385 shapes), `PAL` (161 `.COL` 6-bit palettes), `MEK` (97 mech loadouts), `MGEO` (55 mech physics definitions), `NTXT` (51 `.TXT` lists), `ANIM` (38 `.3DI` skeletal tracks), `TEXT` (34 ciphered `.XXT` strings), `MUS` (26 CD-DA cues), `HUD` (20 15-zone paperdoll diagrams), `XYC` (20 HUD bitmaps & RLE monitor frames), `TABL` (17 resource lookup directories), `AIT` (9 AI decision tables), `FONT` (3 VFX `"1.\0\0"` proportional bitmap fonts), `LUMA` (3 `16x256` shade tables), `DISP` (2 embedded `MZ` DLLs), `CPIT` (1 cockpit layout), and `MTAB` (`MECH.MTB` 17-chassis table).
 - **Scene Hierarchy & Bitmap Animation**:
@@ -35,8 +35,10 @@ movement, falling, leg landing damage, slope correction, cooling and automatic
 shutdown/restart are integrated. See [chassis observations](docs/chassis-observations.md)
 and [vertical physics observations](docs/physics-vertical-observations.md).
 Jump jets now include fuel, heat, directional thrust and airborne motion; see
-[jump integration](docs/physics-jump-integration-observations.md). Native collision
-dispatch and full gait/power behavior remain unfinished.
+[jump integration](docs/physics-jump-integration-observations.md). Supported static
+collision, mover snapshots, native approximate vector length, reactor startup,
+manual power and leg centering are integrated. Full terrain/mover lifecycle,
+ANIM/MASC binding, excess-heat damage effects and original-game parity remain open.
 
 ## Build and run
 
@@ -45,7 +47,7 @@ dispatch and full gait/power behavior remain unfinished.
 cmake -B build -G Ninja
 cmake --build build
 
-# Run all 41 test suites
+# Run all 46 test suites (with user-supplied assets present)
 ctest --test-dir build --output-on-failure
 
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer

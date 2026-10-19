@@ -139,7 +139,43 @@ void delayed_shutdown() {
     check(sim.state().shutdown, "restart delay is strictly greater than 724 ticks");
     sim.step(0.01f, {});
     check(!sim.state().shutdown, "cooled reactor restarts after its delay");
+    check(sim.state().power_phase==mech2::NativePowerPhase::Starting,
+          "automatic restart still requires native startup sequence");
+    sim.step(8.0f,{});
+    check(sim.state().power_phase==mech2::NativePowerPhase::Active,"startup eventually reaches active");
     near(sim.build_hud_state().max_heat, 100, "HUD heat scale is independent of the warning threshold");
+}
+void manual_power_and_centering() {
+    auto sim=make_sim();
+    mech2::AnalogControlState input; input.throttle=1;
+    sim.dispatch_command(mech2::CommandId::ShutdownMech);
+    sim.step(0.01f,input);
+    check(sim.state().shutdown,"manual toggle enters state3");
+    sim.dispatch_command(mech2::CommandId::ShutdownMech); // Both native names toggle.
+    sim.step(0.01f,input);
+    check(!sim.state().shutdown && sim.state().power_phase==mech2::NativePowerPhase::Starting,
+          "second shutdown-named command requests startup");
+    const auto deadline=sim.power_state().transition_tick;
+    check(deadline>=1086 && deadline<1450,"startup deadline uses native RNG jitter range");
+    sim.step(6,input);
+    check(sim.state().power_phase==mech2::NativePowerPhase::Starting,"six seconds alone does not bypass jitter");
+    near(sim.state().pos_z,0,"startup suppresses control targets");
+    sim.step(2,input);
+    check(sim.state().power_phase==mech2::NativePowerPhase::Active,"manual startup completes");
+    for(int i=0;i<10;++i) sim.step(0.1f,input);
+    check(sim.state().pos_z>0,"movement resumes after startup");
+
+    auto turn=make_sim(); input={}; input.rudder=1;
+    for(int i=0;i<10;++i) turn.step(0.1f,input);
+    check(turn.state().current_speed>0,"native neutral-throttle turn creep is integrated");
+
+    auto center=make_sim(); input={}; input.torso_yaw=1;
+    for(int i=0;i<10;++i) center.step(0.1f,input);
+    check(center.state().torso_twist_deg>20,"centering starts from a twisted torso");
+    input={}; center.dispatch_command(mech2::CommandId::FeetToTorso);
+    for(int i=0;i<100;++i) center.step(0.05f,input);
+    check(std::abs(center.state().torso_twist_deg)<1,"feet-to-torso centering completes");
+    check(center.state().heading_deg>10,"centering turns legs toward the torso");
 }
 mech2::Scene plane(int near_y, int far_y) {
     mech2::Scene scene;
@@ -224,6 +260,7 @@ int main() {
         cooling();
         ground_clearance();
         delayed_shutdown();
+        manual_power_and_centering();
         falls_and_slopes();
         std::cout << "physics integration tests passed\n";
     } catch (const std::exception& error) {

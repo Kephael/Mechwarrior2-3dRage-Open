@@ -60,6 +60,11 @@ int main() {
         near(out.acceleration.z, 0.4f, "forward jet follows cached heading");
         near(out.acceleration.y, -0.1f, "directional jets divert lift while rising");
         near(out.displacement.x, 0.5333333f, "directional drag quadratic displacement");
+        in.velocity = {2.0f,1.0f,-1.0f};
+        out = native_airborne_motion(in,1);
+        near(out.acceleration.x,-3.4666667f,"diagonal drag uses approximate speed2.25");
+        near(out.acceleration.z,2.1333334f,"diagonal direction divides by approximate speed");
+        in.velocity = {2.0f,1.0f,0.0f};
         in.jet_backward = true;
         in.jet_left = true;
         in.jet_right = true;

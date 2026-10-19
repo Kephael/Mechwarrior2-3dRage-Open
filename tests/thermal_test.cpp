@@ -67,6 +67,13 @@ int main() {
     check(power.shutdown);
     mech2::update_thermal_power(power, 65, 1914);
     check(!power.shutdown && !power.shutdown_pending);
+    check(mech2::native_power_phase(power) == mech2::NativePowerPhase::StartupRequested);
+    mech2::advance_power_startup(power, 1914, 0);
+    check(power.starting && !mech2::native_power_is_active(power));
+    mech2::advance_power_startup(power, 3000, 0);
+    check(power.starting); // Strict absolute deadline, not >=.
+    mech2::advance_power_startup(power, 3001, 0);
+    check(mech2::native_power_is_active(power));
 
     power = {};
     mech2::update_thermal_power(power, 100.01f, 2000); // Separate damage branch.
@@ -84,5 +91,89 @@ int main() {
     mech2::update_thermal_power(power, 90, 0xfffffff0u);
     mech2::update_thermal_power(power, 90, 0x430u); // 1088 elapsed across wrap.
     check(power.shutdown);
+
+    // Both shipped power command IDs queue the same toggle. Manual shutdown
+    // preserves the shared timer, and a held thermal flag blocks manual startup.
+    power = {};
+    power.transition_tick = 123;
+    mech2::queue_power_toggle(power);
+    check(power.pending_command == mech2::NativePowerCommand::Shutdown);
+    check(mech2::dispatch_power_command(power));
+    check(power.shutdown && power.transition_tick == 123);
+    check(!mech2::dispatch_power_command(power));
+    power.shutdown_pending = true;
+    mech2::queue_power_toggle(power);
+    check(!mech2::dispatch_power_command(power));
+    check(power.pending_command == mech2::NativePowerCommand::Startup);
+    check(!mech2::request_shutdown_override(power)); // Too late once shut down.
+    power.override_shutdown = true;
+    check(mech2::dispatch_power_command(power));
+    check(power.startup_requested && !power.shutdown);
+    check(power.pending_command == mech2::NativePowerCommand::None);
+    mech2::advance_power_startup(power, 1000, 361);
+    check(power.starting && power.transition_tick == 2447);
+    mech2::advance_power_startup(power, 2447, 0);
+    check(power.starting);
+    mech2::advance_power_startup(power, 2448, 0);
+    check(mech2::native_power_is_active(power));
+
+    // Override requires an existing warning, is one-way until cool cleanup, and
+    // suppresses the delayed shutdown without cancelling its pending flag.
+    power = {};
+    check(!mech2::request_shutdown_override(power));
+    mech2::update_thermal_power(power, 90, 20);
+    check(mech2::request_shutdown_override(power));
+    check(!mech2::request_shutdown_override(power));
+    mech2::update_thermal_power(power, 90, 2000);
+    check(power.shutdown_pending && mech2::native_power_is_active(power));
+    mech2::update_thermal_power(power, 65, 2001);
+    check(!power.shutdown_pending && !power.override_shutdown);
+
+    // Cancelling a startup with the same command shuts down and retains the
+    // startup deadline, just as the manual dispatch does for every non-3 state.
+    power = {};
+    power.startup_requested = true;
+    mech2::advance_power_startup(power, 500, 7);
+    mech2::queue_power_toggle(power);
+    check(mech2::dispatch_power_command(power));
+    check(power.shutdown && !power.starting && power.transition_tick == 1593);
+
+    // Non-overridden excess heat destroys only after 4525 ticks from the
+    // shared timer. Player invulnerability bypasses both damage branches.
+    using mech2::ThermalDamageAction;
+    power = {};
+    power.transition_tick = 200;
+    check(mech2::thermal_damage_decision(power, 100, 5000, 9).action == ThermalDamageAction::None);
+    check(mech2::thermal_damage_decision(power, 101, 4725, 9).action == ThermalDamageAction::None);
+    check(mech2::thermal_damage_decision(power, 101, 4726, 9).action == ThermalDamageAction::Destroy);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 9, true).action == ThermalDamageAction::None);
+    // The same +0x8c field can hold a future startup deadline. Native signed
+    // subtraction must not interpret that deadline as billions of elapsed ticks.
+    power.transition_tick = 6000;
+    check(mech2::thermal_damage_decision(power, 101, 5000, 9).action == ThermalDamageAction::None);
+    power.shutdown_pending = true;
+    mech2::update_thermal_power(power, 101, 5000);
+    check(!power.shutdown);
+    power.override_shutdown = true;
+    check(mech2::thermal_damage_decision(power, 101, 5000, 0).random_bound == 0);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 9).random_bound == 444);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 9, false, 2).action ==
+          ThermalDamageAction::AmmoExplosion);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 9, false, 3).action ==
+          ThermalDamageAction::None);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 2000, false, 1).action ==
+          ThermalDamageAction::AmmoExplosion);
+    check(mech2::thermal_damage_decision(power, 101, 5000, 4001).action ==
+          ThermalDamageAction::UnsupportedClockStep);
+    bool rejected = false;
+    try { (void)mech2::thermal_damage_decision(power, 101, 5000, 9, false, 444); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    check(rejected);
+    power = {};
+    power.startup_requested = true;
+    rejected = false;
+    try { mech2::advance_power_startup(power, 0, 362); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    check(rejected && power.startup_requested);
     std::cout << "Thermal coefficient, heat balance and power transition tests passed\n";
 }

@@ -1053,7 +1053,7 @@ TerrainSampleResult TerrainCollider::raycast(
 }
 
 // ============================================================================
-// BuildingCollider: Solid Structures & GT Rubble Swap (FUN_1000e270, FUN_1000c5db, FUN_100252e0)
+// BuildingCollider: prototype solid proxies and GT rubble swap (FUN_100252e0).
 // ============================================================================
 
 void BuildingCollider::clear() {
@@ -1095,7 +1095,8 @@ void BuildingCollider::build_from_scene(const Scene& scene) {
         const auto gt_it = gt_by_intact.find(obj.id);
         const bool is_gt = (gt_it != gt_by_intact.end()) || ((obj.flags & 0x400u) != 0);
 
-        // FUN_1000e270 registers solid structures (types 0, 1, 6, 7) and GT targets
+        // Prototype solid selection. Native FUN_1000e270 is a list insertion,
+        // not this whitelist; collision.hpp implements the supported dispatch.
         if (!is_gt && obj.type != 0 && obj.type != 1 && obj.type != 6 && obj.type != 7) {
             continue;
         }
@@ -1122,6 +1123,7 @@ void BuildingCollider::build_from_scene(const Scene& scene) {
 
         BuildingObstacle obs;
         obs.object_id = obj.id;
+        obs.object_type = obj.type;
         obs.xmin = xmin; obs.xmax = xmax;
         obs.ymin = ymin; obs.ymax = ymax;
         obs.zmin = zmin; obs.zmax = zmax;
@@ -1145,13 +1147,15 @@ void BuildingCollider::build_from_scene(const Scene& scene) {
 }
 
 BuildingCollisionResult BuildingCollider::resolve_sphere_collision(
-    math::Vec3 pos, float radius, math::Vec3 velocity) const noexcept {
+    math::Vec3 pos, float radius, math::Vec3 velocity, bool skip_native_static_types) const noexcept {
     BuildingCollisionResult res;
     res.resolved_position = pos;
     res.resolved_velocity = velocity;
 
     for (const auto& obs : obstacles_) {
         if (obs.destroyed) continue;
+        if (skip_native_static_types &&
+            (obs.object_type == 0 || obs.object_type == 1 || obs.object_type == 6)) continue;
         // Vertical overlap check
         if (pos.y + radius * 2.0f < obs.ymin || pos.y - radius > obs.ymax) continue;
 

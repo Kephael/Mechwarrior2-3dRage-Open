@@ -140,6 +140,7 @@ private:
 // Solid building / structure proxy (registration and GT evidence below).
 struct BuildingObstacle {
     std::int32_t object_id{-1};
+    std::int16_t object_type{-1};
     std::int32_t destroyed_object_id{-1};
     math::Vec3 center{};
     float radius{0.0f};
@@ -158,9 +159,9 @@ struct BuildingCollisionResult {
 };
 
 // Solid building collision & GT destructible structure manager
-// Uses FUN_1000e270 solid registration and FUN_100252e0 GT rubble swapping.
-// Movement collision currently uses an AABB approximation; it does not reproduce
-// the sphere branch at FUN_1000c5d0. See physics-collision-observations.md.
+// Prototype solid collection and FUN_100252e0 GT rubble swapping.
+// The legacy movement API retains its expanded-AABB approximation. Simulation
+// uses the native static dispatcher for types0/1/6 and this proxy for other kinds.
 class BuildingCollider {
 public:
     void clear();
@@ -170,9 +171,11 @@ public:
     const std::vector<BuildingObstacle>& obstacles() const noexcept { return obstacles_; }
     std::vector<BuildingObstacle>& obstacles() noexcept { return obstacles_; }
 
-    // Prototype horizontal push-out against expanded building AABBs.
+    // Prototype horizontal push-out against expanded building AABBs. Simulation
+    // sets skip_native_static_types after its native type0/1/6 collision pass.
     BuildingCollisionResult resolve_sphere_collision(
-        math::Vec3 pos, float radius, math::Vec3 velocity) const noexcept;
+        math::Vec3 pos, float radius, math::Vec3 velocity,
+        bool skip_native_static_types = false) const noexcept;
 
     // Tests projectile segment against buildings; deducts HP and swaps GT rubble state in Scene
     bool apply_projectile_hit(

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 namespace mech2 {
 
@@ -11,17 +12,59 @@ inline constexpr float kThermalShutdownWarningHeat = 80.0f;
 inline constexpr float kThermalDamageHeat = 100.0f;
 inline constexpr std::uint32_t kThermalShutdownDelayTicks = 1086;
 inline constexpr std::uint32_t kThermalRestartDelayTicks = 724;
+inline constexpr std::uint32_t kPowerStartupJitterTicks = 362;
+inline constexpr std::uint32_t kThermalDestructionDelayTicks = 4525;
+
+enum class NativePowerPhase { StartupRequested = 0, Starting = 1, Active = 2, Shutdown = 3 };
+enum class NativePowerCommand { Shutdown = -1, None = 0, Startup = 1 };
 
 struct ThermalPowerState {
-    bool shutdown{}; // Native power state 3; other native states are outside this subset.
+    bool shutdown{}; // Native power state 3.
     bool shutdown_pending{}; // Native flag 0x4, sticky until restart/override cleanup.
     bool override_shutdown{}; // Native flag 0x8.
     std::uint32_t transition_tick{};
+    bool startup_requested{}; // Native state 0; defaults preserve an already active mission.
+    bool starting{}; // Native state 1; transition_tick is its absolute deadline.
+    NativePowerCommand pending_command{}; // Native DAT_101808ec latch.
 };
 
+NativePowerPhase native_power_phase(const ThermalPowerState& state);
+bool native_power_is_active(const ThermalPowerState& state);
+
+// Both STARTUP_MECH (0x3d) and SHUTDOWN_MECH (0x3e) queue this same toggle.
+// Dispatch after physics, before the mover controller. Blocked startup requests
+// remain latched, matching FUN_1001b1a0.
+void queue_power_toggle(ThermalPowerState& state);
+bool dispatch_power_command(ThermalPowerState& state);
+
+// FUN_1001e610: override is accepted only with a pending thermal shutdown while
+// not shut down, and cannot be toggled off by pressing the command again.
+bool request_shutdown_override(ThermalPowerState& state);
+
+// Call after update_thermal_power, once per controller update. The caller supplies
+// RNG(362), rather than silently substituting a host RNG. Only state 0 uses it.
+void advance_power_startup(ThermalPowerState& state, std::uint32_t now_tick,
+                           std::uint32_t startup_jitter_ticks);
+
 // FUN_10016360 automatic power transitions after this frame's heat balance.
-// Manual startup/shutdown dispatch, warnings and >100 heat damage are separate.
+// Automatic restart enters state 0, then the normal startup sequence above.
 void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick);
+
+enum class ThermalDamageAction { None, Destroy, AmmoExplosion, UnsupportedClockStep };
+struct ThermalDamageDecision {
+    ThermalDamageAction action{};
+    // Nonzero with no supplied sample means the caller must draw RNG(bound) and
+    // query again. AmmoExplosion requests FUN_10016220 selection, not blanket damage.
+    std::uint32_t random_bound{};
+};
+
+// Query after thermal transitions. Player damage immunity bypasses both branches.
+// elapsed_ticks > 4000 in the override branch would divide by zero in the native
+// RNG; report it explicitly instead of inventing behavior. No RNG or damage side
+// effects occur in this helper. A supplied sample must be in [0, random_bound).
+ThermalDamageDecision thermal_damage_decision(const ThermalPowerState& state,
+    float heat, std::uint32_t now_tick, std::uint32_t elapsed_ticks,
+    bool damage_immune = false, std::optional<std::uint32_t> random_sample = std::nullopt);
 
 // MEK +12 is dissipation capacity, not the physical number of double sinks.
 // Returns heat points removed per original simulation tick, before the state-3
