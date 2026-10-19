@@ -13,10 +13,18 @@ struct AnimationTrack {
     std::vector<float> values; // keyframe samples (rotation angles in degrees)
 };
 
+struct AnimationCommand {
+    std::uint32_t flags{};
+    // Shared .3DI command footer, four signed selector bytes per command.
+    std::array<std::int8_t, 4> selectors{{-1, -1, -1, -1}};
+};
+
 struct Animation {
     std::int32_t track_count{};
     std::int32_t frame_count{};
     std::vector<AnimationTrack> tracks;
+    // Older pose-only synthetic resources may omit the command footer.
+    std::vector<AnimationCommand> commands;
 };
 
 struct CockpitRect {

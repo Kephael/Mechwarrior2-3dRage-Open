@@ -7,6 +7,7 @@
 #include "mech2/mission.hpp"
 #include "mech2/terrain.hpp"
 #include "mech2/weapons.hpp"
+#include "mech2/native_damage.hpp"
 
 #include <array>
 #include <cstddef>
@@ -18,6 +19,8 @@
 #include <vector>
 
 namespace mech2 {
+
+struct NativeDamageState;
 
 #ifndef MECH2_ACTIVE_PROJECTILE_DEFINED
 #define MECH2_ACTIVE_PROJECTILE_DEFINED
@@ -317,6 +320,10 @@ public:
     explicit MechHealthState(const MekLoadout& loadout);
 
     void init_from_loadout(const MekLoadout& loadout);
+    // Preserve the public HUD/prototype API while native damage owns criticals,
+    // zones and terminal state. These adapters only translate zone ordering.
+    void write_native_health(NativeDamageState& state) const;
+    void read_native_health(const NativeDamageState& state);
 
     // Resolves which of the 11 armor zones was struck given world hit point,
     // incoming ray direction, mech world AABB, and mech heading in degrees.
@@ -346,6 +353,7 @@ private:
     std::array<float, 11> armor_{};
     std::array<float, 8> internal_structure_{};
     std::array<bool, 8> zone_destroyed_{};
+    bool terminal_destroyed_{};
     float initial_total_health_{1.0f};
 };
 
@@ -380,6 +388,21 @@ struct NpcMechUnit {
     float current_speed{0.0f};
     float max_speed{64.8f};     // m/s
     float turn_rate_deg{60.0f}; // deg/s
+
+    // Present only when actual BWD/MGDF physics have been bound. Unbound units
+    // keep the earlier AI prototype path instead of inventing chassis geometry.
+    bool physics_bound{};
+    MechPhysics physics;
+    std::int32_t scene_root_id{-1};
+    math::Vec3 native_velocity{};
+    math::Vec3 native_proposed_velocity{};
+    float target_speed{}; // World units/second, selected in controller phase.
+    float target_yaw_rate{};
+    float yaw_rate{};
+    bool grounded{true};
+    std::int32_t previous_contact_id{-1};
+    math::Vec3 ground_normal{};
+    NativeDamageState damage;
 
     MekLoadout loadout{};
     MechHealthState health{};

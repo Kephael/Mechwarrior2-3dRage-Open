@@ -240,9 +240,15 @@ MechLoadout decode_mek(std::span<const std::uint8_t> data) {
         std::unordered_map<std::int32_t, std::int32_t> item_location;
 
         for (std::size_t z = 0; z < 8; ++z) {
+            const auto count = s16_le(data, 24 + z * 40 + 36);
+            if (count < 0 || count > 12)
+                throw std::runtime_error("MEK critical slot count exceeds zone capacity");
+            loadout.critical_slot_counts[z] = static_cast<std::uint16_t>(count);
+            loadout.critical_zone_flags[z] = static_cast<std::uint16_t>(s16_le(data, 24 + z * 40 + 38));
             const std::size_t zo = 24 + z * 40 + 12;
             for (std::size_t s = 0; s < 12; ++s) {
                 std::int16_t slot = s16_le(data, zo + s * 2);
+                loadout.critical_slots[z][s] = static_cast<std::uint16_t>(slot);
                 if (slot > 0) {
                     item_location.try_emplace(static_cast<std::int32_t>(slot), kZoneToLocation[z]);
                 }
@@ -273,11 +279,14 @@ MechLoadout decode_mek(std::span<const std::uint8_t> data) {
                 bool is_valid_tgt = (target >= 0 && target <= 30) || (target >= 100 && target <= 4999);
                 if (!is_valid_tgt) break;
                 ammo_bins[target] += 1;
+                if (is_ammo)
+                    loadout.ammo_bindings.push_back({static_cast<std::uint16_t>(item_id), target});
             }
         }
 
         for (std::int32_t item_id : equipped_weapons) {
             WeaponHardpoint hp;
+            hp.instance_id = item_id;
             hp.weapon_id = (item_id >= 100) ? (item_id / 100) : 0;
             auto loc_it = item_location.find(item_id);
             hp.location = (loc_it != item_location.end()) ? loc_it->second : 1;

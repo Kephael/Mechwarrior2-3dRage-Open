@@ -70,6 +70,19 @@ Animation parse_3di(std::span<const std::uint8_t> data) {
         offset += track_bytes;
         anim.tracks.push_back(std::move(track));
     }
+    if (offset != b.size()) {
+        const auto bytes = static_cast<std::size_t>(num_frames) * 8;
+        if (b.size() - offset < bytes) invalid("truncated 3DI command footer");
+        anim.commands.reserve(static_cast<std::size_t>(num_frames));
+        for (std::int32_t f = 0; f < num_frames; ++f) {
+            AnimationCommand command;
+            command.flags = std::bit_cast<std::uint32_t>(s32(b, offset));
+            for (std::size_t i = 0; i < 4; ++i)
+                command.selectors[i] = std::bit_cast<std::int8_t>(b[offset + 4 + i]);
+            offset += 8;
+            anim.commands.push_back(command);
+        }
+    }
     return anim;
 }
 

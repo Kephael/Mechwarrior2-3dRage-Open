@@ -1,0 +1,169 @@
+#include "mech2/assets.hpp"
+#include "mech2/native_gait.hpp"
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+void check(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+void near(float value, float expected, const char* message) {
+    check(std::abs(value - expected) < 0.0001f, message);
+}
+void put32(std::vector<std::uint8_t>& data, std::uint32_t value) {
+    for (int i = 0; i < 4; ++i) data.push_back(static_cast<std::uint8_t>(value >> (i * 8)));
+}
+mech2::Animation fixture() {
+    std::vector<std::uint8_t> data;
+    put32(data, 1); put32(data, 4);
+    put32(data, 0); put32(data, 0);
+    put32(data, 0); put32(data, 10); put32(data, static_cast<std::uint32_t>(-20)); put32(data, 10);
+    for (auto flag : {1u, 0x10u, 0x800u, 0x400u}) {
+        put32(data, flag); put32(data, 0xffffffff);
+    }
+    auto result = mech2::parse_3di(data);
+    check(result.commands.size() == 4, "parser retains shared command footer");
+    check(result.commands[2].flags == 0x800 && result.commands[2].selectors[3] == -1,
+          "parser retains unsigned flags and signed selectors");
+    data.pop_back();
+    bool caught = false;
+    try { (void)mech2::parse_3di(data); } catch (const std::runtime_error&) { caught = true; }
+    check(caught, "partial command footer rejected");
+    return result;
+}
+void timing() {
+    mech2::NativeGaitRuntime gait;
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    check(!gait.advance(3).command_changed && gait.running(), "activation has no command transition");
+    check(gait.advance(3).command_changed && gait.command_index() == 1 && gait.speed_gate(),
+          "first processed command selects frame1 and reads actual flag10");
+    near(gait.remaining_delta(), 10, "first delta queued");
+    near(gait.advance(3).delta, 3, "partial command proportional delta");
+    check(gait.speed_gate() && gait.remaining_ticks() == 7, "speed gate lasts entire command interval");
+    const auto step = gait.advance(7);
+    near(step.delta, 7, "remainder applied before command selection");
+    check(step.footstep && gait.command_index() == 2 && !gait.speed_gate(),
+          "command boundary clears gate and queues actual footstep");
+    near(gait.advance(5).delta, -10, "negative angular/translation deltas retain fraction");
+    near(gait.advance(5).delta, -10, "negative remaining delta clamps by sign");
+    gait.request({});
+    gait.advance(10);
+    check(!gait.running() && gait.current_gait() == -1 && gait.command_index() == -1,
+          "end command stops only after neutral request");
+
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    gait.advance(0); gait.advance(0);
+    near(gait.advance(1000).delta, 10, "large elapsed interval cannot overshoot sample");
+    check(gait.command_index() == 2 && gait.remaining_ticks() == -10,
+          "at most one command advanced per scheduler call with bounded overrun");
+    near(gait.advance(1).delta, -20, "carried overrun consumes following whole sample");
+    check(gait.command_index() == 3, "overrun still advances only one command");
+    gait.reset();
+    check(!gait.running() && gait.current_gait() == -1 && gait.requested_gait() == 0,
+          "native reset retains requested gait");
+
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.1f, false));
+    gait.advance(1); gait.advance(1);
+    check(gait.remaining_ticks() == 15, "tier1 uses base plus arithmetic half");
+    gait.request(mech2::native_requested_gait(1, false));
+    gait.advance(15);
+    check(gait.remaining_ticks() == 15, "new tier interval applies after boundary carry");
+    gait.advance(15);
+    check(gait.remaining_ticks() == 8, "tier3 interval subtracts floor quarter");
+}
+void requests_and_equipment() {
+    check(mech2::native_requested_gait(0.03125f, false).gait == -1, "inclusive neutral threshold");
+    check(mech2::native_requested_gait(0.0312501f, false).tier == 1, "above neutral activates tier1");
+    check(mech2::native_requested_gait(0.25f, false).tier == 2, "quarter throttle inclusive tier2");
+    check(mech2::native_requested_gait(0.75f, false).gait == 1, "three quarters inclusive run");
+    check(mech2::native_requested_gait(1, true).gait == 2, "reverse request independent of tier");
+    const std::array<std::uint16_t, 2> below{{4999, 5050}};
+    const std::array<std::uint16_t, 2> boundaries{{5000, 5049}};
+    check(!mech2::native_masc_equipped(below) && mech2::native_masc_equipped(boundaries),
+          "native MASC equipment inclusive 5000 exclusive5050");
+    mech2::NativeMascState masc{false, 192};
+    check(!mech2::native_toggle_masc(masc, false, true) && !masc.enabled, "equipment gates toggle");
+    check(!mech2::native_toggle_masc(masc, true, false) && !masc.enabled, "power gates toggle");
+    check(mech2::native_toggle_masc(masc, true, true) && masc.enabled && masc.last_check_tick == 192,
+          "successful toggle preserves malfunction cadence");
+    check(mech2::native_toggle_masc(masc, true, true) && !masc.enabled, "second toggle disables");
+
+    mech2::NativeGaitRuntime gait;
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(1, false));
+    mech2::native_toggle_masc(masc, true, true);
+    masc.last_check_tick = 0;
+    check(!mech2::native_masc_check_due(masc, 182, true, gait.speed_gate(), false),
+          "enabled equipment cannot malfunction without actual animation gate");
+    gait.advance(1); gait.advance(1);
+    auto speed = mech2::native_ground_speed_command(1, 10, false, gait.speed_gate(), false, masc.enabled);
+    near(speed.target, 15, "actual resource flag enables player MASC speed bonus");
+    check(speed.extend_response, "actual gait command requests retained half-second response");
+    float heat = 40;
+    check(mech2::native_masc_check(masc, 182, true, gait.speed_gate(), false, true, true, 12, heat),
+          "due retained draw triggers failure only through actual gait command");
+    near(heat, 50, "malfunction increases persistent heat by one quarter");
+    speed = mech2::native_ground_speed_command(1, 10, false, gait.speed_gate(), false, masc.enabled);
+    near(speed.target, 10, "same controller phase loses MASC speed bonus after failure");
+}
+void corpus(const std::string& path) {
+    const auto project = mech2::Project::load(path);
+    std::size_t count = 0;
+    for (const auto& entry : project.entries()) {
+        if (entry.category != "ANIM") continue;
+        const auto animation = mech2::parse_3di(project.data(entry));
+        check(animation.commands.size() == static_cast<std::size_t>(animation.frame_count),
+              "every original animation has complete commands");
+        mech2::NativeGaitRuntime gait;
+        gait.bind(animation, 0, 70);
+        for (int tick = 0; tick < 1000; ++tick) {
+            const float throttle = tick < 150 ? 0.1f : tick < 350 ? 0.5f : tick < 600 ? 1.0f : 0.0f;
+            gait.request(mech2::native_requested_gait(throttle, tick >= 350 && tick < 500));
+            const auto step = gait.advance(9);
+            check(std::isfinite(step.delta) && std::isfinite(gait.remaining_delta()),
+                  "original command progression remains finite");
+            check(gait.command_index() >= -1 && gait.command_index() < animation.frame_count,
+                  "original command references remain bounded");
+        }
+        if (entry.id == 19) {
+            gait.bind(animation, 0, 70);
+            bool walk_gate = false;
+            for (int tick = 0; tick < 250; ++tick) {
+                gait.request(mech2::native_requested_gait(0.5f, false));
+                gait.advance(9);
+                walk_gate = walk_gate || gait.speed_gate();
+            }
+            check(walk_gate && gait.current_gait() == 0, "Timber Wolf walk comes from command loop");
+            for (int tick = 0; tick < 250; ++tick) {
+                gait.request(mech2::native_requested_gait(1, false)); gait.advance(9);
+            }
+            check(gait.current_gait() == 1, "Timber Wolf transitions walk to run through markers");
+            for (int tick = 0; tick < 250; ++tick) {
+                gait.request(mech2::native_requested_gait(1, true)); gait.advance(9);
+            }
+            check(gait.current_gait() == 2 && gait.tier() == 2, "reverse gait caps retained tier");
+            for (int tick = 0; tick < 250; ++tick) { gait.request({}); gait.advance(9); }
+            check(!gait.running() && gait.current_gait() == -1, "Timber Wolf stops via command400");
+        }
+        ++count;
+    }
+    check(count == 38, "all38 shipped animations decoded");
+}
+}
+
+int main(int argc, char** argv) {
+    try {
+        requests_and_equipment(); timing();
+        if (argc > 1) corpus(argv[1]);
+        std::cout << "Native gait command, timing and equipment checks passed\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

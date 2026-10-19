@@ -1,0 +1,263 @@
+#include "mech2/native_damage.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+void check(bool value, std::string_view message) {
+    if (!value) throw std::runtime_error(std::string(message));
+}
+
+void near(float actual, float expected, std::string_view message) {
+    check(std::abs(actual - expected) < 1.0e-6f, message);
+}
+
+bool event(const mech2::NativeDamageResult& result, mech2::NativeDamageEventKind kind) {
+    return std::any_of(result.events.begin(), result.events.end(),
+        [kind](const auto& item) { return item.kind == kind; });
+}
+
+mech2::NativeDamageState mech() {
+    mech2::NativeDamageState state;
+    for (auto& zone : state.zones) {
+        zone.front_armor = 10.0f;
+        zone.rear_armor = 4.0f;
+        zone.internal_structure = 500.0f;
+    }
+    state.jump = mech2::initialize_native_jump(2, 4.0f);
+    return state;
+}
+
+void test_mek_metadata_and_initialization() {
+    std::vector<std::uint8_t> data(368, 0);
+    auto put16 = [&](std::size_t at, unsigned value) {
+        data[at] = static_cast<std::uint8_t>(value);
+        data[at + 1] = static_cast<std::uint8_t>(value >> 8);
+    };
+    auto put32 = [&](std::size_t at, std::int32_t value) {
+        for (int i = 0; i < 4; ++i) data[at + i] = static_cast<std::uint8_t>(static_cast<unsigned>(value) >> (i * 8));
+    };
+    put32(0, 50); put32(4, 4); put32(8, 2);
+    put32(24, 9); put32(32, 3);
+    put16(36, 5001); put16(38, 1001); put16(40, 11001);
+    put16(60, 3); put16(62, 0x8000);
+    put32(344, 1001); put32(348, -1);
+    put32(352, 11001); put32(356, 1001);
+    const auto loadout = mech2::decode_mek(data);
+    check(loadout.weapons[0].instance_id == 1001, "weapon instance retained");
+    check(loadout.critical_slot_counts[0] == 3 && loadout.critical_slots[0][2] == 11001,
+          "native slot order/count retained");
+    check(loadout.critical_zone_flags[0] == 0x8000 && loadout.ammo_bindings.size() == 1,
+          "zone flags and ammo binding retained");
+    auto state = mech2::initialize_native_damage(loadout, 0.02f);
+    check(state.zones[0].critical_slots.size() == 3 && state.zones[0].front_armor == 9 &&
+          state.zones[0].internal_structure == 3, "native damage initializes body records");
+    check((state.equipment_flags & 0x10) != 0, "MASC equipment has true 5000-series ID");
+    check(state.ammo[0].rounds == 200 && state.weapons[0].ammo_rounds == 200,
+          "machinegun native ammunition initialized");
+    put16(60, 13);
+    bool rejected = false;
+    try { (void)mech2::decode_mek(data); } catch (const std::runtime_error&) { rejected = true; }
+    check(rejected, "out-of-range slot count rejected");
+
+    mech2::MechLoadout lrm;
+    lrm.weapons.push_back({0, 3, 6, 1, 1});
+    lrm.ammo_bindings.push_back({10001, 1});
+    state = mech2::initialize_native_damage(lrm);
+    check(state.ammo[0].rounds == 120 && state.weapons[0].ammo_rounds == 120 &&
+          mech2::native_weapon_ammo_triggers(state, 0) == 6, "LRM bins hold projectile rounds");
+    mech2::native_set_weapon_ammo_triggers(state, 0, 5);
+    check(state.ammo[0].rounds == 100 && state.weapons[0].ammo_rounds == 100,
+          "trigger adapter consumes whole native volley");
+    lrm.ammo_bindings.push_back({10002, 1});
+    lrm.weapons[0].ammo_count = 12;
+    state = mech2::initialize_native_damage(lrm);
+    mech2::native_set_weapon_ammo_triggers(state, 0, 6);
+    check(state.ammo[0].rounds == 0 && state.ammo[1].rounds == 120,
+          "first bin exhausted before native cursor handoff");
+    mech2::native_set_weapon_ammo_triggers(state, 0, 5);
+    check(state.weapons[0].ammo_rounds == 100 && state.ammo[1].rounds == 101,
+          "native empty-bin handoff consumes aggregate without new-bin decrement");
+}
+
+void test_component_effects() {
+    auto state = mech();
+    mech2::NativeRandomSequence random;
+    state.zones[6].critical_slots = {5501, 5800, 5850};
+    auto result = mech2::native_component_critical(state, 7, 0, random);
+    near(state.movement_multiplier, 0.899993896484375f, "hip critical movement decrement");
+    check(state.zones[6].critical_slots == std::vector<std::uint16_t>({5800, 5850}),
+          "critical removal compacts list");
+    check(event(result, mech2::NativeDamageEventKind::CriticalRemoved), "critical event emitted");
+    result = mech2::native_component_critical(state, 7, 0, random);
+    check(state.jump.jet_count == 0 && state.jump.fuel_ticks == -2 &&
+          state.jump.vertical_acceleration == 0, "engine critical disables jets");
+    state.movement_multiplier = 0.4f;
+    (void)mech2::native_component_critical(state, 7, 0, random);
+    near(state.movement_multiplier, 0.4f, "movement multiplier floor preserved");
+
+    state = mech();
+    const float acceleration = state.jump.vertical_acceleration;
+    state.zones[1].critical_slots = {7001, 7002, 6001};
+    (void)mech2::native_component_critical(state, 2, 0, random);
+    check(state.jump.jet_count == 1 && state.jump.fuel_ticks == 1810, "one jet survives");
+    near(state.jump.vertical_acceleration, acceleration / 2, "jet thrust decreases proportionally");
+    (void)mech2::native_component_critical(state, 2, 0, random);
+    check(state.jump.jet_count == 0 && state.jump.fuel_ticks == -2, "last jet sets native sentinel");
+    state.cooling_per_tick = 0.001f;
+    (void)mech2::native_component_critical(state, 2, 0, random);
+    near(state.cooling_per_tick, 0.001f - 0.000762939453125f, "heat sink critical reduces cooling");
+
+    state = mech();
+    state.zones[0].critical_slots = {8001, 9001, 5800};
+    mech2::NativeRandomSequence reroll;
+    result = mech2::native_component_critical(state, 1, 0, reroll);
+    check(state.zones[0].critical_slots == std::vector<std::uint16_t>({8001, 9001}) &&
+          state.jump.fuel_ticks == -2, "material rerolls once to seeded engine slot");
+    check(!event(result, mech2::NativeDamageEventKind::Sound), "material reroll silences secondary warning");
+
+    state = mech();
+    state.zones[0].critical_slots = {5700};
+    mech2::NativeRandomSequence instruments, comparison;
+    result = mech2::native_component_critical(state, 1, 0, instruments);
+    std::vector<int> expected;
+    for (int i = 0; i < 26; ++i) if (comparison.next(10) < 5) expected.push_back(i);
+    std::vector<int> actual;
+    for (const auto& item : result.events)
+        if (item.kind == mech2::NativeDamageEventKind::CockpitInstrumentDisabled) actual.push_back(item.value);
+    check(actual == expected && instruments.next(100) == comparison.next(100),
+          "sensor critical consumes 26 native cockpit draws in order");
+}
+
+void test_ammo_selection_and_explosion() {
+    auto state = mech();
+    state.weapons = {{1001, 10, 400, 1, true}};
+    state.ammo = {{11001, 0, 200, 1.0f}, {11002, 0, 200, 1.0f}};
+    state.zones[0].critical_slots = {5700, 11002};
+    state.zones[1].critical_slots = {11001};
+    mech2::NativeRandomSequence random;
+    auto result = mech2::native_heat_ammo_explosion(state, random);
+    check(state.weapons[0].ammo_rounds == 200 && state.ammo[1].rounds == 0 && state.ammo[0].rounds == 200,
+          "heat selects first native slot rather than ammo record order");
+    near(state.zones[0].internal_structure, 300, "ammo explosion damages internal structure only");
+    near(state.zones[0].front_armor, 10, "ammo explosion bypasses armor");
+    check(event(result, mech2::NativeDamageEventKind::AmmoExplosion) && !result.destroyed,
+          "ammo result emits actual explosion rather than generic destruction");
+    state.zones[1].flags |= 0x2000;
+    result = mech2::native_heat_ammo_explosion(state, random);
+    check(result.destroyed && (state.object_flags & 6) == 6 && state.power_state == 4,
+          "no eligible ammo falls back to native destruction");
+    result = mech2::native_destroy_mech(state);
+    check(!result.destroyed && result.events.empty(), "repeat destruction suppressed");
+
+    state = mech();
+    state.weapons = {{1, 0, 120, 20, true}};
+    state.ammo = {{10001, 0, 120, 2.0f}};
+    state.zones[0].critical_slots = {10001};
+    result = mech2::native_heat_ammo_explosion(state, random);
+    check(state.zones[0].critical_slots.empty() && state.weapons[0].ammo_rounds == 120 &&
+          !event(result, mech2::NativeDamageEventKind::AmmoExplosion),
+          "native selector/dispatcher boundary preserves LRM20-bin quirk");
+
+    state = mech();
+    state.weapons = {{1001, 10, 200, 1, true}};
+    state.ammo = {{11001, 0, 200, 1.0f}};
+    state.zones[1].critical_slots = {11001};
+    state.zones[1].internal_structure = 200;
+    result = mech2::native_heat_ammo_explosion(state, random);
+    check(state.zones[1].internal_structure == 0 && (state.zones[1].flags & 0x2000) == 0,
+          "exact-zero ammo internal damage does not invoke negative-only destruction");
+
+    state = mech();
+    state.weapons = {{1001, 10, 200, 1, true}};
+    state.ammo = {{11001, 0, 200, 1.0f}};
+    state.zones[1].critical_slots = {11001, 5800};
+    state.zones[1].internal_structure = 50;
+    state.zones[4].critical_slots = {2301};
+    state.weapons.push_back({2301, 23, -1, 1, true});
+    result = mech2::native_heat_ammo_explosion(state, random);
+    check(state.zones[1].critical_slots.empty() && state.zones[4].critical_slots.empty() &&
+          !state.weapons[0].enabled && !state.weapons[1].enabled && state.jump.fuel_ticks == -2,
+          "negative torso explosion strips criticals, disables weapons/jets, cascades arm");
+    check(!result.destroyed, "side torso loss alone is nonterminal");
+}
+
+void test_destruction_and_damage() {
+    auto state = mech();
+    mech2::NativeRandomSequence random;
+    mech2::NativeDamageContext context;
+    context.damage_enabled = false;
+    check(!mech2::native_heat_ammo_explosion(state, random, context).changed,
+          "global damage gate suppresses heat fallback");
+    context.damage_enabled = true;
+    context.damage_immune = true;
+    check(!mech2::native_destroy_mech(state, context).destroyed, "player immune to destruction");
+    context.player = false;
+    context.attacker_id = 7;
+    state.transition_tick = 999;
+    auto result = mech2::native_destroy_mech(state, context);
+    check(result.destroyed && state.last_attacker == 7 && state.transition_tick == 0,
+          "NPC immunity bypass and attacker/timer side effects");
+    check(event(result, mech2::NativeDamageEventKind::GroupRemoval) &&
+          event(result, mech2::NativeDamageEventKind::TargetRemoval), "destruction emits bookkeeping events");
+    state = mech();
+    state.power_state = 5;
+    result = mech2::native_destroy_mech(state);
+    check(result.destroyed && state.power_state == 5, "native player phase5 retained by default");
+
+    state = mech();
+    result = mech2::native_destroy_zone(state, 7, random);
+    check(!result.destroyed && state.movement_multiplier == 0 && (state.equipment_flags & 0x20),
+          "first leg loss immobilizes without destroying");
+    result = mech2::native_destroy_zone(state, 8, random);
+    check(result.destroyed && state.power_state == 4 && state.zones[0].internal_structure == 0,
+          "second leg loss cascades terminal torso/head destruction");
+
+    state = mech();
+    random.reset();
+    result = mech2::native_apply_damage(state, 3, 3, random);
+    near(state.zones[3].front_armor, 7, "center torso location redistributes to seeded native zone4");
+    near(state.zones[2].front_armor, 10, "unselected center torso remains intact");
+    result = mech2::native_apply_damage(state, 2, 2, random, {}, true);
+    near(state.zones[1].rear_armor, 2, "rear torso damage chooses rear armor");
+    state.zones[4].internal_structure = 1;
+    result = mech2::native_apply_damage(state, 5, 12, random);
+    check((state.zones[4].flags & 0x2000) != 0 && !result.destroyed,
+          "armor overflow destroys isolated arm");
+
+    state = mech();
+    state.zones[6].critical_slots = {5501, 5850};
+    mech2::NativeRandomSequence critical_random, critical_comparison;
+    result = mech2::native_apply_damage(state, 7, 11, critical_random);
+    (void)critical_comparison.next(5); // 38%5=3 initial condition.
+    (void)critical_comparison.next(100); // 7719%100=19: critical accepted.
+    (void)critical_comparison.next(2); // 21238%2=0 hip slot.
+    (void)critical_comparison.next(5); // 2437%5=2: second attempt accepted.
+    (void)critical_comparison.next(100); // 8855%100=55: no critical.
+    const auto next_bound = critical_comparison.next(5);
+    check(next_bound <= 2, "fixture expects critical loop exit");
+    check(critical_random.next(1000) == critical_comparison.next(1000),
+          "armor overflow retains native repeated critical-count draws");
+    check(state.zones[6].critical_slots == std::vector<std::uint16_t>({5850}),
+          "armor overflow dispatches actual selected component critical");
+}
+
+} // namespace
+
+int main() {
+    try {
+        test_mek_metadata_and_initialization();
+        test_component_effects();
+        test_ammo_selection_and_explosion();
+        test_destruction_and_damage();
+        std::cout << "Native damage runtime checks passed\n";
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

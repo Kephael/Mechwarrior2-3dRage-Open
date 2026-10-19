@@ -62,7 +62,226 @@ bool box_ray(Vec3 start, Vec3 direction, float ray_length,
     if(axis==2) normal.z=sign;
     return true;
 }
+
+// FUN_10010ff0, and the equivalent XY/YZ projections selected by 10010f40.
+bool projected_polygon(std::span<const Vec3> vertices, Vec3 point, int projection) {
+    const auto coordinates=[projection](Vec3 p) -> std::array<float,2> {
+        if(projection==0) return {p.x,p.z};
+        if(projection==1) return {p.y,p.z};
+        return {p.x,p.y};
+    };
+    if(vertices.size()<3) return false;
+    const auto q=coordinates(point);
+    unsigned mask=0;
+    for(auto it=vertices.rbegin();it!=vertices.rend() && mask!=15;++it) {
+        const auto p=coordinates(*it);
+        mask|=q[0]<p[0]?2u:1u; mask|=q[1]<p[1]?8u:4u;
+    }
+    if(mask!=15) return false;
+    bool left=false,right=false;
+    auto previous=coordinates(vertices.front());
+    for(auto it=vertices.rbegin();it!=vertices.rend();++it) {
+        const auto p=coordinates(*it);
+        const auto prior=previous; previous=p;
+        if((p[1]<q[1] && prior[1]<q[1]) || (q[1]<p[1] && q[1]<prior[1])) continue;
+        if(p[1]==q[1] && prior[1]==q[1])
+            return !((p[0]<q[0] && prior[0]<q[0]) || (q[0]<p[0] && q[0]<prior[0]));
+        if(p[1]==q[1]) continue;
+        if(p[0]<q[0] && prior[0]<q[0]) {
+            if(left) return false;
+            if(right) return true;
+            left=true; continue;
+        }
+        if(q[0]<p[0] && q[0]<prior[0]) {
+            if(right) return false;
+            if(left) return true;
+            right=true; continue;
+        }
+        const float crossing=static_cast<float>(static_cast<long double>(p[0])-q[0]+
+            (static_cast<long double>(q[1])-p[1])*(static_cast<long double>(prior[0])-p[0])/
+            (static_cast<long double>(prior[1])-p[1]));
+        if(!std::signbit(crossing)) {
+            if(crossing<std::bit_cast<float>(0x33d6bf96u)) return true;
+            if(right) return false;
+            if(left) return true;
+            right=true;
+        } else {
+            if(left) return false;
+            if(right) return true;
+            left=true;
+        }
+    }
+    return false;
+}
+
+bool polygon_ray(const NativeCollisionPolygon& polygon, Vec3 start, Vec3 direction,
+                 float ray_length,float& distance) {
+    if(polygon.vertices.size()<3) return false;
+    const float denominator=dot(direction,polygon.normal);
+    // Native polygon rays accept the front side only, including vertical walls.
+    if(!std::signbit(denominator)) return false;
+    const float separation=dot(sub(start,polygon.vertices.front()),polygon.normal);
+    constexpr float epsilon=1e-7f;
+    if(separation<epsilon) return false;
+    const long double parameter=-static_cast<long double>(separation)/denominator;
+    distance=static_cast<float>(parameter);
+    if(parameter<epsilon || distance>ray_length) return false;
+    const auto normal=polygon.normal;
+    const int projection=std::abs(normal.x)<std::abs(normal.y) &&
+        std::abs(normal.z)<std::abs(normal.y)?0:(std::abs(normal.z)<std::abs(normal.x)?1:2);
+    return projected_polygon(polygon.vertices,add(start,scale(direction,distance)),projection);
+}
+
+bool overlaps_xz(const NativeCollisionPolygon& face,Vec3 low,Vec3 high) {
+    return face.minimum.x<=high.x && low.x<=face.maximum.x &&
+        face.minimum.z<=high.z && low.z<=face.maximum.z;
+}
+
+int terrain_child(NativeStaticObstacle& obstacle,Vec3 low,Vec3 high,int quadrant,int depth) {
+    const float xmid=(low.x+high.x)*0.5f,zmid=(low.z+high.z)*0.5f;
+    if((quadrant&1)==0) high.x=xmid; else low.x=xmid+1.0f;
+    if((quadrant&2)==0) high.z=zmid; else low.z=zmid+1.0f;
+    if(!(low.x<high.x && low.z<high.z)) return -1;
+    std::vector<std::size_t> faces;
+    low.y=3.4e38f; high.y=-3.4e38f;
+    for(std::size_t i=0;i<obstacle.polygons.size();++i) {
+        const auto& face=obstacle.polygons[i];
+        if(!overlaps_xz(face,low,high)) continue;
+        faces.push_back(i);
+        low.y=std::min(low.y,face.minimum.y); high.y=std::max(high.y,face.maximum.y);
+    }
+    if(faces.empty()) low.y=high.y=0;
+    const int index=static_cast<int>(obstacle.terrain_nodes.size());
+    obstacle.terrain_nodes.push_back({low,high,{-1,-1,-1,-1},{}});
+    // Native subdivision is geometry bounded. The cap only guards malformed
+    // extreme float coordinates that cannot make progress at midpoint+1.
+    if(faces.size()>25 && depth<64) {
+        for(int child=0;child<4;++child)
+            obstacle.terrain_nodes[static_cast<std::size_t>(index)].children[static_cast<std::size_t>(child)]=
+                terrain_child(obstacle,low,high,child,depth+1);
+    } else obstacle.terrain_nodes[static_cast<std::size_t>(index)].polygons=std::move(faces);
+    return index;
+}
+
+bool terrain_ray(const NativeStaticObstacle& obstacle,int index,Vec3 start,Vec3 direction,
+                 float ray_length,float& distance,Vec3& normal) {
+    if(index<0) return false;
+    const auto& node=obstacle.terrain_nodes[static_cast<std::size_t>(index)];
+    NativeStaticObstacle bounds; bounds.minimum=node.minimum; bounds.maximum=node.maximum;
+    float entry{}; Vec3 unused{};
+    if(!box_ray(start,direction,ray_length,bounds,entry,unused)) return false;
+    if(!node.polygons.empty()) {
+        for(const auto face_index:node.polygons) {
+            const auto& polygon=obstacle.polygons[face_index];
+            if(polygon_ray(polygon,start,direction,ray_length,distance)) {
+                normal=polygon.normal; return true;
+            }
+        }
+        return false;
+    }
+    bool found=false; float best=3.4e38f;
+    for(const auto child:node.children) {
+        float candidate{};
+        if(terrain_ray(obstacle,child,start,direction,ray_length,candidate,normal)) {
+            found=true; best=std::min(best,candidate);
+        }
+    }
+    // 1000d640 keeps the shortest child ray but the shared normal comes from
+    // the last successful child. Preserve that native distinction.
+    if(found) distance=best;
+    return found;
+}
+
+bool terrain_height(const NativeStaticObstacle& obstacle,int index,float x,float z,
+                    float& height,Vec3& current_normal) {
+    if(index<0) return false;
+    const auto& node=obstacle.terrain_nodes[static_cast<std::size_t>(index)];
+    if(x<node.minimum.x || node.maximum.x<x || z<node.minimum.z || node.maximum.z<z) return false;
+    if(!node.polygons.empty()) {
+        for(const auto face_index:node.polygons) {
+            const auto& face=obstacle.polygons[face_index];
+            if(face.normal.y<=0 || !projected_polygon(face.vertices,{x,0,z},0)) continue;
+            const auto first=face.vertices.front();
+            height=static_cast<float>(static_cast<long double>(first.y)-
+                ((static_cast<long double>(x)-first.x)*face.normal.x+
+                 (static_cast<long double>(z)-first.z)*face.normal.z)/face.normal.y);
+            current_normal=face.normal; return true;
+        }
+        height=0; return true;
+    }
+    for(const auto child:node.children)
+        if(terrain_height(obstacle,child,x,z,height,current_normal)) return true;
+    height=0; return true;
+}
 } // namespace
+
+math::Vec3 native_polygon_normal(std::span<const Vec3> vertices) noexcept {
+    if(vertices.size()<3) return {1,0,0};
+    const auto cross=[](Vec3 a,Vec3 b,Vec3 c,Vec3& normal) {
+        const long double ux=static_cast<long double>(b.x)-a.x,uy=static_cast<long double>(b.y)-a.y,
+            uz=static_cast<long double>(b.z)-a.z;
+        const long double vx=static_cast<long double>(c.x)-b.x,vy=static_cast<long double>(c.y)-b.y,
+            vz=static_cast<long double>(c.z)-b.z;
+        const long double nx=uz*vy-uy*vz,ny=ux*vz-uz*vx,nz=uy*vx-ux*vy;
+        const long double norm=std::sqrt(nx*nx+ny*ny+nz*nz);
+        if(norm>0) normal={static_cast<float>(nx/norm),static_cast<float>(ny/norm),static_cast<float>(nz/norm)};
+        return norm;
+    };
+    Vec3 normal{1,0,0};
+    if(vertices.size()==3) {cross(vertices[0],vertices[1],vertices[2],normal); return normal;}
+    std::size_t previous=0,edge_a=0,edge_b=0;
+    float longest=0;
+    for(std::size_t i=vertices.size();i--!=0;) {
+        const float distance=length(sub(vertices[previous],vertices[i]));
+        if(longest<distance) {longest=distance;edge_a=i;edge_b=previous;}
+        previous=i;
+    }
+    if(longest<1e-7f) return normal;
+    long double best=-1;
+    for(std::size_t i=vertices.size();i--!=0;) {
+        if(i==edge_a || i==edge_b) continue;
+        Vec3 candidate=normal;
+        const long double area=std::trunc(cross(vertices[edge_a],vertices[edge_b],vertices[i],candidate));
+        if(best<area) {best=area; normal=candidate;}
+        if(area>=17) break;
+    }
+    return normal;
+}
+
+TerrainSampleResult native_ground_sample(float x,float z,float reference_y,
+    std::span<const NativeStaticObstacle> obstacles,Vec3 previous_normal,Vec3* scratch_normal) noexcept {
+    TerrainSampleResult near{},below{};
+    near.ground_y=below.ground_y=-3.4e38f;
+    Vec3 current_normal=scratch_normal?*scratch_normal:previous_normal;
+    for(const auto& obstacle:obstacles) {
+        float height{}; bool found=false;
+        if(obstacle.native_type==0 && obstacle.shape==NativeObstacleShape::Box &&
+            obstacle.minimum.x<=x && x<=obstacle.maximum.x &&
+            obstacle.minimum.z<=z && z<=obstacle.maximum.z) {
+            height=obstacle.maximum.y; current_normal={0,1,0}; found=true;
+        } else if(obstacle.shape==NativeObstacleShape::Terrain && !obstacle.terrain_nodes.empty())
+            found=terrain_height(obstacle,0,x,z,height,current_normal);
+        if(!found) continue;
+        const TerrainSampleResult candidate{true,height,current_normal,obstacle.object_id,0};
+        if(!near.hit && height<reference_y && below.ground_y<height) below=candidate;
+        if(reference_y<height+1000.0f && height-1000.0f<reference_y && near.ground_y<height)
+            near=candidate;
+    }
+    if(scratch_normal) *scratch_normal=current_normal;
+    if(near.hit) return near;
+    if(below.hit) return below;
+    TerrainSampleResult missing; missing.normal=previous_normal; return missing;
+}
+
+NativeGroundContactKind native_ground_contact_kind(float normal_y,float ground_gap,
+    bool mover_contact,bool special_mover_support_enabled) noexcept {
+    if(special_mover_support_enabled && mover_contact && normal_y>=std::bit_cast<float>(0x3f5db22eu))
+        return NativeGroundContactKind::SpecialMoverSupport;
+    if(normal_y>=std::bit_cast<float>(0x3f350482u) &&
+        ground_gap<=std::bit_cast<float>(0x4479ffffu) && ground_gap>=std::bit_cast<float>(0xc61c3fffu))
+        return NativeGroundContactKind::StepSupport;
+    return NativeGroundContactKind::SolidCollision;
+}
 
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene) {
     std::vector<NativeStaticObstacle> result;
@@ -79,11 +298,16 @@ std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& sce
     for(auto it=scene.objects.rbegin();it!=scene.objects.rend();++it) {
         const auto& object=*it;
         if(object.hidden || mech_ids.contains(object.id) ||
-           (object.type!=0 && object.type!=1 && object.type!=6)) continue;
+           (object.type!=0 && object.type!=1 && object.type!=2 && object.type!=3 &&
+            object.type!=5 && object.type!=6 && object.type!=7)) continue;
         NativeStaticObstacle obstacle;
         obstacle.object_id=object.id;
         obstacle.flags=object.flags;
-        obstacle.shape=object.type==6?NativeObstacleShape::Sphere:NativeObstacleShape::Box;
+        obstacle.native_type=object.type;
+        obstacle.shape=object.type==6?NativeObstacleShape::Sphere:
+            (object.type==3?NativeObstacleShape::BoundSphereRay:
+            (object.type==5?NativeObstacleShape::Terrain:
+            (object.type==2 || object.type==7?NativeObstacleShape::PolygonMesh:NativeObstacleShape::Box)));
         const float bound=std::numeric_limits<float>::max();
         Vec3 low{bound,bound,bound},high{-bound,-bound,-bound};
         std::vector<Vec3> vertices;
@@ -107,6 +331,38 @@ std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& sce
             const auto world=object.world.apply(p);
             obstacle.minimum={std::min(obstacle.minimum.x,world.x),std::min(obstacle.minimum.y,world.y),std::min(obstacle.minimum.z,world.z)};
             obstacle.maximum={std::max(obstacle.maximum.x,world.x),std::max(obstacle.maximum.y,world.y),std::max(obstacle.maximum.z,world.z)};
+        }
+        if(obstacle.shape==NativeObstacleShape::PolygonMesh || obstacle.shape==NativeObstacleShape::Terrain) {
+            for(const auto& face:object.meshes.front().faces) {
+                if(face.indices.size()<3) continue;
+                std::vector<Vec3> local;
+                bool valid=true;
+                for(const auto index:face.indices) {
+                    if(index>=vertices.size()) {valid=false;break;}
+                    local.push_back(vertices[index]);
+                }
+                if(!valid) continue;
+                NativeCollisionPolygon polygon;
+                const auto local_normal=native_polygon_normal(local);
+                const auto& r=object.world.rotation;
+                polygon.normal={r[0]*local_normal.x+r[1]*local_normal.y+r[2]*local_normal.z,
+                    r[3]*local_normal.x+r[4]*local_normal.y+r[5]*local_normal.z,
+                    r[6]*local_normal.x+r[7]*local_normal.y+r[8]*local_normal.z};
+                polygon.minimum={bound,bound,bound}; polygon.maximum={-bound,-bound,-bound};
+                for(const auto p:local) {
+                    const auto world=object.world.apply(p);
+                    polygon.vertices.push_back(world);
+                    polygon.minimum={std::min(polygon.minimum.x,world.x),std::min(polygon.minimum.y,world.y),std::min(polygon.minimum.z,world.z)};
+                    polygon.maximum={std::max(polygon.maximum.x,world.x),std::max(polygon.maximum.y,world.y),std::max(polygon.maximum.z,world.z)};
+                }
+                obstacle.polygons.push_back(std::move(polygon));
+            }
+            if(obstacle.shape==NativeObstacleShape::Terrain) {
+                obstacle.terrain_nodes.push_back({obstacle.minimum,obstacle.maximum,{-1,-1,-1,-1},{}});
+                for(int child=0;child<4;++child)
+                    obstacle.terrain_nodes[0].children[static_cast<std::size_t>(child)]=
+                        terrain_child(obstacle,obstacle.minimum,obstacle.maximum,child,0);
+            }
         }
         result.push_back(obstacle);
     }
@@ -141,10 +397,36 @@ NativeCollisionResult native_static_collision(
     const float ray_length=movement_length+extension;
     float best=std::numeric_limits<float>::max();
     for(const auto& obstacle:obstacles) {
-        if(!active(obstacle) || obstacle.shape!=NativeObstacleShape::Box ||
-           broadphase_distance(start,direction,ray_length,obstacle)>=best) continue;
+        if(!active(obstacle) || obstacle.shape==NativeObstacleShape::Sphere) continue;
+        const float hint=broadphase_distance(start,direction,ray_length,obstacle);
+        if(hint>=best) continue;
         float hit{}; Vec3 normal{};
-        if(!box_ray(start,direction,ray_length,obstacle,hit,normal)) continue;
+        bool collided=false;
+        if(obstacle.shape==NativeObstacleShape::Box)
+            collided=box_ray(start,direction,ray_length,obstacle,hit,normal);
+        else if(obstacle.shape==NativeObstacleShape::Terrain && !obstacle.terrain_nodes.empty())
+            collided=terrain_ray(obstacle,0,start,direction,ray_length,hit,normal);
+        else if(obstacle.shape==NativeObstacleShape::PolygonMesh) {
+            for(const auto& polygon:obstacle.polygons) {
+                if(polygon_ray(polygon,start,direction,ray_length,hit)) {
+                    normal=polygon.normal; collided=true;break;
+                }
+            }
+        } else if(obstacle.shape==NativeObstacleShape::BoundSphereRay) {
+            // A null callback in 10010bb0 invokes 10010d10, which accepts
+            // the conservative sphere hint rather than an exact sphere hit.
+            hit=hint>0?hint:ray_length;
+            normal=sub(hint==10.0f?start:add(start,scale(direction,hit)),obstacle.center);
+            const float normal_length=length(normal);
+            if(normal_length>1e-7f) normal=scale(normal,1.0f/normal_length);
+            if(normal.x==0 && normal.y==0 && normal.z==0) {
+                normal=sub(add(start,scale(direction,hit)),obstacle.center);
+                const float fallback_length=length(normal);
+                if(fallback_length>1e-7f) normal=scale(normal,1.0f/fallback_length);
+            }
+            collided=true;
+        }
+        if(!collided) continue;
         best=hit; result.normal=normal; result.object_id=obstacle.object_id;
     }
     if(result.object_id==-1) return result;

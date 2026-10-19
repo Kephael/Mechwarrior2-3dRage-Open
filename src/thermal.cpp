@@ -7,6 +7,8 @@
 namespace mech2 {
 
 NativePowerPhase native_power_phase(const ThermalPowerState& state) {
+    if(state.terminal_state==4) return NativePowerPhase::Dying;
+    if(state.terminal_state==5) return NativePowerPhase::Disabled;
     if (state.shutdown) return NativePowerPhase::Shutdown;
     if (state.startup_requested) return NativePowerPhase::StartupRequested;
     if (state.starting) return NativePowerPhase::Starting;
@@ -22,6 +24,7 @@ void queue_power_toggle(ThermalPowerState& state) {
 }
 
 bool dispatch_power_command(ThermalPowerState& state) {
+    if(state.terminal_state>=4) return false;
     if (state.pending_command == NativePowerCommand::Shutdown && !state.shutdown) {
         state.shutdown = true;
         state.starting = false;
@@ -42,6 +45,7 @@ bool dispatch_power_command(ThermalPowerState& state) {
 }
 
 bool request_shutdown_override(ThermalPowerState& state) {
+    if(state.terminal_state>=4) return false;
     if (state.shutdown || !state.shutdown_pending || state.override_shutdown) return false;
     state.override_shutdown = true;
     return true;
@@ -49,6 +53,7 @@ bool request_shutdown_override(ThermalPowerState& state) {
 
 void advance_power_startup(ThermalPowerState& state, std::uint32_t now_tick,
                            std::uint32_t startup_jitter_ticks) {
+    if(state.terminal_state>=4) return;
     if (state.shutdown) return;
     if (state.startup_requested) {
         if (startup_jitter_ticks >= kPowerStartupJitterTicks)
@@ -65,6 +70,7 @@ void advance_power_startup(ThermalPowerState& state, std::uint32_t now_tick,
 }
 
 void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick) {
+    if(state.terminal_state>=4) return;
     // Pending shutdown is checked before classifying the new heat value. Cooling
     // into the safe region does not cancel a previously scheduled shutdown.
     if (state.shutdown_pending && !state.override_shutdown && !state.shutdown &&

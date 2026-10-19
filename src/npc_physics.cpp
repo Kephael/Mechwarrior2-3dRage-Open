@@ -1,0 +1,151 @@
+#include "mech2/npc_physics.hpp"
+
+#include "mech2/airborne.hpp"
+#include "mech2/movement.hpp"
+#include "mech2/vertical.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+
+namespace mech2 {
+namespace {
+using math::Vec3;
+Vec3 add(Vec3 a,Vec3 b) {return {a.x+b.x,a.y+b.y,a.z+b.z};}
+Vec3 sub(Vec3 a,Vec3 b) {return {a.x-b.x,a.y-b.y,a.z-b.z};}
+NativeMoverCollisionPeer peer_snapshot(const NpcMechUnit& unit) {
+    NativeMoverCollisionPeer peer;
+    peer.object_id=static_cast<std::int32_t>(unit.unit_id);
+    peer.registry_index=peer.object_id;
+    peer.previous_contact_id=unit.previous_contact_id;
+    peer.power_state=unit.damage.power_state;
+    peer.radius=static_cast<float>(unit.physics.collision_radius);
+    peer.position=unit.position;
+    peer.proposed_velocity=unit.native_proposed_velocity;
+    peer.present=unit.physics_bound && unit.damage.power_state!=5;
+    return peer;
+}
+}
+
+std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
+    std::span<NpcMechUnit> units,NativeMoverCollisionPeer player,
+    std::span<const NativeStaticObstacle> obstacles,std::int32_t elapsed_ticks,
+    float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled) {
+    if(elapsed_ticks<0) throw std::invalid_argument("negative NPC physics tick interval");
+    const float gravity=native_vertical_gravity(gravity_multiplier);
+    std::vector<NativeNpcPhysicsEvent> events;
+    if(elapsed_ticks==0) return events;
+    std::vector<NativeMoverCollisionPeer> peers;
+    peers.reserve(units.size()+1); peers.push_back(player);
+    for(const auto& unit:units) if(unit.physics_bound) peers.push_back(peer_snapshot(unit));
+    std::sort(peers.begin(),peers.end(),[](const auto& a,const auto& b){return a.registry_index<b.registry_index;});
+    std::vector<std::size_t> order;
+    for(std::size_t i=0;i<units.size();++i) if(units[i].physics_bound) order.push_back(i);
+    std::sort(order.begin(),order.end(),[&](auto a,auto b){return units[a].unit_id<units[b].unit_id;});
+    const float dt=static_cast<float>(elapsed_ticks)/kMovementTicksPerSecond;
+    Vec3 scratch_normal{};
+    for(const auto index:order) {
+        auto& unit=units[index];
+        if(unit.damage.power_state==5 || (unit.damage.power_state==4 && unit.grounded)) continue;
+        if(!unit.is_alive() && unit.damage.power_state!=4) continue;
+        const auto start=unit.position;
+        const float heading=unit.heading_deg*std::numbers::pi_v<float>/180.0f;
+        const float sine=std::sin(heading),cosine=std::cos(heading);
+        unit.current_speed=movement_response(unit.current_speed,unit.target_speed,dt,kSpeedResponseSeconds);
+        unit.yaw_rate=movement_response(unit.yaw_rate,unit.target_yaw_rate,dt,kYawResponseSeconds);
+        unit.heading_deg=std::fmod(unit.heading_deg+unit.yaw_rate*dt,360.0f);
+        if(unit.heading_deg<0) unit.heading_deg+=360;
+        Vec3 displacement{};
+        if(unit.grounded) {
+            const auto x=native_ground_axis(unit.native_velocity.x,
+                sine*unit.current_speed/kMovementTicksPerSecond,elapsed_ticks);
+            const auto z=native_ground_axis(unit.native_velocity.z,
+                cosine*unit.current_speed/kMovementTicksPerSecond,elapsed_ticks);
+            const auto y=native_vertical_axis(unit.native_velocity.y,
+                std::abs(unit.native_velocity.y)<1e-7f?0.0f:-gravity,elapsed_ticks);
+            unit.native_velocity={x.velocity,y.velocity,z.velocity};
+            displacement={x.displacement,y.displacement,z.displacement};
+        } else {
+            NativeAirborneInput input;
+            input.velocity=unit.native_velocity;input.gravity=gravity;
+            input.grounded=false;input.operational=unit.damage.power_state==2;
+            const auto motion=native_airborne_motion(input,elapsed_ticks);
+            unit.native_velocity=motion.velocity;displacement=motion.displacement;
+        }
+        unit.position=add(start,displacement);
+        unit.native_proposed_velocity=unit.native_velocity;
+        unit.previous_contact_id=-1;
+        const auto resolve=[&](Vec3 proposed) {
+            const auto mover=native_mover_collision({static_cast<std::int32_t>(unit.unit_id),unit.damage.power_state,
+                static_cast<float>(unit.physics.collision_radius),proposed,unit.native_proposed_velocity},peers);
+            unit.native_proposed_velocity=mover.proposed_velocity;
+            if(mover.kind==NativeMoverContactKind::Contact) {
+                unit.previous_contact_id=mover.peer_id;
+                return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
+            }
+            if(mover.kind==NativeMoverContactKind::State4Effect) {
+                events.push_back({static_cast<std::uint32_t>(mover.peer_id),
+                    {NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
+            }
+            if(unit.damage.power_state!=2 && unit.damage.power_state!=4)
+                return NativeCollisionResult{false,proposed,unit.native_proposed_velocity,{0,0,0},-1};
+            return native_static_collision(start,sub(proposed,start),unit.native_proposed_velocity,
+                static_cast<float>(unit.physics.collision_radius),
+                static_cast<float>(unit.physics.ground_clearance),obstacles);
+        };
+        auto collision=resolve(unit.position);
+        if(collision.collided) {
+            const auto first_peer=unit.previous_contact_id;
+            const auto second=resolve(collision.position);
+            if(second.collided) {
+                if(second.object_id!=collision.object_id) collision.position=start;
+                collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+            }
+            unit.previous_contact_id=first_peer;
+            unit.position=collision.position;unit.native_velocity=collision.velocity;
+            scratch_normal=collision.normal;
+            if(unit.damage.power_state==4) {
+                unit.grounded=true;
+                events.push_back({unit.unit_id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
+                for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {
+                    peer.position=unit.position;
+                    peer.proposed_velocity=unit.native_proposed_velocity;
+                    peer.power_state=unit.damage.power_state;
+                }
+                continue;
+            }
+        }
+        const auto ground=native_ground_sample(unit.position.x,unit.position.z,unit.position.y,
+            obstacles,{0,0,0},&scratch_normal);
+        unit.ground_normal=ground.normal;
+        float contact_y=unit.position.y;
+        if(collision.collided && native_ground_contact_kind(collision.normal.y,
+            (unit.position.y-unit.physics.ground_clearance)-ground.ground_y,
+            unit.previous_contact_id!=-1)==NativeGroundContactKind::StepSupport)
+            contact_y=ground.ground_y+unit.physics.ground_clearance-1.0f;
+        const auto contact=native_ground_contact(contact_y,unit.native_velocity.y,ground.ground_y,
+            static_cast<float>(unit.physics.ground_clearance),falling_damage_enabled);
+        unit.position.y=contact.position_y;unit.native_velocity.y=contact.velocity;unit.grounded=contact.grounded;
+        if(contact.damage_per_leg>0) {
+            NativeDamageContext context;context.player=false;context.victim_id=static_cast<std::int32_t>(unit.unit_id);
+            for(const std::uint16_t zone:{8,7}) {
+                const auto result=native_apply_damage(unit.damage,zone,contact.damage_per_leg,random,context);
+                for(const auto& event:result.events) events.push_back({unit.unit_id,event});
+            }
+            unit.health.read_native_health(unit.damage);
+        }
+        if(contact.landed && unit.damage.power_state==4)
+            events.push_back({unit.unit_id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
+        unit.current_speed+=native_terrain_slope_speed_adjustment(unit.ground_normal.x,unit.ground_normal.z,
+            sine,cosine,gravity,elapsed_ticks,unit.grounded)*kMovementTicksPerSecond;
+        for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {
+            peer.position=unit.position;
+            peer.proposed_velocity=unit.native_proposed_velocity;
+            peer.power_state=unit.damage.power_state;
+        }
+    }
+    return events;
+}
+
+} // namespace mech2

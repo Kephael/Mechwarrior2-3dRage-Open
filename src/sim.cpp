@@ -2,6 +2,7 @@
 #include "mech2/movement.hpp"
 #include "mech2/vertical.hpp"
 #include "mech2/airborne.hpp"
+#include "mech2/chassis.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,7 +32,14 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     thermal_power_ = {};
     random_ = NativeRandomSequence{};
     leg_center_ = {};
+    gait_ = {};
+    masc_ = {};
+    speed_response_seconds_=kSpeedResponseSeconds;
+    masc_toggle_requested_=false;
+    cooling_damage_delta_=0;
+    damage_events_.clear();
     override_requested_ = false;
+    manual_collision_peers_=false;
     collision_self_id_ = 0;
     collision_peers_.clear();
     yaw_rate_deg_ = 0.0f;
@@ -44,6 +52,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     torso_pitch_target_ = 0.0f;
     state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
     player_health_.init_from_loadout(loadout_);
+    native_damage_=initialize_native_damage(loadout_);
+    player_health_.write_native_health(native_damage_);
 }
 
 void Simulation::init_environment(PlanetEnvironment planet, ClimateEnvironment climate) {
@@ -67,6 +77,140 @@ void Simulation::bind_world_scene(Scene* scene) {
         native_static_obstacles_.clear();
         tasks_.bind_paths({});
     }
+}
+
+void Simulation::bind_player_model(const Project& project,const Entry& model) {
+    const auto scene=load_scene(project,model);
+    const auto animation=load_scene_animation(project,scene);
+    if(!animation) return;
+    for(const auto& binding:scene.anim_bindings) {
+        if(binding.flags<=127) continue;
+        if(binding.track_index<0) throw std::runtime_error("negative master animation track");
+        gait_.bind(*animation,static_cast<std::size_t>(binding.track_index),binding.rate);
+        return;
+    }
+}
+
+void Simulation::bind_world_scene(Scene* scene,const Project& project) {
+    bind_world_scene(scene);
+    ai_.units().clear();
+    if(!scene) return;
+    bool placed_player=false;
+    ai_.set_navpoints(scene->navpoints);
+    const auto reference=[&](const char* category,std::int16_t id,const std::string& name) -> const Entry& {
+        const Entry* selected=nullptr;
+        auto upper=[](std::string text) {for(auto& c:text) if(c>='a'&&c<='z') c=static_cast<char>(c-'a'+'A');return text;};
+        for(const auto& entry:project.entries()) {
+            if(entry.category!=category) continue;
+            const bool matches=id>=0 ? entry.id==static_cast<std::uint16_t>(id) : upper(entry.name)==upper(name);
+            if(!matches) continue;
+            if(selected) throw std::runtime_error("ambiguous GPS asset reference");
+            selected=&entry;
+        }
+        if(!selected) throw std::runtime_error("missing GPS "+std::string(category)+" resource: "+name);
+        return *selected;
+    };
+    for(const auto& gps:scene->gps_units) {
+        if(gps.is_ai==0) {
+            if(!placed_player) {
+                state_.pos_x=gps.spawn_position.x;
+                state_.pos_z=gps.spawn_position.z;
+                state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
+                state_.heading_deg=gps.spawn_yaw_deg;
+                placed_player=true;
+            }
+            continue;
+        }
+        const auto& mek=reference("MEK",gps.mek_id,gps.mek_name);
+        const auto& model=reference("BWD",gps.bwd_id,gps.bwd_name);
+        const auto binding=load_chassis_physics(project,model);
+        auto loadout=decode_mek(project.data(mek));
+        InitRecord record;
+        record.x=gps.spawn_position.x;
+        record.y=gps.spawn_position.y+static_cast<float>(binding.physics.ground_clearance);
+        record.z=gps.spawn_position.z;
+        record.config_str=mek.filename;
+        const auto index=ai_.spawn_unit(record,loadout);
+        auto& unit=ai_.units()[index];
+        unit.physics=binding.physics;
+        unit.physics_bound=true;
+        unit.scene_root_id=gps.root_object_id;
+        unit.heading_deg=gps.spawn_yaw_deg;
+        unit.max_speed=native_maximum_ground_speed(loadout.walk_mp,planet_.gravity)*kMovementTicksPerSecond;
+        unit.damage=initialize_native_damage(loadout);
+        unit.health.write_native_health(unit.damage);
+    }
+}
+
+std::vector<NativeMoverCollisionPeer> Simulation::npc_collision_peers() const {
+    if(manual_collision_peers_) return collision_peers_;
+    std::vector<NativeMoverCollisionPeer> peers;
+    for(std::size_t i=0;i<ai_.units().size();++i) {
+        const auto& unit=ai_.units()[i];
+        if(!unit.physics_bound) continue;
+        NativeMoverCollisionPeer peer;
+        peer.object_id=static_cast<std::int32_t>(unit.unit_id);
+        peer.registry_index=static_cast<std::int32_t>(i+1);
+        peer.previous_contact_id=unit.previous_contact_id;
+        peer.power_state=unit.damage.power_state;
+        peer.radius=static_cast<float>(unit.physics.collision_radius);
+        peer.position=unit.position;
+        peer.proposed_velocity=unit.native_proposed_velocity;
+        peer.present=unit.is_alive() || peer.power_state==4;
+        peers.push_back(peer);
+    }
+    return peers;
+}
+
+void Simulation::sync_native_damage_input() {
+    player_health_.write_native_health(native_damage_);
+    native_damage_.movement_multiplier=state_.movement_damage_multiplier;
+    native_damage_.jump=state_.jump;
+    native_damage_.power_state=static_cast<int>(native_power_phase(thermal_power_));
+    native_damage_.transition_tick=thermal_power_.transition_tick;
+    native_damage_.cooling_per_tick=std::max(0.0f,heat_sink_cooling_per_tick(loadout_.heat_sinks,
+        planet_.ambient_temperature,thermal_difficulty_)+cooling_damage_delta_);
+    for(std::size_t i=0;i<loadout_.weapons.size();++i)
+        if(native_damage_.weapons[i].ammo_rounds>=0 &&
+           native_weapon_ammo_triggers(native_damage_,i)!=loadout_.weapons[i].ammo_count)
+            native_set_weapon_ammo_triggers(native_damage_,i,loadout_.weapons[i].ammo_count);
+}
+
+void Simulation::apply_native_damage_result(const NativeDamageResult& result) {
+    damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+    player_health_.read_native_health(native_damage_);
+    state_.movement_damage_multiplier=native_damage_.movement_multiplier;
+    state_.jump=native_damage_.jump;
+    cooling_damage_delta_=native_damage_.cooling_per_tick-heat_sink_cooling_per_tick(loadout_.heat_sinks,
+        planet_.ambient_temperature,thermal_difficulty_);
+    if(native_damage_.power_state>=4) {
+        thermal_power_.terminal_state=native_damage_.power_state;
+        thermal_power_.transition_tick=native_damage_.transition_tick;
+        state_.power_phase=native_power_phase(thermal_power_);
+        if(result.destroyed) {
+            throttle_target_=speed_target_=yaw_target_=0;
+            masc_.enabled=false;
+        }
+    }
+    for(std::size_t i=0;i<loadout_.weapons.size();++i)
+        if(native_damage_.weapons[i].ammo_rounds>=0)
+            loadout_.weapons[i].ammo_count=native_weapon_ammo_triggers(native_damage_,i);
+}
+
+void Simulation::apply_component_critical(std::uint16_t zone,std::size_t slot) {
+    sync_native_damage_input();
+    apply_native_damage_result(native_component_critical(native_damage_,zone,slot,random_,damage_context_));
+}
+
+void Simulation::apply_player_damage(ArmorZone zone,float amount,std::int32_t attacker) {
+    constexpr std::array<std::uint16_t,11> native_zone{1,3,3,2,2,4,4,5,6,7,8};
+    const auto index=static_cast<std::size_t>(zone);
+    if(index>=native_zone.size()) throw std::invalid_argument("unknown damage armor zone");
+    sync_native_damage_input();
+    auto context=damage_context_;
+    context.attacker_id=attacker;
+    const bool rear=zone==ArmorZone::CenterTorsoRear || zone==ArmorZone::LeftTorsoRear || zone==ArmorZone::RightTorsoRear;
+    apply_native_damage_result(native_apply_damage(native_damage_,native_zone[index],amount,random_,context,rear));
 }
 
 void Simulation::fire_weapons(int group) {

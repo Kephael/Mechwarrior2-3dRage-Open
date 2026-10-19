@@ -35,6 +35,12 @@ struct WeaponHardpoint {
     std::int32_t location{0}; // 0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL
     std::int32_t ammo_count{0};
     std::int32_t weapon_group{0}; // 1..5
+    std::int32_t instance_id{}; // Original MEK item ID, retained for component criticals.
+};
+
+struct MechAmmoBinding {
+    std::uint16_t instance_id{};
+    std::int32_t weapon_instance_id{};
 };
 
 struct MechLoadout {
@@ -48,6 +54,12 @@ struct MechLoadout {
     // Internal structure points per zone (0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL)
     std::array<std::int32_t, 8> internal_structure{};
     std::vector<WeaponHardpoint> weapons;
+    // Native MEK order: HD, LT, CT, RT, LA, RA, LL, RL. These are component
+    // instance IDs, not weapon catalog indices. Preserve repeated slots.
+    std::array<std::array<std::uint16_t, 12>, 8> critical_slots{};
+    std::array<std::uint16_t, 8> critical_slot_counts{};
+    std::array<std::uint16_t, 8> critical_zone_flags{};
+    std::vector<MechAmmoBinding> ammo_bindings;
 };
 
 // Returns standard weapon catalog dictionary indexed by weapon ID (0..30 matching MW2.DLL)

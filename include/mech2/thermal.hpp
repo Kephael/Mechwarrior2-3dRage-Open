@@ -15,7 +15,7 @@ inline constexpr std::uint32_t kThermalRestartDelayTicks = 724;
 inline constexpr std::uint32_t kPowerStartupJitterTicks = 362;
 inline constexpr std::uint32_t kThermalDestructionDelayTicks = 4525;
 
-enum class NativePowerPhase { StartupRequested = 0, Starting = 1, Active = 2, Shutdown = 3 };
+enum class NativePowerPhase { StartupRequested = 0, Starting = 1, Active = 2, Shutdown = 3, Dying = 4, Disabled = 5 };
 enum class NativePowerCommand { Shutdown = -1, None = 0, Startup = 1 };
 
 struct ThermalPowerState {
@@ -26,6 +26,7 @@ struct ThermalPowerState {
     bool startup_requested{}; // Native state 0; defaults preserve an already active mission.
     bool starting{}; // Native state 1; transition_tick is its absolute deadline.
     NativePowerCommand pending_command{}; // Native DAT_101808ec latch.
+    int terminal_state{}; // Native lifecycle states4/5, retained after damage.
 };
 
 NativePowerPhase native_power_phase(const ThermalPowerState& state);

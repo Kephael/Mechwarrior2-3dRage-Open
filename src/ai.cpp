@@ -1,4 +1,6 @@
 #include "mech2/ai.hpp"
+#include "mech2/native_damage.hpp"
+#include "mech2/movement.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -737,6 +739,7 @@ MechHealthState::MechHealthState(const MekLoadout& loadout) {
 }
 
 void MechHealthState::init_from_loadout(const MekLoadout& loadout) {
+    terminal_destroyed_=false;
     for (std::size_t i = 0; i < 11; ++i) {
         armor_[i] = static_cast<float>(std::max(0, loadout.armor[i]));
     }
@@ -745,6 +748,35 @@ void MechHealthState::init_from_loadout(const MekLoadout& loadout) {
         zone_destroyed_[i] = false;
     }
     initial_total_health_ = std::max(1.0f, total_armor_remaining() + total_structure_remaining());
+}
+
+void MechHealthState::write_native_health(NativeDamageState& state) const {
+    constexpr std::array<std::size_t,8> front{0,3,1,5,7,8,9,10};
+    constexpr std::array<std::size_t,8> structure{0,2,1,3,4,5,6,7};
+    for (std::size_t i=0;i<8;++i) {
+        auto& zone=state.zones[i];
+        zone.front_armor=armor_[front[i]];
+        zone.internal_structure=internal_structure_[structure[i]];
+        if(zone_destroyed_[structure[i]]) zone.flags|=0x2000;
+    }
+    state.zones[1].rear_armor=armor_[4];
+    state.zones[2].rear_armor=armor_[2];
+    state.zones[3].rear_armor=armor_[6];
+}
+
+void MechHealthState::read_native_health(const NativeDamageState& state) {
+    terminal_destroyed_=(state.object_flags&6)!=0;
+    constexpr std::array<std::size_t,8> front{0,3,1,5,7,8,9,10};
+    constexpr std::array<std::size_t,8> structure{0,2,1,3,4,5,6,7};
+    for (std::size_t i=0;i<8;++i) {
+        const auto& zone=state.zones[i];
+        armor_[front[i]]=zone.front_armor;
+        internal_structure_[structure[i]]=zone.internal_structure;
+        zone_destroyed_[structure[i]]=(zone.flags&0x2000)!=0;
+    }
+    armor_[4]=state.zones[1].rear_armor;
+    armor_[2]=state.zones[2].rear_armor;
+    armor_[6]=state.zones[3].rear_armor;
 }
 
 ArmorZone MechHealthState::resolve_hit_zone(math::Vec3 hit_point,
@@ -856,7 +888,7 @@ bool MechHealthState::is_destroyed() const noexcept {
     const bool both_legs_dead =
         zone_destroyed_[static_cast<std::size_t>(StructureZone::LeftLeg)] &&
         zone_destroyed_[static_cast<std::size_t>(StructureZone::RightLeg)];
-    return head_dead || ct_dead || both_legs_dead;
+    return terminal_destroyed_ || head_dead || ct_dead || both_legs_dead;
 }
 
 float MechHealthState::total_armor_remaining() const noexcept {
@@ -986,12 +1018,23 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos) {
             dx_player * dx_player + dy_player * dy_player + dz_player * dz_player);
 
         evaluate_ait_transitions(unit, dist_to_player);
+        unit.target_speed=0;
+        unit.target_yaw_rate=0;
 
         auto steer_toward = [&](math::Vec3 target_pos, float desired_speed) {
             const float tx = target_pos.x - unit.position.x;
             const float tz = target_pos.z - unit.position.z;
             const float desired_yaw = wrap_degrees_360(std::atan2(tx, tz) * kRadToDeg);
             const float diff = shortest_angle_diff_deg(unit.heading_deg, desired_yaw);
+            if (unit.physics_bound) {
+                unit.target_speed=desired_speed;
+                // AI intent remains a prototype. Its rudder goes through the
+                // recovered speed-sensitive turn law and response next frame.
+                unit.target_yaw_rate=native_ground_yaw_rate(
+                    unit.current_speed/kMovementTicksPerSecond,
+                    std::clamp(diff/30.0f,-1.0f,1.0f));
+                return;
+            }
             const float max_turn = unit.turn_rate_deg * dt_seconds;
             unit.heading_deg = wrap_degrees_360(
                 unit.heading_deg + std::clamp(diff, -max_turn, max_turn));

@@ -2,12 +2,25 @@
 
 #include "mech2/scene.hpp"
 
+#include <array>
 #include <span>
 #include <vector>
 
 namespace mech2 {
 
-enum class NativeObstacleShape { Sphere, Box };
+enum class NativeObstacleShape { Sphere, Box, PolygonMesh, Terrain, BoundSphereRay };
+
+struct NativeCollisionPolygon {
+    std::vector<math::Vec3> vertices;
+    math::Vec3 normal{}; // Euclidean unit normal, with native winding.
+    math::Vec3 minimum{}, maximum{};
+};
+
+struct NativeCollisionTerrainNode {
+    math::Vec3 minimum{}, maximum{};
+    std::array<int,4> children{-1,-1,-1,-1};
+    std::vector<std::size_t> polygons;
+};
 
 struct NativeStaticObstacle {
     std::int32_t object_id{-1};
@@ -18,6 +31,9 @@ struct NativeStaticObstacle {
     // BWD OBJ flag word, copied to native object +2 by FUN_10040ac0.
     std::uint32_t flags{};
     bool disabled{};
+    std::int16_t native_type{-1};
+    std::vector<NativeCollisionPolygon> polygons;
+    std::vector<NativeCollisionTerrainNode> terrain_nodes;
 };
 
 struct NativeCollisionResult {
@@ -29,13 +45,38 @@ struct NativeCollisionResult {
 };
 
 // FUN_10028d20 / FUN_10029840 / FUN_1000e010. Type 6 uses a transformed
-// local sphere; types 0 and 1 use world vertex bounds. Newest registration first.
+// local sphere; types 0 and 1 use world vertex bounds. Types 2/7 use polygon
+// rays; type 5 uses an ordered native terrain quadtree. Newest registration first.
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene);
 
+// FUN_10028ed0 / FUN_1002f470. The cross product has the opposite sign from
+// conventional (b-a)x(c-a). Longest-edge selection uses the approximate metric;
+// normal normalization uses a Euclidean square root.
+math::Vec3 native_polygon_normal(std::span<const math::Vec3> vertices) noexcept;
+
+// FUN_100105e0: first positive-Y polygon in each terrain leaf, then highest
+// surface strictly within reference_y +/-1000, otherwise highest below it.
+// Type0 world-box tops also participate; type1 boxes do not. No surface returns
+// height0 and preserves the caller's cached normal. A terrain leaf with no
+// containing face contributes native height0 rather than a missing query.
+TerrainSampleResult native_ground_sample(
+    float x, float z, float reference_y,
+    std::span<const NativeStaticObstacle> obstacles,
+    math::Vec3 previous_normal={0,1,0},math::Vec3* scratch_normal=nullptr) noexcept;
+
+enum class NativeGroundContactKind { SolidCollision, StepSupport, SpecialMoverSupport };
+
+// FUN_100196a0 after collision recheck and height sampling. StepSupport clears
+// the contact count and replaces the ground gap with -1 before vertical snap.
+// The optional special mover branch corresponds to native DAT_101842dc.
+NativeGroundContactKind native_ground_contact_kind(
+    float normal_y,float ground_gap,bool mover_contact=false,
+    bool special_mover_support_enabled=false) noexcept;
+
 // Supported static branches of FUN_1000bd50: endpoint type-6 sphere test,
-// then the radius/clearance-extended ray against native type-0/1 world AABBs.
+// then the radius/clearance-extended ray against native AABBs and polygons.
 // Ordinary type-6 response is FUN_1000c5d0; the separate 0x50 impulse branch,
-// terrain, other collision kinds and mover-vs-mover dispatch are not handled here.
+// other collision kinds and mover-vs-mover dispatch are not handled here.
 NativeCollisionResult native_static_collision(
     math::Vec3 start, math::Vec3 displacement, math::Vec3 proposed_velocity,
     float mover_radius, float clearance,
