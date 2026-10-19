@@ -592,7 +592,10 @@ void TargetingSystem::update(
     }
 
     // Lock duration progression (for guided missiles)
-    if (target_.has_los && target_.in_radar_range && target_.in_reticle_cone) {
+    // Matches authentic MW2 behavior: 360-degree radar/magnetic sensors track contacts
+    // within 1,750m, allowing missile lock within the reticle cone even when occluded by terrain
+    // (enabling indirect LRM fire). has_los tracks visual line of sight for AI and HUD.
+    if (target_.in_radar_range && target_.in_reticle_cone) {
         target_.lock_duration += dt;
         if (target_.lock_duration >= kLockAcquireTime) {
             target_.locked = true;

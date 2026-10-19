@@ -95,17 +95,14 @@ When a multi-projectile salvo is spawned (e.g. LRM or SRM volleys), `FUN_1004231
 
 ### Radar Range & Reticle Acquisition
 - **Maximum Radar Range**: 175,000 internal units = **1,750 meters** (`kMaxRadarRange`).
+- **360-Degree Sensor Penetration**: In authentic MW2 gameplay and BattleTech canon, mechs emit massive electromagnetic and thermal radiation. The active radar/sensor suite in `MW2.DLL` operates omnidirectionally within 1,750m and does not require optical line-of-sight (`FUN_1001d380` only validates range $\le 175,000$, alive state, and valid category). Targets behind ridges, mountains, and terrain features can be targeted and locked onto.
 - **Reticle Cone Angle**: Half-angle $\theta \le 20.0^\circ$ (`kMaxReticleAngleDeg`).
-- **Lock Acquisition Delay**: $0.8$ seconds of continuous uninterrupted line-of-sight within the reticle cone (`kLockAcquireTimeSeconds`).
+- **Lock Acquisition Delay**: $0.8$ seconds of aiming within the reticle cone towards the targeted radar contact (`kLockAcquireTimeSeconds`). Gating lock strictly on line-of-sight is not present in `MW2.DLL`, enabling signature MechWarrior 2 **indirect LRM fire** over ridges. Visual line-of-sight (`has_los`) is preserved as a separate metric for AI behavior transitions (`.AIT` condition 2) and HUD reticle symbology.
 - **Target Selection Logic**:
-  - `TargetNearestEnemy`: Filters units within 1,750m where `spawn_record.group_id != 0` (skips friendly starmates) and unit is alive. Picks closest unit.
+  - `TargetNearestEnemy`: Scans all units within 1,750m where `spawn_record.group_id != 0` (skips friendly starmates) and unit is alive, regardless of intervening terrain. Picks closest unit.
   - `TargetFriendly`: Scans units with `spawn_record.group_id == 0` (friendly starmates).
-  - `TargetAtReticle`: Computes angle between aim vector and target vector:
-    $$\theta = \arccos(\hat{\mathbf{d}}_{\text{aim}} \cdot \hat{\mathbf{d}}_{\text{target}})$$
-    If $\theta \le 20.0^\circ$ and line-of-sight is unobstructed:
-    $$\text{score} = \theta \times 2.0 + \left(\frac{D}{1750.0}\right) \times 10.0$$
-    Picks candidate with lowest score (closest to reticle center).
-  - Target Cycling (`NextTarget` / `PrevTarget`): Cycles systematically through all eligible targets within radar range.
+  - `TargetAtReticle`: Aim-ray picking against visible geometry (using software rasterizer picking at `0x1018e95c` or raycast).
+  - Target Cycling (`NextTarget` / `PrevTarget`): Cycles systematically through all eligible radar targets within 1,750m.
 
 ---
 

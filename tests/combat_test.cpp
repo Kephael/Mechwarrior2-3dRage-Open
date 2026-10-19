@@ -306,7 +306,36 @@ void test_targeting_system() {
     targeting.clear_target();
     assert(!targeting.has_target());
 
-    std::cout << "[PASS] Targeting system (cycling, nearest enemy, friendly, reticle, lock acquisition) verified\n";
+    // 6. Sensor lock behind terrain (indirect fire capability):
+    // Even if terrain blocks visual LOS, missile lock is acquired through radar/sensors
+    targeting.target_nearest_enemy(player_pos, player_heading, units, nullptr);
+    assert(targeting.has_target());
+
+    mech2::Scene block_scene;
+    mech2::SceneObject block_obj;
+    block_obj.type = 5;
+    mech2::Mesh block_mesh;
+    block_mesh.vertices = {
+        mech2::Vertex{-100,  0, 100},
+        mech2::Vertex{ 100,  0, 100},
+        mech2::Vertex{ 100, 50, 150},
+        mech2::Vertex{-100, 50, 150}
+    };
+    mech2::Face block_face;
+    block_face.indices = {0, 1, 2, 3};
+    block_mesh.faces.push_back(block_face);
+    block_obj.meshes.push_back(block_mesh);
+    block_scene.objects.push_back(block_obj);
+    mech2::TerrainCollider blocking_terrain;
+    blocking_terrain.build_from_scene(block_scene);
+
+    targeting.update(0.9f, player_pos, 0.0f, {0.0f, 0.0f, 1.0f}, units, {}, {}, &blocking_terrain);
+    assert(!targeting.current_target().has_los); // Visual LOS is blocked by terrain
+    assert(targeting.has_lock());               // But sensor/missile lock is successfully achieved!
+
+    targeting.clear_target();
+
+    std::cout << "[PASS] Targeting system (cycling, nearest enemy, friendly, reticle, lock acquisition, terrain sensor lock) verified\n";
 }
 
 void test_limb_loss_combat_consequences() {
