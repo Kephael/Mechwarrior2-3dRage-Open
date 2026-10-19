@@ -41,13 +41,13 @@ bool iequals(std::string_view a, std::string_view b) {
 const std::vector<WeaponDef>& make_catalog() {
     static const std::vector<WeaponDef> catalog = {
         // 0: LRM 20 (LRM20)
-        {"LRM 20", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 6, 5.0f, 4, 4, 20, false, 0.0f, true, false},
+        {"LRM 20", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 6, 5.0f, 4, 3, 20, false, 0.0f, true, false},
         // 1: LRM 15 (LRM15)
-        {"LRM 15", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 8, 3.5f, 2, 4, 15, false, 0.0f, true, false},
+        {"LRM 15", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 8, 3.5f, 2, 3, 15, false, 0.0f, true, false},
         // 2: LRM 10 (LRM10)
-        {"LRM 10", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 12, 2.5f, 1, 4, 10, false, 0.0f, true, false},
+        {"LRM 10", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 12, 2.5f, 1, 3, 10, false, 0.0f, true, false},
         // 3: LRM 5 (LRM5)
-        {"LRM 5", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 24, 1.0f, 1, 4, 5, false, 0.0f, true, false},
+        {"LRM 5", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 24, 1.0f, 1, 3, 5, false, 0.0f, true, false},
         // 4: SRM 6 (SRM6)
         {"SRM 6", WeaponType::Missile, 3.0f, 1.34f, 3.0f, 70.0f, 0, 90, 180, 496, 15, 1.5f, 1, 3, 6, false, 0.0f, false, false},
         // 5: SRM 4 (SRM4)
@@ -61,47 +61,47 @@ const std::vector<WeaponDef>& make_catalog() {
         // 9: Streak SRM 2 (SSRM2)
         {"Streak SRM 2", WeaponType::Missile, 3.0f, 2.00f, 3.0f, 70.0f, 0, 90, 180, 496, 50, 1.0f, 1, 3, 2, false, 0.0f, true, true},
         // 10: Machine Gun (MGun)
-        {"Machine Gun", WeaponType::Ballistic, 1.0f, 0.00f, 0.3f, 300.0f, 0, 60, 120, 175, 200, 0.25f, 1, 5, 1, true, 0.0f, false, false},
+        {"Machine Gun", WeaponType::Ballistic, 1.0f, 0.00f, 0.315f, 300.0f, 0, 60, 120, 175, 200, 0.25f, 1, 5, 1, true, 0.0f, false, false},
         // 11: Gauss Rifle (GAUSS)
-        {"Gauss Rifle", WeaponType::Ballistic, 18.0f, 0.50f, 3.5f, 280.0f, 0, 600, 1200, 1820, 8, 12.0f, 6, 7, 1, false, 0.0f, false, false},
+        {"Gauss Rifle", WeaponType::Ballistic, 18.0f, 0.50f, 3.569f, 280.0f, 0, 600, 1200, 1820, 8, 12.0f, 6, 11, 1, false, 0.0f, false, false},
         // 12: LB 2-X AC (xAC2)
-        {"LB 2-X AC", WeaponType::Ballistic, 3.0f, 0.50f, 1.8f, 240.0f, 0, 270, 540, 800, 45, 5.0f, 3, 5, 2, true, 0.0f, false, false},
+        {"LB 2-X AC", WeaponType::Ballistic, 3.0f, 0.50f, 1.829f, 240.0f, 0, 270, 540, 800, 45, 5.0f, 3, 11, 1, true, 0.0f, false, false},
         // 13: LB 5-X AC (xAC5)
-        {"LB 5-X AC", WeaponType::Ballistic, 7.5f, 0.50f, 1.6f, 240.0f, 0, 230, 460, 700, 20, 7.0f, 4, 5, 5, true, 0.0f, false, false},
+        {"LB 5-X AC", WeaponType::Ballistic, 7.5f, 0.50f, 1.597f, 240.0f, 0, 230, 460, 700, 20, 7.0f, 4, 11, 1, true, 0.0f, false, false},
         // 14: LB 10-X AC (xAC10)
-        {"LB 10-X AC", WeaponType::Ballistic, 15.0f, 1.00f, 1.4f, 240.0f, 0, 200, 400, 600, 10, 10.0f, 5, 5, 10, true, 0.0f, false, false},
+        {"LB 10-X AC", WeaponType::Ballistic, 15.0f, 1.00f, 1.365f, 240.0f, 0, 200, 400, 600, 10, 10.0f, 5, 11, 1, true, 0.0f, false, false},
         // 15: LB 20-X AC (xAC20)
-        {"LB 20-X AC", WeaponType::Ballistic, 30.0f, 3.00f, 1.0f, 240.0f, 0, 150, 300, 450, 5, 12.0f, 9, 5, 20, true, 0.0f, false, false},
+        {"LB 20-X AC", WeaponType::Ballistic, 30.0f, 3.00f, 1.028f, 240.0f, 0, 150, 300, 450, 5, 12.0f, 9, 11, 1, true, 0.0f, false, false},
         // 16: Ultra AC/2 (uAC2)
-        {"Ultra AC/2", WeaponType::Ballistic, 3.0f, 0.50f, 1.7f, 220.0f, 0, 230, 460, 700, 45, 5.0f, 2, 5, 2, true, 0.0f, false, false},
+        {"Ultra AC/2", WeaponType::Ballistic, 3.0f, 0.50f, 1.746f, 220.0f, 0, 230, 460, 700, 45, 5.0f, 2, 11, 1, true, 0.0f, false, false},
         // 17: Ultra AC/5 (uAC5)
-        {"Ultra AC/5", WeaponType::Ballistic, 7.5f, 0.50f, 1.5f, 220.0f, 0, 200, 400, 600, 20, 7.0f, 3, 5, 2, true, 0.0f, false, false},
+        {"Ultra AC/5", WeaponType::Ballistic, 7.5f, 0.50f, 1.497f, 220.0f, 0, 200, 400, 600, 20, 7.0f, 3, 11, 1, true, 0.0f, false, false},
         // 18: Ultra AC/10 (uAC10)
-        {"Ultra AC/10", WeaponType::Ballistic, 15.0f, 1.50f, 1.25f, 220.0f, 0, 170, 340, 500, 10, 10.0f, 4, 5, 2, true, 0.0f, false, false},
+        {"Ultra AC/10", WeaponType::Ballistic, 15.0f, 1.50f, 1.249f, 220.0f, 0, 170, 340, 500, 10, 10.0f, 4, 11, 1, true, 0.0f, false, false},
         // 19: Ultra AC/20 (uAC20)
-        {"Ultra AC/20", WeaponType::Ballistic, 30.0f, 3.50f, 1.0f, 220.0f, 0, 130, 260, 400, 5, 12.0f, 8, 5, 2, true, 0.0f, false, false},
+        {"Ultra AC/20", WeaponType::Ballistic, 30.0f, 3.50f, 1.000f, 220.0f, 0, 130, 260, 400, 5, 12.0f, 8, 11, 1, true, 0.0f, false, false},
         // 20: Flamer (FLAMER)
-        {"Flamer", WeaponType::Energy, 20.0f, 12.00f, 1.0f, 80.0f, 10, 270, 540, 800, 8, 0.5f, 1, 2, 1, false, 0.5f, false, false},
+        {"Flamer", WeaponType::Energy, 20.0f, 12.00f, 1.000f, 80.0f, 10, 270, 540, 800, 8, 0.5f, 1, -1, 1, false, 1.000f, false, false},
         // 21: PPC (PPC / ER PPC)
         {"PPC", WeaponType::Energy, 17.0f, 12.50f, 3.5f, 70.0f, 0, 400, 800, 1200, 0, 6.0f, 2, 6, 1, false, 0.0f, false, false},
         // 22: Large Laser (LLASER / ER Large Laser)
-        {"Large Laser", WeaponType::Energy, 8.0f, 6.00f, 2.0f, 280.0f, 0, 340, 680, 1019, 0, 4.0f, 1, 0, 1, false, 0.5f, false, false},
+        {"Large Laser", WeaponType::Energy, 8.0f, 6.00f, 2.000f, 280.0f, 0, 340, 680, 1019, 0, 4.0f, 1, 0, 1, false, 0.331f, false, false},
         // 23: Medium Laser (MLASER / ER Medium Laser)
-        {"Medium Laser", WeaponType::Energy, 5.0f, 2.50f, 1.0f, 280.0f, 0, 170, 340, 509, 0, 1.0f, 1, 1, 1, false, 0.35f, false, false},
+        {"Medium Laser", WeaponType::Energy, 5.0f, 2.50f, 1.000f, 280.0f, 0, 170, 340, 509, 0, 1.0f, 1, 1, 1, false, 0.331f, false, false},
         // 24: Small Laser (SLASER / ER Small Laser)
-        {"Small Laser", WeaponType::Energy, 3.0f, 1.00f, 0.5f, 280.0f, 0, 85, 170, 254, 0, 0.5f, 1, 2, 1, false, 0.2f, false, false},
+        {"Small Laser", WeaponType::Energy, 3.0f, 1.00f, 0.497f, 280.0f, 0, 85, 170, 254, 0, 0.5f, 1, 2, 1, false, 0.331f, false, false},
         // 25: Large Pulse Laser (LPLAS)
-        {"Large Pulse Laser", WeaponType::Energy, 4.0f, 3.50f, 1.6f, 280.0f, 0, 270, 540, 815, 0, 6.0f, 2, 0, 2, false, 0.4f, false, false},
+        {"Large Pulse Laser", WeaponType::Energy, 4.0f, 3.50f, 1.597f, 280.0f, 0, 270, 540, 815, 0, 6.0f, 2, 0, 2, false, 0.331f, false, false},
         // 26: Medium Pulse Laser (MPLAS)
-        {"Medium Pulse Laser", WeaponType::Energy, 2.0f, 1.50f, 0.8f, 280.0f, 0, 135, 270, 407, 0, 2.0f, 1, 1, 2, false, 0.25f, false, false},
+        {"Medium Pulse Laser", WeaponType::Energy, 2.0f, 1.50f, 0.796f, 280.0f, 0, 135, 270, 407, 0, 2.0f, 1, 1, 2, false, 0.061f, false, false},
         // 27: Small Pulse Laser (SPLAS)
-        {"Small Pulse Laser", WeaponType::Energy, 1.0f, 0.50f, 0.4f, 280.0f, 0, 70, 140, 203, 0, 1.0f, 1, 2, 2, false, 0.15f, false, false},
+        {"Small Pulse Laser", WeaponType::Energy, 1.0f, 0.50f, 0.398f, 280.0f, 0, 70, 140, 203, 0, 1.0f, 1, 2, 2, false, 0.061f, false, false},
         // 28: Narc (NARC)
-        {"Narc", WeaponType::Missile, 0.0f, 4.00f, 8.0f, 80.0f, 0, 670, 1340, 2000, 0, 2.0f, 1, 3, 1, false, 0.0f, true, false},
+        {"Narc", WeaponType::Missile, 0.0f, 4.00f, 8.000f, 80.0f, 0, 670, 1340, 2000, 0, 2.0f, 1, 8, 1, false, 0.0f, true, false},
         // 29: AMS (AMS)
-        {"AMS", WeaponType::Ballistic, 1.0f, 0.00f, 1.5f, 600.0f, 0, 30, 60, 100, 24, 0.5f, 1, 5, 1, false, 0.0f, false, false},
+        {"AMS", WeaponType::Ballistic, 1.0f, 0.00f, 1.497f, 600.0f, 0, 30, 60, 100, 24, 0.5f, 1, 5, 1, false, 0.0f, false, false},
         // 30: Nuclear Device (NUKE)
-        {"Nuclear Device", WeaponType::Ballistic, 100.0f, 0.00f, 30.0f, 0.0f, 0, 670, 1340, 2000, 1, 0.0f, 1, 5, 1, false, 0.0f, false, false},
+        {"Nuclear Device", WeaponType::Ballistic, 100.0f, 0.00f, 30.0f, 0.0f, 0, 670, 1340, 2000, 1, 0.0f, 1, 22, 1, false, 0.0f, false, false},
     };
     return catalog;
 }

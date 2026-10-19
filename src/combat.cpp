@@ -78,8 +78,14 @@ void step_combat_projectile(
         return;
     }
 
-    // Beam weapons (lasers) sustain their beam contact
-    if (proj.beam_duration > 0.0f) {
+    // Beam weapons (lasers, flamer) sustain their beam contact
+    const bool is_beam = (
+        proj.visual_type == ProjectileVisualType::Flamer ||
+        proj.visual_type == ProjectileVisualType::LargeLaser ||
+        proj.visual_type == ProjectileVisualType::MediumLaser ||
+        proj.visual_type == ProjectileVisualType::SmallLaser
+    );
+    if (is_beam && proj.beam_duration > 0.0f) {
         proj.beam_timer += dt;
         if (proj.beam_timer >= proj.beam_duration) {
             proj.active = false;

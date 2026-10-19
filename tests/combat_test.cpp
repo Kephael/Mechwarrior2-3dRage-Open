@@ -24,7 +24,7 @@ void test_weapon_catalog_fidelity() {
     // 1. LRM 20 (id 0)
     const auto* lrm20 = mech2::find_weapon_by_id(0);
     assert(lrm20 != nullptr);
-    assert(lrm20->visual_type == 4); // Lrm
+    assert(lrm20->visual_type == 3); // Missile
     assert(lrm20->volley_count == 20);
     assert(lrm20->is_guided);
     assert(!lrm20->requires_lock);
@@ -33,7 +33,7 @@ void test_weapon_catalog_fidelity() {
     // 2. Streak SRM 6 (id 7)
     const auto* ssrm6 = mech2::find_weapon_by_id(7);
     assert(ssrm6 != nullptr);
-    assert(ssrm6->visual_type == 3); // Srm
+    assert(ssrm6->visual_type == 3); // Missile
     assert(ssrm6->volley_count == 6);
     assert(ssrm6->is_guided);
     assert(ssrm6->requires_lock);
@@ -42,7 +42,7 @@ void test_weapon_catalog_fidelity() {
     // 3. Medium Laser (id 23) & Large Pulse Laser (id 25)
     const auto* mlas = mech2::find_weapon_by_id(23);
     assert(mlas != nullptr);
-    assert(mlas->visual_type == 1); // MediumBeam
+    assert(mlas->visual_type == 1); // MediumLaser
     assert(mlas->volley_count == 1);
     assert(mlas->beam_duration > 0.0f);
     assert(!mlas->is_guided);
@@ -50,26 +50,27 @@ void test_weapon_catalog_fidelity() {
 
     const auto* lpulse = mech2::find_weapon_by_id(25);
     assert(lpulse != nullptr);
-    assert(lpulse->visual_type == 0); // LargeBeam
+    assert(lpulse->visual_type == 0); // LargeLaser
     assert(lpulse->volley_count == 2);
     assert(lpulse->beam_duration > 0.0f);
 
     // 4. Ultra AC/20 (id 19) & LB 10-X AC (id 14)
     const auto* uac20 = mech2::find_weapon_by_id(19);
     assert(uac20 != nullptr);
-    assert(uac20->visual_type == 5); // Slug
+    assert(uac20->visual_type == 11); // Ballistic
+    assert(uac20->volley_count == 1);
     assert(uac20->gravity_affected);
 
     const auto* lbx10 = mech2::find_weapon_by_id(14);
     assert(lbx10 != nullptr);
-    assert(lbx10->visual_type == 5); // Slug
-    assert(lbx10->volley_count == 10);
+    assert(lbx10->visual_type == 11); // Ballistic
+    assert(lbx10->volley_count == 1);
     assert(lbx10->gravity_affected);
 
     // 5. Gauss Rifle (id 11) & Clan ER PPC (id 21)
     const auto* gauss = mech2::find_weapon_by_id(11);
     assert(gauss != nullptr);
-    assert(gauss->visual_type == 7); // Gauss
+    assert(gauss->visual_type == 11); // Ballistic
     assert(!gauss->gravity_affected);
 
     const auto* erppc = mech2::find_weapon_by_id(21);
@@ -92,7 +93,7 @@ void test_salvo_spawning_and_cluster_spread() {
     auto salvo_las = mech2::spawn_weapon_salvo(
         *mlas, hp_las, -1, {0.0f, 10.0f, 0.0f}, 0.0f, 0.0f, no_target, rng);
     assert(salvo_las.size() == 1);
-    assert(salvo_las[0].visual_type == mech2::ProjectileVisualType::MediumBeam);
+    assert(salvo_las[0].visual_type == mech2::ProjectileVisualType::MediumLaser);
     assert(salvo_las[0].damage == mlas->damage);
     assert(approx_eq(salvo_las[0].velocity.z, mlas->velocity));
     assert(approx_eq(salvo_las[0].position.x, 0.0f));
@@ -110,7 +111,7 @@ void test_salvo_spawning_and_cluster_spread() {
     bool has_spread_x = false;
     bool has_spread_y = false;
     for (const auto& proj : salvo_lrm) {
-        assert(proj.visual_type == mech2::ProjectileVisualType::Lrm);
+        assert(proj.visual_type == mech2::ProjectileVisualType::Missile);
         assert(proj.damage == lrm20->damage);
         // Cluster spread offset is bounded in [-1.0m, +1.0m]
         assert(std::fabs(proj.position.x) <= 1.01f);
@@ -121,16 +122,15 @@ void test_salvo_spawning_and_cluster_spread() {
     assert(has_spread_x);
     assert(has_spread_y);
 
-    // LB 10-X AC pellet damage splitting (id 14)
+    // LB 10-X AC (id 14) single shot ballistic slug in baseline catalog
     const auto* lbx10 = mech2::find_weapon_by_id(14);
     assert(lbx10 != nullptr);
     mech2::WeaponHardpoint hp_lbx{14, 5, 20, 1};
     auto salvo_lbx = mech2::spawn_weapon_salvo(
         *lbx10, hp_lbx, -1, {0.0f, 10.0f, 0.0f}, 0.0f, 0.0f, no_target, rng);
-    assert(salvo_lbx.size() == 10);
-    for (const auto& pellet : salvo_lbx) {
-        assert(approx_eq(pellet.damage, lbx10->damage / 10.0f));
-    }
+    assert(salvo_lbx.size() == 1);
+    assert(approx_eq(salvo_lbx[0].damage, lbx10->damage));
+    assert(salvo_lbx[0].visual_type == mech2::ProjectileVisualType::Ballistic);
 
     // Streak SRM requires lock (id 7)
     const auto* ssrm6 = mech2::find_weapon_by_id(7);

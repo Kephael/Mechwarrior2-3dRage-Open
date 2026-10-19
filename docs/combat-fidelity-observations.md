@@ -15,19 +15,28 @@ These findings define Milestone 5 ("Combat Fidelity"), ensuring complete parity 
 
 ## 2. Master Weapon Catalog Decoding (`FUN_10041510` & `0x1018e9b8`)
 
-In `MW2.DLL`, the master weapon table is stored at static address `0x1018e9b8` and indexed by weapon catalog ID (0..30). Each entry is 88 bytes (`0x58` bytes) long.
+In `MW2.DLL`, the master weapon table is stored at static address `0x1018e9b8` and indexed by weapon catalog ID (0..30). Each entry is exactly 88 bytes (`0x58` bytes) long.
 
-Key fields extracted from `FUN_10041510` and `FUN_10042490`:
-- **`visual_type` (`offset +0x24`, uint16)**:
-  - `0`: Missile (`0` = LRM, `1` = SRM / Streak SRM)
-  - `2`: Ballistic projectile (Autocannon shell)
-  - `3`: Machine gun tracer
-  - `4`: Energy beam (Standard Laser)
-  - `5`: Pulse laser beam
+Exact byte-level layout decoded across all 31 weapons:
+- **`offset +0x04` (`int32_t visual_type`)**:
+  - `-1` (`0xFFFFFFFF`): Flamer stream
+  - `0`: Large Laser / Large Pulse Laser
+  - `1`: Medium Laser / Medium Pulse Laser
+  - `2`: Small Laser / Small Pulse Laser
+  - `3`: Guided/Unguided Missiles (LRM, SRM, Streak SRM)
+  - `5`: Machine Gun tracer, AMS
   - `6`: Particle Projection Cannon (PPC bolt)
-  - `7`: Flamer cone
-- **`volley_count` (`offset +0x28`, uint16)**:
-  - Number of individual projectiles or sub-bursts spawned per trigger pull:
+  - `8`: Narc beacon missile
+  - `11`: Autocannon shell / Gauss rifle slug
+  - `22`: Nuclear warhead
+- **`offset +0x10` (`int32_t gravity_affected`)**:
+  - `1`: Affected by planetary vertical gravity (Machine Gun, Standard ACs, LB-X ACs, Ultra ACs, AMS, Lasers).
+  - `0`: Unaffected by gravity (Missiles, PPC, Gauss rifle, Flamer).
+- **`offset +0x18` (`int32_t is_guided`)**:
+  - `1`: Guided missile tracking (LRM 5/10/15/20, Streak SRM 2/4/6, Narc).
+  - `0`: Unguided projectile (SRMs, Ballistics, Energy).
+- **`offset +0x1c` (`int32_t volley_count`)**:
+  - Number of individual sub-projectiles spawned per trigger pull:
     - LRM 20: 20
     - LRM 15: 15
     - LRM 10: 10
@@ -35,24 +44,29 @@ Key fields extracted from `FUN_10041510` and `FUN_10042490`:
     - SRM 6 / Streak SRM 6: 6
     - SRM 4 / Streak SRM 4: 4
     - SRM 2 / Streak SRM 2: 2
-    - Ultra Autocannons (UAC/2, UAC/5, UAC/10, UAC/20): 2
-    - LB-X Autocannons (LB 2-X, LB 5-X, LB 10-X, LB 20-X): 2..5 cluster pellets
-    - Pulse Lasers: 2..4 pulse bursts
-    - Single-shot weapons (PPC, Standard Lasers, Standard ACs, Gauss Rifle): 1
-- **`gravity_affected` (`offset +0x2A`, uint16)**:
-  - `1`: Affected by planetary vertical gravity (Machine Gun, Standard ACs, LB-X ACs, Ultra ACs).
-  - `0`: Unaffected by gravity (Energy beams, PPC, Gauss rifle, Guided/Unguided Missiles).
-- **`beam_duration` (`offset +0x2C`, float)**:
-  - Duration of continuous beam or burst delivery:
-    - Small Laser: 0.20s
-    - Medium Laser: 0.35s
-    - Large Laser: 0.50s
-    - Small Pulse Laser: 0.15s
-    - Medium Pulse Laser: 0.25s
-    - Large Pulse Laser: 0.35s
-- **`is_guided` & `requires_lock` (`offset +0x34`, uint16)**:
-  - Guided missiles: LRM 5/10/15/20 and Streak SRM 2/4/6 have `is_guided = true`.
-  - Lock required to fire: Streak SRM 2/4/6 have `requires_lock = true`. They cannot be launched without an active target lock.
+    - Pulse Lasers (LPLAS, MPLAS, SPLAS): 2
+    - Autocannons, Gauss Rifle, PPC, Standard Lasers, Flamer, MGun: 1
+- **`offset +0x28` (`int32_t requires_lock`)**:
+  - `1`: Lock required to fire (Streak SRM 2/4/6, Narc, AMS, Machine Gun auto-aim). Streak SRMs cannot launch without an active target lock.
+  - `0`: Can fire without target lock (LRMs, SRMs, Lasers, ACs, PPC).
+- **`offset +0x2c` (`int32_t projectile_speed`)**:
+  - Nominal velocity: 100 (LRMs), 70 (SRMs), 280 (Gauss, Lasers), 300 (MGun), 240 (LB-X), 220 (Ultra ACs). Scaled by planetary scale factor at `0x1017ede0` (`PLNT` chunk).
+- **`offset +0x30` (`float damage`)**:
+  - 2.0 (LRMs), 3.0 (SRMs), 18.0 (Gauss), 5.0 (MLaser), 8.0 (LLaser), 3.0 (SLaser), 15.0 (LB 10-X), etc.
+- **`offset +0x34` (`float heat`)**:
+  - 0.60 (LRM20), 1.34 (SRM6), 0.50 (Gauss), 2.50 (MLaser), 6.00 (LLaser), 12.50 (PPC), etc.
+- **`offset +0x3c` (`int32_t min_range`)**:
+  - Minimum armed range in internal units (100 units = 1 meter): 7,500 units (75m) for LRM20.
+- **`offset +0x40` (`int32_t max_range`)**:
+  - Maximum effective range in internal units: 100,100 units (1,001m) for LRM20, 182,000 units (1,820m) for Gauss, 50,960 units (510m) for MLaser.
+- **`offset +0x44` (`int32_t recycle_ticks`)**:
+  - Recycle duration in 181 Hz ticks (`u68`).
+- **`offset +0x48` (`int32_t burst_interval_ticks`)**:
+  - Inter-shot interval in 181 Hz ticks (`u72`): 11 ticks (0.061s) for LRM salvo streaming and pulse lasers; 60 ticks (0.331s) for sustained laser beams; 181 ticks (1.0s) for Flamer.
+- **`offset +0x4c` (`int32_t cooldown_ticks`)**:
+  - Cooldown time in 181 Hz ticks (`u76`): 905 ticks (5.0s) for LRM20/15/10/5, 543 ticks (3.0s) for SRM6/4/2, 181 ticks (1.0s) for MLaser, 362 ticks (2.0s) for LLaser, 90 ticks (0.5s) for SLaser.
+- **`offset +0x50..+0x58` (`char name[8]`)**:
+  - 8-byte ASCII weapon tag (`"LRM20\0\0"`, `"SRM6\0\0\0"`, `"GAUSS\0\0\0"`, `"MLASER\0\0"`, etc.).
 
 ---
 

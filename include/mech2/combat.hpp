@@ -22,14 +22,16 @@ namespace mech2 {
 // ============================================================================
 
 enum class ProjectileVisualType : std::int32_t {
-    LargeBeam  = 0, // Heavy energy beam (Large Laser, Large Pulse)
-    MediumBeam = 1, // Medium energy beam (Medium Laser, Medium Pulse)
-    SmallBeam  = 2, // Light beam / flamer (Small Laser, Small Pulse, Flamer)
-    Srm        = 3, // Short-range missile (SRM, SSRM, Narc)
-    Lrm        = 4, // Long-range missile (LRM)
-    Slug       = 5, // Ballistic slug / pellet (Autocannons, Machine Gun)
-    Ppc        = 6, // Particle Projection Cannon blue-white bolt
-    Gauss      = 7  // High-velocity hyper-dense Gauss slug
+    Flamer      = -1, // 0xFFFFFFFF: Flamer stream
+    LargeLaser  = 0,  // Large Laser / Large Pulse Laser
+    MediumLaser = 1,  // Medium Laser / Medium Pulse Laser
+    SmallLaser  = 2,  // Small Laser / Small Pulse Laser
+    Missile     = 3,  // Guided/Unguided Missiles (LRM, SRM, Streak SRM)
+    MachineGun  = 5,  // Machine Gun tracers, AMS
+    Ppc         = 6,  // Particle Projection Cannon bolt
+    Narc        = 8,  // Narc beacon missile
+    Ballistic   = 11, // Autocannon shells, Gauss rifle slug
+    Nuclear     = 22  // Nuclear warhead
 };
 
 // ============================================================================
@@ -73,7 +75,7 @@ struct CombatProjectile {
     std::int32_t shooter_id{-1}; // -1 = player, >= 0 = NPC unit ID
     TargetCategory target_category{TargetCategory::None};
     std::int32_t target_id{-1};
-    ProjectileVisualType visual_type{ProjectileVisualType::SmallBeam};
+    ProjectileVisualType visual_type{ProjectileVisualType::SmallLaser};
     math::Vec3 position{};
     math::Vec3 velocity{};
     math::Vec3 acceleration{};

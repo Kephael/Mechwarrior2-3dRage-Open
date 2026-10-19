@@ -20,6 +20,34 @@ inline float dot(const math::Vec3& a, const math::Vec3& b) noexcept {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+// Hardpoint local offsets by zone (Head=0, CT=1, LT=2, RT=3, LA=4, RA=5, LL=6, RL=7)
+// Derived from 3DI hardpoint mount geometry and FUN_10042130
+math::Vec3 compute_hardpoint_muzzle_pos(
+    const math::Vec3& mech_pos,
+    float total_yaw_deg,
+    std::uint8_t location) noexcept {
+    math::Vec3 local{0.0f, 10.0f, 0.0f};
+    switch (location) {
+        case 0: local = {0.0f, 10.0f, 0.0f}; break; // Head / Cockpit
+        case 1: local = {0.0f, 7.5f, 0.5f}; break;  // Center Torso
+        case 2: local = {-1.5f, 8.5f, 0.5f}; break; // Left Torso
+        case 3: local = {1.5f, 8.5f, 0.5f}; break;  // Right Torso
+        case 4: local = {-2.8f, 6.5f, 1.0f}; break; // Left Arm
+        case 5: local = {2.8f, 6.5f, 1.0f}; break;  // Right Arm
+        case 6: local = {-1.0f, 3.5f, 0.0f}; break; // Left Leg
+        case 7: local = {1.0f, 3.5f, 0.0f}; break;  // Right Leg
+        default: local = {0.0f, 10.0f, 0.0f}; break;
+    }
+    const float yaw_rad = total_yaw_deg * kDegToRad;
+    const float cos_y = std::cos(yaw_rad);
+    const float sin_y = std::sin(yaw_rad);
+    return {
+        mech_pos.x + local.x * cos_y + local.z * sin_y,
+        mech_pos.y + local.y,
+        mech_pos.z - local.x * sin_y + local.z * cos_y
+    };
+}
+
 } // namespace
 
 Simulation::Simulation()
@@ -250,7 +278,11 @@ void Simulation::fire_weapons(int group) {
         state_.current_heat += def->heat;
         state_.weapon_cooldowns[i] = def->recycle_time;
 
-        const math::Vec3 muzzle_pos{state_.pos_x, state_.pos_y + 10.0f, state_.pos_z};
+        const math::Vec3 muzzle_pos = compute_hardpoint_muzzle_pos(
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            total_yaw_deg,
+            hp.location
+        );
         auto salvo = spawn_weapon_salvo(
             *def,
             hp,
