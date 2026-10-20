@@ -223,6 +223,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   `Simulation::dispatch_command` (`FUN_10036440`). AMY_SCN1 succeeds and exits once both
   stars are destroyed (`native_ai_test`); a stationary player's death exits headless
   (`play_runtime_test.py`).
+- [x] HUD message bars (`FUN_10002b20`/`FUN_10002cf0`): the two `FUN_10002c00` slots draw
+  at the top and bottom edges over shape `0x4f`, carrying the CTRL-Q prompts, chat and
+  every text-only radio, order and mission report (`FUN_10030230`).
 - Complete briefing, spawning, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
 - Navpoint progression and mission scripting hooks in `BWD` chunks not yet interpreted.
 - Exit: Amy and Proving Grounds missions playable start to finish.

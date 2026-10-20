@@ -235,8 +235,25 @@ The flow is ported in `native_net_frame`, which returns requests the caller appl
   Font is at least 1.
 - `FUN_10002cf0` frees a slot at its expiry and otherwise draws font
   `DAT_101791e4 + font` over shape `+6`.
-- `NativeHudText` ports the selection and expiry. The drawing is not ported. The loopback
-  viewer shows the active texts in the window title instead.
+- `FUN_10002b20` (once per mission, `0x100024de`) lays the slots out. Each slot's surface
+  starts as the full window (`.data` 0..0x10000 fractions, extent width-1 x height-1).
+  `FUN_10006d30` sizes it about its centre to the bounds of shape `0x4f + DAT_101791e4`
+  (`FUN_1005e297`, `FUN_10006c30`), then it is moved to x 0: slot 0 to the top edge, slot 1
+  down by its top (the bottom edge). The text x is `0x28f`/65536 of the band width
+  (`FUN_10006980`); y is `(band height + 1 - font height) / 2`
+  (`ev_96adc47ac8efd99fb1977f55184c607e7e9c3480b9b1b802eca189a8c4dfa542`).
+- `FUN_10002cf0` runs after the overlays (`FUN_100631d0`) on every SimMain pass
+  (`0x100098e9`, `0x100099b6`). It draws the shape at the band origin, then the text in
+  font `DAT_101791e4 + font` through the `0x10179520` map, whose glyph-14 color
+  (`0x1017953c`) is whatever the last HUD or overlay text set that frame
+  (`ev_bf47c984c0289aae0094a8b9641a0325937f5368ee5e47d06990efce1d330419`).
+- The message queue's text-only start (`FUN_10030230`, `0x10030372`/`0x1003039e`) calls
+  `FUN_10002c00(text, 0, 0x712, 0x32)`, so radio, order and mission reports share the slots
+  with the CTRL-Q prompts and chat.
+- `NativeHudText` ports the selection and expiry, `draw_native_hud_text` the drawing,
+  and `Simulation` installs each shown queue message. The canvas starts each frame with
+  color 14 (the identity map) and then keeps its last text color; a frame without other
+  text therefore uses 14 rather than the previous frame's color.
 
 ## Port status and approximations
 

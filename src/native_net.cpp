@@ -119,6 +119,59 @@ bool NativeHudText::show(std::string_view text, std::int32_t font, std::int32_t 
     return true;
 }
 
+namespace {
+// FUN_10006790 / FUN_10006980 / FUN_10006c30: 16.16 product rounded on bit 15.
+std::int32_t round16(std::int64_t product) noexcept {
+    return static_cast<std::int32_t>((product >> 16) + ((product >> 15) & 1));
+}
+} // namespace
+
+std::array<NativeHudTextBand, 2> native_hud_text_bands(std::int32_t width, std::int32_t height,
+    std::uint32_t bounds, std::int32_t font_height) noexcept {
+    std::array<NativeHudTextBand, 2> out{};
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        // FUN_10006790 of the .data rectangle (0, 0, 0x10000, 0x10000).
+        NativeHudRect r{0, 0, width - 1, height - 1};
+        // FUN_10006d30: the shape's size as fractions of the surface extent.
+        const auto xmax = static_cast<std::int32_t>(bounds) >> 16;
+        const std::int64_t wf = (static_cast<std::int64_t>(xmax) << 16) / (r.x1 - r.x0 + 1);
+        const std::int64_t hf = (static_cast<std::int64_t>(bounds & 0xffffu) << 16) / (r.y1 - r.y0 + 1);
+        // FUN_10006c30: scale about the centre.
+        const std::int32_t cx = ((r.x1 - r.x0 + 1) >> 1) + r.x0, cy = ((r.y1 - r.y0 + 1) >> 1) + r.y0;
+        NativeHudRect b{round16(static_cast<std::int64_t>(r.x0 - cx) * wf) + cx,
+                        round16(static_cast<std::int64_t>(r.y0 - cy) * hf) + cy,
+                        round16(static_cast<std::int64_t>(r.x1 - cx) * wf) + cx,
+                        round16(static_cast<std::int64_t>(r.y1 - cy) * hf) + cy};
+        // FUN_10002b20: x0 to 0; slot 0 moves up by y0, slot 1 down by y0.
+        const auto x0 = b.x0;
+        b.x0 = 0;
+        const auto dy = b.y0 * (i == 0 ? -1 : 1);
+        b.y0 += dy;
+        b.x1 -= x0;
+        b.y1 += dy;
+        auto& band = out[i];
+        band.band = b;
+        band.x = round16(static_cast<std::int64_t>(b.x1 - b.x0) * 0x28f); // Slot +0x04 (.data 0x28f)
+        band.y = ((b.y1 - b.y0) + 1 - font_height) / 2;
+    }
+    return out;
+}
+
+void draw_native_hud_text(const NativeHudText& text, const NativeHudLayout& layout, NativeHudCanvas& canvas,
+    std::int64_t now, std::uint8_t color) {
+    const auto shape = kNativeHudTextShape + layout.resolution;
+    const auto bounds = canvas.shape_bounds(shape);
+    if (!bounds) return; // FUN_10024640 found no shape: FUN_10002cf0 draws nothing.
+    const auto bands = native_hud_text_bands(layout.width, layout.height, *bounds, canvas.font_height());
+    for (std::size_t i = 0; i < text.slots.size(); ++i) {
+        const auto& slot = text.slots[i];
+        if (!slot.active || now >= slot.expires) continue;
+        const auto& b = bands[i];
+        canvas.shape(shape, b.band.x0, b.band.y0, b.band);
+        canvas.text(b.band.x0 + b.x, b.band.y0 + b.y, slot.text, color, b.band);
+    }
+}
+
 void NativeHudText::update(std::int64_t now) noexcept {
     for (auto& s : slots)
         if (s.active && now >= s.expires) s.active = false;

@@ -307,6 +307,8 @@ private:
     NativeNetFlow net_flow_;
     NativeNetScore net_score_;
     NativeHudText hud_text_;
+    std::size_t shown_messages_{}; // NativeMessageQueue history entries already sent to FUN_10002c00.
+    void show_message_text(); // FUN_10030230 text-only: FUN_10002c00(text, 0, 0x712, 0x32).
     std::array<NativeHudInput::Mech, 8> net_mechs_{};
     std::int32_t net_mech_count_{};
     std::int32_t net_role_{};

@@ -419,6 +419,7 @@ public:
     void shape(std::int32_t id,std::int32_t x,std::int32_t y,const NativeHudRect& clip,std::int32_t recolor6) override {
         if(const auto* s=find(id))draw(*s,x,y,clip,recolor6);
     }
+    [[nodiscard]] std::uint8_t text_color() const noexcept {return text_color_;}
     void draw(const VfxShape& shape,std::int32_t x,std::int32_t y,const NativeHudRect& clip,std::int32_t recolor6) {
         const auto* s=&shape;
         const int ox=x+s->xmin,oy=y+s->ymin;
@@ -431,6 +432,7 @@ public:
         }
     }
     void text(std::int32_t x,std::int32_t y,std::string_view text,std::uint8_t color,const NativeHudRect& clip) override {
+        text_color_=color; // 0x1017953c keeps the last text color.
         if(!font_)return;
         for(const unsigned char ch:text){
             if(ch>=font_->glyphs.size())continue;
@@ -808,11 +810,14 @@ private:
     bool hide_player_{true}; // FUN_10026490 drops the player model only in camera mode 0.
     const CockpitRenderOptions& render_options_;
     const VfxFont* font_{};
+    std::uint8_t text_color_{14}; // 0x10179520 is the identity map until a text color is set.
 };
 } // namespace
 
 void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const CockpitRenderOptions& options,const Palette* palette,const Scene* world,const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet) {
-    if(!options.enable_hud&&!options.overlays)return;
+    const bool hud_text=std::any_of(sim.hud_text().slots.begin(),sim.hud_text().slots.end(),
+        [](const NativeHudTextSlot& slot){return slot.active;});
+    if(!options.enable_hud&&!options.overlays&&!hud_text)return;
     Palette fallback;
     for(std::size_t i=0;i<fallback.colors.size();++i){
         const auto v=static_cast<std::uint8_t>(i);
@@ -831,6 +836,7 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     if(options.enable_hud)draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
     // FUN_100631d0 runs after the main view and FUN_10018c70; DAT_10178af0 is this frame's glitch shrink.
     if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,fb.width(),fb.height(),layout.variant);
+    draw_native_hud_text(sim.hud_text(),layout,canvas,sim.simulation_ticks(),canvas.text_color()); // FUN_10002cf0
 }
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());

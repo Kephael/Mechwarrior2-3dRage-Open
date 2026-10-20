@@ -37,6 +37,23 @@ void test_config() {
     check(cfg.regenerate() && !cfg.team_play() && cfg.bytes[0x10] == 0, "regenerate byte 8, zero padding");
 }
 
+void test_text_bands() {
+    // 640x480, a 640x16 band shape, a 7-pixel font. Surface (0, 0, 639, 479); fractions
+    // w = (640 << 16) / 640 = 65536, h = (16 << 16) / 480 = 2184; centre (320, 240).
+    // y0 = round16(-240 * 2184) + 240 = -8 + 240, y1 = round16(239 * 2184) + 240 = 8 + 240.
+    const auto bands = native_hud_text_bands(640, 480, (640u << 16) | 16u, 7);
+    check(bands[0].band == NativeHudRect{0, 0, 639, 16}, "slot 0 moves to the top edge");
+    check(bands[1].band == NativeHudRect{0, 464, 639, 480}, "slot 1 moves down by y0");
+    // x = round16(639 * 0x28f) = 6; y = (16 + 1 - 7) / 2 = 5.
+    check(bands[0].x == 6 && bands[0].y == 5 && bands[1].x == 6 && bands[1].y == 5, "text origin");
+    NativeHudText text;
+    check(text.show("one", 0, 0x712, 0x32, 0) && text.slots[0].font == 1, "font 0 becomes 1");
+    check(text.show("two", 0, 0x712, 0x32, 0) && text.slots[1].active, "the second slot fills");
+    check(!text.show("low", 0, 0x712, 0x31, 0), "lower priority than every slot is rejected");
+    check(text.show("prompt", 1, 0x1536, 100, 1) && text.slots[0].text == "prompt",
+          "a higher priority replaces the earlier lowest slot");
+}
+
 void test_shift() {
     check(native_shift_char('a') == 'A' && native_shift_char('z') == 'Z', "toupper");
     check(native_shift_char('1') == '!' && native_shift_char('0') == ')' && native_shift_char('9') == '(', "digits");
@@ -439,6 +456,7 @@ void test_simulation() {
 
 int main() {
     test_config();
+    test_text_bands();
     test_shift();
     test_editor();
     test_text_slots();

@@ -921,7 +921,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (map) keymap = InputMap::parse_gamekey_map(std::string((std::istreambuf_iterator<char>(map)),
             std::istreambuf_iterator<char>()));
     }
-    std::string hud_title;
     // DAT_101824dc for positional sounds: the EYEO eye and the torso yaw; DAT_10182988 is 1
     // in this internal cockpit view.
     auto update_listener = [&]() {
@@ -1247,11 +1246,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (loopback) {
             loopback->frame(sim);
             if (sim.net_flow().exit) running = false;
-            // FUN_10002cf0 text slots are not drawn yet; show them in the title.
-            std::string text = title;
-            for (const auto& slot : sim.hud_text().slots)
-                if (slot.active) text += " | " + slot.text;
-            if (text != hud_title) SDL_SetWindowTitle(window.get(), (hud_title = text).c_str());
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));

@@ -57,8 +57,26 @@ struct NativeHudTextSlot {
 struct NativeHudText {
     std::array<NativeHudTextSlot, 2> slots{};
     bool show(std::string_view text, std::int32_t font, std::int32_t ticks, std::int32_t priority, std::int64_t now);
-    void update(std::int64_t now) noexcept; // FUN_10002cf0 expiry (drawing is not ported).
+    void update(std::int64_t now) noexcept; // FUN_10002cf0 expiry (draw_native_hud_text draws).
 };
+// FUN_10002b20 (once per mission at 0x100024de): each slot's surface is the full window
+// (extent width-1 x height-1) sized about its centre to the bounds of shape 0x4f + DAT_101791e4
+// (FUN_10006d30 -> FUN_10006c30), then moved to x 0: slot 0 to the top edge, slot 1 to the
+// bottom. The text origin is 0x28f/65536 of the band width (FUN_10006980) and
+// (band height + 1 - font height) / 2. `bounds` is FUN_1005e297's (xmax << 16 | height).
+struct NativeHudTextBand {
+    NativeHudRect band{};
+    std::int32_t x{}, y{};
+};
+[[nodiscard]] std::array<NativeHudTextBand, 2> native_hud_text_bands(std::int32_t width, std::int32_t height,
+    std::uint32_t bounds, std::int32_t font_height) noexcept;
+inline constexpr std::int32_t kNativeHudTextShape = 0x4f; // Slot +0x18 (both slots).
+// FUN_10002cf0, after the overlays each frame: every active, unexpired slot draws its
+// background shape at the band origin, then the text at the band origin plus (x, y) in
+// the current glyph-14 color (0x1017953c, left by the last HUD or overlay text).
+void draw_native_hud_text(const NativeHudText& text, const NativeHudLayout& layout, NativeHudCanvas& canvas,
+    std::int64_t now, std::uint8_t color);
+
 struct NativeNetNotice {
     std::string text;
     std::int32_t ticks{};

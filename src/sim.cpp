@@ -158,6 +158,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     player_convergence_.range.last = player_convergence_.hit.last = simulation_ticks_;
     reticle_pick_ = 0;
     messages_ = {};
+    shown_messages_ = 0;
+    hud_text_ = {};
     reported_order_events_ = 0;
     combat_projectiles_.clear();
     next_projectile_identity_=1; last_projectile_identity_=tracked_projectile_identity_=0;
@@ -1395,6 +1397,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     }
     // FUN_1001b1a0 power states 4/5: DAT_101808e8 (forced map exit) and the camera mode.
     native_hud_player_power(native_hud_, static_cast<std::int32_t>(state_.power_phase), simulation_ticks_);
+    show_message_text();
     hud_text_.update(simulation_ticks_); // FUN_10002cf0 expiry.
 
     // Update targeting system with current aim direction
@@ -1695,6 +1698,15 @@ void Simulation::attach_sound(NativeSoundRuntime* runtime) {
     sound_emitters_.clear();
 }
 
+void Simulation::show_message_text() {
+    // The queue's text-only start (FUN_10030230 at 0x10030372/0x1003039e) installs each shown
+    // message into the FUN_10002c00 slots with font 0 (1), 0x712 ticks and priority 0x32.
+    const auto& history = messages_.history();
+    shown_messages_ = std::min(shown_messages_, history.size());
+    for (; shown_messages_ < history.size(); ++shown_messages_)
+        (void)hud_text_.show(history[shown_messages_], 0, 0x712, 0x32, simulation_ticks_);
+}
+
 void Simulation::present_native_audio() {
     const auto& camera=native_hud_.camera;
     sound_listener_={camera.camera.position,camera.camera.yaw,camera.cockpit_view};
@@ -1713,6 +1725,7 @@ void Simulation::present_native_audio() {
     native_overlays_.events.clear();
     process_native_notifications();
     dispatch_native_sounds();
+    show_message_text();
 }
 
 void Simulation::report_night_vision() {
