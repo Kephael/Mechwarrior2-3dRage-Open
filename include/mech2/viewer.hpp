@@ -35,6 +35,9 @@ struct ViewerOptions {
     // Headless play harness: keyboard controls (INPUT.MAP names such as "Equal") held for the
     // whole run; with any held, the native input poller drives the controls.
     std::vector<std::string> held;
+    // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;
+    // each tick presents the audio requests as SimMain does once per update.
+    std::optional<std::filesystem::path> audio_wav;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

@@ -216,6 +216,13 @@ std::int32_t NativeSoundRuntime::sound_id(std::string_view name) const {
     return it == names_.end() ? -1 : it->second;
 }
 
+std::string NativeSoundRuntime::sound_name(std::int32_t id) const {
+    std::lock_guard lock(mutex_);
+    for (const auto& [name, value] : names_)
+        if (value == id) return name;
+    return {};
+}
+
 bool NativeSoundRuntime::has_sound(std::int32_t id) const {
     std::lock_guard lock(mutex_);
     return sounds_.count(id) != 0;

@@ -197,10 +197,16 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   `FUN_10036440`. The control record feeds throttle/reverse, rudder, absolute torso
   angles, weapons, jumpjets, inspect and the camera's look, zoom, glance, eyepoint and
   track values. See [input observations](docs/input-observations.md) sections 2.6-2.10.
-- Native runtime audio is integrated through `NativeSoundRuntime`: SFX, queued
+- [x] Native runtime audio is integrated through `NativeSoundRuntime`: SFX, queued
   voice and positional TSK type 4 emitters. MUSI/MUS chooses user-supplied CD track
-  WAVs through `NativeCdAudio`; assets are never committed. Original WAIL sample
-  output has not been compared.
+  WAVs through `NativeCdAudio`; assets are never committed. Headless
+  `mech2 play --audio-wav` records the play loop's mix (one SimMain audio pass and
+  0.05 s per tick) and names every sample started; on AMY_SCN1 the gait transition
+  (`STOP2WLK`), weapon fire (`MECBLASR`), footsteps (`MECFSMED`) and NPC impacts
+  (`MECWIMP2/4`) play (`tests/play_runtime_test.py`).
+- Original WAIL output is not compared: with sound enabled the original under Wine
+  opens `waveOut` and starts WAIL32's 5 ms timer but never submits a buffer, holds the
+  drop screen and exits after about 40 s (see [capture status](docs/original-capture.md)).
 - Not yet verified: hands-on interactive play (only headless `--hold` runs and an
   ASan/UBSan smoke run of the window loop under SDL's dummy driver), a real gamepad
   (the shipped INPUT.MAP names no joystick, as in the original; use `--input-map`),

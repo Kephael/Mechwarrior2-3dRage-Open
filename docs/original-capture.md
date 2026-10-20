@@ -77,3 +77,21 @@ This is a layout check by eye, not pixel parity. Milestone 6 is recorded as comp
 in `MILESTONES.md` only because its hardware exit criterion was replaced by binary
 evidence plus headless rendering. Hardware pixel equivalence and synchronized combat
 comparison stay open, as the paragraph above says.
+
+## Sound-enabled original run (milestone 7, 2026-10-20)
+
+`-s` only clears the sound flag (`FUN_100373e0` case `S`: `param_2[1] = 0`). To record
+the original's mix without an audio device, Wine was pointed at its ALSA driver
+(`HKCU\Software\Wine\Drivers` `Audio=alsa`, reverted afterwards) with
+`ALSA_CONFIG_PATH` naming a self-contained config whose only `pcm.default` is a
+`file` plugin over a `null` slave. Including the system `alsa.conf` does not work:
+its `conf.d` hooks (PipeWire/Pulse) override `default` afterwards.
+
+Result with `AMY_SCN1` and sound enabled (`+winmm,+mmtime,+alsa` traces): WAIL32 calls
+`waveOutOpen` once (`CALLBACK_FUNCTION`, format at `0x10071b28`), Wine opens the ALSA
+`default` stream (110-frame period) and `timeSetEvent(5, ...)` registers through the
+shim's compat thunk, but no `waveOutPrepareHeader`/`waveOutWrite` ever follows. The game
+holds the "DROP PROCEDURE INITIATED" screen and exits after about 40 s without an
+error. No original audio was captured; why WAIL32 never services its buffers under
+Wine is open. The port's own mix is checked by `tests/play_runtime_test.py`.
+

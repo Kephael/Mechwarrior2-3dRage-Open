@@ -131,6 +131,7 @@ public:
     void add_sound(std::int32_t id, std::span<const std::uint8_t> resource);
     void add_name(std::string name, std::int32_t id);
     [[nodiscard]] std::int32_t sound_id(std::string_view name) const; // FUN_10025c20(0xb), -1 if absent
+    [[nodiscard]] std::string sound_name(std::int32_t id) const;    // TABL:11 name, empty if unnamed
     [[nodiscard]] bool has_sound(std::int32_t id) const;
 
     void set_settings(Settings settings);

@@ -1048,6 +1048,29 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             render_sim_frame(renderer.get(), options.width, options.height, texture);
             (void)native_menu_key(sim.native_overlays(), key);
         }
+        // --audio-wav: 0.05 s of 11025 Hz stereo per tick, carrying the fractional frame.
+        std::vector<std::uint8_t> recording;
+        double frame_carry = 0.0;
+        std::vector<std::pair<int, std::int32_t>> started; // {channel, start tick} seen
+        auto record_audio = [&](int tick) {
+            sim.present_native_audio();
+            frame_carry += 0.05 * kNativeSoundRate;
+            const auto frames = static_cast<std::size_t>(frame_carry);
+            frame_carry -= static_cast<double>(frames);
+            std::vector<std::uint8_t> chunk(frames * 2, 128);
+            sound.mix(chunk);
+            recording.insert(recording.end(), chunk.begin(), chunk.end());
+            const auto channels = sound.channels();
+            for (std::size_t c = 0; c < channels.size(); ++c) {
+                const auto& ch = channels[c];
+                if (!ch.playing) continue;
+                const std::pair<int, std::int32_t> key{static_cast<int>(c), ch.start};
+                if (std::find(started.begin(), started.end(), key) != started.end()) continue;
+                started.push_back(key);
+                std::cout << "tick " << tick << ": channel " << c << " sound 0x" << std::hex << ch.sound
+                          << std::dec << ' ' << sound.sound_name(ch.sound) << (ch.voice ? " voice" : "") << '\n';
+            }
+        };
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
@@ -1060,6 +1083,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (loopback) loopback->frame(sim);
             advance_palette();
             controls.fire_primary = false;
+            if (options.audio_wav) record_audio(t);
             // SimMain draws a frame per update; the camera filters (FUN_1002cde0) advance per
             // frame, so command runs render each tick for the views to settle.
             if (!options.commands.empty() || !options.keys.empty())
@@ -1068,6 +1092,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // Headless native mix of whatever the steps requested (8-bit stereo, 11025 Hz).
         std::vector<std::uint8_t> audio_buf(1024, 128);
         sound.mix(audio_buf);
+        if (options.audio_wav) {
+            std::ofstream wav(*options.audio_wav, std::ios::binary);
+            if (!wav) throw std::runtime_error("cannot write " + options.audio_wav->string());
+            auto u32 = [&](std::uint32_t v) { for (int b = 0; b < 4; ++b) wav.put(static_cast<char>(v >> (8 * b))); };
+            auto u16 = [&](std::uint16_t v) { wav.put(static_cast<char>(v)); wav.put(static_cast<char>(v >> 8)); };
+            const auto bytes = static_cast<std::uint32_t>(recording.size());
+            wav.write("RIFF", 4); u32(36 + bytes); wav.write("WAVEfmt ", 8); u32(16);
+            u16(1); u16(2); u32(kNativeSoundRate); u32(kNativeSoundRate * 2); u16(2); u16(8);
+            wav.write("data", 4); u32(bytes);
+            wav.write(reinterpret_cast<const char*>(recording.data()), static_cast<std::streamsize>(bytes));
+            std::size_t loud = 0;
+            for (const auto v : recording) loud += v != 128;
+            std::cout << "audio: " << recording.size() / 2 << " frames, " << loud << " non-silent bytes, "
+                      << started.size() << " samples started\n";
+        }
 
         if (!options.commands.empty() || !options.keys.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);
         render_sim_frame(renderer.get(), options.width, options.height, texture);

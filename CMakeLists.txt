@@ -203,6 +203,9 @@ if(BUILD_TESTING)
                 add_test(NAME original_cockpit_play COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/play_cockpit_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
+                add_test(NAME original_play_runtime COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/play_runtime_test.py" "$<TARGET_FILE:mech2>"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
             endif()
         endif()
         add_test(NAME original_combat COMMAND combat_test "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
