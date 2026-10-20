@@ -264,8 +264,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   counted by the port's combat paths, and `MW2SHELL.DLL`'s honor computation
   (`FUN_1000dd8d`) is `native_debrief` / `mech2 debrief`. See
   [mission observations](docs/mission-observations.md#debrief-mw2shelldll-fun_1000dd8d).
-  The debrief screen itself, career rank (`FUN_1000f075`) and the pilot records are not
-  reconstructed.
+- [x] Career: `MW2REG.CFG` pilot records, the two 16-mission campaign tables, ranks and
+  the mission return (`FUN_1000f159`: debrief table, career honor, rank gain
+  `FUN_1000f075`, campaign advance) in `shell_career.{hpp,cpp}` and
+  `mech2 debrief --career`. Which table is Wolf and which is Jade Falcon is unproven.
+- Not yet: the shell's screens (menus, briefing, debrief rendering, Smacker video), the
+  mech lab, `mw2prm.cfg` and launching missions from the shell.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

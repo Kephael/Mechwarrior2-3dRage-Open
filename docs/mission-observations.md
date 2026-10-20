@@ -145,9 +145,95 @@ points column at x = 350 whose width comes from `FUN_1001753e`. Scoring, in orde
     "No Career Advancement with Altered Reality Enabled" and honor 0.
 11. **Failure:** result 3 gives "Mission Failed: NO HONOR ACQUIRED" and honor 0.
 
-The caller (`0x1000f326..`) then adds `FUN_1000f075`'s result to the pilot's `+0x10`,
-capped at 8. On a success with no altered reality it also counts `+0x0c`. Both belong to
-the campaign records, which are not reconstructed yet.
+## Mission return and the career (`FUN_1000f159`)
+
+ShellMain's "sim" return runs `FUN_1000f159(window, mode, ...)`. Modes 0 and 1 are the
+two campaigns; mode 2 has no career consequences. In order:
+1. It loads `MW2REG.CFG` (`FUN_10020060`), the first `0x50` bytes of `MW2CAR.CFG`, and
+   `MW2MSN.CFG` (`FUN_1000ee5c`).
+2. Except in mode 2, it snapshots the pilot record to `0x1005b638`.
+3. `FUN_1000e956` builds the debrief text:
+   - The header `Time\g050Type\g170Objective\g370Status\n\n`.
+   - One row per `mw2msn.cfg` record, `%s\g050%s\g170%s\g370%s\n`, sorted by
+     `FUN_1000dcf6` (status time ascending, negative last, via the CRT `qsort`):
+     - **Time:** `%02d:%02d` minutes:seconds of the status time, or `DNF`.
+     - **Type** by priority: 0 Default, 1 Primary, 2 Secondary, 4 Tertiary, 8 Return
+       Objective, otherwise Unknown.
+     - **Objective:** the text through `FUN_1000e8de`, which turns each run of characters
+       ≤ 0x20 into one space.
+     - **Status:** Failed or Successful.
+   - Then `FUN_1000dd8d`'s lines. On result 2 the honor is added to the pilot's `+0x14`
+     (`0x1000edbb`), and `\nCareer Honor:` shows the new total.
+4. Except in mode 2:
+   - `+0x10` (rank) gains `FUN_1000f075`, capped at 8.
+   - On result 2 without altered reality, `+0x0c` (the campaign position) increments.
+   - `FUN_100201cc` writes `MW2REG.CFG` ("Error Writing Career File" on failure).
+
+**`FUN_1000f075` (rank gain)** returns the number of succeeded priority-1 orders, and 0
+unless all of these hold:
+- the pilot's `+0x08` clan is not 2;
+- the campaign entry `0x10078bc0[clan][+0x0c]` has its ranked byte set;
+- altered reality is off;
+- the result is 2;
+- `MW2DIF +4` is exactly 1.
+
+**Ranks (`0x10087ae8`):** Mechwarrior, Star Commander, Nova Commander, Star Captain, Nova
+Captain, Star Colonel, Nova Colonel, Galaxy Commander, Khan.
+
+**Campaign position:** `+0x0c` ≥ 16 means the campaign is complete (`0x10004da3`), and the
+last mission (15) checks rank ≥ 6 (`0x1000736b`).
+
+**Campaign tables (`0x10078bc0`, two pointers):** 16 entries of 9 bytes, `{world*, ranked,
+title*}`. The ranked entries are the four "Trial" missions.
+
+| # | Clan 0 | Clan 1 |
+| --- | --- | --- |
+| 0 | yellSCN1 Pyre Light | pinkSCN1 Silent Thunder |
+| 1 | oranSCN1 Flame Tongue | greeSCN1 Arkham Bridge |
+| 2 | tealSCN1 Blade Splint | red_SCN1 Mirror Cage |
+| 3 | taupSCN1 Temper Edge | fuchSCN1 Bone Machine |
+| 4 | **jennSCN1 Trial 1** | **cindSCN1 Trial 1** |
+| 5 | sablSCN1 Sable Flame | rustSCN1 Bouk Obelisk |
+| 6 | greySCN1 Burning Chrome | umbeSCN1 Umber Wall |
+| 7 | browSCN1 Scorching Sand | tan_SCN1 Rogue Chariot |
+| 8 | **amy_SCN1 Trial 2** | **heidSCN1 Trial 2** |
+| 9 | silvSCN1 Silver Staff | plumSCN1 Plum Wine |
+| 10 | aquaSCN1 Aquiline Fire | whitSCN1 Rust Heart |
+| 11 | **kim_SCN1 Trial 3** | **jillSCN1 Trial 3** |
+| 12 | cyanSCN1 Cold Crescent | puceSCN1 Armor Veil |
+| 13 | maroSCN1 Velvet Hammer | blonSCN1 Iron Piston |
+| 14 | goldSCN1 Golden Spade | bronSCN1 Bronze Anvil |
+| 15 | **irenSCN1 Trial 4** | **marySCN1 Trial 4** |
+
+Which clan is 0 and which is 1 is not yet established. The archive table at
+`0x100762d8` lists `ARCHWO.MW2` before `ARCHJF.MW2`, but its index is not proven to be
+the pilot's clan.
+
+**`MW2REG.CFG`:** 20 records of `0x3c` bytes at `DAT_1005f260`. A missing file gives empty
+records, with slots 10–19 in clan 1. `+0x38` is cleared after every load.
+
+| Offset | Field |
+| --- | --- |
+| `+0x08` | Clan |
+| `+0x0c` | Campaign position |
+| `+0x10` | Rank |
+| `+0x14` | Career honor |
+| `+0x18` | Kills |
+| `+0x1c` | Hits |
+| `+0x20` | Shots |
+| `+0x28` | Name, 16 bytes |
+
+`+0x00`, `+0x04` and `+0x24` are not decoded. In the shipped file every named pilot has a
+cleared first name byte ("\0REEBIRTHTOAD", clan 1, position 6, honor 1606), which is how
+deleted pilots look.
+
+**Port:**
+- `shell_career.{hpp,cpp}`: `decode_career`/`encode_career`, `shell_campaign`,
+  `shell_rank_name`, `native_rank_gain`, `native_debrief_objectives` and
+  `native_shell_mission_return`. Ties in the objective sort keep file order; the CRT
+  `qsort` tie order is not reproduced.
+- `mech2 debrief ... --career MW2REG.CFG --pilot N --mode M [--write]` applies and saves
+  the return.
 
 `native_debrief` (`debrief.{hpp,cpp}`) reproduces the scoring and lines, without the
 column codes. `mech2 debrief mw2msn.cfg mw2car.cfg [--difficulty MW2DIF.CFG] [--star

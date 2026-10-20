@@ -2,6 +2,7 @@
 #include "mech2/assets.hpp"
 #include "mech2/core.hpp"
 #include "mech2/debrief.hpp"
+#include "mech2/shell_career.hpp"
 #include "mech2/bwd.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
@@ -18,6 +19,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -385,6 +387,7 @@ void usage() {
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
               << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
+              << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -416,9 +419,16 @@ int main(int argc, char** argv) try {
         mech2::ShellDifficulty difficulty; // Medium, heat tracking, no altered reality.
         difficulty.bytes[3] = difficulty.bytes[4] = difficulty.bytes[5] = 1;
         mech2::DebriefStar star;
+        std::optional<std::filesystem::path> career_path;
+        std::int32_t pilot_index = -1, mode = 2;
+        bool write_career = false;
         for (int i = 4; i < argc; ++i) {
             const std::string_view opt = argv[i];
             if (opt == "--difficulty" && i + 1 < argc) difficulty = mech2::decode_shell_difficulty(read(argv[++i]));
+            else if (opt == "--career" && i + 1 < argc) career_path = argv[++i];
+            else if (opt == "--pilot" && i + 1 < argc) pilot_index = static_cast<std::int32_t>(number(argv[++i]));
+            else if (opt == "--mode" && i + 1 < argc) mode = static_cast<std::int32_t>(number(argv[++i]));
+            else if (opt == "--write") write_career = true;
             else if (opt == "--star" && i + 1 < argc) { // SLOTS:TONS_PER_SLOT[:T1,T2,...]
                 std::string spec = argv[++i];
                 std::vector<std::int32_t> values;
@@ -434,14 +444,37 @@ int main(int argc, char** argv) try {
                 star.member_tons.assign(values.begin() + 2, values.end());
             } else throw std::runtime_error("unknown debrief option: " + std::string(opt));
         }
-        const auto debrief = mech2::native_debrief(difficulty, stats, results, star);
+        // FUN_1000f159: without a career file the pilot is a scratch record.
+        std::vector<mech2::PilotRecord> pilots = career_path ? mech2::decode_career(read(career_path->c_str()))
+                                                            : mech2::default_career();
+        if (career_path && (pilot_index < 0 || pilot_index >= static_cast<std::int32_t>(pilots.size())))
+            throw std::runtime_error("--career needs --pilot 0..19");
+        auto& pilot = pilots[static_cast<std::size_t>(std::max(pilot_index, 0))];
+        const auto rank_before = pilot.rank;
+        const auto shell = mech2::native_shell_mission_return(mode, pilot, difficulty, stats, results, star);
+        std::cout << "Time   Type                 Objective                           Status\n";
+        for (const auto& row : shell.objectives)
+            std::cout << std::left << std::setw(7) << row.time << std::setw(21) << row.type << std::setw(36)
+                      << row.objective << row.status << std::right << '\n';
+        std::cout << '\n';
+        const auto& debrief = shell.debrief;
         for (const auto& line : debrief.lines) {
             std::cout << line.text;
             if (line.scored) std::cout << std::string(line.text.size() < 48 ? 48 - line.text.size() : 1, ' ') << line.points;
             std::cout << '\n';
         }
+        std::cout << "Career Honor:" << std::string(35, ' ') << shell.career_honor << '\n';
         std::cout << "honor " << debrief.honor << " (career: kills +" << debrief.career.kills << ", hits +"
                   << debrief.career.hits << ", shots +" << debrief.career.shots << ")\n";
+        if (mode != 2)
+            std::cout << "rank " << mech2::shell_rank_name(rank_before) << " -> " << mech2::shell_rank_name(pilot.rank)
+                      << ", campaign mission " << pilot.mission << '\n';
+        if (write_career && career_path) { // FUN_100201cc
+            const auto bytes = mech2::encode_career(pilots);
+            std::ofstream out(*career_path, std::ios::binary);
+            if (!out) throw std::runtime_error("cannot write " + career_path->string());
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
         return 0;
     }
     if (argc < 3) throw std::runtime_error("missing project path; see --help");

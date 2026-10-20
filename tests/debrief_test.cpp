@@ -1,9 +1,11 @@
 // MW2.DLL's exit statistics (MW2CAR.CFG, FUN_10044580) and MW2SHELL's debrief scoring
 // (FUN_1000dd8d). With a game directory argument, the shipped files are checked too.
 #include "mech2/debrief.hpp"
+#include "mech2/shell_career.hpp"
 #include "mech2/native_ai.hpp"
 
 #include <cstdlib>
+#include <string>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -136,6 +138,63 @@ void scoring() {
     std::cout << "[PASS] FUN_1000dd8d debrief scoring\n";
 }
 
+void career() {
+    auto pilots = default_career();
+    check(pilots.size() == 20 && pilots[9].clan == 0 && pilots[10].clan == 1, "FUN_10020060 default clans");
+    pilots[3].name = {'H', 'O', 'B', 'B', 'E', 'S'};
+    pilots[3].honor = 1234;
+    const auto bytes = encode_career(pilots);
+    check(bytes.size() == 1200, "MW2REG.CFG is 20 x 0x3c bytes");
+    check(bytes[3 * 0x3c + 0x28] == 'H' && bytes[3 * 0x3c + 0x14] == 0xd2, "name at +0x28, honor at +0x14");
+    check(encode_career(decode_career(bytes)) == bytes, "MW2REG.CFG round-trips");
+
+    check(shell_campaign(0).size() == 16 && std::string(shell_campaign(0)[8].world) == "amy_SCN1" &&
+        shell_campaign(0)[8].ranked, "campaign 0 entry 8 is the ranked amy_SCN1");
+    check(shell_campaign(2).empty(), "clan 2 has no campaign");
+    check(std::string(shell_rank_name(0)) == "Mechwarrior" && std::string(shell_rank_name(8)) == "Khan",
+        "0x10087ae8 ranks");
+
+    ShellDifficulty difficulty;
+    difficulty.bytes[3] = difficulty.bytes[4] = difficulty.bytes[5] = 1;
+    MissionResults results;
+    results.status = 2;
+    results.end = 300;
+    results.orders = {{true, 1, 0, 125, 1, "Destroy\t  First Star "}, {true, 1, 0, 61, 1, "b"},
+        {false, 2, 0, -1, 0, "c"}, {true, 7, 0, 3700, 0, "d"}};
+    const auto rows = native_debrief_objectives(results);
+    check(rows[0].objective == "b" && rows[0].time == "01:01" && rows[3].time == "DNF",
+        "FUN_1000dcf6 sorts by time with DNF last");
+    check(rows[1].objective == "Destroy First Star " && rows[1].type == "Primary Objective",
+        "FUN_1000e8de compresses whitespace");
+    check(rows[2].time == "01:40" && rows[2].type == "Unknown", "minutes wrap at an hour; unknown priority");
+    check(rows[3].status == "Failed" && rows[3].type == "Secondary Objective", "failed secondary");
+
+    PilotRecord pilot;
+    pilot.clan = 0;
+    pilot.mission = 8; // amy_SCN1, a Trial
+    pilot.rank = 7;
+    pilot.honor = 100;
+    NativeMissionStats stats;
+    stats.player_shots = 4;
+    const auto back = native_shell_mission_return(0, pilot, difficulty, stats, results);
+    check(back.rank_gain == 2 && pilot.rank == 8, "FUN_1000f075: two primaries, capped at Khan");
+    check(pilot.mission == 9 && pilot.honor == 100 + back.debrief.honor && back.career_honor == pilot.honor,
+        "the campaign advances and career honor grows");
+    check(pilot.shots == 4, "the pilot record takes the shots");
+    PilotRecord trial = pilot;
+    trial.mission = 9; // Not a Trial.
+    check(native_rank_gain(trial, difficulty, results) == 0, "only ranked missions promote");
+    PilotRecord instant{};
+    (void)native_shell_mission_return(2, instant, difficulty, stats, results);
+    check(instant.mission == 0 && instant.rank == 0 && instant.honor > 0, "mode 2 keeps rank and campaign");
+    results.status = 3;
+    PilotRecord failed{};
+    failed.mission = 8;
+    (void)native_shell_mission_return(0, failed, difficulty, stats, results);
+    check(failed.mission == 8 && failed.honor == 0, "a failed mission does not advance");
+    std::cout << "[PASS] MW2REG.CFG pilots, campaign tables, FUN_1000f075 and FUN_1000f159\n";
+}
+
 void shipped(const std::filesystem::path& directory) {
     const auto car = read(directory / "MW2CAR.CFG");
     const auto msn = read(directory / "MW2MSN.CFG");
@@ -152,6 +211,15 @@ void shipped(const std::filesystem::path& directory) {
     check(debrief.honor == 0 && debrief.lines.back().text == "Mission Failed:  NO HONOR ACQUIRED",
         "the shipped failed mission earns no honor");
     std::cout << "[PASS] Shipped MW2CAR/MW2MSN/MW2DIF debrief\n";
+    const auto reg = read(directory / "MW2REG.CFG");
+    if (reg.size() < 1200) return;
+    const auto pilots = decode_career(reg);
+    const auto& toad = pilots[10];
+    check(toad.clan == 1 && toad.mission == 6 && toad.honor == 1606 && toad.kills == 10 && toad.hits == 615 &&
+        toad.shots == 1214, "shipped MW2REG.CFG pilot 10");
+    check(toad.name[0] == 0 && std::string(toad.name.data() + 1) == "REEBIRTHTOAD", "a deleted pilot's cleared name");
+    check(encode_career(pilots) == std::vector<std::uint8_t>(reg.begin(), reg.begin() + 1200), "shipped MW2REG.CFG round-trips");
+    std::cout << "[PASS] Shipped MW2REG.CFG\n";
 }
 
 } // namespace
@@ -160,6 +228,7 @@ int main(int argc, char** argv) {
     layout();
     counters();
     scoring();
+    career();
     if (argc > 1) shipped(argv[1]);
     return 0;
 }
