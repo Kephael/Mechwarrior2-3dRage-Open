@@ -513,6 +513,9 @@ void Simulation::dispatch_command(CommandId command) {
     case CommandId::OverrideShutdown:
         override_requested_ = true;
         break;
+    case CommandId::Infrared: // FUN_10036440 case 0xa6 -> FUN_100083b0
+        ++night_vision_toggles_;
+        break;
     case CommandId::FeetToTorso:
         leg_center_.active = true;
         break;

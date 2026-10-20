@@ -18,6 +18,7 @@ struct ViewerOptions {
     int render_mode{1};
     bool show_hud{false};
     bool jumpjets{false}; // Headless play harness: hold vertical jets.
+    bool night_vision{false}; // Headless play harness: press INFRARED before the first tick.
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

@@ -272,6 +272,16 @@ palette cycling, native vertex lighting and texture-derived sky/ground colors.
 The old alleged fog thresholds are clock phase boundaries. `HRZM` controls a
 horizon screen band, not a proven mountain mesh resource.
 
+That band (`FUN_10064930`, an opaque gouraud fan) is unreachable in the shipped
+binary. `FUN_10027930` clears `DAT_101824fc` for a textured sky, and
+`DAT_10182504` for an untextured one, before the switch that needs both.
+
+Night vision (INFRARED, `FUN_100083b0`) fades to PALG slot 12. Through
+`DAT_101827a8` it gives every textured polygon (`FUN_1002bd20`,
+`FUN_1002c630`/`FUN_1002c740`) the vertex color (0,255,8) in place of its
+lighting. The software rasterizer does the same through
+`SceneMaterialContext::light_color`.
+
 Asset dimensions and decoded placement validate layout contracts and prevent
 regressions. A reconstruction screenshot is useful for review but is not an
 original-game reference. Whole-frame visual parity, full sky/backdrop texturing,

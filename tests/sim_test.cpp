@@ -24,6 +24,12 @@ mech2::Face mkface(std::vector<std::uint16_t> idx) {
 void test_simulation_synthetic() {
     mech2::Simulation sim;
 
+    // INFRARED (0xa6, FUN_10036440 case 74) queues night-vision toggles for the day clock.
+    assert(sim.take_night_vision_toggles() == 0);
+    sim.dispatch_command(mech2::CommandId::Infrared);
+    sim.dispatch_command(mech2::CommandId::Infrared);
+    assert(sim.take_night_vision_toggles() == 2 && sim.take_night_vision_toggles() == 0);
+
     // 1. Setup Mech loadout: 2 Clan PPCs (id 21) + 1 Machine Gun (id 10)
     mech2::MechLoadout loadout;
     loadout.tonnage = 75;

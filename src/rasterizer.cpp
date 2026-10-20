@@ -816,7 +816,11 @@ void SoftwareFramebuffer::rasterize_polygon(
         }
 
         const float shade = unlit_mode ? 1.0f : std::clamp(cv.shade, 0.0f, 1.0f);
-        if (tex) {
+        if (materials.light_color_enabled) { // FUN_1002bd20: DAT_10094ce0..e8, no shade.
+            sv.r = materials.light_color.r;
+            sv.g = materials.light_color.g;
+            sv.b = materials.light_color.b;
+        } else if (tex) {
             sv.r = 255.0f * shade;
             sv.g = 255.0f * shade;
             sv.b = 255.0f * shade;

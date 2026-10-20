@@ -84,8 +84,12 @@ Carried forward, not M5 reconstruction gaps:
 - [ ] Radar map layout 4 (`FUN_10004280`, `FUN_10026490`), RADAR_MAP_TOGGLE and panel
   open/close interpolation (`FUN_100017e0`, `FUN_10001620`).
 - [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`).
-- [ ] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
-  PALG slots 12/16/17, polygon light color).
+- [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
+  PALG slots 12/16/17, polygon light color). The band is gated off by
+  `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is
+  reproduced. Night vision is wired as INFRARED → day clock → palette fade and
+  textured-polygon tint. The sound/queue side effects and the real instrument-0
+  damage input remain open.
 - [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings
   (mech name object `+0xe8`, designation contents).
 - [ ] NPC gait runtimes and skeletal animation of NPC mechs in `mech2 play`.
