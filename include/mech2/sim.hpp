@@ -19,6 +19,7 @@
 #include "mech2/native_ai.hpp"
 #include "mech2/native_hud.hpp"
 #include "mech2/native_net.hpp"
+#include "mech2/native_sound.hpp"
 #include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
@@ -114,6 +115,18 @@ public:
     const NativeGaitRuntime* npc_gait_state(std::size_t unit) const noexcept {
         return unit < npc_models_.size() ? &npc_models_[unit].gait : nullptr;
     }
+    // Native sound runtime: while attached, the message queue takes FUN_10030230's voice path
+    // and each step plays its requests, updates TSK type 4 emitters (FUN_10031ac0, drawing
+    // FUN_10031a50 from native_random()) and services the channels (FUN_10031500).
+    void attach_sound(NativeSoundRuntime* runtime);
+    // DAT_101824dc eye/yaw and DAT_10182988 used by this and later steps.
+    void set_sound_listener(const NativeSoundListener& listener) noexcept { sound_listener_ = listener; }
+    // FUN_100083b0(1) once night vision engages: sound 0xb2 and FUN_10030660(0x1c, 1).
+    void report_night_vision();
+    // Requests the latest attached step played, in request order (including those queued
+    // between steps, such as report_night_vision()).
+    const std::vector<NativeSoundRequest>& sound_requests() const noexcept { return sound_requests_; }
+    const std::vector<NativeSoundEmitter>& sound_emitters() const noexcept { return sound_emitters_; }
     // This step's FUN_1000bb10 footstep and FUN_1000bc50 transition sounds.
     const std::vector<NativeMoverSoundRequest>& mover_sound_requests() const noexcept {
         return mover_sound_requests_;
@@ -191,7 +204,6 @@ public:
     const MechHealthState& player_health() const { return player_health_; }
 
     InputDispatcher& input_dispatcher() { return input_; }
-    SoundManager& sound_manager() { return sound_; }
     MissionManager& mission_manager() { return mission_; }
     AiManager& ai_manager() { return ai_; }
     const AiManager& ai_manager() const { return ai_; }
@@ -205,10 +217,10 @@ public:
     const TargetingSystem& targeting_system() const noexcept { return targeting_system_; }
     const std::vector<CombatProjectile>& combat_projectiles() const noexcept { return combat_projectiles_; }
     const std::vector<CombatHitEffect>& hit_effects() const noexcept { return hit_effects_; }
-    // Native effect pool (FUN_10043430) and sound IDs it requested since the last step.
+    // Native effect pool (FUN_10043430) and the FUN_100319f0 sounds it requested since the last step.
     const std::vector<NativeEffect>& native_effects() const noexcept { return native_effects_.active; }
     const NativeEffectPool& native_effect_pool() const noexcept { return native_effects_; }
-    const std::vector<std::int32_t>& native_effect_sounds() const noexcept { return native_effect_sounds_; }
+    const std::vector<NativeSoundRequest>& native_effect_sounds() const noexcept { return native_effect_sounds_; }
     // Cockpit message / radio queue; displayed() is the separate HUD text.
     const NativeMessageQueue& cockpit_messages() const noexcept { return messages_; }
     // FUN_1001c450 request from the latest player hit; the renderer applies it (milestone 6).
@@ -237,7 +249,6 @@ private:
     MechSimState state_;
     MechHealthState player_health_;
     InputDispatcher input_;
-    SoundManager sound_;
     MissionManager mission_;
     AiManager ai_;
     SceneTaskRunner tasks_;
@@ -310,7 +321,17 @@ private:
     bool native_projectile_hit(CombatProjectile& proj, math::Vec3 from, math::Vec3 to);
     // FUN_10043310 / FUN_10043430 effect pool and the sounds it requested.
     NativeEffectPool native_effects_;
-    std::vector<std::int32_t> native_effect_sounds_;
+    std::vector<NativeSoundRequest> native_effect_sounds_;
+    NativeSoundRuntime* sound_runtime_{};
+    NativeSoundListener sound_listener_;
+    std::vector<NativeSoundRequest> pending_sounds_, sound_requests_;
+    std::vector<NativeSoundEmitter> sound_emitters_;
+    std::size_t notified_damage_events_{}, notified_hud_events_{};
+    void queue_sound(const NativeSoundRequest& request) {
+        if (sound_runtime_) pending_sounds_.push_back(request);
+    }
+    void process_native_notifications();
+    void dispatch_native_sounds();
     std::int32_t last_elapsed_ticks_{};
     NativeCameraImpulse hit_camera_impulse_; // Latest FUN_1001c450 request from a player hit.
     NativeMessageQueue messages_;           // FUN_1002ff40 cockpit messages and lance radio.

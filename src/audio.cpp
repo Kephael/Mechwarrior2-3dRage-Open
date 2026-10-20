@@ -1,4 +1,5 @@
 #include "mech2/audio.hpp"
+#include "mech2/native_sound.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -72,16 +73,14 @@ SoundSample decode_sflx(std::span<const std::uint8_t> data, std::string_view nam
         throw std::runtime_error("Invalid SFLX or RIFF audio signature");
     }
 
-    // MW2 simulation default sample rate is 11,025 Hz (DAT_10183a5c = 0x2b11)
+    // MW2 simulation default sample rate is 11,025 Hz (DAT_10183a5c = 0x2b11). The body is
+    // FUN_100321b0's block-coded stream, not raw PCM.
     SoundSample sample;
     sample.name = std::string(name);
     sample.sample_rate = 11025;
     sample.channels = 1;
     sample.bits_per_sample = 8;
-
-    // Header is 14 bytes; remainder is 8-bit unsigned PCM
-    const auto pcm_span = data.subspan(14);
-    sample.pcm_data.assign(pcm_span.begin(), pcm_span.end());
+    sample.pcm_data = decode_native_sflx(data).pcm;
     return sample;
 }
 

@@ -43,6 +43,7 @@ struct WeaponDef {
     bool held_fire_repeat{}; // +0x10: FUN_10040ff0 re-arms after cooldown while a trigger is held.
     float victim_heat{};     // +0x38, projectile +0x48: added to the victim's +0x94 on a hit.
     bool spawns_projectile{true}; // +0x14: FUN_10041510 takes a BTHG pool slot only when set.
+    std::int32_t fire_sound{};    // +0x24: FUN_10040ff0 shot sound (0x10041362), played when positive.
 };
 
 // FUN_1003efc0 weapon record +0x28 from a hardpoint's MEK zone: zones 0..5 keep their

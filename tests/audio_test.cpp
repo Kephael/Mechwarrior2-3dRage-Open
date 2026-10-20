@@ -8,13 +8,13 @@
 namespace {
 
 void test_synthetic_sflx() {
-    // SFLX header: 'SFLX', size 18, 0, 128 (block size)
+    // SFLX header: 'SFLX', length - 4, one block of 4 samples, then a raw (type 5) block.
     std::vector<std::uint8_t> data = {
         'S', 'F', 'L', 'X',
-        18, 0, 0, 0,
-        0, 0, 0, 0,
-        128, 0,
-        128, 130, 126, 128 // 4 PCM samples
+        15, 0, 0, 0,
+        1, 0, 0, 0,
+        4, 0,
+        5, 128, 130, 126, 128 // FUN_100321b0 coding 5: 4 PCM samples
     };
 
     const auto sample = mech2::decode_sflx(data, "test");
