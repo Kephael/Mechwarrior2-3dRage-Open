@@ -200,6 +200,7 @@ void radar() {
         enemy |= sh.id == 124 && sh.x == 6 + 39 && sh.y == 4 + 32 - 7;
     }
     check(center, "player marker (SHP 178) at the pane center");
+    check(r.views.empty(), "radar layouts 1/2 draw no world geometry (0x100033de: map only)");
     check(enemy, "enemy contact (SHP 124) projected heading-up at range/width scale");
     // FUN_10007800 ring: FUN_1006003a at (39, 32) with radii 38 and ftol(38 * 1.0), color 2,
     // one pixel per point. Rows 74 and -6 fall outside the pane (4..68).

@@ -573,7 +573,8 @@ Users:
    yaw, 90, 0}. The yaw is `+0x60` for layouts 1/2 and 0 for the map. The fourth
    value (camera `+0x40`, far) is `range`, or `range - DAT_1017d758` when that start is
    negative (-1000 by default).
-2. It renders the world without clearing the pane (`FUN_10001180(0)`).
+2. Only on the map (layout 4) does it render the world, without clearing the pane
+   (`FUN_10001180(0)`; `0x100033de` skips it for layouts 1/2).
 3. `FUN_100039d0` draws the view cone: torso twist `t` wrapped to 0..360, half angle
    `FUN_1002f180(1, camera +0x18)`, end points `[0x22](90 - t ∓ half)`, color 1, from
    ((x1-x0+1)>>1, (y1-y0+1)>>1) of the pane.
@@ -816,8 +817,13 @@ Remaining validation limits:
   intermediate; side-plane rejection remains conservative.
 - Hardware texture sampling, rasterization and synchronized original frames are
   unverified. Controlled component tests do not establish hardware pixel parity.
-- Layouts 1/2 keep the main view's LOD: the player's REPR-4 cockpit in camera mode 0.
-  `FUN_10026490`'s per-object LOD has no port counterpart.
+- Only the full-screen map draws world geometry. `FUN_100032b0` calls `FUN_10001000`
+  for every layout, but calls `FUN_10001180(0)` only when `DAT_10178b7c == 4`
+  (`0x100033de`). Radar layouts 1/2 show only the cone, the blips and the labels.
+  - The port used to draw the top-down world in the radar too, which showed the AMY
+    platforms that the original's radar lacks. `draw_native_radar` now calls
+    `canvas.view` only for the map.
+  - `FUN_10026490`'s per-object LOD has no port counterpart.
 - x87 80-bit intermediates are reproduced with `long double` and float stores.
   Truncation matches, but a sum rounded differently by the original
   `fmod`/`fsin` helpers could still move a point by one pixel at an exact boundary.

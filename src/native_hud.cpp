@@ -1519,8 +1519,13 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     const std::int32_t cx = w >> 1, cy = h >> 1;
     NativeHudView view{map ? NativeHudView::Kind::Map : NativeHudView::Kind::Radar, camera.eye, camera.yaw, 90.0f,
         0.0f, focal, 0, false, static_cast<float>(range), camera};
-    if (map) canvas.fill(pane, kNativeMapBackground); // FUN_1005ff51 with DAT_10182728.
-    canvas.view(view, pane);                           // FUN_10001180(0): no clear.
+    // FUN_100032b0 sets up the orthographic camera for every layout (FUN_10001000) but
+    // draws world geometry only on the map (0x100033de: layout 4 -> FUN_10001180(0), no
+    // clear). Radar layouts 1/2 show only the cone, blips and labels.
+    if (map) {
+        canvas.fill(pane, kNativeMapBackground); // FUN_1005ff51 with DAT_10182728.
+        canvas.view(view, pane);
+    }
     const auto put = [&](std::int32_t base, const std::array<std::int32_t, 2>& p) {
         canvas.shape(base + layout.resolution, pane.x0 + p[0], pane.y0 + p[1], pane);
     };

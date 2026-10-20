@@ -69,7 +69,8 @@ grey Gouraud-shaded struts and an overhead band through ATI3DCIF (3D geometry, s
 the XYC cockpit art, which `MW2.DLL` never uses) that the port does not draw; its sky
 is flat where the port's is a textured gradient (an artefact of launching with an upper-case
 mission name, see [terrain-observations.md](terrain-observations.md)); and its radar shows
-no terrain image
+no terrain image (radar layouts draw no geometry; the port's did, see
+[cockpit-rendering-observations.md](cockpit-rendering-observations.md))
 at that moment. The struts have since been traced to the player's REPR-4 cockpit model
 and are drawn by the port ([cockpit-rendering-observations.md](cockpit-rendering-observations.md)).
 

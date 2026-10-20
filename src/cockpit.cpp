@@ -589,8 +589,8 @@ private:
         for(const auto& o:world_->objects)by_id.emplace(o.id,&o);
         // Geometry nodes in list order. Hidden nodes (+0 & 0x1000: FUN_1000e3e0 relinks them
         // into 0x100712b0) are never walked: hidden objects and subtrees, and the subtype-0x70
-        // parts FUN_10026160 hides. Layouts 1/2 keep the main view's LOD (the player's
-        // REPR 4 cockpit in camera mode 0); the map runs FUN_10026490 in camera mode 6.
+        // parts FUN_10026160 hides. Only the map draws geometry (FUN_100032b0), after
+        // running FUN_10026490 in camera mode 6.
         struct Node {const SceneObject* o;std::uint16_t code;Mech owner;bool skip;math::Vec3 center;float radius;};
         std::vector<Node> nodes;
         std::vector<std::uint16_t> words;
