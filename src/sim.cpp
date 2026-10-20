@@ -121,6 +121,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     tick_remainder_ = 0.0;
     simulation_ticks_ = 0;
     thermal_power_ = {};
+    thermal_power_.startup_requested = mission_power_up_; // +0xa0 = 0: FUN_1001a530 powers up.
+    power_sound_phase_ = 0;
     random_ = NativeRandomSequence{};
     leg_center_ = {};
     gait_ = {};
@@ -320,6 +322,9 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.heading_deg=gps.spawn_yaw_deg;
         unit.max_speed=native_maximum_ground_speed(loadout.walk_mp,planet_.gravity)*kMovementTicksPerSecond;
         unit.damage=initialize_native_damage(loadout);
+        // Mover +0xa0 starts at 0 (startup requested): FUN_1001a530 powers every mech up at
+        // mission start, playing MECTURX2 (0xf7) for enemies.
+        if(mission_power_up_) unit.damage.power_state=0;
         unit.health.write_native_health(unit.damage);
         unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
         unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
@@ -613,6 +618,7 @@ void Simulation::respawn_player() {
     state_.jump = initialize_native_jump(loadout_.jump_jets, static_cast<float>(loadout_.walk_mp));
     state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
     thermal_power_ = {};
+    thermal_power_.startup_requested = mission_power_up_; // FUN_10019460 (0x1001954c): +0xa0 = 0.
     masc_ = {};
     leg_center_ = {};
     cooling_damage_delta_ = 0;
@@ -834,6 +840,16 @@ void Simulation::update_render_representations(math::Vec3 eye,float camera_scale
         for(const auto& unit:ai_.units())if(unit.scene_root_id==mover.root)mover.destroyed=!unit.is_alive();
     }
     apply_mover_representations(*bound_scene_,eye,camera_scale,player_scene_root_,internal_camera);
+}
+
+void Simulation::queue_lock_warning(const NativeNpcCombatState& state) {
+    // 0x100236e1: a guided weapon chosen against the player (+0x14e == player | 0x200)
+    // plays the ENEMYFIR cockpit warning, FUN_10031960(0x6f, 100, 0x40, 5, 0x32).
+    if (!state.lock_warning) return;
+    NativeSoundRequest request;
+    request.sound = 0x6f;
+    request.priority = 0x32;
+    queue_sound(request);
 }
 
 std::optional<math::Vec3> Simulation::player_node_position(std::int16_t raw_id) const {
@@ -1398,9 +1414,35 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     thermal_power_.shutdown = state_.shutdown;
     update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_);
     const auto jitter=thermal_power_.startup_requested ? random_.next(kPowerStartupJitterTicks) : 0;
+    const bool startup_requested=thermal_power_.startup_requested;
     advance_power_startup(thermal_power_,simulation_ticks_,jitter);
+    if(startup_requested && thermal_power_.starting) {
+        // FUN_1001a530 case 0 (0x1001af76): a mover whose team alliance (FUN_10019400) is
+        // not 1, the player among them, plays MECTURX2 (0xf7) at its position, halved
+        // outside the cockpit view (DAT_10182988 < 1).
+        const auto player=native_ai_.player;
+        const bool hostile=native_ai_bound_ && player>=0 &&
+            native_ai_alliance(native_ai_,static_cast<std::uint16_t>(player|0x200))==1;
+        if(!hostile) {
+            NativeSoundRequest sound;sound.kind=NativeSoundRequest::Kind::Positional;
+            sound.sound=0xf7;sound.position={state_.pos_x,state_.pos_y,state_.pos_z};
+            sound.half=static_cast<std::int8_t>(!sound_listener_.cockpit);
+            queue_sound(sound);
+        }
+    }
     state_.shutdown = thermal_power_.shutdown;
     state_.power_phase=native_power_phase(thermal_power_);
+    // FUN_1001e990 in the internal camera: a change of +0xa0 to 0 or 4 plays MECTRDXX
+    // (0xf6, pan 0x40), to 2 MECBSYRX (0xce, pan 0x2f); DAT_101810d0 follows +0xa0 always.
+    const auto power=static_cast<std::int32_t>(state_.power_phase);
+    if(power!=power_sound_phase_ && sound_listener_.cockpit && (power==0||power==2||power==4)) {
+        NativeSoundRequest request;
+        request.sound=power==2?0xce:0xf6;
+        request.pan=power==2?0x2f:0x40;
+        request.priority=0x32;
+        queue_sound(request);
+    }
+    power_sound_phase_=power;
     if (state_.power_phase==NativePowerPhase::Dying && !native_damage_.controller_stopped) {
         // FUN_1001a530 case 4 applies to the player as well as NPCs. +0x8c
         // is the same word used by startup and the destruction controller.
@@ -1818,6 +1860,28 @@ void Simulation::dispatch_native_sounds() {
         sound_runtime_->update_emitter(emitter, *position, sound_listener_, random_);
     }
     sound_runtime_->service(sound_listener_);
+    // FUN_10030c20 after FUN_10031500: every 0x389 ticks (first armed by FUN_10030bf0), a
+    // mover other than the player that targets it (+0x14e) in AI state 2 or 3 within
+    // +0xc4 <= 150000 (an integer compare of the float bits) plays MISLTRCK,
+    // FUN_10031960(0x100, 100), unless the player has +0x14 & 0x16.
+    if (!track_warning_tick_) track_warning_tick_ = simulation_ticks_ + 0x389;
+    if (*track_warning_tick_ <= simulation_ticks_) {
+        track_warning_tick_ = simulation_ticks_ + 0x389;
+        const auto player = native_ai_.player;
+        if (native_ai_bound_ && player >= 0 && static_cast<std::size_t>(player) < native_ai_.movers.size()) {
+            const auto& self = native_ai_.movers[static_cast<std::size_t>(player)];
+            const bool tracked = std::any_of(native_ai_.movers.begin(), native_ai_.movers.end(), [&](const auto& m) {
+                return m.id != player && (m.target & 0xff) == player && (m.state == 2 || m.state == 3) &&
+                    std::bit_cast<std::int32_t>(m.distance) <= 0x48127c00;
+            });
+            if (!self.hidden && !self.destroyed && !self.flag10 && tracked) {
+                NativeSoundRequest request;
+                request.sound = 0x100;
+                request.priority = 0x32;
+                sound_runtime_->request(request, sound_listener_);
+            }
+        }
+    }
 }
 
 float Simulation::maximum_forward_speed() const {
@@ -2040,6 +2104,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
             input.clear_line = clear;
         }
         (void)native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
+        queue_lock_warning(state);
         m.next_attempt = state.next_attempt_tick;
         m.controls.trigger = state.trigger;
         m.controls.azimuth = state.torso_azimuth_command;
@@ -2775,6 +2840,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 fire.target_elevation_deg = elevation;
                 fire.horizontal_distance = horizontal;
                 (void)native_npc_fire_attempt(state, slots, fire, random_);
+                queue_lock_warning(state);
                 controls.azimuth = state.torso_azimuth_command;
                 controls.elevation = state.torso_elevation_command;
                 state.throttle_raw = controls.throttle;

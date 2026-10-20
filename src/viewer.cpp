@@ -803,6 +803,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto music_track = native_music_track(project, native_mission_music(project, world_entry));
     Simulation sim;
     sim.attach_sound(&sound);
+    sim.set_mission_power_up(true);
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);

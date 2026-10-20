@@ -339,6 +339,10 @@ void simulation_tests() {
     loadout.internal_structure.fill(10);
     sim.init_mech(loadout, {});
     sim.attach_sound(&rt);
+    // FUN_1001e990's first pass sees +0xa0 = 2 against DAT_101810d0 = 0: MECBSYRX (0xce).
+    sim.step(0.05f, {});
+    check(sim.sound_requests().size() == 1 && sim.sound_requests()[0].sound == 0xce &&
+          sim.sound_requests()[0].pan == 0x2f, "an operational mech reports systems online once");
     sim.report_night_vision();
     sim.step(0.05f, {});
     check(sim.sound_requests().size() == 1 && sim.sound_requests()[0].sound == 0xb2 &&

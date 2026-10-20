@@ -72,3 +72,64 @@ The reconstruction implements `SoundManager`:
 - 8-bit unsigned PCM accumulation into floating-point audio mixing buffers.
 - Independent per-channel volume attenuation ($[0.0, 1.0]$), stereo panning ($[0.0, 1.0]$), looping, and playback cursors.
 - Exporter utility `sound_to_wav()` generating standard RIFF WAVE files for debugging and asset extraction.
+
+## 6. Original against port mix (AMY_SCN1)
+
+**Method.** Every SNDS sound was rendered alone through the port's WAIL32 mixer as a
+template (a probe outside the repository). Each template's highest-energy 0.25 s was
+matched against a recording by FFT normalised cross-correlation (threshold 0.6, peaks
+one window apart).
+
+The two recordings:
+- **Original:** `scratch/original-audio/amy-sound-enabled.wav`, the ALSA file sink of
+  an unattended `-s` run. Its clockless sink stretches about 46 s of play into 117 s
+  of samples.
+- **Port:** `mech2 play AMY_SCN1.BWD MDG00STD.MEK --hold Y --ticks 920 --audio-wav`.
+
+**Levels match.** Impacts on the player (MECWIMP2) match the template with
+correlation 1.00 in the original, at gains 0.67–0.80 against the port's 0.64–0.73.
+Footsteps (NONFOOT) and lasers (PULSEBIG) scale with enemy distance in both.
+
+**Missing sounds the comparison found, now ported:**
+- **Mission power-up** ([physics-power-observations.md](physics-power-observations.md)).
+  MECTURX2 at the start and MECBSYRX (`FUN_1001e990`) when the player is online.
+  `FUN_1001e990` also plays MECTRDXX (0xf6, pan 0x40) on a change to 0 or 4;
+  MECBSYRX's pan is 0x2f, and both use priority 0x32.
+- **Missile-track warning.** `FUN_10030c20` runs after `FUN_10031500` in the audio
+  service. Every 0x389 ticks (first armed by `FUN_10030bf0`), it plays MISLTRCK
+  (`FUN_10031960(0x100, 100)`) if another mover targets the player (`+0x14e`) in AI
+  state 2 or 3 within `+0xc4 <= 150000`. This is an integer compare of the float
+  bits. It is skipped when the player has `+0x14 & 0x16`.
+- **ENEMYFIR lock warning.** `0x100236e1`: an enemy choosing a guided weapon against
+  the player calls `FUN_10031960(0x6f, 100, 0x40, 5, 0x32)`. The port set
+  `lock_warning` but never played it.
+
+With these, the port's opening follows the original's order:
+1. MECTURX2
+2. MECMTNSF
+3. MISLTRCK
+4. MECBSYRX
+5. MISLTRCK
+6. ENEMYFIR
+
+The spacing is consistent with the original recording's stretched time base.
+
+Detections over the whole recordings:
+
+| Sound | Original | Port | Sound | Original | Port |
+|---|---|---|---|---|---|
+| MECTURX2 | 2 | 2 | NONFOOT | 34 | 33 |
+| MECBSYRX | 1 | 1 | MECWIMP2 | 22 | 9 |
+| MISLTRCK | 6 | 8 | ENEMYFIR | 6 | 5 |
+| MECJJRXX | 30 | 0 | MIS2HEAD | 8 | 0 |
+| SMLEXPL1 | 4 | 0 | MECBLASR/PULSEBIG | 6 | 1 |
+| MECRICX2 | 0 | 5 | MECRDWA1 | 0 | 3 |
+
+**Remaining differences come from combat behaviour, not the mixer:**
+- The original's enemies use their jump jets (MECJJRXX) and land missile hits
+  (MIS2HEAD, SMLEXPL1).
+- The port's enemies mostly fire lasers that ricochet (MECRICX2).
+- A few weak matches (correlation 0.6–0.75: FUCH001F, RUST002S, MECLIGHT, SPLAT)
+  are probably false positives from overlapping sounds.
+- TRIAWCBS appears once, 0.5 s into the original; its source is not identified.
+

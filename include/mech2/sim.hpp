@@ -189,6 +189,10 @@ public:
     NativeOverlayState& native_overlays() noexcept { return native_overlays_; }
     void refresh_native_menu();
     void update_render_representations(math::Vec3 eye,float camera_scale,bool internal_camera);
+    // Missions start every mover at +0xa0 = 0, so mechs power up for 1086 + RNG(362) ticks
+    // (MECTURX2 for enemies, MECBSYRX when the player is online). Set before init_mech and
+    // bind_world_scene; off, the mechs start operational (the component-test fixture).
+    void set_mission_power_up(bool enabled) noexcept { mission_power_up_ = enabled; }
     // FUN_1002d240 reads the eye from the EYEO node's animated world matrix
     // (FUN_10010300/FUN_1002dca0): the player's subtree node with this raw OBJ ID.
     [[nodiscard]] std::optional<math::Vec3> player_node_position(std::int16_t raw_id) const;
@@ -365,10 +369,14 @@ private:
     NativeSoundListener sound_listener_;
     std::vector<NativeSoundRequest> pending_sounds_, sound_requests_;
     std::vector<NativeSoundEmitter> sound_emitters_;
+    std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
+    std::int32_t power_sound_phase_{}; // DAT_101810d0
+    bool mission_power_up_{};
     std::size_t notified_damage_events_{}, notified_hud_events_{};
     void queue_sound(const NativeSoundRequest& request) {
         if (sound_runtime_) pending_sounds_.push_back(request);
     }
+    void queue_lock_warning(const NativeNpcCombatState& state);
     void process_native_notifications();
     void dispatch_native_sounds();
     std::int32_t last_elapsed_ticks_{};

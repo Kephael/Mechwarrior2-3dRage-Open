@@ -58,7 +58,25 @@ and changes an object flag. State 1 changes to 2 only when this deadline is
 strictly less than the current tick. The comparison is a signed absolute clock
 comparison; it is not the elapsed-time subtraction used in thermal shutdown.
 At 181 ticks/second startup takes 6 seconds plus 0 through 361 ticks, followed
-by the strict deadline crossing. Automatic thermal restart changes 3 to **0**,
+by the strict deadline crossing.
+
+**Missions start powered down.** The mech class init (`0x1001b4d0`, from
+`FUN_10018d30` through the class table `0x101806b0`) never writes `+0xa0`. The restart
+reset `FUN_10019460` writes `+0xa0 = 0` (`0x1001954c`). Every mech therefore starts a
+mission in state 0 and powers up through state 1 before moving or firing.
+
+The recorded original audio confirms this:
+- The player's own MECTURX2 (0xf7) plays at once.
+- MECBSYRX (0xce) plays only when the player reaches state 2. `FUN_1001e990` would
+  play it on its first pass if the mission started at 2.
+
+In case 0 (`0x1001af76`), a mover whose team alliance (`FUN_10019400`) is 1 (hostile)
+plays NONPSTRT (0x104) only while the player is online (`+0x15 & 0x20`). Any other
+mover, the player included, plays MECTURX2 (0xf7) at its position, halved outside the
+cockpit view.
+
+`Simulation::set_mission_power_up` enables this for the play path (player and NPCs).
+Component tests keep their already-operational fixtures. Automatic thermal restart changes 3 to **0**,
 so it follows the same startup sequence. Cooling remains doubled only in state
 3, not in states 0/1.
 

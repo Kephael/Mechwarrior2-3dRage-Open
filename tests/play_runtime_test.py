@@ -9,10 +9,10 @@ import sys
 import tempfile
 
 
-def play(executable, project, directory, name, *options):
+def play(executable, project, directory, name, *options, mek="TBR00STD.MEK"):
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     shot = Path(directory) / f"{name}.bmp"
-    result = subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "TBR00STD.MEK",
+    result = subprocess.run([executable, "play", project, "AMY_SCN1.BWD", mek,
                              "--screenshot", str(shot), *options],
                             check=True, env=env, timeout=60, capture_output=True, text=True)
     return result.stdout, shot.read_bytes()
@@ -29,16 +29,22 @@ def check_audio(executable, project, directory):
     assert frames == 200 * 11025 // 20, f"expected 0.05 s per tick, got {frames} frames"
     pcm = data[44:]
     assert sum(1 for b in pcm if b != 128) > len(pcm) // 20, "the play loop mix is silent"
-    names = set(re.findall(r"channel \d+ sound 0x[0-9a-f]+ (\w+)", out))
-    # Gait transition, the opening --fire pulse and footsteps (TABL:11 names).
-    for expected in ("STOP2WLK", "MECBLASR", "MECFSMED"):
-        assert expected in names, f"{expected} never played: {sorted(names)}"
+    names = re.findall(r"tick (\d+): channel \d+ sound 0x[0-9a-f]+ (\w+)", out)
+    played = {name for _, name in names}
+    # The mission power-up (MECTURX2 at once, MECBSYRX when online), the gait transition
+    # and footsteps (TABL:11 names). The opening --fire pulse falls in the power-up, when
+    # FUN_1001a530 gates the weapons as it does the legs.
+    for expected in ("MECTURX2", "MECBSYRX", "STOP2WLK", "MECFSMED"):
+        assert expected in played, f"{expected} never played: {sorted(played)}"
+    assert names[0] == ("0", "MECTURX2"), f"the power-up is not the first sound: {names[:3]}"
+    assert "MECBLASR" not in played, "a weapon fired during the power-up"
 
 
 def check_input(executable, project, directory):
     # An unbound control selects the native poller with neutral input; Period is torso_pan_plus.
-    _, still = play(executable, project, directory, "still", "--ticks", "40", "--hold", "Y")
-    _, panned = play(executable, project, directory, "panned", "--ticks", "40", "--hold", "Period")
+    # The torso answers only once the power-up (about 125 ticks) is over.
+    _, still = play(executable, project, directory, "still", "--ticks", "200", "--hold", "Y")
+    _, panned = play(executable, project, directory, "panned", "--ticks", "200", "--hold", "Period")
     assert still != panned, "holding torso_pan_plus did not change the view"
     try:
         play(executable, project, directory, "bad", "--ticks", "1", "--hold", "NoSuchKey")
@@ -48,9 +54,10 @@ def check_input(executable, project, directory):
 
 
 def check_exit(executable, project, directory):
-    # A stationary player is destroyed by the first star; FUN_100360a0's single-player
-    # path then exits 0x71c native ticks (about 10 s) later and the run stops early.
-    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y")
+    # A stationary player in the mission's own Mad Dog is destroyed by the first star;
+    # FUN_100360a0's single-player path then exits 0x71c native ticks (about 10 s) later
+    # and the run stops early.
+    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y", mek="MDG00STD.MEK")
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"
