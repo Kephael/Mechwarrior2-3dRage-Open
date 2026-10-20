@@ -2,6 +2,7 @@
 // DPCM audio is a waveform rather than noise. Also checks the shell shapes' VFX_shape_colors.
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
+#include "mech2/shell_ui.hpp"
 #include "mech2/smacker.hpp"
 
 #include <algorithm>
@@ -124,5 +125,25 @@ int main(int argc, char** argv) {
     check(archive.size() == 87 && std::string(reinterpret_cast<const char*>(record.data()) + 2) == "Archive Holoprojector",
         "ARCHJF.MW2 holds stored archive records");
     std::cout << "[PASS] MPack databases\n";
+
+    // The main menu (FUN_10005190/FUN_100052a5): three hotspots and their actions.
+    const ShellMainMenu menu(database);
+    check(menu.hotspots().size() == 3, "the main menu builds three of 0x10077eb8's four hotspots");
+    check(shell_hotspot_at(menu.hotspots(), 219, 294) == 0 && shell_hotspot_at(menu.hotspots(), 426, 419) == 0 &&
+        shell_hotspot_at(menu.hotspots(), 218, 294) == -1, "FUN_100046d1 rectangles are inclusive");
+    const auto trials = menu.click(320, 350), wolf = menu.click(500, 300), falcon = menu.click(100, 300);
+    check(trials && trials->message == 0x40d && trials->mode == 2, "Trials of Grievance: 0x40d, mode 2");
+    check(wolf && wolf->message == 0x415 && wolf->mode == 0, "Wolf Clan Hall: 0x415, mode 0");
+    check(falcon && falcon->message == 0x415 && falcon->mode == 1, "Jade Falcon Clan Hall: 0x415, mode 1");
+    check(!menu.click(320, 460), "no EXIT hotspot is built");
+    const auto idle = menu.render(-1, -1), hover = menu.render(320, 350);
+    std::size_t label = 0;
+    for (std::size_t i = 0; i < idle.pixels.size(); ++i)
+        if (idle.pixels[i] != hover.pixels[i]) {
+            check(hover.pixels[i] == 6, "the hover label is drawn in palette index 6");
+            ++label;
+        }
+    check(label > 100, "hovering draws the centred label");
+    std::cout << "[PASS] Shell main menu\n";
     return 0;
 }

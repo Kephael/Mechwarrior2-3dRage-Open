@@ -42,7 +42,7 @@ struct CampaignMission {
     const char* title;
 };
 inline constexpr std::size_t kCampaignMissions = 16;
-// Clans 0 and 1; anything else is empty.
+// Clans 0 (Wolf) and 1 (Jade Falcon), the main menu's hall modes; anything else is empty.
 [[nodiscard]] std::span<const CampaignMission> shell_campaign(std::int32_t clan) noexcept;
 // 0x10087ae8: rank 0..8; empty outside that range.
 [[nodiscard]] const char* shell_rank_name(std::int32_t rank) noexcept;

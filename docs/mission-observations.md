@@ -286,9 +286,9 @@ title*}`. The ranked entries are the four "Trial" missions.
 | 14 | goldSCN1 Golden Spade | bronSCN1 Bronze Anvil |
 | 15 | **irenSCN1 Trial 4** | **marySCN1 Trial 4** |
 
-Which clan is 0 and which is 1 is not yet established. The archive table at
-`0x100762d8` lists `ARCHWO.MW2` before `ARCHJF.MW2`, but its index is not proven to be
-the pilot's clan.
+Clan 0 is Wolf and clan 1 is Jade Falcon. The main menu's hall hotspots post modes 0
+(Wolf) and 1 (Jade Falcon), and the mode is the campaign index; see
+[shell observations](shell-observations.md#main-menu-fun_10005190).
 
 **`MW2REG.CFG`:** 20 records of `0x3c` bytes at `DAT_1005f260`. A missing file gives empty
 records, with slots 10–19 in clan 1. `+0x38` is cleared after every load.

@@ -1,6 +1,7 @@
 #include "mech2/chassis.hpp"
 #include "mech2/cockpit.hpp"
 #include "mech2/viewer.hpp"
+#include "mech2/shell_ui.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/rasterizer.hpp"
@@ -1308,4 +1309,36 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     write_mission_results();
     return 0;
 }
+std::optional<ShellAction> run_shell_main_menu(const ShellMainMenu& menu) {
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
+    struct VideoCleanup { ~VideoCleanup() { SDL_QuitSubSystem(SDL_INIT_VIDEO); } } video_cleanup;
+    Window window(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+        ShellCanvas::kWidth, ShellCanvas::kHeight, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+    if (!window) sdl_error("Create shell window");
+    Renderer renderer(SDL_CreateRenderer(window.get(), -1, 0), SDL_DestroyRenderer);
+    if (!renderer) sdl_error("Create shell renderer");
+    SDL_RenderSetLogicalSize(renderer.get(), ShellCanvas::kWidth, ShellCanvas::kHeight);
+    using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+    Texture texture(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING,
+        ShellCanvas::kWidth, ShellCanvas::kHeight), SDL_DestroyTexture);
+    if (!texture) sdl_error("Create shell texture");
+    int mouse_x = -1, mouse_y = -1;
+    for (;;) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT) return std::nullopt;
+            if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
+            if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
+                if (auto action = menu.click(event.button.x, event.button.y)) return action;
+            }
+        }
+        const auto rgb = menu.render(mouse_x, mouse_y).rgb();
+        SDL_UpdateTexture(texture.get(), nullptr, rgb.data(), ShellCanvas::kWidth * 3);
+        SDL_RenderClear(renderer.get());
+        SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
+        SDL_RenderPresent(renderer.get());
+        SDL_Delay(16);
+    }
+}
+
 } // namespace mech2

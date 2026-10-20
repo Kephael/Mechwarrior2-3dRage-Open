@@ -70,6 +70,45 @@ prefix centres the text and `<` left-aligns it.
 | ~EXIT | (0, 450)–(639, 479) | (320, 455) |
 
 The rectangles match `DATABASE.MW2` ID 1: the Jade Falcon emblem on the left, Wolf on
-the right and the Trial mech in the centre. They also settle the clan names of the
-career's campaign tables only if the hall a hotspot opens selects table 0 or 1, which is
-not yet traced.
+the right and the Trial mech in the centre.
+
+**Building the hotspots (`FUN_10003b60`).**
+- `FUN_10005190` passes a count of 3, so the EXIT record is never built.
+- The text remap is the identity, except 0 is transparent (255) and 1 maps to palette 6.
+- The font is `DAT_10087a20`, DATABASE ID `0x1c`. At start the shell loads fonts by ID:
+  `0x1a` → `DAT_10087a18`, `0x1b` → `a1c`, `0x1c` → `a20`, `0x1e` → `a24`, `0x1f` → `a28`,
+  `0x20` → `a30` (the debrief text). ID `0x19` builds the mouse object (`DAT_10087a0c`).
+
+**Labels.**
+- A label starting with `<` is drawn once, when the screen is built.
+- Any other label is drawn by `FUN_100044b6` while the mouse is inside the rectangle and
+  removed when it leaves.
+- `FUN_10019156` places the text: a leading `~` centres it at `x - width / 2`, where the
+  width is the sum of `VFX_character_width` (`FUN_1001753e`). `y` is the top.
+
+**Input.**
+- **Hit test (`FUN_10003f0a`).** The last enabled hotspot whose inclusive rectangle
+  (`FUN_100046d1`) holds the mouse (`DAT_10087a0c + 0x2b/+0x2f`).
+- **Click.** The mouse object's `+0x10` (`FUN_100011a4`).
+
+**Actions (`FUN_100052a5`).** It runs on message `0x404` and also starts the `0x4a` sound
+loop. A click on:
+- Trials of Grievance posts `0x40d` with mode 2;
+- Wolf Clan Hall posts `0x415` with mode 0;
+- Jade Falcon Clan Hall posts `0x415` with mode 1.
+
+The unreachable case 3 asks "Embrace cowardice? Yes/No" and posts `0x402`. Leaving frees
+the screen and posts the message with `0x40e`.
+
+**Clan identity.** Mode is the campaign index in `FUN_1000f159`. So campaign table 0
+(`yellSCN1` … `irenSCN1`, which includes `amy_SCN1`) is **Wolf** and table 1 (`pinkSCN1` …
+`marySCN1`) is **Jade Falcon**. The default career's clan split (slots 0–9 clan 0) and the
+archive table's order (`ARCHWO` before `ARCHJF`) agree. The port has not traced the clan
+hall that copies the mode into a new pilot's `+0x08`.
+
+**Port.**
+- `shell_ui.{hpp,cpp}`: `ShellCanvas`, `draw_shell_text`, `shell_hotspot_at` and
+  `ShellMainMenu`.
+- `mech2 shell <game directory>` opens the menu in a window and prints the clicked
+  action. With `--mouse X,Y [--click] --screenshot out.ppm` it renders headless.
+- The window uses the system cursor; the shell's own cursor (ID `0x19`) is not drawn.

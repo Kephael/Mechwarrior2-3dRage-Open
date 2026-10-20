@@ -267,7 +267,7 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Career: `MW2REG.CFG` pilot records, the two 16-mission campaign tables, ranks and
   the mission return (`FUN_1000f159`: debrief table, career honor, rank gain
   `FUN_1000f075`, campaign advance) in `shell_career.{hpp,cpp}` and
-  `mech2 debrief --career`. Which table is Wolf and which is Jade Falcon is unproven.
+  `mech2 debrief --career`. Table 0 is Wolf and 1 Jade Falcon (the main menu's hall modes).
 - [x] Shell hand-over: `mw2prm.cfg` (`FUN_10021782`/`FUN_10021640`: resume message, mode,
   both stars, pilot, command line) and SimMain's command-line parser (`FUN_100373e0`).
   `mech2 sim-main` launches a mission from a shell parameter file as MECH2.EXE does, and
@@ -278,8 +278,10 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Shell resources: the MPack databases (`DATABASE.MW2` screens, fonts, XMIDI, WAVs;
   `ARCH*.MW2` archive records) with their LZSS, PCX screens, and the main menu's hotspot
   table ([shell observations](docs/shell-observations.md)).
-- Not yet: the shell's screen engine and screens (menus, briefing, debrief rendering) and
-  the mech lab, which produce these files interactively.
+- [x] Main menu: `DATABASE.MW2` ID 1 with its hotspots, hover labels in the shell's font
+  and the Trials / Wolf / Jade Falcon actions (`mech2 shell`).
+- Not yet: the other screens (clan halls, trials setup, briefing, debrief rendering, the
+  mech lab) and the shell's cursor, which produce these files interactively.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
