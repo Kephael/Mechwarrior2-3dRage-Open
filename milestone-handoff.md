@@ -1,6 +1,8 @@
-> Current focus: Milestone 6. The native cockpit pass is reconstructed: instruments,
-> gauges, damage and target MFDs, forward HUD, the config `+9` radar, the textured
-> sky/ground quads, the day-clock palette fade and per-joint gait clocks. Current
+> Current focus: Milestone 6. The native cockpit passes are reconstructed: instruments,
+> gauges, damage/target MFDs with damage static, mission objectives, forward HUD, the
+> config `+9` radar with its map layout and panel transitions, textured sky/ground,
+> the day-clock palette fade with night vision, and player/NPC gait clocks. Open:
+> instrument 16 (multiplayer), the damaged-map glitch and the original-game comparison. Current
 > validation is 66/66 in the default and sanitizer suites. The original-game frame
 > comparison remains blocked.
 
