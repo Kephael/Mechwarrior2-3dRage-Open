@@ -779,6 +779,11 @@ int main(int argc, char** argv) try {
         // - 2 (8 - 2) down, one row lower per star. MW2DIF.CFG +5 moves the start: easy
         // (0) +1, hard (2) -1.
         std::int32_t enemy_skill = 8 - 2;
+        if (shell_params) { // The shell sets DAT_1007618c from the briefing's enemy SDSC (FUN_10019737).
+            const auto world = world_query.substr(0, world_query.find('.'));
+            if (const auto briefing = mech2::load_shell_briefing(project, world); briefing && briefing->enemy_skill >= 0)
+                enemy_skill = briefing->enemy_skill - 2;
+        }
         {
             std::ifstream dif(std::filesystem::path(argv[2]).parent_path() / "MW2DIF.CFG", std::ios::binary);
             std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(dif)), {});

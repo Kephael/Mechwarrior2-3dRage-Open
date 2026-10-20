@@ -3,6 +3,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
 #include "mech2/shell_ui.hpp"
+#include "mech2/assets.hpp"
 #include "mech2/smacker.hpp"
 
 #include <algorithm>
@@ -249,7 +250,47 @@ int main(int argc, char** argv) {
         check(runner.screen() == 0x407, "the Jade Falcon doors play first");
         check(run_until(runner, 0x411), "then the ready room");
     }
+    {
+        auto pilots = decode_career(read(save / "MW2REG.CFG"));
+        pilots[0].mission = 0;                        // The first Wolf mission.
+        const auto bytes = encode_career(pilots);
+        std::ofstream(save / "MW2REG.CFG", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        ShellRunner runner(directory, save);
+        to_hall(runner, 500);
+        runner.step(0, 50, 300, true);                // READY ROOM
+        check(run_until(runner, 0x411) && runner.mission() == "yellSCN1", "the ready room loads the pilot's mission");
+        const auto& player = runner.stars().stars[0];
+        check(player.count == 1 && player.tons_per_slot == 60 && std::string(player.members[0].mek.data()) == "mdg00std" &&
+            player.members[0].chassis == 5, "YELLBRF2's SDSC: one Mad Dog in a 60-ton slot");
+        runner.step(0, 270, 200, true);               // MISSION BRIEFING
+        check(runner.screen() == 0x411, "the briefing clip plays first");
+        check(run_until(runner, 0x406), "then 0x406");
+    }
     std::filesystem::remove_all(save);
-    std::cout << "[PASS] Shell registry and halls\n";
+    std::cout << "[PASS] Shell registry, halls and ready room\n";
+
+    // FUN_10005687 / FUN_100196a0 and the briefings (FUN_10019737).
+    {
+        const auto project = Project::load(directory / "MW2.PRJ");
+        ShellStars stars;
+        check(stars.stars[0].members[0].chassis == 12 && std::string(stars.stars[0].members[0].mek.data()) == "tbr00std",
+            "the static player star");
+        const auto prov = load_shell_briefing(project, "provscn1");
+        check(prov && prov->launch_picture == "liadawn" && prov->stars.size() == 2 && prov->enemy_skill == 7 &&
+            prov->planet == 9 && prov->lines[1] == "Planet: Garstedt", "PROVBRF2: SUPS, two SDSCs, PDSC");
+        apply_shell_briefing(stars, *prov, true);
+        check(stars.stars[1].count == 3 && std::string(stars.stars[1].members[1].mek.data()) == "whm00std" &&
+            stars.stars[1].members[1].chassis == 11 && stars.current == 0, "the enemy star loads; the player's is active");
+        // AMY_BRF2 asks for a 60-ton Mad Dog in a 50-ton slot: refused, the member stays.
+        const auto amy = load_shell_briefing(project, "amy_SCN1");
+        ShellStars fresh;
+        apply_shell_briefing(fresh, *amy, true);
+        check(amy->launch_picture.empty() && fresh.stars[0].tons_per_slot == 50 &&
+            std::string(fresh.stars[0].members[0].mek.data()) == "tbr00std", "Amy's Mad Dog is refused");
+        check(fresh.member(1, "nva", "x") == -1 && std::string(fresh.stars[0].members[1].mek.data()) == "nva00std",
+            "a bare prefix gets 00std");
+        std::cout << "[PASS] Shell stars and briefings\n";
+    }
     return 0;
 }

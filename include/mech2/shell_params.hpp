@@ -3,6 +3,7 @@
 #include "mech2/debrief.hpp"
 
 #include <array>
+#include <optional>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -41,9 +42,11 @@ inline constexpr std::size_t kShellParamsSize = 0x218;
 
 [[nodiscard]] ShellParams decode_shell_params(std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::vector<std::uint8_t> encode_shell_params(const ShellParams& params);
-// FUN_10021782: the mission (or "exittos" to quit) followed by " -b=" and "xxxxxxxx.xxx".
-// The copy is a strcpy over the old line, so bytes past the new terminator remain.
-void set_shell_command_line(ShellParams& params, const std::string& mission);
+// FUN_10021782: the mission (or "exittos" to quit), " -b=" and DAT_10089400: the
+// briefing's SUPS launch picture, "xxxxxxxx.xxx" until one is read. The copy is a strcpy
+// over the old line, so bytes past the new terminator remain.
+void set_shell_command_line(ShellParams& params, const std::string& mission,
+    const std::string& briefing = "xxxxxxxx.xxx");
 // FUN_10021640 keeps the line up to the first character <= ' '.
 [[nodiscard]] std::string shell_command_mission(const ShellParams& params);
 
@@ -64,5 +67,36 @@ struct SimCommandLine {
     std::vector<std::string> other;    // Options the port does not model, verbatim.
 };
 [[nodiscard]] SimCommandLine parse_sim_command_line(const std::string& line);
+
+// The shell's two stars (0x10079660 player, 0x100796e0 enemy) and DAT_10079760, the one
+// the star functions act on. They start as the DLL's static data.
+struct ShellStars {
+    std::array<ShellStarRecord, 2> stars;
+    std::int32_t current{0};
+    ShellStars();
+    [[nodiscard]] ShellStarRecord& active() noexcept { return stars[static_cast<std::size_t>(current)]; }
+    // FUN_10005a15(star, member, slots, count, tons): negative arguments leave a field;
+    // slots and count are clamped to 3.
+    void set(std::int32_t star, std::int32_t member, std::int32_t slots, std::int32_t count, std::int32_t tons);
+    // FUN_10005687(member, mek, pilot) on the active star (member < 0: its +0x04). A
+    // 3-letter MEK gets "00std"; a chassis heavier than +0x10 is refused (0) and the member
+    // keeps its old contents. Setting member == count while count < slots grows the star.
+    std::int32_t member(std::int32_t index, const char* mek, const char* pilot);
+    // FUN_100196a0: an SDSC payload {+0, tons per slot, count, slots, 16-byte MEKs}.
+    void load_sdsc(std::int32_t star, std::span<const std::uint8_t> sdsc);
+};
+
+// FUN_10019737's mission briefing: <first four letters of the world>brf2.BWD in MW2.PRJ.
+struct ShellBriefing {
+    std::string launch_picture;            // SUPS: copied to DAT_10089400 (the "-b=" value).
+    std::vector<std::vector<std::uint8_t>> stars; // SDSC payloads: the player's, then the enemy's.
+    std::int32_t enemy_skill{-1};          // The second SDSC's +0 (DAT_1007618c).
+    std::int32_t planet{-1};               // PDSC +0, aplanNN index (1-based).
+    std::array<std::string, 3> lines;      // PDSC text, up to three lines.
+};
+class Project;
+[[nodiscard]] std::optional<ShellBriefing> load_shell_briefing(const Project& project, const std::string& world);
+// FUN_10019737(world, load_stars, ...): applies a briefing to the stars.
+void apply_shell_briefing(ShellStars& stars, const ShellBriefing& briefing, bool load_stars);
 
 } // namespace mech2

@@ -134,7 +134,8 @@ public:
     ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags);
     void advance(double ms);
     void draw(ShellCanvas& canvas) const;
-    [[nodiscard]] bool active() const noexcept { return active_; }   // FUN_10008821
+    [[nodiscard]] bool active() const noexcept { return active_; }   // Still drawn.
+    [[nodiscard]] bool playing() const noexcept;                     // FUN_10008821: open, not stopped.
 private:
     SmackerVideo video_;
     SmackerFrame frame_;
@@ -169,6 +170,36 @@ private:
     std::array<std::unique_ptr<ShellSlot>, 5> slots_;
     int pending_{-1};             // DAT_100792d4: a slot whose end is awaited, or 2/3 for a door.
     std::uint32_t after_{0x404};  // DAT_100792d8: the message once it ends.
+};
+
+// The campaign ready room (0x411 in modes 0/1, FUN_1001acd2 / FUN_1001af4d). Background
+// ID 0xe (Wolf) or 0x15 (Jade Falcon) from 0x10078d58, the hotspots of 0x10076980 /
+// 0x100776c0 (four, or all twenty for a pilot named FREEBIRTHTOAD), the grid clip held on
+// its last frame, and the briefing clip before 0x406.
+class ShellReadyRoom {
+public:
+    ShellReadyRoom(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+        std::uint32_t arrived_from, bool all_missions, std::int32_t mech_chassis);
+    struct Result {
+        std::optional<std::uint32_t> message;   // Posted with wParam 0x411.
+        std::optional<std::int32_t> mission;    // A FREEBIRTHTOAD jump: the new campaign position.
+        std::string notice;                     // FUN_10002c19's text, when one is shown.
+    };
+    Result advance(double ms);
+    Result click(int x, int y, bool ranked);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+
+private:
+    std::unique_ptr<ShellSlot> open(const std::string& name, int x, int y, std::uint32_t flags) const;
+    std::filesystem::path directory_;
+    std::int32_t mode_{};
+    std::int32_t chassis_{};
+    PcxImage background_;
+    VfxFont font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::array<std::unique_ptr<ShellSlot>, 2> slots_;   // 0: the grid or a clip; 1: slot 0x10.
+    int pending_{-1};                // DAT_100878dc: 0 or 1 (slot 0x10) while a clip plays.
+    std::uint32_t after_{0x404};     // DAT_100878e0
 };
 
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
@@ -215,6 +246,9 @@ public:
     [[nodiscard]] std::uint8_t flag() const noexcept { return flag_; }
     [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
+    [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
+    // The latest FUN_10002c19 message the screens showed.
+    [[nodiscard]] const std::string& notice() const noexcept { return notice_; }
     // 0x410 (0x1001bea6): the shell hands over to SimMain. FUN_10021782 writes mw2prm.cfg
     // (resume message = wParam, 0x406 becoming 0x409) and ShellMain returns 0x401.
     [[nodiscard]] const std::optional<ShellParams>& launch() const noexcept { return launch_; }
@@ -236,6 +270,16 @@ private:
     std::unique_ptr<ShellMovie> movie_;
     std::unique_ptr<ShellRegistry> registry_;
     std::unique_ptr<ShellHall> hall_;
+    std::unique_ptr<ShellReadyRoom> ready_;
+    std::unique_ptr<Project> project_;
+    ShellStars stars_;
+    std::string briefing_picture_{"xxxxxxxx.xxx"};   // DAT_10089400
+    std::string notice_;
+    PilotRecord* current_pilot() noexcept;
+    void save_career();                               // FUN_100201cc
+    // FUN_10019737(world, load_stars, ...) as far as the port goes: the briefing's stars and
+    // SUPS picture.
+    void load_mission(const std::string& world, bool load_stars);
     std::filesystem::path save_directory_;
     std::vector<PilotRecord> pilots_;
     LegacyRandom random_;

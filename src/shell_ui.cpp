@@ -368,6 +368,8 @@ std::string hex(std::uint32_t value) {
 
 } // namespace
 
+bool ShellSlot::playing() const noexcept { return active_ && !(flags_ & 1); }
+
 ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags)
     : video_(read_file(file)), x_(x), y_(y), flags_(flags) {
     if (flags_ & 0x80) { // FUN_10008d53: x at the centre, y at the bottom.
@@ -506,6 +508,115 @@ ShellCanvas ShellHall::render(int mouse_x, int mouse_y) const {
     return canvas;
 }
 
+std::unique_ptr<ShellSlot> ShellReadyRoom::open(const std::string& name, int x, int y, std::uint32_t flags) const {
+    const auto path = movie_path(directory_, name);
+    if (path.empty()) return nullptr;
+    return std::make_unique<ShellSlot>(path, x, y, flags);
+}
+
+ShellReadyRoom::ShellReadyRoom(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+    std::uint32_t arrived_from, bool all_missions, std::int32_t mech_chassis)
+    : directory_(directory), mode_(mode), chassis_(mech_chassis), background_(decode_pcx(database.unpack(mode == 1 ? 0x15 : 0xe))),
+      font_(parse_vfx_font(database.raw(0x1c))) {
+    // 0x10076980 / 0x100776c0.
+    if (mode == 1) hotspots_ = {{0, 0, 130, 479, 56, 223, "CLAN HALL"}, {280, 340, 534, 439, 415, 370, "~MECH LAB"},
+        {432, 440, 482, 479, 464, 460, "~STAR CONFIG"}, {140, 90, 399, 313, 277, 226, "~MISSION BRIEFING"}};
+    else hotspots_ = {{0, 0, 130, 479, 56, 223, "CLAN HALL"}, {300, 320, 559, 419, 450, 364, "~MECH LAB"},
+        {510, 420, 559, 469, 542, 455, "~STAR CONFIG"}, {140, 90, 399, 313, 265, 226, "~MISSION BRIEFING"}};
+    if (all_missions) { // The rest of the table: one hotspot per campaign mission.
+        static constexpr std::array<std::array<const char*, 16>, 2> names{{
+            {"<~YELLOW", "<~ORANGE", "<~TEAL", "<~TAUPE", "<~JENNY", "<~SABLE", "<~GREY", "<~BROWN", "<~AMY", "<~SILVER",
+             "<~AQUA", "<~KIM", "<~CYAN", "<~MAROON", "<~GOLD", "<~IRENE"},
+            {"<~PINK", "<~GREEN", "<~RED", "<~FUCHSIA", "<~CINDY", "<~RUST", "<~UMBER", "<~TAN", "<~HEIDI", "<~PLUM",
+             "<~WHITE", "<~JILL", "<~PUCE", "<~BLONDE", "<~BRONZE", "<~MARY"}}};
+        for (int i = 0; i < 16; ++i) {
+            const int column = i / 8, row = i % 8;
+            const int x1 = column ? 520 : 400, y1 = 25 + row * 30;
+            hotspots_.push_back({x1, y1, x1 + 119, y1 + 24, x1 + 60, y1 + 5, names[mode == 1 ? 1 : 0][static_cast<std::size_t>(i)]});
+        }
+    }
+    slots_[0] = mode == 1 ? open("ajfgrid1", 0x115, 0x155, 0x44) : open("awogrid1", 0x12f, 0x149, 0x44);
+    if (mode == 1 && arrived_from == 0x407) slots_[1] = open("ajfv8trd", 1, 0x6c, 2);
+}
+
+ShellReadyRoom::Result ShellReadyRoom::advance(double ms) {
+    for (auto& slot : slots_)
+        if (slot) {
+            slot->advance(ms);
+            if (!slot->active()) slot.reset();
+        }
+    if (pending_ < 0) return {};
+    const auto& slot = slots_[static_cast<std::size_t>(pending_)];
+    if (slot && slot->playing()) return {};
+    if (after_ == 0x404) { // The Jade Falcon door rises, then the hall.
+        slots_[1] = open("ajfv8tru", 1, 0x6c, 2);
+        after_ = 0x407;
+        return {};
+    }
+    Result out;
+    out.message = after_;
+    pending_ = -1;
+    after_ = 0x404;
+    return out;
+}
+
+ShellReadyRoom::Result ShellReadyRoom::click(int x, int y, bool ranked) {
+    if (pending_ >= 0) return {};
+    Result out;
+    const int hit = shell_hotspot_at(hotspots_, x, y);
+    switch (hit) {
+    case -1:
+        break;
+    case 0: // CLAN HALL
+        if (mode_ == 0) out.message = 0x407;
+        else pending_ = 1;
+        break;
+    case 1: // MECH LAB
+        if (ranked) { // FUN_10002c19 with 0x10087938 ('|' breaks lines, '#' starts the buttons).
+            out.notice = "Trial Protocol: X0769-Q|Keshik to determine appropriate|'Mech for trial.#Ok";
+            break;
+        }
+        {
+            static constexpr std::array<const char*, 18> codes{"ds", "kf", "jn", "bh", "sc", "md", "lo", "rf", "su", "mc", "mw",
+                "wh", "mr", "ms", "da", "el", "ta", "bm"};
+            const auto chassis = chassis_ >= 0 && chassis_ < 18 ? chassis_ : 7;
+            const std::string clip = std::string(mode_ == 1 ? "ajf" : "awo") + codes[static_cast<std::size_t>(chassis)] + "tbl";
+            slots_[0] = mode_ == 1 ? open(clip, 0x114, 0xa4, 6) : open(clip, 0x131, 0xb9, 6);
+            pending_ = 0;
+            after_ = 0x40f;
+        }
+        break;
+    case 2: // STAR CONFIG
+        if (ranked) out.notice = "Your 'Mech has been|selected for you.|Prepare for Trial!#Ok"; // 0x1008799c
+        else out.message = 0x413;
+        break;
+    default: // 3: MISSION BRIEFING; 4..19: FREEBIRTHTOAD's mission jump first.
+        if (hit >= 4) out.mission = hit - 4;
+        slots_[0] = mode_ == 1 ? open("ajfbrief", 0x6b, 0x69, 6) : open("awobrief", 0x69, 100, 6);
+        pending_ = 0;
+        after_ = 0x406;
+        break;
+    }
+    return out;
+}
+
+ShellCanvas ShellReadyRoom::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    for (const auto& slot : slots_)
+        if (slot) slot->draw(canvas);
+    const auto remap = shell_hotspot_remap();
+    for (const auto& h : hotspots_)
+        if (!h.label.empty() && h.label.front() == '<') draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label.substr(1), remap);
+    const auto hovered = shell_hotspot_at(hotspots_, mouse_x, mouse_y);
+    if (hovered >= 0 && pending_ < 0) {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        if (h.label.front() != '<') draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label, remap);
+    }
+    return canvas;
+}
+
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
     : video_(read_file(file)), next_(next), wparam_(wparam) {
     SmackerFrame frame;
@@ -557,6 +668,37 @@ std::vector<std::uint8_t> ShellMovie::take_audio() {
     return out;
 }
 
+void ShellRunner::save_career() {
+    const auto bytes = encode_career(pilots_);
+    std::ofstream out(save_directory_ / "MW2REG.CFG", std::ios::binary);
+    if (!out) throw std::runtime_error("Error Writing Career File");
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    log_.push_back("career saved");
+}
+
+PilotRecord* ShellRunner::current_pilot() noexcept {
+    for (std::size_t i = 0; i < pilots_.size(); ++i)
+        if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_) return &pilots_[i];
+    return nullptr;
+}
+
+void ShellRunner::load_mission(const std::string& world, bool load_stars) {
+    if (!project_) {
+        const auto path = directory_ / "MW2.PRJ";
+        if (std::filesystem::exists(path)) project_ = std::make_unique<Project>(Project::load(path));
+    }
+    const auto briefing = project_ ? load_shell_briefing(*project_, world) : std::nullopt;
+    if (!briefing) {
+        log_.push_back("no briefing for " + world);
+        stars_.set(0, -1, -1, -1, -1);
+        (void)stars_.member(0, nullptr, nullptr);
+        return;
+    }
+    if (!briefing->launch_picture.empty()) briefing_picture_ = briefing->launch_picture;
+    apply_shell_briefing(stars_, *briefing, load_stars);
+    log_.push_back("briefing " + world + " (" + briefing_picture_ + ")");
+}
+
 ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory)
     : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_),
       save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
@@ -588,13 +730,10 @@ void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next
 void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     movie_.reset();
     hall_.reset();
+    ready_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
-        const auto bytes = encode_career(pilots_);
-        std::ofstream out(save_directory_ / "MW2REG.CFG", std::ios::binary);
-        if (!out) throw std::runtime_error("Error Writing Career File");
-        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-        log_.push_back("career saved");
+        save_career();
     }
     screen_ = message;
     stopped_ = false;
@@ -626,7 +765,9 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             for (std::size_t i = 0; i < pilots_.size(); ++i)
                 if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
                     params.pilot = static_cast<std::int32_t>(i);
-            set_shell_command_line(params, mission_);
+            params.stars = stars_.stars;               // FUN_100055d0
+            params.player_star_current = stars_.current == 0 ? 1 : 0;
+            set_shell_command_line(params, mission_, briefing_picture_);
             const auto bytes = encode_shell_params(params);
             std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
             if (!out) throw std::runtime_error("cannot write mw2prm.cfg");
@@ -634,6 +775,26 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             launch_ = params;
             log_.push_back("launch " + mission_ + " (resume " + hex(static_cast<std::uint32_t>(params.message)) + ")");
             stopped_ = true;
+            break;
+        }
+        if (message == 0x411 && mode_ != 2) { // FUN_1001acd2
+            auto* pilot = current_pilot();
+            if (!pilot) { stopped_ = true; log_.push_back("ready room without a pilot"); break; }
+            const auto campaign = shell_campaign(mode_);
+            if (wparam == 0x407 || wparam == 0x409) {
+                stars_.set(0, 0, 3, 1, 100);
+                if (pilot->mission >= 0 && static_cast<std::size_t>(pilot->mission) < campaign.size())
+                    mission_ = campaign[static_cast<std::size_t>(pilot->mission)].world;
+                load_mission(mission_, true);
+            }
+            stars_.set(1, 0, 0, 0, 100);
+            stars_.set(0, -1, -1, -1, -1);
+            (void)stars_.member(0, nullptr, nullptr);
+            const bool cheat = std::string(pilot->name.data(), strnlen(pilot->name.data(), pilot->name.size())) == "FREEBIRTHTOAD";
+            const auto& member = stars_.stars[0].members[static_cast<std::size_t>(std::clamp(stars_.stars[0].field_04, 0, 2))];
+            const auto chassis = stars_.stars[0].field_04 < stars_.stars[0].slots && stars_.stars[0].field_04 < stars_.stars[0].count
+                ? member.chassis : -1;
+            ready_ = std::make_unique<ShellReadyRoom>(database_, directory_, mode_, wparam, cheat, chassis);
             break;
         }
         if (message == 0x412) { // FUN_10017eb7
@@ -659,11 +820,36 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
             const auto result = registry_->click(mouse_x, mouse_y, double_click);
             if (result.enter_hall) flag_ = 1;
-            if (result.message && *result.message == 0x410) mission_ = registry_->chosen_mission();
+            if (result.message && *result.message == 0x410) { // FUN_10018197's launch of an old mission
+                mission_ = registry_->chosen_mission();
+                stars_.set(0, 0, 3, 1, 100);
+                load_mission(mission_, true);
+                stars_.set(1, 0, 0, 0, 100);
+                stars_.set(0, -1, -1, -1, -1);
+                if (auto* pilot = registry_->current())
+                    (void)stars_.member(0, nullptr, std::string(pilot->name.data(), strnlen(pilot->name.data(), 16)).c_str());
+            }
             if (result.message) post(*result.message, 0x412);
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (ready_) {
+        if (click) {
+            auto* pilot = current_pilot();
+            const auto campaign = shell_campaign(mode_);
+            const bool ranked = pilot && pilot->mission >= 0 && static_cast<std::size_t>(pilot->mission) < campaign.size() &&
+                campaign[static_cast<std::size_t>(pilot->mission)].ranked;
+            const auto result = ready_->click(mouse_x, mouse_y, ranked);
+            if (!result.notice.empty()) { notice_ = result.notice; log_.push_back("notice: " + result.notice); }
+            if (result.mission && pilot) { // FREEBIRTHTOAD: jump, save, load
+                pilot->mission = *result.mission;
+                save_career();
+                mission_ = campaign[static_cast<std::size_t>(*result.mission)].world;
+                stars_.set(0, 0, 3, 1, 100);
+                load_mission(mission_, true);
+            }
+            if (result.message) post(*result.message, 0x411);
+        }
     } else if (hall_) {
         if (click) {
             std::int32_t position = 0;
@@ -686,6 +872,8 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     if (movie_ && movie_->advance(ms)) post(movie_->next(), movie_->wparam());
     if (hall_)
         if (const auto message = hall_->advance(ms)) post(*message, 0x407);
+    if (ready_)
+        if (const auto result = ready_->advance(ms); result.message) post(*result.message, 0x411);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -707,6 +895,7 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     if (movie_) return movie_->canvas();
     if (registry_) return registry_->render(mouse_x, mouse_y);
     if (hall_) return hall_->render(mouse_x, mouse_y);
+    if (ready_) return ready_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

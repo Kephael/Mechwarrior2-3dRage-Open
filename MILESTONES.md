@@ -288,8 +288,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Clan halls (`0x407`): backgrounds, the animated Smacker slots (loop/hold/close
   flags from `FUN_1000832b`), hover hotspots, the holoprojector and Jade Falcon door
   clips, and the routes to training, archive, ready room and registry.
-- Not yet: the ready room / trials setup (`0x411`/`0x40d`), training (`0x414`), archive
-  (`0x40b`),
+- [x] Ready room (`0x411`) and the shell's star/briefing model: `brf2` briefings
+  (`SUPS`/`SDSC`/`PDSC`), the star rules (tonnage refusal, suffixes), the launch picture in
+  `-b=`, and the FREEBIRTHTOAD mission list.
+- Not yet: the mission briefing screen (`0x406`), trials setup (`0x40d`), training
+  (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`),
   debrief rendering, mech lab, the stars a launch sets up, running SimMain from the shell,
   and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.

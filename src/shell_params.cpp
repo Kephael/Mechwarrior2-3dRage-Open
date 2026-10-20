@@ -1,9 +1,12 @@
 #include "mech2/shell_params.hpp"
 
+#include "mech2/assets.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstring>
+#include <strings.h>
 #include <stdexcept>
 
 namespace mech2 {
@@ -92,8 +95,8 @@ std::vector<std::uint8_t> encode_shell_params(const ShellParams& p) {
     return out;
 }
 
-void set_shell_command_line(ShellParams& params, const std::string& mission) {
-    const std::string line = mission + " -b=" + "xxxxxxxx.xxx"; // 0x10089420, 0x10089400
+void set_shell_command_line(ShellParams& params, const std::string& mission, const std::string& briefing) {
+    const std::string line = mission + " -b=" + briefing; // 0x10089420, 0x10089400
     if (line.size() >= params.command_line.size()) throw std::invalid_argument("command line longer than 0x100 bytes");
     std::copy(line.begin(), line.end(), params.command_line.begin());
     params.command_line[line.size()] = '\0';
@@ -159,6 +162,125 @@ SimCommandLine parse_sim_command_line(const std::string& line) {
         }
     }
     return out;
+}
+
+namespace {
+
+// 0x10086484 rows: the 3-letter MEK prefixes in chassis order.
+constexpr std::array<const char*, 18> kChassisPrefixes{"frm", "ktf", "jnr", "nva", "stm", "mdg", "hlb", "rfl", "smn",
+    "tbr", "grg", "whm", "mrd", "whk", "drw", "ele", "tar", "btm"};
+
+template <std::size_t N>
+void put_name(std::array<char, N>& field, const std::string& text) {
+    field.fill('\0');
+    std::copy_n(text.begin(), std::min(text.size(), N - 1), field.begin());
+}
+
+} // namespace
+
+ShellStars::ShellStars() {
+    // The DLL's static stars: three slots of 100 tons each; the chassis indices do not
+    // match the MEKs until FUN_10005687 rewrites them.
+    const std::array<const char*, 3> meks{"tbr00std", "drw00std", "frm00std"};
+    const std::array<std::int32_t, 3> chassis{12, 0, 1};
+    const std::array<std::array<const char*, 3>, 2> pilots{{{"MechWarrior", "Friend 1", "Friend 2"},
+        {"Enemy 1", "Enemy 2", "Enemy 3"}}};
+    for (std::size_t s = 0; s < 2; ++s) {
+        auto& star = stars[s];
+        star.slots = star.count = 3;
+        star.tons_per_slot = 100;
+        for (std::size_t m = 0; m < 3; ++m) {
+            star.members[m].chassis = chassis[m];
+            put_name(star.members[m].mek, meks[m]);
+            put_name(star.members[m].pilot, pilots[s][m]);
+        }
+    }
+}
+
+void ShellStars::set(std::int32_t star, std::int32_t member_index, std::int32_t slots, std::int32_t count,
+    std::int32_t tons) {
+    if (star >= 0) current = star == 0 ? 0 : 1;
+    auto& s = active();
+    if (member_index >= 0) s.field_00 = member_index;
+    if (slots >= 0) s.slots = std::min(slots, 3);
+    if (count >= 0) s.count = std::min(count, 3);
+    if (tons >= 0) s.tons_per_slot = tons;
+}
+
+std::int32_t ShellStars::member(std::int32_t index, const char* mek, const char* pilot) {
+    auto& s = active();
+    if (index < 0) index = s.field_04;
+    else s.field_04 = index;
+    if (index < 0 || index > 2) return -1;
+    auto& m = s.members[static_cast<std::size_t>(index)];
+    if (pilot) put_name(m.pilot, pilot);
+    if (mek) {
+        std::size_t row = 0;
+        while (row < kChassisPrefixes.size() && strncasecmp(mek, kChassisPrefixes[row], 3) != 0) ++row;
+        if (row == kChassisPrefixes.size()) {
+            if (index != 0 && s.count == index + 1) { --s.count; return -1; }
+            return s.count <= index ? 1 : 0;
+        }
+        if (s.tons_per_slot < shell_chassis_tons(static_cast<std::int32_t>(row))) return 0;
+        std::string name(mek, strnlen(mek, 8));
+        if (name.size() == 3) name += "00std"; // DAT_1007987c
+        put_name(m.mek, name);
+        m.chassis = static_cast<std::int32_t>(row);
+    }
+    if (s.count == index && s.count < s.slots) ++s.count;
+    return -1;
+}
+
+void ShellStars::load_sdsc(std::int32_t star, std::span<const std::uint8_t> sdsc) {
+    if (sdsc.size() < 0x10) throw std::runtime_error("SDSC shorter than its header");
+    const auto field = [&](std::size_t at) {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(sdsc[at]) | static_cast<std::uint32_t>(sdsc[at + 1]) << 8 |
+            static_cast<std::uint32_t>(sdsc[at + 2]) << 16 | static_cast<std::uint32_t>(sdsc[at + 3]) << 24);
+    };
+    const auto tons = field(4), count = field(8), slots = field(0xc);
+    set(star, 0, slots, count, tons);
+    for (std::int32_t i = 0; i < count && 0x10 + static_cast<std::size_t>(i + 1) * 0x10 <= sdsc.size(); ++i) {
+        char name[17]{};
+        std::copy_n(sdsc.begin() + 0x10 + i * 0x10, 16, name);
+        (void)member(i, name, nullptr);
+    }
+    set(star, 0, slots, count, tons);
+}
+
+std::optional<ShellBriefing> load_shell_briefing(const Project& project, const std::string& world) {
+    // local_24 holds the world, cut to four characters, then "brf2".
+    std::string name = world.substr(0, std::min<std::size_t>(4, world.size())) + "brf2.bwd";
+    for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const Entry* entry = nullptr;
+    for (const auto& e : project.entries())
+        if (e.category == "BWD" && e.filename == name) entry = &e;
+    if (!entry) return std::nullopt;
+    ShellBriefing out;
+    for (const auto& chunk : parse_bwd(project.data(*entry))) {
+        const auto& p = chunk.payload;
+        if (chunk.tag == "SUPS") out.launch_picture = std::string(reinterpret_cast<const char*>(p.data()), strnlen(reinterpret_cast<const char*>(p.data()), p.size()));
+        else if (chunk.tag == "SDSC" && out.stars.size() < 2) out.stars.emplace_back(p.begin(), p.end());
+        else if (chunk.tag == "PDSC" && p.size() >= 4) {
+            out.planet = static_cast<std::int32_t>(p[0] | p[1] << 8 | p[2] << 16 | static_cast<std::uint32_t>(p[3]) << 24);
+            // FUN_10019737: three lines, each ended by any character below 0x20.
+            std::size_t at = 4;
+            for (auto& line : out.lines) {
+                while (at < p.size() && p[at] >= 0x20) line += static_cast<char>(p[at++]);
+                ++at;
+            }
+        }
+    }
+    if (out.stars.size() > 1 && out.stars[1].size() >= 4)
+        out.enemy_skill = static_cast<std::int32_t>(out.stars[1][0] | out.stars[1][1] << 8 | out.stars[1][2] << 16 |
+            static_cast<std::uint32_t>(out.stars[1][3]) << 24);
+    return out;
+}
+
+void apply_shell_briefing(ShellStars& stars, const ShellBriefing& briefing, bool load_stars) {
+    if (load_stars)
+        for (std::size_t i = 0; i < briefing.stars.size(); ++i) stars.load_sdsc(static_cast<std::int32_t>(i), briefing.stars[i]);
+    stars.set(0, -1, -1, -1, -1);   // FUN_10005a15(0, -1, ...)
+    (void)stars.member(0, nullptr, nullptr); // FUN_10005687(0, 0, 0)
 }
 
 } // namespace mech2

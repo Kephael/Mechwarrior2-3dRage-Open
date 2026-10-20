@@ -291,3 +291,96 @@ the game" and posts `0x416` (the ending). Messages leave the hall with wParam `0
 
 **Port.** `ShellSlot` and `ShellHall`. The hall's sounds are not played. Slots draw their
 frames' indices over the background palette.
+
+## Stars and briefings (`FUN_10005a15`, `FUN_10005687`, `FUN_100196a0`, `FUN_10019737`)
+
+**Stars.** The two star records start as the DLL's static data, each with three
+100-ton slots:
+- **Player:** Timber Wolf `tbr00std` (chassis 12) "MechWarrior", then `drw00std`
+  "Friend 1" and `frm00std` "Friend 2".
+- **Enemy:** the same MEKs, piloted by "Enemy 1"–"Enemy 3".
+
+The static chassis indices (12, 0, 1) do not match their MEKs until rewritten.
+`DAT_10079760` selects the star the functions act on.
+
+| Function | Does |
+| --- | --- |
+| `FUN_10005a15(star, member, slots, count, tons)` | Selects the star and sets `+0x00`, `+0x08`, `+0x0c` (slots and count clamped to 3) and `+0x10`. A negative argument leaves that field |
+| `FUN_10005687(member, mek, pilot)` | Sets `+0x04` to the member (negative: reuse it), copies the pilot name to member `+0x14`, then the MEK. The MEK's prefix is looked up in the chassis table; a bare prefix gets `00std`. A chassis heavier than `+0x10` is refused (returns 0) and the member keeps its old MEK. Setting member == count while count < slots grows the star |
+| `FUN_1000591c(i)` | The member's chassis, or -1 past the slots or count. A negative i means `+0x04` |
+
+**Chassis table (`0x10086480`, stride `0x18`).** Each row is `{clip code, MEK prefix,
+model, display name, tons, rating}`:
+
+| Code | Prefix | Model | Name | Tons |
+| --- | --- | --- | --- | --- |
+| ds | frm | firemoth | Firemoth | 20 |
+| kf | ktf | kitfox | Kit Fox | 30 |
+| jn | jnr | jenner | Jenner IIC | 35 |
+| bh | nva | nova | Nova | 50 |
+| sc | stm | strmcrow | Stormcrow | 55 |
+| md | mdg | maddog | Mad Dog | 60 |
+| lo | hlb | hellbrgr | Hellbringer | 65 |
+| rf | rfl | rifleman | Rifleman IIC | 65 |
+| su | smn | summoner | Summoner | 70 |
+| mc | tbr | timbrwlf | Timber Wolf | 75 |
+| mw | grg | gargoyle | Gargoyle | 80 |
+| wh | whm | warhammr | Warhammer II | 80 |
+| mr | mrd | marauder | Marauder IIC | 85 |
+| ms | whk | warhawk | Warhawk | 85 |
+| da | drw | direwolf | Dire Wolf | 100 |
+| el | ele | elementl | Elemental | 100 |
+| ta | tar | tarantul | Tarantula | 100 |
+| bm | btm | btllmstr | Battle Master | 100 |
+
+**Briefings.** `FUN_10019737(world, load_stars, show_text)` reads `<first four letters of
+the world>brf2.BWD` from MW2.PRJ (for example `AMY_BRF2.BWD`). It finds chunks through the
+shell's tag table (`DAT_10076008`, indices `0x45`–`0x47`):
+- **`SUPS`:** the launch picture (`LAUNCH\<name>.SHP`), copied to `0x10089400`. It becomes
+  the command line's `-b=`; without one the old value (initially `xxxxxxxx.xxx`) stays.
+- **`SDSC`:** `{+0, tons per slot, count, slots, 16-byte MEK names}`. `FUN_100196a0` loads
+  the first into the player star and the second into the enemy star. The second's `+0`
+  becomes `DAT_1007618c`, the enemy skill base for the `en0Nstar` files.
+- **`PDSC`:** `+0` is the planet picture (`aplanNN`, 1-based, at (0x19e, 10)), followed by
+  three text lines drawn in font `0x1a` at (0xef, 0x45 + 12 × line).
+
+The 68 briefings were checked against the tonnage rule. Only `AMY_BRF2` breaks it: a
+60-ton Mad Dog in a 50-ton slot, with no `SUPS` either. In the original, Amy (Wolf Trial 2)
+keeps whatever MEK the player's first member had before, normally the previous mission's.
+
+**Port.** `ShellStars`, `load_shell_briefing` and `apply_shell_briefing`
+(`shell_params.{hpp,cpp}`). The runner loads briefings as the ready room and the
+registry's LAUNCH OLD MISSION do. `0x410` writes both stars and the `SUPS` picture into
+`mw2prm.cfg`. `mech2 sim-main` takes the enemy skill base from the briefing.
+
+## Ready room (`0x411` in modes 0 and 1, `FUN_1001acd2` / `FUN_1001af4d`)
+
+**On arrival** (from `0x407` or `0x409`):
+1. `FUN_10005a15(0, 0, 3, 1, 100)`.
+2. The mission becomes `0x10078bc0[mode][+0x0c].world`, and its briefing loads.
+3. `FUN_10005a15(1, 0, 0, 0, 100)`, then `FUN_10005687(0, 0, 0)`.
+
+**Screen.**
+- Background ID `0xe` (Wolf) or `0x15` (Jade Falcon) from `0x10078d58`.
+- Hotspots from `0x10076980` / `0x100776c0`: CLAN HALL, ~MECH LAB, ~STAR CONFIG and
+  ~MISSION BRIEFING. A pilot named FREEBIRTHTOAD, the developers' pilot (the shipped
+  career's deleted slot 10), also gets all twenty: one per campaign mission (YELLOW …
+  IRENE, PINK … MARY).
+- Slots: `awogrid1` (0x12f, 0x149) or `ajfgrid1` (0x115, 0x155), flags `0x44` (held on
+  the last frame). Jade Falcon arriving from the hall plays `ajfv8trd` in slot `0x10`. Wolf
+  moves the mouse to (0x1b3, 0x168).
+
+| Hotspot | Does |
+| --- | --- |
+| CLAN HALL | Wolf: `0x407`. Jade Falcon: waits for slot `0x10`, plays `ajfv8tru`, then `0x407` |
+| MECH LAB | On a ranked (Trial) mission: "Trial Protocol: X0769-Q / Keshik to determine appropriate / 'Mech for trial." Otherwise: the mech's table clip `awo<code>tbl` (0x131, 0xb9) or `ajf<code>tbl` (0x114, 0xa4) (`rf` when no mech), sound ID 100, then `0x40f` |
+| STAR CONFIG | Ranked: "Your 'Mech has been / selected for you. / Prepare for Trial!" Otherwise `0x413` |
+| MISSION BRIEFING | The briefing clip `awobrief` (0x69, 100) or `ajfbrief` (0x6b, 0x69), flags 6, then `0x406` |
+| 4–19 (FREEBIRTHTOAD) | Sets `+0x0c`, saves the career, loads that mission, then the briefing clip |
+
+Messages leave with wParam `0x411`. A slot counts as finished (`FUN_10008821`) once it is
+closed or stopped; a clip held on its last frame stays drawn.
+
+**Message boxes (`FUN_10002c19`).** `|` separates lines and `#` starts the button labels,
+for example `Embrace cowardice?#Yes|No`. A return of 0 means the first button. The port
+records the text as the runner's `notice()`; it does not draw the box.
