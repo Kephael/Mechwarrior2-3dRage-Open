@@ -384,3 +384,37 @@ closed or stopped; a clip held on its last frame stays drawn.
 **Message boxes (`FUN_10002c19`).** `|` separates lines and `#` starts the button labels,
 for example `Embrace cowardice?#Yes|No`. A return of 0 means the first button. The port
 records the text as the runner's `notice()`; it does not draw the box.
+
+## Mission briefing (`0x406`, `FUN_10007280` / `FUN_10007681`)
+
+- Text: the `ORDR` chunk of `<world's first four letters, '_' padded>BRF1.BWD` in MW2.PRJ;
+  the last campaign mission (position 15) at rank > 5 uses `KTWOBRF1` (0x10079a60) or
+  `KTJFBRF1` (0x10079a6c). `FUN_10003325` writes a terminator over the chunk's last byte.
+- Box (x, y, w, h): Wolf (0x58, 0x1e, 0x1c6, 400), Jade Falcon (0x62, 0x33, 0x193, 0x174),
+  otherwise (0x58, 0x1e, 0x1c6, 0x198). Font ID 0x20 (DAT_10087a30) through a remap with
+  only index 1 opaque. Backgrounds 0x10078de8: ID 0x10 Wolf, 0x17 Jade Falcon, 0xa trials.
+- Hotspots 0x10076bd8 / 0x10077918: ABORT (430,450)-(529,474) → 0x411, SITUATION
+  (110,450)-(209,474), LAUNCH (270,450)-(369,474) → 0x410, SKIP (540,450)-(639,474) → 0x409;
+  SKIP is only counted for a pilot named FERRARI. SITUATION is disabled with a single page.
+  Every exit posts with wParam 0x406, which the launch turns into a 0x409 resume.
+- No pages at all: 0x410 is posted at once.
+- The loop (`FUN_10007681`, message 0x404) calls `FUN_10021356` every tick: the first page
+  whose +0x35 byte is clear gets `FUN_100190fd` (the type-out, not ported), then
+  `FUN_100255ce` on +0x28. SITUATION frees the hotspot set and opens `FUN_1002326d` with the
+  tables at 0x10078e10 (not ported); its result 0x402 or 0x40e leaves, 0x40b keeps it open.
+
+### Typesetter (`FUN_10020240`, `FUN_100209e3`, `FUN_1002040a`, `FUN_10018c80`)
+
+- `FUN_10020240(font, surface, remap, x, y, w, h)` builds pages; `FUN_100209e3` fills one and
+  returns the rest. Line height = font height + 2; y starts one line above the box and
+  `FUN_100208af` adds a line height before drawing. A page is full when the next line would
+  pass y + h.
+- Tokens (`FUN_1002040a`, characters & 0x7f, words end at a space and keep their trailing
+  spaces): `\a##` link (6), `\b###` back up (7), `\c` centre (2: pad with
+  (w − line width) / 2 / space width spaces), `\g###` column (8), `\n` newline (1),
+  `\s` page break (3), `\t` tab (5). Other `\x` stay in the word.
+- Tab stops 0x10076260: every 36 px from 0 to 612, then 640.
+- `FUN_10018c80` draws a line: `\a` switches the colour (DAT_100872e0) until a space,
+  `\b###` moves x back N, `\g###` sets x to the line start + N, `\t` jumps to the next stop;
+  any other backslash is skipped and the following character drawn (`FUN_10017797`).
+

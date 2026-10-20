@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 
 namespace mech2 {
 
@@ -617,6 +619,248 @@ ShellCanvas ShellReadyRoom::render(int mouse_x, int mouse_y) const {
     return canvas;
 }
 
+namespace {
+
+constexpr std::array<int, 19> kTabStops{0, 36, 72, 108, 144, 180, 216, 252, 288, 324, 360, 396, 432, 468, 504, 540, 576,
+    612, 640}; // 0x10076260, the last (0x100762a8) for anything past 612
+
+// The next tab stop past `column`.
+int next_tab_stop(int column) {
+    for (const int stop : kTabStops)
+        if (column < stop) return stop;
+    return kTabStops.back();
+}
+
+// FUN_1002040a's tokens.
+enum class Token { End, Newline, Centre, PageBreak, Word, Tab, Link, Back, Goto };
+
+struct Tokenizer {
+    const std::string& text;
+    std::size_t at{};
+    int number{};
+
+    // FUN_100203b8: the spaces after a token stay with it.
+    std::string spaces() {
+        std::string out;
+        while (at < text.size() && text[at] == ' ') { out += ' '; ++at; }
+        return out;
+    }
+    // `word` gets a word with its trailing spaces; Link, Back and Goto set `number`.
+    Token next(std::string& word) {
+        word.clear();
+        if (at >= text.size()) return Token::End;
+        if (text[at] == '\\' && at + 1 < text.size()) {
+            const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at + 1])));
+            const auto digits = [&](std::size_t n) {
+                const auto s = text.substr(at + 2, n);
+                at = std::min(text.size(), at + 2 + n);
+                number = std::atoi(s.c_str());
+            };
+            Token token = Token::Word;
+            switch (code) {
+            case 'a': digits(2); token = Token::Link; break;
+            case 'b': digits(3); token = Token::Back; break;
+            case 'g': digits(3); token = Token::Goto; break;
+            case 'c': at += 2; token = Token::Centre; break;
+            case 'n': at += 2; token = Token::Newline; break;
+            case 's': at += 2; token = Token::PageBreak; break;
+            case 't': at += 2; token = Token::Tab; break;
+            default: break;
+            }
+            if (token != Token::Word) { (void)spaces(); return token; }
+        }
+        // A word runs to a space or the next escape; another "\x" stays inside it.
+        while (at < text.size() && text[at] != ' ') {
+            if (text[at] == '\\' && at + 1 < text.size() &&
+                std::string_view{"abcgnstABCGNST"}.find(text[at + 1]) != std::string_view::npos && !word.empty())
+                break;
+            if (text[at] == '\\' && at + 1 < text.size()) {
+                word += '\\';
+                word += static_cast<char>(text[at + 1] & 0x7f);
+                at += 2;
+                continue;
+            }
+            word += static_cast<char>(text[at++] & 0x7f);
+        }
+        word += spaces();
+        return Token::Word;
+    }
+};
+
+// A word's drawn width: "\x" pairs draw only the x (FUN_10018c80 skips the backslash).
+int word_width(const VfxFont& font, const std::string& word) {
+    std::string drawn;
+    for (std::size_t i = 0; i < word.size(); ++i)
+        if (word[i] != '\\') drawn += word[i];
+    return shell_text_width(font, drawn);
+}
+
+std::string three_digits(int n) {
+    char buffer[16];
+    std::snprintf(buffer, sizeof buffer, "%03d", n);
+    return buffer;
+}
+
+} // namespace
+
+std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::string& text, int x, int y, int width,
+    int height) {
+    std::vector<ShellTextPage> pages;
+    const int line_height = static_cast<int>(font.point_height) + 2;
+    const int space = shell_text_width(font, " ");
+    Tokenizer tokens{text};
+    while (tokens.at < text.size()) {
+        ShellTextPage page;
+        int line_y = y - line_height; // FUN_10020240
+        std::string line;
+        int line_width = 0;
+        bool centre = false, link = false;
+        std::size_t line_start = tokens.at;
+        // The page is full when the line about to be drawn would pass its bottom.
+        const auto full = [&] { return !page.lines.empty() && y + height < line_y + 2 * line_height; };
+        const auto flush = [&] { // FUN_100208af
+            if (centre && space > 0) { // \c: pad with (width - line) / 2 / space spaces.
+                const int pad = (width - line_width) / 2;
+                if (pad > 0) line.insert(0, static_cast<std::size_t>(pad / space), ' ');
+            }
+            centre = false;
+            line_y += line_height;
+            if (!line.empty()) page.lines.push_back({x, line_y, line});
+            line.clear();
+            line_width = 0;
+        };
+        for (;;) {
+            const auto start = tokens.at;
+            std::string word;
+            const auto token = tokens.next(word);
+            if (token == Token::End || token == Token::PageBreak || token == Token::Newline) {
+                if (full()) { tokens.at = line_start; break; }
+                flush();
+                line_start = tokens.at;
+                if (token == Token::Newline) continue;
+                break;
+            }
+            if (token == Token::Centre) { centre = true; continue; }
+            if (token == Token::Link) { link = true; continue; }
+            if (token == Token::Tab) { line += "\\t"; line_width = next_tab_stop(line_width); continue; }
+            if (token == Token::Back) { line += "\\b" + three_digits(tokens.number); line_width -= tokens.number; continue; }
+            if (token == Token::Goto) { line += "\\g" + three_digits(tokens.number); line_width = tokens.number; continue; }
+            const int w = word_width(font, word);
+            if (!line.empty() && width < line_width + w) { // Wrap.
+                if (full()) { tokens.at = line_start; break; }
+                flush();
+                line_start = start;
+            }
+            if (link) { line += "\\a"; link = false; }
+            line += word;
+            line_width += w;
+        }
+        if (!page.lines.empty()) pages.push_back(std::move(page));
+    }
+    return pages;
+}
+
+void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
+    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap) {
+    int x = line.x;
+    const auto* colours = &remap;
+    const auto& t = line.text;
+    for (std::size_t i = 0; i < t.size();) {
+        if (t[i] == '\\' && i + 1 < t.size()) {
+            colours = &remap;
+            const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(t[i + 1])));
+            if (code == 'a') { colours = &link_remap; i += 2; continue; }
+            if ((code == 'b' || code == 'g') && i + 4 < t.size()) {
+                const int n = std::atoi(t.substr(i + 2, 3).c_str());
+                x = code == 'b' ? x - n : line.x + n;
+                i += 5;
+                continue;
+            }
+            if (code == 't') {
+                x = line.x + next_tab_stop(x - line.x);
+                i += 2;
+                continue;
+            }
+            ++i; // FUN_10018c80 skips the backslash; the next character draws.
+            continue;
+        }
+        if (t[i] == ' ') colours = &remap;
+        const auto index = static_cast<unsigned char>(t[i]);
+        if (index < font.glyphs.size()) {
+            const auto& glyph = font.glyphs[index];
+            for (std::uint32_t gy = 0; gy < glyph.height; ++gy)
+                for (std::uint32_t gx = 0; gx < glyph.width; ++gx) {
+                    const auto value = (*colours)[glyph.pixels[gy * glyph.width + gx]];
+                    const int px = x + static_cast<int>(gx), py = line.y + static_cast<int>(gy);
+                    if (value == 255 || px < 0 || py < 0 || px >= ShellCanvas::kWidth || py >= ShellCanvas::kHeight) continue;
+                    canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] = value;
+                }
+            x += static_cast<int>(glyph.width);
+        }
+        ++i;
+    }
+}
+
+ShellBriefingScreen::ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
+    const std::string& mission, bool finale, bool skip_allowed)
+    : background_(decode_pcx(database.unpack(mode == 1 ? 0x17 : mode == 0 ? 0x10 : 0xa))),
+      text_font_(parse_vfx_font(database.raw(0x20))), label_font_(parse_vfx_font(database.raw(0x1c))) {
+    std::string name;
+    if (finale) name = mode == 1 ? "KTJFBRF1" : "KTWOBRF1"; // 0x10079a6c / 0x10079a60
+    else {
+        for (std::size_t i = 0; i < 4; ++i) name += i < mission.size() && mission[i] != '.' ? mission[i] : '_';
+        name += "BRF1";
+    }
+    for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    name += ".BWD";
+    std::string text;
+    for (const auto& e : project.entries())
+        if (e.category == "BWD" && e.filename == name)
+            for (const auto& chunk : parse_bwd(project.data(e)))
+                if (chunk.tag == "ORDR")
+                    text.assign(reinterpret_cast<const char*>(chunk.payload.data()), chunk.payload.size());
+    if (!text.empty()) text.pop_back(); // FUN_10003325 terminates over the last byte.
+    // The text boxes (x, y, width, height).
+    const std::array<std::array<int, 4>, 3> boxes{{{0x58, 0x1e, 0x1c6, 400}, {0x62, 0x33, 0x193, 0x174}, {0x58, 0x1e, 0x1c6, 0x198}}};
+    const auto& box = boxes[static_cast<std::size_t>(std::clamp(mode, 0, 2))];
+    pages_ = layout_shell_text(text_font_, text, box[0], box[1], box[2], box[3]);
+    hotspots_ = {{430, 450, 529, 474, 480, 455, "<~ABORT"}, {110, 450, 209, 474, 160, 455, "<~SITUATION"},
+        {270, 450, 369, 474, 320, 455, "<~LAUNCH"}};
+    if (skip_allowed) hotspots_.push_back({540, 450, 639, 474, 590, 455, "<~SKIP"}); // FERRARI
+    enabled_.assign(hotspots_.size(), true);
+    if (pages_.size() < 2) enabled_[1] = false;
+}
+
+std::optional<std::uint32_t> ShellBriefingScreen::click(int x, int y) const {
+    int hit = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
+    }
+    switch (hit) {
+    case 0: return 0x411;
+    case 2: return 0x410;
+    case 3: return 0x409;
+    default: return std::nullopt; // SITUATION's viewer (FUN_1002326d) is not ported.
+    }
+}
+
+ShellCanvas ShellBriefingScreen::render(int, int) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i)
+        if (enabled_[i]) draw_shell_text(canvas, label_font_, hotspots_[i].label_x, hotspots_[i].label_y,
+            hotspots_[i].label.substr(1), shell_hotspot_remap());
+    // FUN_100033f2's remap: glyph 1 to palette 1, everything else transparent.
+    std::array<std::uint8_t, 256> remap{};
+    remap.fill(0xff);
+    remap[1] = 1;
+    if (!pages_.empty())
+        for (const auto& line : pages_.front().lines) draw_shell_line(canvas, text_font_, line, remap, remap);
+    return canvas;
+}
+
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
     : video_(read_file(file)), next_(next), wparam_(wparam) {
     SmackerFrame frame;
@@ -731,6 +975,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     movie_.reset();
     hall_.reset();
     ready_.reset();
+    briefing_screen_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -775,6 +1020,21 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             launch_ = params;
             log_.push_back("launch " + mission_ + " (resume " + hex(static_cast<std::uint32_t>(params.message)) + ")");
             stopped_ = true;
+            break;
+        }
+        if (message == 0x406) { // FUN_10007280
+            auto* pilot = current_pilot();
+            if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
+                project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
+            if (!project_) { stopped_ = true; break; }
+            const std::string name = pilot ? std::string(pilot->name.data(), strnlen(pilot->name.data(), 16)) : "";
+            const bool finale = pilot && pilot->mission == 15 && pilot->rank > 5;
+            briefing_screen_ = std::make_unique<ShellBriefingScreen>(database_, *project_, mode_, mission_, finale,
+                name == "FERRARI");
+            if (briefing_screen_->empty()) { // No text: launch at once.
+                briefing_screen_.reset();
+                post(0x410, 0x406);
+            }
             break;
         }
         if (message == 0x411 && mode_ != 2) { // FUN_1001acd2
@@ -833,6 +1093,9 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (briefing_screen_) {
+        if (click)
+            if (const auto message = briefing_screen_->click(mouse_x, mouse_y)) post(*message, 0x406);
     } else if (ready_) {
         if (click) {
             auto* pilot = current_pilot();
@@ -896,6 +1159,7 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     if (registry_) return registry_->render(mouse_x, mouse_y);
     if (hall_) return hall_->render(mouse_x, mouse_y);
     if (ready_) return ready_->render(mouse_x, mouse_y);
+    if (briefing_screen_) return briefing_screen_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

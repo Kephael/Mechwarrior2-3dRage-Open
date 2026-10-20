@@ -202,6 +202,47 @@ private:
     std::uint32_t after_{0x404};     // DAT_100878e0
 };
 
+// The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into
+// pages of a box, and the line renderer (FUN_10018c80). Escapes: \n line, \c centre the
+// next line, \s page break, \t tab (stops every 36 px to 612, then 640), \a## a
+// hyperlink, \g### go to column, \b### back up; other "\x" pass through. Lines are
+// font height + 2 apart; a page ends when the next line would pass its bottom.
+struct ShellTextLine {
+    int x{}, y{};
+    std::string text;      // With its \t, \a, \g and \b codes.
+};
+struct ShellTextPage {
+    std::vector<ShellTextLine> lines;
+};
+[[nodiscard]] std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::string& text, int x, int y,
+    int width, int height);
+// FUN_10018c80 for a whole line: draws through `remap`; \a switches to `link_remap` until
+// the next space.
+void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
+    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap);
+
+// The mission briefing (0x406, FUN_10007280 / FUN_10007681): the ORDR text of
+// <first four letters, '_'-padded>BRF1.BWD (KTWOBRF1 / KTJFBRF1 for the last campaign
+// mission at rank 6 or more) in font ID 0x20, background ID 0x10 / 0x17 / 0xa, and
+// ABORT, SITUATION, LAUNCH (and SKIP for a pilot named FERRARI).
+class ShellBriefingScreen {
+public:
+    ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
+        const std::string& mission, bool finale, bool skip_allowed);
+    [[nodiscard]] bool empty() const noexcept { return pages_.empty(); }
+    // ABORT 0x411, LAUNCH 0x410, SKIP 0x409 (all with wParam 0x406).
+    [[nodiscard]] std::optional<std::uint32_t> click(int x, int y) const;
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    [[nodiscard]] const std::vector<ShellTextPage>& pages() const noexcept { return pages_; }
+
+private:
+    PcxImage background_;
+    VfxFont text_font_, label_font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::vector<bool> enabled_;
+    std::vector<ShellTextPage> pages_;
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
@@ -245,6 +286,7 @@ public:
     [[nodiscard]] const std::vector<PilotRecord>& pilots() const noexcept { return pilots_; }
     [[nodiscard]] std::uint8_t flag() const noexcept { return flag_; }
     [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
+    [[nodiscard]] const ShellBriefingScreen* briefing() const noexcept { return briefing_screen_.get(); }
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
     // The latest FUN_10002c19 message the screens showed.
@@ -271,6 +313,7 @@ private:
     std::unique_ptr<ShellRegistry> registry_;
     std::unique_ptr<ShellHall> hall_;
     std::unique_ptr<ShellReadyRoom> ready_;
+    std::unique_ptr<ShellBriefingScreen> briefing_screen_;
     std::unique_ptr<Project> project_;
     ShellStars stars_;
     std::string briefing_picture_{"xxxxxxxx.xxx"};   // DAT_10089400

@@ -291,7 +291,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Ready room (`0x411`) and the shell's star/briefing model: `brf2` briefings
   (`SUPS`/`SDSC`/`PDSC`), the star rules (tonnage refusal, suffixes), the launch picture in
   `-b=`, and the FREEBIRTHTOAD mission list.
-- Not yet: the mission briefing screen (`0x406`), trials setup (`0x40d`), training
+- [x] Mission briefing screen (`0x406`): the `brf1` ORDR text through the shell's
+  typesetter (centring, tabs, column codes, links, page breaks), ABORT, LAUNCH (resuming at
+  `0x409`) and FERRARI's SKIP.
+- Not yet: the briefing's SITUATION window (`FUN_1002326d`) and type-out animation
+  (`FUN_100190fd`), trials setup (`0x40d`), training
   (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`),
   debrief rendering, mech lab, the stars a launch sets up, running SimMain from the shell,
   and the shell's cursor.

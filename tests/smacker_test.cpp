@@ -266,6 +266,17 @@ int main(int argc, char** argv) {
         runner.step(0, 270, 200, true);               // MISSION BRIEFING
         check(runner.screen() == 0x411, "the briefing clip plays first");
         check(run_until(runner, 0x406), "then 0x406");
+        const auto* briefing = runner.briefing();
+        check(briefing && !briefing->empty(), "YELLBRF1's orders lay out");
+        std::string first;
+        for (const auto& line : briefing->pages().front().lines) first += line.text + '|';
+        std::cout << "  briefing: " << briefing->pages().size() << " page(s): " << first.substr(0, 400) << '\n';
+        for (const auto& page : briefing->pages())
+            for (const auto& line : page.lines)
+                check(line.x == 0x58 && line.y >= 0x1e && line.y + 14 <= 0x1e + 400, "lines stay in the Wolf box");
+        runner.step(0, 300, 460, true);               // LAUNCH
+        check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x409,
+            "LAUNCH hands over, resuming at the debrief");
     }
     std::filesystem::remove_all(save);
     std::cout << "[PASS] Shell registry, halls and ready room\n";
