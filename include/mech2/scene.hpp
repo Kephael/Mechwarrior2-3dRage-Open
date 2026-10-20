@@ -250,6 +250,13 @@ void apply_animation_pose(Scene& scene,const Animation& anim,float frame_cursor,
 // translation for track types 0..2, FUN_10010020 rotation for 3..5).
 void apply_track_deltas_pose(Scene& scene, const Animation& anim, std::span<const float> track_deltas,
                              float torso_yaw_deg = 0.0f, float torso_pitch_deg = 0.0f);
+// The same posing for one mover subtree of an assembled world scene: the TSK:3
+// bindings and THNG pivots below `root_id` take its gait's per-track deltas. The
+// root (mover position/heading) is left to the caller; world transforms are not
+// recomputed.
+void apply_subtree_track_deltas(Scene& world, std::int32_t root_id, const Animation& anim,
+                                std::span<const float> track_deltas, float torso_yaw_deg = 0.0f,
+                                float torso_pitch_deg = 0.0f);
 void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0_to_1,
                            float torso_yaw_deg=0.0f,float torso_pitch_deg=0.0f);
 

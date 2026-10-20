@@ -99,6 +99,10 @@ public:
     const ThermalPowerState& power_state() const { return thermal_power_; }
     const NativeDamageState& damage_state() const { return native_damage_; }
     const NativeGaitRuntime& gait_state() const { return gait_; }
+    // FUN_1000e5b0 runtime of an AI unit's model (GPS order); unbound when absent.
+    const NativeGaitRuntime* npc_gait_state(std::size_t unit) const noexcept {
+        return unit < npc_models_.size() ? &npc_models_[unit].gait : nullptr;
+    }
     const std::vector<NativeDamageEvent>& damage_events() const { return damage_events_; }
     void apply_component_critical(std::uint16_t native_zone, std::size_t slot);
     void apply_player_damage(ArmorZone zone, float amount, std::int32_t attacker = -2);
@@ -268,7 +272,8 @@ private:
     Scene player_wreck_;
     // `wreck` is variant 1 (the model's second REPR), which FUN_100260a0 loads for the
     // OBJL-located parts of a destroyed mover.
-    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; };
+    // `gait` holds the model's FUN_1000e5b0 TSK:3 tasks (unbound without a master).
+    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; NativeGaitRuntime gait; };
     std::vector<NpcModel> npc_models_; // Per AI unit: its own BWD for POFO mounts.
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
@@ -322,7 +327,7 @@ private:
     void sync_native_ai();
     NativeAiRayHit native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const;
     void apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state, const NativeAiControls& controls,
-        float dt);
+        float dt, NativeGaitRuntime* gait);
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);

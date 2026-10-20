@@ -5,6 +5,7 @@
 #include "mech2/sim.hpp"
 #include "mech2/weapons.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -359,6 +360,43 @@ void original_amy(const std::filesystem::path& prj) {
         if (m.team == 2) check(m.state == 0 || m.state == 5, "second star holds while the player defends");
     }
     check(sim.native_orders().team(1)->current == 1, "first star's current order is the destroy order");
+    {
+        // Each NPC model binds its own FUN_1000e5b0 TSK:3 runtime; the attacking star walks,
+        // and its world-scene joints are its base pose plus the per-track deltas.
+        const auto& units = sim.ai_manager().units();
+        const auto root_of = [&](std::int32_t id) {
+            for (;;) {
+                const auto it = std::find_if(scene.objects.begin(), scene.objects.end(),
+                    [&](const auto& o) { return o.id == id; });
+                if (it == scene.objects.end() || it->raw_parent_id == -1 || it->raw_parent_id == -2) return id;
+                id = it->parent_id;
+            }
+        };
+        std::size_t walking = 0, posed = 0;
+        for (std::size_t i = 0; i < units.size(); ++i) {
+            const auto* gait = sim.npc_gait_state(i);
+            check(gait && gait->bound(), "every Amy NPC model binds its master TSK:3 task");
+            if (sim.native_ai().movers[static_cast<std::size_t>(sim.npc_mover_id(i))].team != 1) continue;
+            if (gait->running() && gait->command_index() >= 0) ++walking;
+            for (const auto& binding : scene.anim_bindings) {
+                if (binding.flags == 0 || root_of(binding.object_id) != units[i].scene_root_id) continue;
+                const auto object = std::find_if(scene.objects.begin(), scene.objects.end(),
+                    [&](const auto& o) { return o.id == binding.object_id; });
+                check(object != scene.objects.end(), "world binding object exists");
+                const auto delta = gait->track_delta(static_cast<std::size_t>(binding.track_index));
+                if (std::abs(delta) < 1e-3f) continue;
+                const auto& a = object->local;
+                const auto& b = object->base_local;
+                float change = std::abs(a.translation.x - b.translation.x) +
+                    std::abs(a.translation.y - b.translation.y) + std::abs(a.translation.z - b.translation.z);
+                for (std::size_t k = 0; k < 9; ++k) change += std::abs(a.rotation[k] - b.rotation[k]);
+                check(change > 0.0f, "a joint with a nonzero gait delta is moved from its base pose");
+                ++posed;
+            }
+        }
+        check(walking > 0, "the attacking star's gait runs from its own control record");
+        check(posed > 0, "NPC world joints follow their gait deltas");
+    }
     {
         // RESET_TARGET / NEXT_TARGET run FUN_1001cfd0(0 / 1, 8) on the player's +0xdc; GPS +0x1a
         // makes AMY's mechs sensor visible.

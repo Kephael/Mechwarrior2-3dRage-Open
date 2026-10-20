@@ -10,6 +10,9 @@ float native_throttle_target(float requested_magnitude, float normalized_rudder,
                              float damage_multiplier, bool type2_object = false,
                              bool centering_legs = false);
 
+// FUN_1001a530 stores 90.5 native ticks (0x42b50000) in mover +0x30 under the gate.
+inline constexpr float kSpeedGateResponseSeconds = 90.5f / 181.0f;
+
 struct NativeSpeedCommand {
     float target{}; // World units/native tick.
     bool extend_response{}; // Store 0.5 seconds; otherwise retain previous duration.

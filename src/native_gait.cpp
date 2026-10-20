@@ -179,12 +179,22 @@ NativeGaitStep NativeGaitRuntime::advance(int elapsed_ticks) {
     NativeGaitStep result;
     if (!bound()) return result;
     if (!running()) {
-        // Only the master (flags & 1) starts the shared running state.
+        // The other tasks return while the shared running bit is clear; only the
+        // master (flags & 1) starts it.
         if (request_.gait != -1 || current_gait_ != -1) {
             world_flags_ |= 1;
             command_interval_ = interval();
         }
         return result;
+    }
+    // FUN_10008ac0 pushes each registered task at the list head and FUN_10008c10 runs
+    // from the head, so later TSK:3 records run first: the other tracks see the
+    // shared state (gait +0x84, interval +0x94) before the master changes it.
+    for (auto track = tracks_.rbegin(); track != tracks_.rend(); ++track) {
+        float applied = 0.0f;
+        bool t = false;
+        int d = 0;
+        step(*track, elapsed_ticks, applied, t, d);
     }
     bool transition = false;
     int desired = 0;
@@ -203,14 +213,6 @@ NativeGaitStep NativeGaitRuntime::advance(int elapsed_ticks) {
         }
         result.command_changed = true;
         result.footstep = (world_flags_ & 8) != 0;
-    }
-    // Later TSK:3 tasks in the same frame see the master's updated shared state.
-    for (auto& track : tracks_) {
-        if (!running()) break;
-        float applied = 0.0f;
-        bool t = false;
-        int d = 0;
-        step(track, elapsed_ticks, applied, t, d);
     }
     return result;
 }

@@ -78,6 +78,39 @@ void synthetic() {
     invalid({short_object},"unsupported OBJ record size");
     invalid({},"no selected OBJ geometry");
 }
+// FUN_1000fef0/FUN_10010020 on a mover subtree of a world scene: only enabled TSK:3
+// bindings and THNG pivots below the root move; the root and other movers do not.
+void subtree_pose() {
+    using mech2::math::make_transform;
+    mech2::Scene world;
+    const auto object=[&](std::int32_t id,std::int32_t parent,mech2::math::Vec3 at) {
+        mech2::SceneObject o;
+        o.id=id;o.parent_id=parent;o.raw_id=static_cast<std::int16_t>(id);
+        o.raw_parent_id=static_cast<std::int16_t>(parent);
+        o.base_local=o.local=o.world=make_transform({},at);
+        world.objects.push_back(o);
+    };
+    object(10,-1,{1000,0,0});object(11,10,{0,50,0});object(12,11,{0,0,30});object(13,12,{0,0,10});
+    object(20,-1,{0,7,0});
+    world.objects[0].local=make_transform({},{5,5,5});    // Mover-owned root transform.
+    world.objects[4].local=make_transform({},{0,8,0});    // Another mover's posed joint.
+    world.anim_bindings={{11,11,70,129,0},{20,20,70,1,0},{12,12,70,0,1}};
+    world.thng_object_ids={12};
+    mech2::Animation anim;
+    anim.tracks.resize(2);anim.tracks[0].track_type=1;anim.tracks[1].track_type=0;
+    const std::array<float,2> deltas{{5.0F,9.0F}};
+    mech2::apply_subtree_track_deltas(world,10,anim,deltas,90.0F,0.0F);
+    near(world.objects[0].local.translation,{5,5,5});
+    near(world.objects[1].local.translation,{0,55,0});       // Base 50 + track0 delta 5.
+    near(world.objects[2].local.translation,{0,0,30});       // Disabled binding ignored.
+    near(world.objects[4].local.translation,{0,8,0});        // Outside the subtree.
+    near(world.objects[1].world.translation,{0,50,0});       // World not recomputed.
+    mech2::recompute_scene_world_transforms(world);
+    near(world.objects[2].world.translation,{5,60,35});
+    const auto foot=world.objects[3].world.translation;
+    near(std::abs(foot.x-5.0F),10.0F);near(foot.z,35.0F);    // THNG yaw turns its child.
+    std::cout<<"[PASS] world subtree gait posing\n";
+}
 void corpus(const std::filesystem::path& path) {
     const auto project=mech2::Project::load(path);
     for(const auto& [filename,representations,count]:{
@@ -153,6 +186,6 @@ void corpus(const std::filesystem::path& path) {
 }
 }
 int main(int argc,char** argv) {
-    try {synthetic();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
+    try {synthetic();subtree_pose();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -16,18 +16,42 @@
 namespace mech2 {
 
 namespace {
-// Poses a mover model: the player's joints follow the native per-track gait deltas;
-// movers without a bound gait runtime keep the gait phase-0 pose.
+std::vector<float> gait_track_deltas(const Animation& animation, const NativeGaitRuntime& gait) {
+    std::vector<float> deltas(animation.tracks.size());
+    for (std::size_t i = 0; i < deltas.size(); ++i) deltas[i] = gait.track_delta(i);
+    return deltas;
+}
+
+// Poses a mover model: its joints follow the native per-track gait deltas; movers
+// without a bound gait runtime (no master TSK:3 task) keep the gait phase-0 pose.
 void pose_model(Scene& model, const std::optional<Animation>& animation, const NativeGaitRuntime* gait,
     float twist_deg, float pitch_deg) {
     if (!animation) return;
     if (gait && gait->bound()) {
-        std::vector<float> deltas(animation->tracks.size());
-        for (std::size_t i = 0; i < deltas.size(); ++i) deltas[i] = gait->track_delta(i);
-        apply_track_deltas_pose(model, *animation, deltas, twist_deg, pitch_deg);
+        apply_track_deltas_pose(model, *animation, gait_track_deltas(*animation, *gait), twist_deg, pitch_deg);
         return;
     }
     apply_walk_cycle_pose(model, *animation, 0.0f, twist_deg, pitch_deg);
+}
+
+// FUN_1000e5b0 tasks of a mover model: the master TSK:3 record (flags >127) and the
+// other enabled records (flags 1..127), in TSK order. Every mover's model is bound
+// the same way; models without a master keep an unbound runtime.
+void bind_model_gait(NativeGaitRuntime& gait, const Scene& scene, const std::optional<Animation>& animation) {
+    if (!animation) return;
+    for (const auto& binding : scene.anim_bindings) {
+        if (binding.flags <= 127) continue;
+        if (binding.track_index < 0) throw std::runtime_error("negative master animation track");
+        std::vector<std::size_t> tracks;
+        for (const auto& other : scene.anim_bindings)
+            if (other.flags > 0 && other.flags <= 127 && other.track_index >= 0 &&
+                static_cast<std::size_t>(other.track_index) < animation->tracks.size() &&
+                animation->tracks[static_cast<std::size_t>(other.track_index)].values.size() ==
+                    animation->commands.size())
+                tracks.push_back(static_cast<std::size_t>(other.track_index));
+        gait.bind(*animation, static_cast<std::size_t>(binding.track_index), binding.rate, std::move(tracks));
+        return;
+    }
 }
 
 // FUN_100422a0: a weapon fires from its location's POFO joint in the posed model;
@@ -202,23 +226,8 @@ void Simulation::bind_player_model(const Project& project,const Entry& model) {
     player_model_=load_scene(project,model);
     player_wreck_=player_model_.representation_count>1?load_scene(project,model,1):player_model_;
     player_animation_=load_scene_animation(project,player_model_);
-    const auto& scene=player_model_;
-    const auto& animation=player_animation_;
-    if(!animation) return;
-    for(const auto& binding:scene.anim_bindings) {
-        if(binding.flags<=127) continue;
-        if(binding.track_index<0) throw std::runtime_error("negative master animation track");
-        // The other enabled TSK:3 tasks (flags 1..127) animate their joints on their own
-        // command clocks with the master's shared state.
-        std::vector<std::size_t> tracks;
-        for(const auto& other:scene.anim_bindings)
-            if(other.flags>0&&other.flags<=127&&other.track_index>=0&&
-               static_cast<std::size_t>(other.track_index)<animation->tracks.size()&&
-               animation->tracks[static_cast<std::size_t>(other.track_index)].values.size()==animation->commands.size())
-                tracks.push_back(static_cast<std::size_t>(other.track_index));
-        gait_.bind(*animation,static_cast<std::size_t>(binding.track_index),binding.rate,std::move(tracks));
-        return;
-    }
+    gait_={};
+    bind_model_gait(gait_,player_model_,player_animation_);
 }
 
 void Simulation::bind_world_scene(Scene* scene,const Project& project) {
@@ -276,8 +285,9 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.health.write_native_health(unit.damage);
         unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
         unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
-        NpcModel npc_model{load_scene(project,model),std::nullopt,{}};
+        NpcModel npc_model{load_scene(project,model),std::nullopt,{},{}};
         npc_model.animation=load_scene_animation(project,npc_model.scene);
+        bind_model_gait(npc_model.gait,npc_model.scene,npc_model.animation);
         npc_model.wreck=npc_model.scene.representation_count>1?load_scene(project,model,1):npc_model.scene;
         npc_models_.resize(index);
         npc_models_.push_back(std::move(npc_model));
@@ -447,7 +457,6 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
         weapon_cycles_[index].phase = NativeWeaponCycle::Phase::Streaming;
     }
     const float yaw = state_.heading_deg + state_.torso_twist_deg;
-    // Torso pose is applied; native per-joint gait clocks remain a separate renderer adapter.
     const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
         {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg,
         &gait_);
@@ -695,10 +704,14 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const float movement_heading_deg = state_.heading_deg;
     const math::Vec3 previous_position{state_.pos_x, state_.pos_y, state_.pos_z};
 
+    // FUN_10008c10 runs the global task list (mover TSK:3 tasks, FUN_1000e5b0) before
+    // FUN_10018bc0, with the previous controller's gait request.
+    if (elapsed_ticks > 0) (void)gait_.advance(elapsed_ticks);
+
     // Native physics consumes the previous controller targets. FUN_10018bc0
     // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
     state_.current_speed = movement_response(state_.current_speed, speed_target_,
-                                              movement_delta, kSpeedResponseSeconds);
+                                              movement_delta, speed_response_seconds_);
     throttle_ = movement_response(throttle_, throttle_target_, movement_delta, kSpeedResponseSeconds);
     yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
     state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
@@ -855,11 +868,17 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (controller_powered) {
         throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
             controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
-        // ANIM's speed gate and MASC equipment are not yet bound; preserve the
-        // ordinary response until their actual native state is available.
-        speed_target_ = native_ground_speed_command(throttle_,
-            maximum_forward_speed()/kMovementTicksPerSecond, controls.throttle<0,
-            false, jump.commanded, false).target * kMovementTicksPerSecond;
+        // FUN_1000bb10 requests the gait from smoothed throttle and control +0x2f; the
+        // speed target then reverses on the CURRENT gait 2 (world object +0x84,
+        // 0x1001acba) and reads the animation gate +0x80 bit2. Without a bound
+        // runtime the reverse control is used directly. MASC is not yet bound.
+        gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
+        const auto speed = native_ground_speed_command(throttle_,
+            maximum_forward_speed()/kMovementTicksPerSecond,
+            gait_.bound() ? gait_.current_gait() == 2 : controls.throttle < 0,
+            gait_.speed_gate(), jump.commanded, false);
+        speed_target_ = speed.target * kMovementTicksPerSecond;
+        if (speed.extend_response) speed_response_seconds_ = kSpeedGateResponseSeconds;
         yaw_target_ = jump.commanded ? jump.yaw_target_deg_per_second :
             (state_.airborne ? 0.0f : native_ground_yaw_rate(
                 state_.current_speed / kMovementTicksPerSecond,
@@ -1100,6 +1119,11 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // 6. Step AI units and scene tasks. Bound NPCs follow the native order:
     // physics (FUN_10018bc0 -> FUN_100196a0), then FUN_1001a530 controls.
     const math::Vec3 player_pos{state_.pos_x, state_.pos_y, state_.pos_z};
+    // Every mover's TSK:3 tasks run in the same FUN_10008c10 pass before physics.
+    if (elapsed_ticks > 0)
+        for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
+            if (ai_.units()[i].physics_bound && ai_.units()[i].is_alive())
+                (void)npc_models_[i].gait.advance(elapsed_ticks);
     {
         NativeMoverCollisionPeer player_peer;
         player_peer.object_id = collision_self_id_;
@@ -1530,7 +1554,7 @@ void Simulation::rebuild_native_mover_parts() {
         auto& model = dead ? npc_models_[i].wreck : npc_models_[i].scene;
         const float pitch = i < npc_combat_states_.size() ? npc_combat_states_[i].torso_elevation : 0.0f;
         append(model, npc_models_[i].scene, npc_models_[i].animation, units[i].position, units[i].heading_deg,
-            units[i].torso_twist_deg, pitch, part_owner_npc(i), dead, nullptr);
+            units[i].torso_twist_deg, pitch, part_owner_npc(i), dead, &npc_models_[i].gait);
     }
     const bool player_dead = player_health_.is_destroyed();
     append(player_dead ? player_wreck_ : player_model_, player_model_, player_animation_,
@@ -1780,7 +1804,7 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     target.locked = npc_slot_locked_[unit_index][slot_index];
     if (native_projectile_pool_ && unit_index < npc_models_.size()) {
         auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-            unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation);
+            unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation, &npc_models_[unit_index].gait);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(unit.heading_deg + unit.torso_twist_deg, state.torso_elevation);
         // FUN_10041510 runs FUN_10042060 for a non-player shooter once a pool slot is free.
@@ -1850,11 +1874,12 @@ math::Vec3 Simulation::npc_weapon_muzzle(std::size_t unit_index, std::size_t slo
     if (unit_index >= npc_models_.size() || slot >= unit.loadout.weapons.size()) return unit.position;
     const float pitch = unit_index < npc_combat_states_.size() ? npc_combat_states_[unit_index].torso_elevation : 0.0f;
     return pofo_muzzle(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-        unit.loadout.weapons[slot].location, unit.position, unit.heading_deg, unit.torso_twist_deg, pitch);
+        unit.loadout.weapons[slot].location, unit.position, unit.heading_deg, unit.torso_twist_deg, pitch,
+        &npc_models_[unit_index].gait);
 }
 
 void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state,
-    const NativeAiControls& controls, float dt) {
+    const NativeAiControls& controls, float dt, NativeGaitRuntime* gait) {
     // FUN_1001a530 consumes the control record: throttle, rudder, torso and jets.
     unit.jump_held = controls.jump || controls.jet_left || controls.jet_right ||
         controls.jet_forward || controls.jet_backward;
@@ -1867,8 +1892,19 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
     const float throttle_target = native_throttle_target(std::max(0.0f, controls.throttle * 64.0f), rudder,
         unit.damage.movement_multiplier, false, false);
     state.smoothed_throttle = movement_response(state.smoothed_throttle, throttle_target, dt, kSpeedResponseSeconds);
-    unit.target_speed = native_ground_speed_command(state.smoothed_throttle,
-        unit.max_speed / kMovementTicksPerSecond, false, false, false, false, false).target * kMovementTicksPerSecond;
+    // FUN_1000bb10 (0x1001a935) runs for every mover: the AI's control +0x2f (set by
+    // maneuvers 8/10) is its reverse byte. The speed target reverses on current gait
+    // 2 and its response duration +0x30 becomes 90.5 ticks under the animation gate.
+    bool reverse = false, gate = false;
+    if (gait && gait->bound()) {
+        gait->request(native_requested_gait(state.smoothed_throttle, controls.hold));
+        reverse = gait->current_gait() == 2;
+        gate = gait->speed_gate();
+    }
+    const auto speed = native_ground_speed_command(state.smoothed_throttle,
+        unit.max_speed / kMovementTicksPerSecond, reverse, gate, controls.jump, false, false);
+    unit.target_speed = speed.target * kMovementTicksPerSecond;
+    if (speed.extend_response) unit.speed_response_seconds = kSpeedGateResponseSeconds;
     unit.target_yaw_rate = native_ground_yaw_rate(unit.current_speed / kMovementTicksPerSecond, rudder);
     const float limit = std::max(0.0f, static_cast<float>(unit.physics.torso_twist_limit_deg));
     unit.torso_twist_deg = movement_response(unit.torso_twist_deg,
@@ -1942,7 +1978,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                     (void)messages_.push_message(0x1a, -1, simulation_ticks_);
             }
             state.trigger = mover->controls.trigger;
-            apply_npc_controls(unit, state, mover->controls, dt);
+            apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr);
             lock.target_lockable = (mover->current & 0x1000) == 0 &&
                 ((mover->current & 0xf00) == 0x200 || (mover->current & 0xf00) == 0x400);
             lock.target_bearing_deg = mover->bearing;
@@ -1979,7 +2015,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             } else {
                 controls.azimuth = controls.elevation = 0.0f;
             }
-            apply_npc_controls(unit, state, controls, dt);
+            apply_npc_controls(unit, state, controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr);
             lock.target_lockable = true;
             lock.target_bearing_deg = bearing;
             lock.target_elevation_deg = elevation;
@@ -2005,7 +2041,8 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
 void Simulation::sync_npc_scene_transforms() {
     if (!bound_scene_) return;
     bool moved = false;
-    for (const auto& unit : ai_.units()) {
+    for (std::size_t i = 0; i < ai_.units().size(); ++i) {
+        const auto& unit = ai_.units()[i];
         if (!unit.physics_bound || unit.scene_root_id < 0) continue;
         for (auto& object : bound_scene_->objects) {
             if (object.id != unit.scene_root_id) continue;
@@ -2014,6 +2051,15 @@ void Simulation::sync_npc_scene_transforms() {
             object.local = math::make_transform({0.0f, unit.heading_deg, 0.0f}, origin);
             moved = true;
             break;
+        }
+        // FUN_1000fef0/FUN_10010020 move the unit's own world objects: its TSK:3
+        // joints take the gait deltas, and its THNG pivots the torso pose.
+        if (i < npc_models_.size() && npc_models_[i].animation && npc_models_[i].gait.bound()) {
+            const auto& animation = *npc_models_[i].animation;
+            const float pitch = i < npc_combat_states_.size() ? npc_combat_states_[i].torso_elevation : 0.0f;
+            apply_subtree_track_deltas(*bound_scene_, unit.scene_root_id, animation,
+                gait_track_deltas(animation, npc_models_[i].gait), unit.torso_twist_deg, pitch);
+            moved = true;
         }
     }
     if (moved) recompute_scene_world_transforms(*bound_scene_);

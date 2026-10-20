@@ -399,6 +399,8 @@ struct NpcMechUnit {
     math::Vec3 native_velocity{};
     math::Vec3 native_proposed_velocity{};
     float target_speed{}; // World units/second, selected in controller phase.
+    // Mover +0x30 speed response duration: 0.2 s until the animation gate sets 90.5 ticks.
+    float speed_response_seconds{0.2f};
     float target_yaw_rate{};
     float yaw_rate{};
     bool grounded{true};
