@@ -90,13 +90,70 @@ The other enabled tasks (`TIMBRWLF` has nine with flags 1):
   track samples, using the master's interval and gait;
 - write only `+0x84 = 0` on their first command, as the master does.
 
-Tasks run in TSK order, so later tracks see the master's update from the same
-frame. Each task moves its own object incrementally: `FUN_1000fef0` translation
+Tasks do **not** run in TSK order. `FUN_10008ac0` pushes every registered task at
+the head of its list, and `FUN_10008c10` walks the list from the head. The later
+TSK:3 records therefore run first, before the master. They see the shared state
+(current gait `+0x84`, interval `+0x94`) that the master saw. At a command boundary,
+they carry the interval that the master is about to replace, not the new one.
+An earlier version ran the master first; this desynchronized the joints at every
+tier change. `NativeGaitRuntime::advance` now runs the other tracks in reverse
+binding order, then the master. Each task's elapsed time is the scheduler clock
+`DAT_1017ef94` minus its own `+0x1c`, which it rewrites on every call
+(`0x1000e7f9`). The tasks of one mover therefore receive equal elapsed ticks. All 253
+TSK:3 records in `MW2.PRJ` have zero TSK period words, so they run every frame.
+
+Each task moves its own object incrementally: `FUN_1000fef0` translation
 for track types 0..2, `FUN_10010020` rotation for 3..5. A joint's pose is
 therefore its base pose plus its track's accumulated delta.
-`apply_track_deltas_pose` reconstructs this posing. The player's aim node (THNG)
-and POFO muzzles now use these deltas instead of the walk-cycle phase-0 pose.
-NPC models have no bound runtime and keep phase 0.
+`apply_track_deltas_pose` reconstructs this posing. The aim node (THNG) and POFO
+muzzles of every mover with a bound runtime use these deltas instead of the
+walk-cycle phase-0 pose. Only a model without a master TSK:3 task keeps phase 0.
+
+## Mover runtimes and frame order
+
+`FUN_1000bb10` has one caller, the class-1 controller `FUN_1001a530` (`0x1001a935`).
+It runs for the player and for NPCs alike, with no player test on the path.
+It reads the mover's smoothed throttle (mover `+0x4c`) and the control-record
+reverse byte `+0x2f`. The AI writes `+0x2f` as `NativeAiControls::hold` in
+maneuvers 8 and 10. The same byte reverses `FUN_1001c8e0` speed bars and
+gates `FUN_10020240`/`FUN_100210d0`. In the speed target (`0x1001ac89`), the throttle
+times `+0x88` is multiplied by the reverse factor when world object `+0x84` (the
+**current** animated gait) equals2 (`0x1001acba`). The reverse control itself is not
+used there. Without a jump command, gate bit2 then stores `0x42b50000` (90.5 ticks) in
+the speed-response duration `+0x30` for every mover (`0x1001adb1`). MASC applies only
+to the player.
+
+`bind_model_gait` binds the master TSK:3 record and the other enabled records of each
+model in the same way. The player and each NPC (`NpcModel::gait`) receive one runtime.
+`Simulation::step` now advances them. Previously, the player's runtime was bound but
+never advanced, so its joints stayed at the base pose. The controller requests the gait
+from the smoothed throttle and reverse byte. It derives speed reversal from the current
+gait and the retained 0.5s response duration from the gate. The NPC physics uses that
+`NpcMechUnit::speed_response_seconds`. Unbound models keep the earlier adapters:
+the player uses its reverse control, and NPCs have no reverse and no gate.
+
+`SimMain` (`0x10009040`) runs `FUN_10008c10(&DAT_1017f0a0)` before `FUN_10018bc0`.
+A TSK record is placed in a geometry-chunk list (`FUN_10025230`, run late by
+`FUN_10024be0`) only when `FUN_10024c10` finds its object in the chunk table
+`DAT_10181e2c`. Otherwise it is placed in that global list. **Inference:** mover
+objects are not chunk members, so their tasks run at the start of the frame. They
+use the previous controller's request, and that frame's controller then reads the
+new gate. The sim advances every gait before physics. The chunk table's contents for
+GPS movers were not traced.
+
+The world scene keeps each GPS mech's TSK:3 bindings and THNG nodes with world
+object IDs. `apply_subtree_track_deltas` applies a unit's track deltas and torso
+twist/elevation pivots to the bindings below its GPS root. `sync_npc_scene_transforms`
+calls it after placing the root. The root itself is owned by the mover transform.
+No geometry is created; only existing OBJ nodes move.
+
+Approximations and open items:
+- The NPC adapter smooths throttle inside its controller step. The request therefore
+  reads the value after this update's response, rather than the physics-stage value.
+- Dead NPCs stop advancing and keep their last deltas; the native task behavior
+  after destruction (wreck swap) is not traced.
+- Zero-tick sim steps do not call the scheduler.
+- Footstep events (`+0x80` bit8) are exposed but not rendered or played.
 
 ## MASC binding and ordering
 
@@ -128,6 +185,16 @@ Ignored export `scratch/rea-gait-runtime-completion.json`,10 records, SHA-256
 | Neutral helper `0x1000bac0` | `ev_9142b19bf87cd8b7f4e56c8dfa33d597d4603e5f12fd1291d9057e81d5b54030` |
 | Loadout initializer `0x1003efc0` assembly | `ev_690ad8a21c36a4a93065aa2cdea098dd45f7341457ba8c49362878601e4f9160` |
 | Controller `0x1001a530` | `ev_bd00d885efce12d838c384c13c9c8f0cf228b3450f34494c824fbfdedb12f9ab` |
+| `0x1000bb10` callers (only `0x1001a530`) | `ev_6266ef17bcd07a9f3b104e5f8e92eb4807cfe058c7c0af8963a09f80c2907833` |
+| `0x1000bb10` pseudocode (control `+0x2f`) | `ev_759c42bbb53b21c9aee78a1216ece1cf5d29ac0ad3855bfc33160036f657cefe` |
+| Other `+0x2f` readers `0x1001c8e0`/`0x10020240`/`0x100210d0` | `ev_db4e9249c0b56e6dec5cbf9dc8e1c0209bc964d7c6f02aad6f6192858a607fb0` |
+| `0x1000e5b0` table reference `0x1018e934` | `ev_4de2a6d067f68c270b765ebfeb7848d3628a38cf5ea14764a8e9caae9005ada5` |
+| Task lists `0x10008ac0`/`0x10008c10`, chunk lookup `0x10024c10` | `ev_a331d2c0ebaf02abb805c2c47b0667292b83747c17162d243c3413e4dd32f25a` |
+| `0x10040aa0`, chunk update `0x100254e0` | `ev_21193faf64da9cf7d8e551f9defe90ecacaaff72bce08f4833e026ee6c000cc3` |
+| `SimMain` frame order | `ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db` |
+
+The speed-target and `+0x30` stores (`0x1001ac89`..`0x1001adb1`) and the task
+elapsed-time update (`0x1000e7f9`) were read from the objdump disassembly.
 
 Reading the runtime track-pointer table at`0x10139dc0` returned zero initialized
 bytes, explicitly incomplete (`ev_b4035f24121626c4de3dc82b8073dd303cbe346c75089a6e2e04901f63c1f345`).

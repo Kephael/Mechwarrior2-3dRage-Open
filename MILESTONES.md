@@ -57,8 +57,8 @@ mission observations](docs/ai-mission-observations.md) and
   evasion, rating, designation, lance radio and order/mission messages.
 
 Carried forward, not M5 reconstruction gaps:
-- Milestone 6: per-joint gait clocks for the player's muzzle/aim joints — done; NPC
-  gait runtimes (and NPC skeletal animation in `mech2 play`) remain unbound.
+- Milestone 6: per-joint gait clocks for the player's and NPCs' muzzle/aim joints and
+  NPC skeletal animation in `mech2 play` — done.
 - Milestone 7: voice/sound asset mapping and playback for messages and effects.
 - Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
   A 920-case controlled replay of selected original routines exists, but it is not a
@@ -88,7 +88,9 @@ Carried forward, not M5 reconstruction gaps:
   PALG slots 12/16/17, polygon light color).
 - [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings
   (mech name object `+0xe8`, designation contents).
-- [ ] NPC gait runtimes and skeletal animation of NPC mechs in `mech2 play`.
+- [x] NPC gait runtimes (`FUN_1000bb10` request, current-gait reverse, gate response)
+  and skeletal animation of NPC world joints in `mech2 play`; tasks run head-first
+  (`FUN_10008c10`). The mover-task frame position is inferred (see gait observations).
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
 - Validation: 875 controlled original-routine cases cover matrix/projection and
@@ -125,5 +127,4 @@ Carried forward, not M5 reconstruction gaps:
 - Static navpoint coordinates still bypass the native `FUN_10025140` adjustment.
 - Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
 - The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
-- NPC mechs are not skeletally animated in `mech2 play`.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.

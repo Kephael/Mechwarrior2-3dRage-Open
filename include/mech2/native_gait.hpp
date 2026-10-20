@@ -31,7 +31,8 @@ public:
     // `tracks` lists the other enabled TSK:3 tracks (binding flags 1..127). They run
     // the same scheduler on their own command index and deltas, but read the master's
     // shared world-object state: running/reset flags +0x80, current gait +0x84,
-    // request +0x88 and interval +0x94. Only the master writes that state.
+    // request +0x88 and interval +0x94. Only the master writes that state. They run
+    // before the master, in reverse order (FUN_10008ac0 head insertion, FUN_10008c10).
     void bind(Animation animation, std::size_t track_index, int base_interval_ticks,
               std::vector<std::size_t> tracks = {});
     bool bound() const { return !animation_.commands.empty(); }
