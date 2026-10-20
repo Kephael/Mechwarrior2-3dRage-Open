@@ -169,6 +169,24 @@ void test_software_rasterizer_modes() {
     fb.rasterize_polygon(0xf000, quad_near, 32.0f, ctx, true);
     const auto mode15_px = fb.get_pixel(32, 32);
     check(mode15_px.b > 150, "Mode 15 rendered using CEL average color");
+
+    // 6. DAT_101827a8 light color (FUN_1002bd20): night vision (0,255,8) replaces the
+    // vertex light, so texel (40,200,240) modulates to (0, 200, 240*8/255 = 7).
+    fb.clear(0, 0, 0);
+    auto dim = quad_far;
+    for (auto& v : dim) v.shade = 0.5f;
+    ctx.light_color_enabled = true;
+    ctx.light_color = {0, 255, 8};
+    fb.rasterize_polygon(0x5000, dim, 32.0f, ctx, true);
+    const auto nv_px = fb.get_pixel(32, 32);
+    check(nv_px.r == 0 && (nv_px.g == 200 || nv_px.g == 199) && nv_px.b == 7,
+          "Night-vision light color tints textured polygons, ignoring vertex light");
+    ctx.light_color_enabled = false;
+    fb.clear(0, 0, 0);
+    fb.rasterize_polygon(0x5000, dim, 32.0f, ctx, true);
+    const auto lit_px = fb.get_pixel(32, 32);
+    check(lit_px.g >= 99 && lit_px.g <= 100 && lit_px.r >= 19 && lit_px.r <= 20,
+          "Without the light color the vertex light (0.5) applies");
 }
 
 void test_corpus_timbrwlf(const char* prj_path) {

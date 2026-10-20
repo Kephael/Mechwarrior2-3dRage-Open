@@ -52,6 +52,12 @@ void test_synthetic_chunks() {
     assert(plnt.horizon_distance == 5000.0f);
     assert(plnt.max_clip_distance == 20000.0f);
     assert(plnt.min_clip_distance == 1000.0f);
+    assert(plnt.hrzm_band); // payload +0x44 == 0
+    {
+        auto no_band = plnt_data;
+        put32(no_band, 0x44, 1);
+        assert(!mech2::decode_plnt(no_band).hrzm_band);
+    }
 
     // Also test 80-byte PLNT chunk with 'PLNT' tag header
     std::vector<std::uint8_t> plnt_chunk(80, 0);
@@ -90,6 +96,56 @@ void test_synthetic_chunks() {
     assert(first && first->slot == 0 && first->ticks == 0x16a && clock.applied == 1);
     assert(!clock.update(20 + 0x712));
     assert(!clock.update(181 * 2400));
+
+    // FUN_100083b0 / FUN_10008330 night vision on the same epoch-700 clock.
+    {
+        auto nv = mech2::NativeDayClock::start(2400, 365, 1, 0);
+        assert(!nv.update(0) && !nv.update(10));
+        auto f = nv.toggle_night_vision(false);
+        assert(f && f->slot == 12 && f->ticks == 181 && nv.night_vision && !nv.fades_enabled);
+        assert(!nv.set_night_vision(true, false)); // already on
+        // DAT_10070060 clear: the third-frame evaluation runs but does not fade.
+        assert(!nv.update(20) && nv.applied == -1 && nv.next_eval == 20 + 0x712 && nv.frames == 2);
+        f = nv.toggle_night_vision(false);
+        assert(f && f->slot == 0 && f->ticks == 181);
+        assert(nv.night_vision && nv.fades_enabled && nv.applied == -1 && nv.next_eval == 0);
+        // Next frame: the phase fade clears DAT_10178064; frames == 2 still wins (0x16a).
+        f = nv.update(30);
+        assert(f && f->slot == 0 && f->ticks == 0x16a && !nv.night_vision && nv.applied == 1 && nv.frames == 3);
+        // Instrument 0 damaged: on is refused.
+        assert(!nv.toggle_night_vision(true) && !nv.night_vision);
+        // Without the frames == 2 override, the post-off fade lasts 181 ticks.
+        assert(nv.toggle_night_vision(false));
+        assert(nv.toggle_night_vision(false)->slot == 0);
+        f = nv.update(40);
+        assert(f && f->slot == 0 && f->ticks == 181 && !nv.night_vision);
+        // Damage while on forces off, then the re-armed clock fades at once (2715 ticks).
+        assert(nv.toggle_night_vision(false));
+        f = nv.update(50, true);
+        assert(f && f->slot == 0 && f->ticks == 2715 && !nv.night_vision && nv.fades_enabled);
+    }
+    // FUN_1002a970 light colors.
+    {
+        const auto green = mech2::native_light_color(12);
+        assert(green.enabled && green.r == 0 && green.g == 255 && green.b == 8);
+        const auto black = mech2::native_light_color(16);
+        assert(black.enabled && black.r == 0 && black.g == 0 && black.b == 0);
+        const auto red = mech2::native_light_color(17);
+        assert(red.enabled && red.r == 255 && red.g == 8 && red.b == 8);
+        for (std::uint8_t slot : {0, 4, 8, 11, 13, 15, 18, 19})
+            assert(!mech2::native_light_color(slot).enabled);
+    }
+    // FUN_10027930: the HRZM band is unreachable for every Sky/Ground setting history.
+    for (int history = 0; history < 256; ++history) {
+        mech2::NativeSkyFillFlags flags;
+        flags.hrzm_band = true;
+        for (int frame = 0; frame < 4; ++frame) {
+            const bool sky = (history >> (frame * 2)) & 1, ground = (history >> (frame * 2 + 1)) & 1;
+            mech2::native_sky_fill_flags(flags, sky, ground);
+            assert(flags.fill_ground == !ground && flags.fill_sky == !sky && !flags.band_drawn());
+            if (!sky) assert(!flags.hrzm_band);
+        }
+    }
 
     // FUN_1005eb30: Bresenham steps reach the target exactly after `steps` frames.
     std::vector<std::uint8_t> from(768, 10), to(768, 10);
@@ -332,6 +388,7 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
     std::size_t clim_count = 0;
     std::size_t lite_count = 0;
     std::size_t hrzm_count = 0;
+    std::size_t plnt_band_count = 0;
     std::size_t view_count = 0;
     std::size_t ltbl_count = 0;
     std::size_t ltbl_standard_count = 0;
@@ -370,6 +427,7 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
                     assert(sim.fog_distances[2] < sim.fog_distances[3]);
                     assert(std::abs(sim.earth_gravity - plnt.gravity) < 1e-3f);
 
+                    if (plnt.hrzm_band) ++plnt_band_count;
                     ++plnt_count;
                 } else if (chunk.tag == "CLIM") {
                     const auto clim = mech2::decode_clim(chunk.payload);
@@ -473,12 +531,13 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
               << view_count << " VIEW, " << ltbl_count << " LTBL ("
               << ltbl_standard_count << " standard, " << ltbl_training_count << " training), "
               << gt_count << " GT, " << ptbl_count << " PTBL, " << ftbl_count << " FTBL chunks "
-              << "across BWD corpus.\n";
+              << "across BWD corpus; " << plnt_band_count << " PLNT set the HRZM band flag.\n";
 
     assert(plnt_count == 55 && "Corpus must contain exactly 55 PLNT chunks");
     assert(clim_count == 55 && "Corpus must contain exactly 55 CLIM chunks");
     assert(lite_count == 55 && "Corpus must contain exactly 55 LITE chunks");
     assert(hrzm_count == 43 && "Corpus must contain exactly 43 HRZM chunks");
+    assert(plnt_band_count == 54 && "54 PLNT chunks have payload +0x44 == 0 (DAT_10182504)");
     assert(view_count == 55 && "Corpus must contain exactly 55 VIEW chunks");
     assert(ltbl_count == 55 && "Corpus must contain exactly 55 LTBL chunks");
     assert(ltbl_standard_count == 53 && "Corpus must contain exactly 53 standard LTBL chunks");

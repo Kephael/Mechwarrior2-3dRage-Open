@@ -114,8 +114,8 @@ them keep the torso-axis adapter. The aim-ray origin also rises by `*DAT_1018299
 cockpit setup `FUN_1001e3c0` points at the player's mover `+0xd0` (MGDF `+4`); every
 mover's aim ray uses the player's value, and the sim reproduces that. The player's
 muzzle and aim joints follow the per-joint TSK:3 gait clocks (see the gait runtime
-observations). NPC models remain posed at gait phase 0 because NPC gait runtimes are not
-bound. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
+observations). Each NPC model now binds its own runtime. Its muzzles, aim node and
+part spheres follow its gait deltas instead of gait phase 0. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
 
 No mandatory Streak launch prohibition was found in these firing routines.
 Guided entries receive a target only when the native lock flag is set; otherwise

@@ -26,6 +26,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/physics_effects.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace mech2 {
@@ -92,9 +93,16 @@ public:
     void step(float delta_time, const AnalogControlState& controls);
     // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
     void dispatch_command(CommandId command);
+    // INFRARED (0xa6) presses since the last call. FUN_10036440 toggles night vision
+    // through FUN_100083b0 on the day clock, which the frontend owns.
+    [[nodiscard]] int take_night_vision_toggles() noexcept { return std::exchange(night_vision_toggles_, 0); }
     const ThermalPowerState& power_state() const { return thermal_power_; }
     const NativeDamageState& damage_state() const { return native_damage_; }
     const NativeGaitRuntime& gait_state() const { return gait_; }
+    // FUN_1000e5b0 runtime of an AI unit's model (GPS order); unbound when absent.
+    const NativeGaitRuntime* npc_gait_state(std::size_t unit) const noexcept {
+        return unit < npc_models_.size() ? &npc_models_[unit].gait : nullptr;
+    }
     const std::vector<NativeDamageEvent>& damage_events() const { return damage_events_; }
     void apply_component_critical(std::uint16_t native_zone, std::size_t slot);
     void apply_player_damage(ArmorZone zone, float amount, std::int32_t attacker = -2);
@@ -123,6 +131,8 @@ public:
     NativeHudState& native_hud() noexcept { return native_hud_; }
     const NativeHudState& native_hud() const noexcept { return native_hud_; }
     [[nodiscard]] NativeHudInput native_hud_input() const;
+    // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
+    NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
     [[nodiscard]] std::uint32_t simulation_ticks() const noexcept { return simulation_ticks_; }
     [[nodiscard]] std::int32_t last_elapsed_ticks() const noexcept { return last_elapsed_ticks_; }
@@ -264,7 +274,8 @@ private:
     Scene player_wreck_;
     // `wreck` is variant 1 (the model's second REPR), which FUN_100260a0 loads for the
     // OBJL-located parts of a destroyed mover.
-    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; };
+    // `gait` holds the model's FUN_1000e5b0 TSK:3 tasks (unbound without a master).
+    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; NativeGaitRuntime gait; };
     std::vector<NpcModel> npc_models_; // Per AI unit: its own BWD for POFO mounts.
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
@@ -286,6 +297,7 @@ private:
     bool masc_malfunction_enabled_{true};
     bool manual_collision_peers_{};
     bool override_requested_{};
+    int night_vision_toggles_{};
     bool falling_damage_enabled_{true};
     double tick_remainder_{};
     std::uint32_t simulation_ticks_{};
@@ -307,6 +319,8 @@ private:
     std::vector<std::vector<bool>> npc_slot_locked_;
     NativeAiWorld native_ai_;
     NativeOrderSystem native_orders_;
+    // HUD {name, designation contents} per mover, nav and object index (FUN_10021110).
+    std::vector<std::array<std::string, 2>> hud_mover_text_, hud_nav_text_, hud_object_text_;
     std::vector<std::int32_t> unit_mover_;   // AI unit index -> mover ID.
     std::vector<std::int32_t> mover_unit_;   // Mover ID -> AI unit index, -1 otherwise.
     std::vector<std::vector<std::uint32_t>> npc_shot_target_; // Native +0xdc copied when a slot arms.
@@ -317,7 +331,7 @@ private:
     void sync_native_ai();
     NativeAiRayHit native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const;
     void apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state, const NativeAiControls& controls,
-        float dt);
+        float dt, NativeGaitRuntime* gait);
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);

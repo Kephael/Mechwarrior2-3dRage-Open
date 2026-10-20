@@ -651,15 +651,24 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         palette_fade.start(initial, initial, 0, 1);
         palette_fade.step = palette_fade.steps;
     }
+    // FUN_1002abe0 -> FUN_1002a970: a fade also selects the polygon light color.
+    auto begin_fade = [&](const NativeDayClock::Fade& fade) {
+        const auto target = raw_palette(palette_slots[fade.slot]);
+        if (target.size() != 768) return;
+        const auto from = palette_fade.current;
+        palette_fade.start(from, target, fade.ticks, sim.last_elapsed_ticks());
+        const auto light = native_light_color(fade.slot);
+        materials.light_color_enabled = light.enabled;
+        materials.light_color = {light.r, light.g, light.b};
+    };
     auto advance_palette = [&]() {
+        // Instrument 0 damage (DAT_101124c0 +6 > 0) blocks and cancels night vision.
+        const bool instrument0_damaged = sim.native_hud().instrument_damage[kInstrumentPanel] > 0;
+        int toggles = sim.take_night_vision_toggles();
         if (planet.day_period_seconds <= 0 || !mission_palette) return;
-        if (const auto fade = day_clock.update(sim.simulation_ticks())) {
-            const auto target = raw_palette(palette_slots[fade->slot]);
-            if (target.size() == 768) {
-                const auto from = palette_fade.current;
-                palette_fade.start(from, target, fade->ticks, sim.last_elapsed_ticks());
-            }
-        }
+        for (; toggles > 0; --toggles)
+            if (const auto fade = day_clock.toggle_night_vision(instrument0_damaged)) begin_fade(*fade);
+        if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
         if (!palette_fade.active()) return;
         palette_fade.advance();
         materials.palette = decode_pal(palette_fade.current);
@@ -668,6 +677,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
     CockpitRenderOptions render_options;
     render_options.hud_state = &sim.native_hud();
+    render_options.hud_random = &sim.native_random();
     // FUN_10027460: SKYGND.PAR is a loose file keyed by the mission name's first 4 bytes.
     NativeSkyGround sky_ground;
     if (options.game_directory) {
@@ -680,6 +690,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             sky_ground = parse_skygnd_par(text, mission);
         }
     }
+    sky_ground.flags.hrzm_band = planet.hrzm_band;
     render_options.sky = &sky_ground;
     for (const auto& gps : world_scene.gps_units) {
         if (gps.is_ai == 0) {
@@ -719,6 +730,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
         if (!renderer) sdl_error("Create screenshot renderer");
         Texture texture(nullptr, SDL_DestroyTexture);
+        if (options.night_vision) sim.dispatch_command(CommandId::Infrared);
         // Cockpit display state machines (FUN_100030b0) advance once per rendered frame:
         // render a frame before each command and after the ticks so requests take effect.
         for (const auto command : options.commands) {
@@ -808,6 +820,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (shift && key >= SDLK_1 && key <= SDLK_3)
                     controls.add_to_group = static_cast<std::int8_t>(key - SDLK_1);
                 if (key == SDLK_i && event.key.repeat == 0) controls.designate = true;
+                if (key == SDLK_l && event.key.repeat == 0) sim.dispatch_command(CommandId::Infrared); // GAMEKEY l
                 if (key == SDLK_j) controls.jumpjets = true;
                 if (key == SDLK_INSERT) controls.jet_left = true;
                 if (key == SDLK_PAGEUP) controls.jet_right = true;

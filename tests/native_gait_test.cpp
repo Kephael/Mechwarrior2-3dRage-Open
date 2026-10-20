@@ -59,6 +59,31 @@ void joint_tracks() {
     near(gait.track_delta(5), 0.0f, "unbound tracks report no delta");
     std::cout << "[PASS] FUN_1000e5b0 per-joint TSK:3 clocks\n";
 }
+// FUN_10008ac0 pushes tasks at the list head and FUN_10008c10 runs from the head, so
+// the later TSK:3 tracks run before the master and carry with the interval +0x94 the
+// master used, not the one it writes at the same boundary.
+void task_order() {
+    auto animation = fixture();
+    auto joint = animation.tracks[0];
+    joint.values = {0.0f, 4.0f, 6.0f, 8.0f};
+    animation.tracks.push_back(joint);
+    mech2::NativeGaitRuntime gait;
+    gait.bind(animation, 0, 10, {1});
+    gait.request(mech2::native_requested_gait(0.1f, false)); // Tier1: 10 + 5 ticks.
+    gait.advance(1); gait.advance(1);
+    check(gait.track_command(1) == 1 && gait.remaining_ticks() == 15, "both tracks schedule command1 over 15 ticks");
+    gait.request(mech2::native_requested_gait(1.0f, false)); // Tier3: 10 - 2 ticks.
+    gait.advance(15);
+    near(gait.track_delta(1), 4.0f, "joint completes command1");
+    check(gait.track_command(1) == 2 && gait.remaining_ticks() == 15, "master carries the old interval");
+    gait.advance(5);
+    near(gait.track_delta(1), 6.0f, "joint carries the same 15-tick interval: 4 + 5*6/15");
+    near(gait.track_delta(0), 10.0f - 20.0f / 3.0f, "master: 10 + 5*(-20)/15");
+    gait.advance(10);
+    check(gait.track_command(1) == 3 && gait.command_index() == 3 && gait.remaining_ticks() == 8,
+          "both tracks then use the master's tier3 interval");
+    std::cout << "[PASS] FUN_10008c10 head-first TSK:3 task order\n";
+}
 
 void timing() {
     mech2::NativeGaitRuntime gait;
@@ -185,7 +210,7 @@ void corpus(const std::string& path) {
 
 int main(int argc, char** argv) {
     try {
-        requests_and_equipment(); timing(); joint_tracks();
+        requests_and_equipment(); timing(); joint_tracks(); task_order();
         if (argc > 1) corpus(argv[1]);
         std::cout << "Native gait command, timing and equipment checks passed\n";
     } catch (const std::exception& error) {

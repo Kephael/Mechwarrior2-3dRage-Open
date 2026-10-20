@@ -45,7 +45,7 @@ struct GpsUnitPlacement {
     std::string bwd_name;
     std::string mek_name;
     std::string callsign;
-    std::string pilot_name;
+    std::string pilot_name; // Payload +0x44: object +0xfe, the HUD designation contents.
     std::int32_t root_object_id{-1};
     math::Vec3 spawn_position{};
     float spawn_yaw_deg{};
@@ -61,6 +61,7 @@ struct SceneGroundTarget {
     std::uint16_t flags{};   // Payload +0x14: the same sensor bits as GPS objects.
     std::int32_t team{-1};   // Preceding AFFL in the document; -1 is neutral.
     std::string name;        // Payload +0x18, 0x16 bytes.
+    std::string contents;    // Payload +0x2e, 0x16 bytes: designation text (object +0x2a).
     bool destroyed{false};
 };
 
@@ -250,6 +251,13 @@ void apply_animation_pose(Scene& scene,const Animation& anim,float frame_cursor,
 // translation for track types 0..2, FUN_10010020 rotation for 3..5).
 void apply_track_deltas_pose(Scene& scene, const Animation& anim, std::span<const float> track_deltas,
                              float torso_yaw_deg = 0.0f, float torso_pitch_deg = 0.0f);
+// The same posing for one mover subtree of an assembled world scene: the TSK:3
+// bindings and THNG pivots below `root_id` take its gait's per-track deltas. The
+// root (mover position/heading) is left to the caller; world transforms are not
+// recomputed.
+void apply_subtree_track_deltas(Scene& world, std::int32_t root_id, const Animation& anim,
+                                std::span<const float> track_deltas, float torso_yaw_deg = 0.0f,
+                                float torso_pitch_deg = 0.0f);
 void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0_to_1,
                            float torso_yaw_deg=0.0f,float torso_pitch_deg=0.0f);
 

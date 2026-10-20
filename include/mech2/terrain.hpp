@@ -32,6 +32,7 @@ struct PlanetEnvironment {
     std::int32_t day_length_ticks{27000};// Legacy name for unread PLNT +20; not the native day period.
     std::int16_t ambient_temperature{20};// Temperature in degrees Celsius (DAT_1017ee00, offset 28)
     std::int32_t day_period_seconds{0};  // PLNT +12 / DAT_1017edec, used by native day/night clock.
+    bool hrzm_band{};                    // PLNT +0x44 == 0 (DAT_10182504, FUN_1003bb70).
 };
 
 // CLIM chunk (32 bytes total: 8-byte chunk header + 24-byte payload)
@@ -116,6 +117,27 @@ struct NativePaletteFade {
     void advance() noexcept; // One frame (FUN_1002a910).
 };
 
+// FUN_1002a970: starting a fade to PALG slot 12/16/17 sets DAT_101827a8 and the
+// polygon light color DAT_10094ce0..e8; any other slot clears DAT_101827a8.
+struct NativeLightColor {
+    bool enabled{};          // DAT_101827a8
+    std::uint8_t r{255}, g{255}, b{255}; // DAT_10094ce0..e8 (0..255 floats natively).
+};
+[[nodiscard]] NativeLightColor native_light_color(std::uint8_t palg_slot) noexcept;
+
+// FUN_10027930 per-frame fill flags. The "Sky"/"Ground" settings overwrite them
+// before the horizon switch: DAT_101824fc = !sky, DAT_10182500 = !ground, and an
+// untextured sky clears DAT_10182504 (the PLNT HRZM band flag) for the mission.
+struct NativeSkyFillFlags {
+    bool fill_ground{};  // DAT_10182500
+    bool fill_sky{};     // DAT_101824fc
+    bool hrzm_band{};    // DAT_10182504
+    bool gouraud{true};  // DAT_101824e4 (FUN_10011f50 default 1)
+    // Every band store and the FUN_10064930 call need DAT_10182504 && DAT_101824fc.
+    [[nodiscard]] bool band_drawn() const noexcept { return hrzm_band && fill_sky && gouraud; }
+};
+void native_sky_fill_flags(NativeSkyFillFlags& flags, bool textured_sky, bool textured_ground) noexcept;
+
 // FUN_100081d0 / FUN_10008260 / FUN_10008330. The clock evaluates on the third
 // frame and every 0x712 ticks afterwards, but FUN_10008330 only fades while
 // DAT_1017edd8 is -1, which is reset at mission start and by night vision off: the
@@ -129,12 +151,25 @@ struct NativeDayClock {
     std::int32_t applied{-1};        // DAT_1017edd8
     std::int32_t frames{};           // DAT_10070064
     std::int64_t next_eval{};        // DAT_10178060
+    bool fades_enabled{true};        // DAT_10070060 (cleared while night vision is on)
+    bool night_vision{};             // DAT_10178064
     struct Fade { std::uint8_t slot{}; std::int32_t ticks{}; };
     // INIT +8 start phase (or -1) selects the epoch: phase boundary (period / 24) * [5,7,17,19].
     static NativeDayClock start(std::int32_t period_seconds, std::int32_t days_per_year,
                                 std::int32_t start_phase, std::int32_t start_day);
-    // Per frame at native tick `now`; returns the PALG slot fade to begin, if any.
-    std::optional<Fade> update(std::int64_t now) noexcept;
+    // Per frame at native tick `now`; returns the PALG slot fade to begin, if any
+    // (the last of several begun in one frame). A damaged instrument 0 forces night
+    // vision off first.
+    std::optional<Fade> update(std::int64_t now, bool instrument0_damaged = false) noexcept;
+    // FUN_100083b0: on fades to slot 12 over 181 ticks and gates the day fades,
+    // refused while instrument 0 (DAT_101124c0 +6) is damaged. Off fades to slot 0,
+    // re-arms the day fade (applied = -1, next_eval = 0) but leaves DAT_10178064
+    // set: the next FUN_10008330 fade then lasts 181 ticks and clears it.
+    std::optional<Fade> set_night_vision(bool on, bool instrument0_damaged) noexcept;
+    // INFRARED (0xa6) in FUN_10036440: FUN_100083b0(DAT_10178064 != 1).
+    std::optional<Fade> toggle_night_vision(bool instrument0_damaged) noexcept {
+        return set_night_vision(!night_vision, instrument0_damaged);
+    }
 };
 
 // Decodes an 80-byte PLNT chunk (72-byte payload or full chunk)

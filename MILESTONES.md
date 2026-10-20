@@ -57,8 +57,8 @@ mission observations](docs/ai-mission-observations.md) and
   evasion, rating, designation, lance radio and order/mission messages.
 
 Carried forward, not M5 reconstruction gaps:
-- Milestone 6: per-joint gait clocks for the player's muzzle/aim joints — done; NPC
-  gait runtimes (and NPC skeletal animation in `mech2 play`) remain unbound.
+- Milestone 6: per-joint gait clocks for the player's and NPCs' muzzle/aim joints and
+  NPC skeletal animation in `mech2 play` — done.
 - Milestone 7: voice/sound asset mapping and playback for messages and effects.
 - Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
   A 920-case controlled replay of selected original routines exists, but it is not a
@@ -87,13 +87,22 @@ Carried forward, not M5 reconstruction gaps:
   (`FUN_10001700`/`FUN_100017e0`/`FUN_10001620`) for the radar and instruments 2/13.
   Mech node codes are assigned per GPS subtree (runtime site untraced), and the sounds
   are recorded but not played.
-- [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`),
-  including the damaged-map glitch `FUN_10004280` (layout 4's 543-tick transition).
-- [ ] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
-  PALG slots 12/16/17, polygon light color).
-- [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings
-  (mech name object `+0xe8`, designation contents).
-- [ ] NPC gait runtimes and skeletal animation of NPC mechs in `mech2 play`.
+- [x] Instrument damage levels (`FUN_1001e940`/`FUN_1001e5a0`) with flicker and static
+  (`FUN_10011c80`, `FUN_100215d0`, `FUN_10002240`, MW2PIT `ANM2`). The shipped radar
+  layouts disable the radar's static (animation index -1). Still open under it: the
+  damaged-map glitch `FUN_10004280` (random `FUN_1003b6f0` shrink of the main view with
+  layout 4's 543-tick transition, HUD off until `FUN_10004a20`).
+- [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
+  PALG slots 12/16/17, polygon light color). The band is gated off by
+  `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is
+  reproduced. Night vision is wired as INFRARED → day clock → palette fade and
+  textured-polygon tint. The sound/queue side effects remain open.
+- [x] Mission objectives (instrument 15, `LAB_10017f40`, DISPLAY_OBJECTIVES) and target
+  MFD strings (GPS/NAVP/GT names and designation contents, `FUN_10021110`).
+- [ ] Instrument 16 multiplayer text (`FUN_100181d0`).
+- [x] NPC gait runtimes (`FUN_1000bb10` request, current-gait reverse, gate response)
+  and skeletal animation of NPC world joints in `mech2 play`; tasks run head-first
+  (`FUN_10008c10`). The mover-task frame position is inferred (see gait observations).
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
 - Validation: 875 controlled original-routine cases cover matrix/projection and
@@ -130,5 +139,4 @@ Carried forward, not M5 reconstruction gaps:
 - Static navpoint coordinates still bypass the native `FUN_10025140` adjustment.
 - Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
 - The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
-- NPC mechs are not skeletally animated in `mech2 play`.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.

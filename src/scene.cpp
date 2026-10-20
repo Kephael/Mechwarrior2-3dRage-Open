@@ -329,6 +329,50 @@ void apply_track_deltas_pose(Scene& scene,const Animation& anim,std::span<const 
     apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
 }
 
+void apply_subtree_track_deltas(Scene& world,std::int32_t root_id,const Animation& anim,
+                                std::span<const float> track_deltas,float torso_yaw_deg,float torso_pitch_deg) {
+    std::unordered_map<std::int32_t,std::size_t> index_by_id;
+    std::unordered_multimap<std::int32_t,std::size_t> children;
+    index_by_id.reserve(world.objects.size());
+    for(std::size_t i=0;i<world.objects.size();++i) {
+        const auto& object=world.objects[i];
+        index_by_id.emplace(object.id,i);
+        if(object.raw_parent_id!=-1&&object.raw_parent_id!=-2) children.emplace(object.parent_id,i);
+    }
+    // The root's local transform belongs to the mover (position and heading).
+    std::unordered_set<std::size_t> subtree;
+    std::vector<std::int32_t> pending{root_id};
+    while(!pending.empty()) {
+        const auto id=pending.back();
+        pending.pop_back();
+        const auto [first,last]=children.equal_range(id);
+        for(auto it=first;it!=last;++it)
+            if(subtree.insert(it->second).second) pending.push_back(world.objects[it->second].id);
+    }
+    const auto member=[&](std::int32_t id) -> std::optional<std::size_t> {
+        const auto it=index_by_id.find(id);
+        if(it==index_by_id.end()||!subtree.contains(it->second)) return std::nullopt;
+        return it->second;
+    };
+    std::vector<std::size_t> thng;
+    for(const auto id:world.thng_object_ids)
+        if(const auto index=member(id)) thng.push_back(*index);
+    std::vector<std::pair<std::size_t,std::size_t>> bound; // {object, track}
+    for(const auto& binding:world.anim_bindings) {
+        if(binding.flags==0||binding.track_index<0)continue;
+        const auto track=static_cast<std::size_t>(binding.track_index);
+        if(track>=track_deltas.size()||track>=anim.tracks.size())continue;
+        if(const auto index=member(binding.object_id)) bound.emplace_back(*index,track);
+    }
+    for(const auto& [index,track]:bound) world.objects[index].local=world.objects[index].base_local;
+    for(std::size_t i=0;i<std::min<std::size_t>(thng.size(),2);++i)
+        world.objects[thng[i]].local=world.objects[thng[i]].base_local;
+    for(const auto& [index,track]:bound)
+        apply_track_delta(world.objects[index],anim.tracks[track].track_type,track_deltas[track]);
+    if(torso_yaw_deg!=0.0F&&!thng.empty()) apply_track_delta(world.objects[thng[0]],4,torso_yaw_deg);
+    if(torso_pitch_deg!=0.0F&&thng.size()>=2) apply_track_delta(world.objects[thng[1]],3,torso_pitch_deg);
+}
+
 void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0_to_1,
                            float torso_yaw_deg,float torso_pitch_deg) {
     if(anim.frame_count<9) {
@@ -647,6 +691,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 sgt.flags=b.size()>=0x16?u16(b,0x14):0;       // GT runtime +0x00 (0x1003c8f7).
                 sgt.team=affiliation;                        // GT runtime +0x0c.
                 if(b.size()>0x18) sgt.name=cstr(b.subspan(0x18,std::min<std::size_t>(0x16,b.size()-0x18)));
+                if(b.size()>0x2e) sgt.contents=cstr(b.subspan(0x2e,std::min<std::size_t>(0x16,b.size()-0x2e)));
                 result.ground_targets.push_back(sgt);
                 continue;
             }

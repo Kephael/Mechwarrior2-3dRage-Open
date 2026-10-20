@@ -230,6 +230,18 @@
         "0x1000ecf0"
       ],
       "conclusion": "Each enabled TSK:3 task schedules its own track with the master-written shared interval and gait state."
+    },
+    {
+      "id": "mover_gait_runtimes",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1000bb10",
+        "0x1001a530",
+        "0x10008ac0",
+        "0x10008c10",
+        "0x10009040"
+      ],
+      "conclusion": "FUN_1001a530 calls FUN_1000bb10 for every mover (control +0x2f is the reverse byte), reverses the speed target on current gait +0x84 == 2 and stores 90.5 ticks in +0x30 under animation gate +0x80 bit2. FUN_10008ac0 pushes tasks at the list head and FUN_10008c10 runs from the head, so later TSK:3 records run before the master. Mover tasks on the global list run before FUN_10018bc0 (inferred: mover objects are assumed absent from the FUN_10024c10 chunk table)."
     }
   ],
   "queries": [
@@ -909,7 +921,7 @@
     "Original ATI3DCIF dependency absent; full original renderer execution not observed",
     "Native fog and weather algorithms not recovered",
     "HRZM gouraud band (FUN_10064930) not reproduced",
-    "Instrument damage static and the damaged-map glitch (FUN_10004280) not reproduced; map mech node codes (runtime FUN_10010170 site) and the 0x10003d40-0x10003f70 map sprite path are adapters",
+    "Damaged-map glitch (FUN_10004280) not reproduced; map mech node codes (runtime FUN_10010170 site) and the 0x10003d40-0x10003f70 map sprite path are adapters",
     "Night vision command and palette slots 12/16/17 not wired",
     "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting"
   ],
@@ -1615,6 +1627,67 @@
       "operation": "procedure_pseudo_code",
       "parameters": {
         "procedure": "0x10040ac0"
+      }
+    },
+    {
+      "evidence_id": "ev_6266ef17bcd07a9f3b104e5f8e92eb4807cfe058c7c0af8963a09f80c2907833",
+      "operation": "procedure_callers",
+      "parameters": {
+        "procedure": "0x1000bb10"
+      }
+    },
+    {
+      "evidence_id": "ev_759c42bbb53b21c9aee78a1216ece1cf5d29ac0ad3855bfc33160036f657cefe",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000bb10"
+      }
+    },
+    {
+      "evidence_id": "ev_db4e9249c0b56e6dec5cbf9dc8e1c0209bc964d7c6f02aad6f6192858a607fb0",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001c9ef",
+          "0x1002024e",
+          "0x100210df"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_4de2a6d067f68c270b765ebfeb7848d3628a38cf5ea14764a8e9caae9005ada5",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1000e5b0"
+      }
+    },
+    {
+      "evidence_id": "ev_a331d2c0ebaf02abb805c2c47b0667292b83747c17162d243c3413e4dd32f25a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10024c10",
+          "0x10025230",
+          "0x10008c10",
+          "0x10008ac0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_21193faf64da9cf7d8e551f9defe90ecacaaff72bce08f4833e026ee6c000cc3",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10040aa0",
+          "0x100254e0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10009040"
       }
     }
   ],

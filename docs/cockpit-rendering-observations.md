@@ -216,6 +216,111 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
   20100) * height/232 * 0.01. ALTMKR2 marks the ground (object `+0x74`,
   `FUN_100105e0`). The target marker is CRTLFT, or CRTUP/CRTDOWN when clamped.
 
+## Instrument damage, flicker and static (`FUN_1001e940`, `FUN_10002240`)
+
+Instruments are self-dispatching 0x88-byte records (`FUN_10023700` stores its
+own address at `+0x00`). The `+0x6c` method (`LAB_10023870`) stores `dx` in the
+damage level word `+0x06`.
+
+- `FUN_1001e940` (player only, `*ecx +4 == DAT_1017f0a8`) draws `FUN_1003b6f0(10)`
+  for each of the 26 instruments and, below the threshold (2 for `edx` 0, 5
+  otherwise), calls `+0x6c` with the level + 1. Its callers are the
+  `FUN_10016bc0` critical cases at `0x100170b8`/`0x10017105` (`edx` 0) and
+  `0x10017237` (`edx` 1). `native_damage.cpp` already makes those draws from the
+  shared stream and emits `CockpitInstrumentDisabled`. `Simulation` now applies
+  each event with `native_hud_damage_instrument`.
+- `FUN_1001e5a0` (from the restart `FUN_100238a0`) calls `+0x6c` with 0 for
+  every instrument. `init_mech` mirrors it. The flicker flags are not reset.
+- Instrument 2 (`FUN_10011c80`, also reached from `FUN_10012000` in power state 1):
+  - Modes 3..5 only, so the paperdoll and HTAL ignore the level.
+  - Level 1: if `DAT_1017f7c4` is set, `RNG(10) < 7` clears it and the static is
+    drawn. Otherwise `RNG(10) < 3` sets it and the mode draws normally.
+  - Level 2 draws normally. Levels above 2 always show the static
+    (`FUN_10011fa0`).
+- Instrument 13 (`FUN_100215d0`, `FUN_10021a00`/`FUN_10021ac0`) does the same with
+  `DAT_101813dc` and `FUN_100219e0`, in every target-view mode.
+- The static is `FUN_1001ead0` -> `FUN_10002240(pane, 0, 0, 0)`. It plays animation
+  record 0 of `DAT_101791f0`, whose records are
+  `{state, frames, period, start, flags, shape, ptr}`.
+  - On first use it loads SHP `+0x14 + DAT_101791e8` and takes `FUN_1005e417`
+    (shape count) as the frame count.
+  - The first draw stamps `start = DAT_1017ef94`. Each frame is
+    `(now - start) / period`, clamped at 0.
+  - Flag 1 plays once (state 1 then draws nothing), flag 2 holds the last frame
+    (state 3) and flag 8 frees a finished record. Without flag 1 the frame wraps
+    modulo the frame count.
+  - A missing shape frees the record (`FUN_100021d0`).
+- `FUN_10002120` creates the records from `ANM2` chunks: payload
+  `{flags, period, kind == 1, shape >= 1}`, at most 7 records (`DAT_1017d290`).
+  The tag at `0x1018e884` is `ANM2`. The `0x1018e880 + n` rows of
+  [gameplay-observations](gameplay-observations.md) are off by one entry: `0x1018e880`
+  is `GOFF`. The only `ANM2` in `MW2.PRJ` is in `MW2PIT.BWD` (BWD:2), the `PITF`
+  document of every mech BWD: `{0, 18, 1, 181}`, a looping SNOWCLR static at 18
+  ticks per frame.
+- Radar (`FUN_10003290`): a nonzero instrument 0 level routes through `FUN_100043a0`.
+  It reads the layout `+0x78 -> +0x08` animation index, which is -1 in both shipped
+  layouts (`0x1017e228`, `0x1017e240`) and is never written. It therefore calls
+  `FUN_100032b0` with no RNG draw and no static.
+  - The reconstruction keeps that path: level 1 sets `DAT_1017d768` to
+    `RNG(10) < (on ? 7 : 3)` and level 2 sets it.
+
+The flicker draws use the simulation's `NativeRandomSequence`
+(`CockpitRenderOptions::hud_random`). The original's HUD and damage share the
+`DAT_1018dc14` ring, so render frequency affects the stream, as it does natively.
+
+## Mission objectives (instrument 15, `LAB_10017f40`)
+
+`DISPLAY_OBJECTIVES` (command 0x41, `FUN_10036440` case `0x1003691a` through the
+index bytes at `0x10036e3c`) toggles `DAT_1018038c` and clears `DAT_10180388`.
+`DAT_1018038c` starts at 0. Commands 0x42..0x49 (STARMATE menus) clear it.
+`LAB_10017f40` draws, with FONT `DAT_101791e4 + 1`, from the instrument's text
+origin (`+0x34`, `DAT_10180e40` entry 15 is `{0,0}`). It reads the player's team
+`DAT_1013bdd0 + DAT_101807f8 * 0x3c0a` (the MTBL runtime of `NativeOrderSystem`):
+- `"MISSION OBJECTIVES"` in color 6, underlined one font height below
+  (`FUN_10006ea0` -> `FUN_1005ee13`).
+- Rows by priority, with `h` the font height: y advances by `h + h/2`, rows 1,
+  `h/2`, rows 2, `h/2`, rows 4, rows 0, `h/2`, rows 8.
+- `FUN_10017a90` draws each visible order (`+0xae`, a 0/1 byte from `sete`) of that
+  priority (`+0x3b`, MTBL `+0x2e`) on its own row:
+  - The label is "Primary: ", "Secondary: ", "Tertiary: " (4 and others) or
+    "Return: ", in color 6. With `DAT_101842dc` set and config `+10` clear, a lone
+    visible secondary is labelled "Primary: ".
+  - The text (`+0xe7`) starts at width("Secondary: ") in 0xe. Text of 32 bytes or
+    more prints `+0xe7` truncated to 32, then `+0x107` on the next line.
+  - The status (`+0x3a`) is right-aligned at `x1 - x0 - width`: "Successful" (5)
+    in color 7, "Failed" (6) in 0xb, else "In progress" in 0xe.
+- After `h + h/2`, a time line (team `+0x38`, jump table `0x100181b0`) in color 6:
+  - 0: "Time Remaining: %s" of `(start + limit) * 181 - now` when `+0x0c > 0`, else
+    "Elapsed Time: %s" of `now - start * 181`. The clock is `FUN_10017960`:
+    `"%2.2d:%2.2d:%05.2f"` of hours, minutes and ticks * `1/181` (`0x1017b2f0`).
+  - 2/3/4: "Successful at %s", "Failed at %s", "Out of time at %s" of `+0x08`, using
+    `FUN_100179f0` `"%2.2d:%2.2d:%2.2d"`.
+  - 1 and above 4 print an uninitialized stack buffer. The reconstruction draws
+    nothing.
+
+The repository's `MissionManager` is a prototype; the overlay reads `NativeOrderSystem`,
+which mirrors the native table.
+
+## Target MFD strings (`FUN_10021110`)
+
+The label method `+0x58` (`LAB_100237d0`) copies 0x20 bytes to `+0x10`.
+
+| Kind | Name | Contents | Loader |
+| --- | --- | --- | --- |
+| Mech | `DAT_10113e50[i] +0xe8` | `+0xfe` | `FUN_1003bb70` GPS (`0x1003d15f`, `0x1003d17a`): payload `+0x2e`, `+0x44` |
+| Nav | `0x10117f14 + i*0x54 +0x04` | `+0x1a` | NAVP (`0x1003cc8c`): payload `+0x1c` |
+| Object | `0x10113f40 + i*0x40 +0x14` | `+0x2a` | GT (`0x1003c921`, `0x1003c937`): payload `+0x18`, `+0x2e` |
+
+- Every copy is `strncpy(0x16)` with byte 21 zeroed, so strings keep at most 21
+  characters (`0x15` for the nav name).
+- No loader writes the nav contents, so designating a nav shows "Contents unknown".
+- In `AMY_SCN1` the enemy mechs are "Star1-Mech1".. with contents such as
+  "Nv.Cpt.Franzen". The repository field `GpsUnitPlacement::pilot_name` is that
+  designation text.
+- Most GT records are "Structure"/"Structure".
+- `Simulation` keeps these per mover/nav/object index and fills
+  `NativeHudInput::target_name`/`target_contents`.
+
 ## Radar panels (config `+9`, `FUN_10003010`, `FUN_100032b0`)
 
 The radar is not an instrument. With config byte `+9`, `FUN_1001e3c0` calls
@@ -362,15 +467,16 @@ Approximations and gaps:
 - The sound/voice requests are recorded in `NativeHudState::events` but not played.
   The leave voice is recorded without its untraced `DAT_10182970 == 1` gate.
   `DAT_101808e8` is an input (`map_forced_exit`) that nothing sets yet.
-- Not reconstructed: damage flicker and static (`+0x06` levels, `FUN_1001e940`,
-  `FUN_10002240`), including the damaged-map glitch `FUN_10004280` (random
-  `FUN_1003b6f0` shrink of the main view with layout 4's 543-tick data, HUD off
-  until `FUN_10004a20` restores `DAT_101814a0` from `DAT_1017d74c`). The `+0x84`
-  instrument callbacks (`FUN_10011fa0`/`FUN_100219e0`) have no traced caller.
-- Instruments 15/16 are not drawn: mission objectives (`DAT_1018038c`) and
-  multiplayer text.
-- Mech names at object `+0xe8` and the designation contents strings are
-  untraced, so labels use the native fallbacks.
+- Not reconstructed: the damaged-map glitch `FUN_10004280` (`FUN_100043a0` on the
+  map with instrument 0 damaged: random `FUN_1003b6f0` shrink of the main view with
+  layout 4's 543-tick data, HUD off until `FUN_10004a20` restores `DAT_101814a0` from
+  `DAT_1017d74c`; its other trigger `FUN_10063960(4)` is untraced).
+- Instrument 16 (multiplayer text, `FUN_100181d0`) is not drawn.
+- The static uses `DAT_101791e4` as its resolution offset; the original's
+  `DAT_101791e8` differs only at 512x384. The `ANM2` records are replayed into the
+  HUD state on the first cockpit frame rather than at `PITF` load.
+- The objectives' `DAT_101842dc` test uses `NativeHudInput::kills >= 0`. Config
+  byte `+10` is an input that the play path leaves clear.
 
 ## Environment and parity limits
 
@@ -378,6 +484,16 @@ See [terrain-observations.md](terrain-observations.md) for corrected day/night
 palette cycling, native vertex lighting and texture-derived sky/ground colors.
 The old alleged fog thresholds are clock phase boundaries. `HRZM` controls a
 horizon screen band, not a proven mountain mesh resource.
+
+That band (`FUN_10064930`, an opaque gouraud fan) is unreachable in the shipped
+binary. `FUN_10027930` clears `DAT_101824fc` for a textured sky, and
+`DAT_10182504` for an untextured one, before the switch that needs both.
+
+Night vision (INFRARED, `FUN_100083b0`) fades to PALG slot 12. Through
+`DAT_101827a8` it gives every textured polygon (`FUN_1002bd20`,
+`FUN_1002c630`/`FUN_1002c740`) the vertex color (0,255,8) in place of its
+lighting. The software rasterizer does the same through
+`SceneMaterialContext::light_color`.
 
 Asset dimensions and decoded placement validate layout contracts and prevent
 regressions. A reconstruction screenshot is useful for review but is not an

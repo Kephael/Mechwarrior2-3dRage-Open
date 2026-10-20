@@ -111,6 +111,7 @@ CockpitResources load_cockpit_resources(const Project& project,const std::string
         if(entry.category=="SHP")out.hud_shapes.emplace(static_cast<std::int32_t>(entry.id),parse_vfx_shape_table(project.data(entry),entry.filename));
         else if(entry.category=="FONT"&&entry.id>=1&&entry.id<=3)out.hud_fonts[entry.id-1u]=parse_vfx_font(project.data(entry),entry.filename);
     }
+    if(const auto* e=find(project,"BWD","MW2PIT.BWD"))out.hud_animations=native_hud_animation_records(project.data(*e));
     if(out.has_damage_diagram){
         out.paperdoll.shape_id=out.damage_diagram.scale[0];
         out.paperdoll.zones=out.damage_diagram.zones;
@@ -167,6 +168,9 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
     for(int y=split;y<fb.height();++y)for(int x=0;x<fb.width();++x)fb.set_pixel(x,y,ground.r,ground.g,ground.b);
     if(!sky_ground)return;
     auto& g=*sky_ground;
+    // The flags precede the horizon switch, so the HRZM gouraud band (FUN_10064930,
+    // needing both DAT_10182504 and DAT_101824fc) is never drawn; see band_drawn().
+    native_sky_fill_flags(g.flags,g.textured_sky,g.textured_ground);
     constexpr std::uint16_t mode=0x5000; // perspective textured, unlit
     if(g.textured_ground){ // FUN_10027860: +-16000000 at y 0, binding 0x108
         constexpr float e=16000000.0f;
@@ -312,8 +316,10 @@ public:
         camera_.set_viewport(fb.width(),fb.height());
     }
     void shape(std::int32_t id,std::int32_t x,std::int32_t y,const NativeHudRect& clip,std::int32_t recolor6) override {
-        const auto* s=find(id);
-        if(!s)return;
+        if(const auto* s=find(id))draw(*s,x,y,clip,recolor6);
+    }
+    void draw(const VfxShape& shape,std::int32_t x,std::int32_t y,const NativeHudRect& clip,std::int32_t recolor6) {
+        const auto* s=&shape;
         const int ox=x+s->xmin,oy=y+s->ymin;
         for(int row=0;row<s->height;++row)for(int col=0;col<s->width;++col){
             const auto i=static_cast<std::size_t>(row)*static_cast<std::size_t>(s->width)+static_cast<std::size_t>(col);
@@ -357,6 +363,15 @@ public:
         const auto* s=find(id);
         if(!s)return std::nullopt;
         return std::array<std::int32_t,2>{s->width,s->height};
+    }
+    std::int32_t shape_frames(std::int32_t id) const override {
+        const auto it=res_.hud_shapes.find(id);
+        return it==res_.hud_shapes.end()?0:static_cast<std::int32_t>(it->second.shapes.size());
+    }
+    void shape_frame(std::int32_t id,std::int32_t frame,std::int32_t x,std::int32_t y,const NativeHudRect& clip) override {
+        const auto it=res_.hud_shapes.find(id);
+        if(it==res_.hud_shapes.end()||frame<0||static_cast<std::size_t>(frame)>=it->second.shapes.size())return;
+        draw(it->second.shapes[static_cast<std::size_t>(frame)],x,y,clip,-1);
     }
     std::int32_t shape_origin_y(std::int32_t id) const override {
         const auto* s=find(id);
@@ -598,8 +613,12 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     const auto layout=native_hud_layout(resources.has_layout?&resources.layout:nullptr,fb.width(),fb.height(),options.hud_panels);
     NativeHudState local=sim.native_hud();
     auto& state=options.hud_state?*options.hud_state:local;
+    if(!state.animations_loaded){ // PITF -> MW2PIT.BWD ANM2 (FUN_10002120) at mech load.
+        for(const auto& record:resources.hud_animations)(void)native_hud_add_animation(state,record);
+        state.animations_loaded=true;
+    }
     FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,options.ignored_scene_root);
-    draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels);
+    draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
 }
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment& climate,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());
