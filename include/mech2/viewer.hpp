@@ -41,6 +41,8 @@ struct ViewerOptions {
     std::optional<std::filesystem::path> audio_wav;
     // mw2msn.cfg written as the run ends (FUN_1000b3d0, called as SimMain exits).
     std::optional<std::filesystem::path> mission_results;
+    // MW2CAR.CFG statistics written as the run ends (FUN_10044580).
+    std::optional<std::filesystem::path> mission_stats;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

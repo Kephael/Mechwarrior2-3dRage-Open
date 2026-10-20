@@ -1,6 +1,7 @@
 #include "mech2/chassis.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/core.hpp"
+#include "mech2/debrief.hpp"
 #include "mech2/bwd.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
@@ -382,7 +383,8 @@ void usage() {
               << "             [--ai-pilot] (scripted playthrough: the native AI flies the player)\n"
               << "             [--enemy-star MEK[,MEK...]] (the shell's enemy lance: en01..05star.bwd)\n"
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
-              << "             [--mission-results mw2msn.cfg] (the results SimMain writes on exit)\n"
+              << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
+              << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -395,6 +397,51 @@ int main(int argc, char** argv) try {
         mech2::LegacyRandom random(number(argv[2]));
         const auto count=number(argv[3]);
         for (std::uint32_t i=0;i<count;++i) std::cout << random.next() << '\n';
+        return 0;
+    }
+    if (command == "debrief") {
+        // MW2SHELL FUN_1000dd8d over SimMain's exit files.
+        if (argc < 4) throw std::runtime_error("debrief needs mw2msn.cfg and mw2car.cfg");
+        const auto read = [](const char* path) {
+            std::ifstream in(path, std::ios::binary);
+            if (!in) throw std::runtime_error(std::string("cannot read ") + path);
+            return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
+        };
+        const auto results = mech2::decode_mission_results(read(argv[2]));
+        // The shell reads MW2CAR.CFG's first 0x50 bytes; the rest stays zero.
+        auto car = read(argv[3]);
+        car.resize(std::max(car.size(), mech2::kMissionStatsSize));
+        std::fill(car.begin() + 0x50, car.end(), std::uint8_t{0});
+        const auto stats = mech2::decode_mission_stats(car);
+        mech2::ShellDifficulty difficulty; // Medium, heat tracking, no altered reality.
+        difficulty.bytes[3] = difficulty.bytes[4] = difficulty.bytes[5] = 1;
+        mech2::DebriefStar star;
+        for (int i = 4; i < argc; ++i) {
+            const std::string_view opt = argv[i];
+            if (opt == "--difficulty" && i + 1 < argc) difficulty = mech2::decode_shell_difficulty(read(argv[++i]));
+            else if (opt == "--star" && i + 1 < argc) { // SLOTS:TONS_PER_SLOT[:T1,T2,...]
+                std::string spec = argv[++i];
+                std::vector<std::int32_t> values;
+                for (std::size_t at = 0; at <= spec.size();) {
+                    const auto next = spec.find_first_of(":,", at);
+                    values.push_back(static_cast<std::int32_t>(number(spec.substr(at, next - at))));
+                    if (next == std::string::npos) break;
+                    at = next + 1;
+                }
+                if (values.size() < 2) throw std::runtime_error("--star needs SLOTS:TONS_PER_SLOT");
+                star.slots = values[0];
+                star.tons_per_slot = values[1];
+                star.member_tons.assign(values.begin() + 2, values.end());
+            } else throw std::runtime_error("unknown debrief option: " + std::string(opt));
+        }
+        const auto debrief = mech2::native_debrief(difficulty, stats, results, star);
+        for (const auto& line : debrief.lines) {
+            std::cout << line.text;
+            if (line.scored) std::cout << std::string(line.text.size() < 48 ? 48 - line.text.size() : 1, ' ') << line.points;
+            std::cout << '\n';
+        }
+        std::cout << "honor " << debrief.honor << " (career: kills +" << debrief.career.kills << ", hits +"
+                  << debrief.career.hits << ", shots +" << debrief.career.shots << ")\n";
         return 0;
     }
     if (argc < 3) throw std::runtime_error("missing project path; see --help");
@@ -536,6 +583,9 @@ int main(int argc, char** argv) try {
             } else if (opt == "--input-map") {
                 if (++i == argc) throw std::runtime_error("missing INPUT.MAP path");
                 options.input_map = argv[i];
+            } else if (opt == "--mission-stats") {
+                if (++i == argc) throw std::runtime_error("missing MW2CAR.CFG path");
+                options.mission_stats = argv[i];
             } else if (opt == "--mission-results") {
                 if (++i == argc) throw std::runtime_error("missing mw2msn.cfg path");
                 options.mission_results = argv[i];

@@ -260,6 +260,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Exit: Amy and Proving Grounds missions playable start to finish.
 
 ### 9. Shell, mech lab and campaign
+- [x] Debrief scoring: SimMain's exit statistics (`MW2CAR.CFG`, `FUN_10044580`) are
+  counted by the port's combat paths, and `MW2SHELL.DLL`'s honor computation
+  (`FUN_1000dd8d`) is `native_debrief` / `mech2 debrief`. See
+  [mission observations](docs/mission-observations.md#debrief-mw2shelldll-fun_1000dd8d).
+  The debrief screen itself, career rank (`FUN_1000f075`) and the pilot records are not
+  reconstructed.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

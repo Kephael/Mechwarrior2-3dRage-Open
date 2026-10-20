@@ -806,12 +806,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.set_mission_power_up(true);
     sim.set_ai_pilot(options.ai_pilot);
     // FUN_1000b3d0 at 0x10009b30: SimMain writes the player team's results as it exits.
+    // FUN_10044580 at 0x10009ae3: MW2CAR.CFG's statistics block, earlier in the same exit.
     const auto write_mission_results = [&] {
-        if (!options.mission_results) return;
-        const auto bytes = encode_mission_results(native_mission_results(sim.native_orders()));
-        std::ofstream out(*options.mission_results, std::ios::binary);
-        if (!out) throw std::runtime_error("cannot write " + options.mission_results->string());
-        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        const auto write = [](const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
+            std::ofstream out(path, std::ios::binary);
+            if (!out) throw std::runtime_error("cannot write " + path.string());
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        if (options.mission_stats) write(*options.mission_stats, encode_mission_stats(sim.mission_stats()));
+        if (options.mission_results)
+            write(*options.mission_results, encode_mission_results(native_mission_results(sim.native_orders())));
     };
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);

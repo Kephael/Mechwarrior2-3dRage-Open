@@ -64,11 +64,95 @@ text reads "Destroy any ... Targets of Opportunity" past its record. The port's
 --mission-results FILE` writes it on exit. `mission_orders_test` round-trips the
 shipped file.
 
-The shell's debrief (`MW2SHELL.DLL` `FUN_1000dd8d`) reads these records:
-- **Mission completion.** It starts at 5000, or 0 if a priority-1 order failed.
-- **Secondary orders.** Each succeeded priority-2 order adds 1500 (`0x5dc`).
-- **Tertiary orders.** Each succeeded priority-4 order adds 500.
-- **Wingman deaths** subtract 4000 each, but only on success (status 2).
+## Mission statistics (`MW2CAR.CFG`)
+
+SimMain keeps 16-bit counters at `DAT_10177e80`. `FUN_10042490` zeroes them as a mission
+loads. `0x10009767` sets `+0x1d = 1` and `+0xd2 = -1`. As SimMain exits (`0x10009ae3`),
+`FUN_10044580` writes the `0xd6` bytes to `MW2CAR.CFG` through `FUN_1003e4c0`, which opens
+with `0x8101` (create, write, binary, no truncate).
+
+Triples are indexed by alliance: `FUN_10019400` for movers, `FUN_10019420` for objects.
+Each lists its friendly / enemy / neutral offsets.
+
+| Offsets | Writer | Counter |
+| --- | --- | --- |
+| `+0x0b/+0x07/+0x09` | `FUN_10016690` | Mechs (object kind 1) the player destroyed |
+| `+0x11/+0x0d/+0x0f` | `FUN_100441c0` | Objects the player destroyed (killer `DAT_1018e9a4`) |
+| `+0x13` | `FUN_10041510` (`0x10041565`) | Player discharges that pass the round check |
+| `+0x19/+0x15/+0x17` | `FUN_100427b0` (`0x10042bb7`) | The player's mech hits |
+| `+0x1b` | `FUN_100427b0` | Hits on the player |
+| `+0x1d` (byte) | `FUN_10016690` | 1 running; 2 or 4 when the player died in power state 5 (eject/abort), 4 with `DAT_1017ee04` |
+| `+0x22/+0x1e/+0x20` | `FUN_10016690` | Destroyed mechs whose object `+0x14` has `0x1400` (seen by the player's sensors) |
+| `+0x28/+0x24/+0x26` | `FUN_100441c0` | Objects destroyed by the player's team |
+| `+0x2a` | `FUN_10041510` | The player's team's discharges |
+| `+0x2c/+0x30/+0x2e` | `FUN_100427b0` | The player's team's mech hits |
+| `+0x32` | `FUN_100427b0` | Hits on the player's team |
+| `+0x34`, `+0x36` | `FUN_10016690` | Player-team movers destroyed; `+0x36` when still in power state 5 |
+| `+0x38/+0x3c/+0x3a`, `+0x3e/+0x42/+0x40` | `FUN_1003d450` | Census of movers and objects at the start |
+| `+0x48/+0x44/+0x46` | `FUN_10016690` | Non-mech movers the player destroyed |
+| `+0x4e/+0x4a/+0x4c` | `FUN_10016690` | Seen non-mech movers destroyed |
+| `+0x50` | `FUN_10032500` | Network mover count |
+| `+0x52` | `FUN_10016690` | 8 x 8 kills, `[killer * 8 + victim]`, for movers below 8 |
+| `+0xd2` | `FUN_1000a6a0`, `FUN_100343f0` | Network winner (-1 otherwise) |
+
+Notes:
+- "The player's team" compares `(&DAT_10113e50)[id] + 8`, so it includes the player.
+- `+0x00..+0x06` are never written.
+- The shell reads only the first `0x50` bytes (`0x1000f24a`). The shipped 80-byte
+  `MW2CAR.CFG` (14 shots, 2 enemy hits) is that prefix.
+
+The port keeps this block in `NativeMissionStats` (`mission_stats.{hpp,cpp}`). It updates
+the block where its own destruction, hit and discharge paths run, and only when the native
+AI is bound. The original's checks are mirrored:
+- `native_destroy_mech`'s first-destruction gate stands in for `FUN_10016690`'s
+  `+0x14 & 6`.
+- `native_consume_weapon_round` stands in for the `+0x20` round check.
+
+`mech2 play --mission-stats FILE` writes the block.
+
+## Debrief (`MW2SHELL.DLL` `FUN_1000dd8d`)
+
+The shell loads its inputs before the debrief:
+- `MW2DIF.CFG`: `0x17` bytes into `DAT_10087f90` (`FUN_100027d0`).
+- `MW2CAR.CFG`: its first `0x50` bytes.
+- `MW2MSN.CFG`: through `FUN_1000ee5c` into `0x1005ac60`.
+
+It then calls `FUN_1000dd8d(difficulty, stats, results, text)` through `FUN_1000e956`.
+The text uses the shell's own escapes: `\n`, `\t`, `\c` centre, and `\g%03d\b%03d`, a
+points column at x = 350 whose width comes from `FUN_1001753e`. Scoring, in order:
+
+1. **Completion: 5000**, or 0 if any priority-1 order failed.
+2. **Secondary and tertiary orders:** +1500 for each succeeded priority-2 order and
+   +500 for each priority-4 order. The lines read "1500 (x*n*)", multiplier first.
+3. **Wingman deaths:** −4000 × `+0x34`, only when the result is 2.
+4. **Enemy mechs:** 250 × `+0x1e`, shown as "direct `+0x07`, total `+0x1e`".
+5. **Enemy vehicles:** 125 × `+0x4a`, shown as `+0x44`/`+0x4a`.
+6. **Star underweight:** `(slots × tons per slot − Σ member tonnage) × 25` when positive.
+   The star record is `FUN_100059ce(0)` = `0x10079660`, with `+8` slots, `+0x10` tons per
+   slot (100), and members of 9 dwords from `+0x14`. Member tonnage comes from the
+   chassis table `0x10086490` (stride `0x18`): 20, 30, 35, 50, 55, 60, 65, 65, 70, 75, 80,
+   80, 85, 85 and 100 ×4.
+7. **Hit percentage:** `+0x15 / +0x13`, or 0 with no shots. Only when the ratio is at
+   most 1.0 does it print, adding 750 if the ratio is at least 0.7 (doubles
+   `0x10075060`/`68`).
+8. **Pilot record (`DAT_10087c48`):** +0x18 gains `+0x1e` and `+0x44`; +0x1c gains
+   `+0x15`; +0x20 gains `+0x13`.
+9. **Heat tracking:** with `MW2DIF +4` clear, "The Keshik deems it Dishonorable to Alter
+   Heat Tracking" and honor 0. Otherwise, on result 2, it prints "Mission Honor" and
+   applies the `MW2DIF +5` multiplier: EASY 0.8, MEDIUM 1.0, HARD 1.3, truncated by
+   `__ftol`. Any other result keeps the unmultiplied sum.
+10. **Altered reality:** `FUN_1000dca0` (byte 0 or 1 equal to 1, or byte 3 zero) gives
+    "No Career Advancement with Altered Reality Enabled" and honor 0.
+11. **Failure:** result 3 gives "Mission Failed: NO HONOR ACQUIRED" and honor 0.
+
+The caller (`0x1000f326..`) then adds `FUN_1000f075`'s result to the pilot's `+0x10`,
+capped at 8. On a success with no altered reality it also counts `+0x0c`. Both belong to
+the campaign records, which are not reconstructed yet.
+
+`native_debrief` (`debrief.{hpp,cpp}`) reproduces the scoring and lines, without the
+column codes. `mech2 debrief mw2msn.cfg mw2car.cfg [--difficulty MW2DIF.CFG] [--star
+SLOTS:TONS[:T1,...]]` prints them. `debrief_test` checks the layout, counters and scoring,
+and that the shipped trio scores 0 ("Mission Failed").
 
 ## BWD chunks `MW2.DLL` handles outside the order runtime
 

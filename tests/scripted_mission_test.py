@@ -27,7 +27,8 @@ def run(executable, project, directory, world, mek, star):
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     command = [executable, "play", project, world, mek, "--screenshot",
                str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
-               "--mission-results", str(Path(directory) / "mw2msn.cfg")]
+               "--mission-results", str(Path(directory) / "mw2msn.cfg"),
+               "--mission-stats", str(Path(directory) / "mw2car.cfg")]
     if star:
         command += ["--enemy-star", star]
     result = subprocess.run(command, check=True, env=env, timeout=900, capture_output=True, text=True)
@@ -44,7 +45,13 @@ def run(executable, project, directory, world, mek, star):
     count, start, end, status = struct.unpack_from("<iiii", data, 4)
     assert status == 2 and 0 <= start < end, f"{label}: mw2msn.cfg result {status} {start}..{end}"
     assert count > 0, f"{label}: mw2msn.cfg has no visible orders"
-    print(f"{label}: success at tick {match.group(1)}, {count} orders, {end - start} s")
+    # MW2SHELL FUN_1000dd8d over both files: a successful mission earns honor.
+    debrief = subprocess.run([executable, "debrief", str(Path(directory) / "mw2msn.cfg"),
+                              str(Path(directory) / "mw2car.cfg")],
+                             check=True, timeout=60, capture_output=True, text=True).stdout
+    honor = re.search(r"^honor (-?\d+)", debrief, re.M)
+    assert honor and int(honor.group(1)) >= 5000, f"{label}: debrief\n{debrief}"
+    print(f"{label}: success at tick {match.group(1)}, {count} orders, {end - start} s, honor {honor.group(1)}")
 
 
 def main():

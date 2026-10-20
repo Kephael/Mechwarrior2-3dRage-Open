@@ -24,6 +24,7 @@
 #include "mech2/native_input.hpp"
 #include "mech2/movement.hpp"
 #include "mech2/mission_orders.hpp"
+#include "mech2/mission_stats.hpp"
 
 #include "mech2/ai.hpp"
 #include "mech2/cockpit_messages.hpp"
@@ -110,6 +111,8 @@ public:
     // pilots the player's mech, running its lance orders and AIT combat rules. Set
     // before bind_world_scene.
     void set_ai_pilot(bool enabled) noexcept { ai_pilot_ = enabled; }
+    // DAT_10177e80, written to MW2CAR.CFG as SimMain exits (FUN_10044580).
+    [[nodiscard]] const NativeMissionStats& mission_stats() const noexcept { return mission_stats_; }
     // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
     void dispatch_command(CommandId command);
     // INFRARED (0xa6) presses since the last call. FUN_10036440 toggles night vision
@@ -377,6 +380,11 @@ private:
     std::int32_t power_sound_phase_{}; // DAT_101810d0
     bool mission_power_up_{};
     bool ai_pilot_{};
+    NativeMissionStats mission_stats_{};
+    // A damage attacker (-1 the player, else a unit index) as a mover index, or -1.
+    [[nodiscard]] std::int32_t attacker_mover(std::int32_t attacker) const noexcept;
+    // FUN_10016690's statistics for a new destruction (movers, native AI bound only).
+    void record_mover_destroyed(std::int32_t victim, std::int32_t killer, bool aborted);
     bool player_blocked_{}; // Mover +0xa4 for the AI pilot.
     bool ai_pilot_pulse_{};
     std::uint32_t ai_pilot_detour_until_{}; // Pilot walk: turn away from an obstacle until this tick.
@@ -449,7 +457,8 @@ private:
     void sync_native_damage_input();
     void advance_weapon_cycles(std::int32_t elapsed_ticks);
     void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks = 0);
-    void apply_native_damage_result(const NativeDamageResult& result);
+    // `killer` is a mover index; -2 takes the unit-convention last attacker.
+    void apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer = -2, bool aborted = false);
     std::vector<NativeMoverCollisionPeer> npc_collision_peers() const;
     // Per-NPC FUN_1001a530 combat path: trigger, AI attack state, heat and lock.
     std::vector<NativeNpcCombatState> npc_combat_states_;

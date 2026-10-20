@@ -375,8 +375,23 @@ void Simulation::sync_native_damage_input() {
             native_set_weapon_ammo_triggers(native_damage_,i,loadout_.weapons[i].ammo_count);
 }
 
-void Simulation::apply_native_damage_result(const NativeDamageResult& result) {
+std::int32_t Simulation::attacker_mover(std::int32_t attacker) const noexcept {
+    if (!native_ai_bound_) return -1;
+    if (attacker == -1) return native_ai_.player;
+    if (attacker >= 0 && static_cast<std::size_t>(attacker) < unit_mover_.size()) return unit_mover_[static_cast<std::size_t>(attacker)];
+    return -1;
+}
+
+void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer, bool aborted) {
+    if (!native_ai_bound_ || victim < 0) return;
+    native_stats_mover_destroyed(mission_stats_, native_ai_, killer, victim, aborted,
+        damage_context_.cockpit_critical_is_fatal);
+}
+
+void Simulation::apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer, bool aborted) {
     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+    if (result.destroyed && native_ai_bound_)
+        record_mover_destroyed(native_ai_.player, killer == -2 ? attacker_mover(native_damage_.last_attacker) : killer, aborted);
     // FUN_1001e940 (player only): each accepted RNG(10) draw raises one instrument level.
     for (const auto& event : result.events)
         if (event.kind == NativeDamageEventKind::CockpitInstrumentDisabled)
@@ -402,7 +417,7 @@ void Simulation::apply_native_damage_result(const NativeDamageResult& result) {
 
 void Simulation::apply_component_critical(std::uint16_t zone,std::size_t slot) {
     sync_native_damage_input();
-    apply_native_damage_result(native_component_critical(native_damage_,zone,slot,random_,damage_context_));
+    apply_native_damage_result(native_component_critical(native_damage_,zone,slot,random_,damage_context_),-1);
 }
 
 void Simulation::apply_player_damage(ArmorZone zone,float amount,std::int32_t attacker) {
@@ -493,6 +508,7 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
     const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
     if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
         !native_consume_weapon_round(native_damage_, index)) return;
+    if (native_ai_bound_) native_stats_shot(mission_stats_, native_ai_, native_ai_.player); // 0x10041565
     if (native_damage_.weapons[index].ammo_rounds >= 0)
         hp.ammo_count = native_weapon_ammo_triggers(native_damage_, index);
     // FUN_10041510 still emits the final round but returns zero when ammo
@@ -799,7 +815,7 @@ NativeMenuAction Simulation::apply_menu_action() {
             native_damage_.power_state=5;
             auto context=damage_context_;context.player=true;context.cockpit_critical_is_fatal=false;
             context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
-            apply_native_damage_result(native_destroy_mech(native_damage_,context));
+            apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1,true);
             NativeSoundRequest request; request.sound=0xc5; queue_sound(request);
         }
     } else if (action == NativeMenuAction::FleeToWindows) {
@@ -914,8 +930,9 @@ void Simulation::dispatch_command(CommandId command) {
                 native_damage_.power_state=5;
                 NativeSoundRequest request;request.sound=0xc5;queue_sound(request);
             } else (void)messages_.push_message(0x20,-1,simulation_ticks_);
+            const bool aborted=native_damage_.power_state==5;
             auto context=damage_context_;context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
-            apply_native_damage_result(native_destroy_mech(native_damage_,context));
+            apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1,aborted);
         }
         return;
     case CommandId::ToggleHud:
@@ -2300,6 +2317,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     reported_order_events_ = 0;
     native_ai_start_mission(native_ai_);
     native_ai_bound_ = true;
+    native_stats_start(mission_stats_, native_ai_); // FUN_10042490, 0x10009767, FUN_1003d450.
     native_hud_.camera.tracked = native_hud_.camera.subject = native_ai_.player; // FUN_1002ccc0: DAT_1017f0a8.
     for (auto& unit : ai_.units()) unit.native_controlled = true;
 }
@@ -2524,6 +2542,11 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
             }
             native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
             mission_.complete_objective(id);
+            if (native_ai_bound_) // FUN_100441c0 with DAT_1018e9a4 the shooter.
+                for (std::size_t g = 0; g < bound_scene_->ground_targets.size(); ++g)
+                    if (bound_scene_->ground_targets[g].intact_object_id == id)
+                        native_stats_object_destroyed(mission_stats_, native_ai_, attacker_mover(proj.shooter_id),
+                            static_cast<std::int32_t>(g));
         }
         spawn_native_hit_effects(flags, point, back, proj.shooter_id);
         return true;
@@ -2548,6 +2571,8 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
     else if (relative < -180.0f) relative += 360.0f;
     const bool rear = relative < 90.0f && relative > -90.0f;
     const float victim_heat = weapon ? weapon->victim_heat : 0.0f;
+    if (native_ai_bound_ && victim >= -1) // FUN_100427b0's hit counters (0x10042bb7).
+        native_stats_mech_hit(mission_stats_, native_ai_, attacker_mover(proj.shooter_id), attacker_mover(victim));
     if (victim == -1) {
         flags |= kNativeHitPlayer;
         if (location >= 1 && location <= 4) flags |= kNativeHitPlayerFront;
@@ -2575,6 +2600,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
             const auto result = native_apply_damage(unit.damage, location, proj.damage, random_, context, rear);
             damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
             unit.health.read_native_health(unit.damage);
+            if (result.destroyed) record_mover_destroyed(attacker_mover(victim), attacker_mover(proj.shooter_id), false);
             if (result.destroyed || unit.health.is_destroyed()) {
                 report_npc_destroyed(index);
             }
@@ -2633,8 +2659,9 @@ void Simulation::apply_native_effect_areas() {
             context.victim_id=unit_index<0?part_owner_player():part_owner_npc(static_cast<std::size_t>(unit_index));
             for(std::uint16_t zone=1;zone<=8;++zone) {
                 const auto result=native_apply_damage(damage,zone,zone==1?amount*0.5f:amount,random_,context);
-                if(unit_index<0) apply_native_damage_result(result);
+                if(unit_index<0) apply_native_damage_result(result,attacker_mover(area.shooter));
                 else {
+                    if(result.destroyed) record_mover_destroyed(attacker_mover(unit_index),attacker_mover(area.shooter),false);
                     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
                     auto& unit=ai_.units()[static_cast<std::size_t>(unit_index)];
                     unit.health.read_native_health(damage);
@@ -2670,6 +2697,8 @@ void Simulation::apply_native_effect_areas() {
                 spawn_native_hit_effects(special?0x0du:3u,center,center,area.shooter);
                 if(!special) spawn_native_hit_effects(0x20b,center,center,area.shooter);
                 mission_.complete_objective(gt.intact_object_id);
+                if(native_ai_bound_)
+                    native_stats_object_destroyed(mission_stats_,native_ai_,attacker_mover(area.shooter),static_cast<std::int32_t>(i));
             }
         }
         if(changed) native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
@@ -2695,6 +2724,7 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
         slot.ammo_rounds = unit.damage.weapons[slot_index].ammo_rounds;
         depleted = slot.ammo_rounds == 0;
     }
+    if (native_ai_bound_) native_stats_shot(mission_stats_, native_ai_, attacker_mover(static_cast<std::int32_t>(unit_index)));
     if (!depleted) {
         incoming_heat += slot.weapon->heat;
         NativeSoundRequest request; // 0x100413a9: a non-player shooter is always positional.
@@ -2910,6 +2940,8 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 const auto result=native_destroy_mech(unit.damage,context);
                 damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
                 unit.health.read_native_health(unit.damage);
+                if(result.destroyed) record_mover_destroyed(attacker_mover(static_cast<std::int32_t>(i)),
+                    attacker_mover(static_cast<std::int32_t>(i)),false);
                 if(result.destroyed) report_npc_destroyed(i);
             }
             if (unit.damage.power_state == 4) { // Switch case 4: FUN_1001c1d0 and the stop timer.
