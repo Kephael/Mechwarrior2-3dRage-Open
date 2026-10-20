@@ -1,0 +1,284 @@
+{
+  "schema": "mech2-network-evidence-v1",
+  "target": {
+    "path": "extracted/MW2.DLL",
+    "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739"
+  },
+  "provider": {
+    "name": "Ghidra",
+    "version": "12.1.2"
+  },
+  "retained_export": null,
+  "queries": [
+    {
+      "evidence_id": "ev_f0409df8f85f72ed11cb83bfb26f6bb015db56bfad1fb5822be772ca1dfef7e7",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10035ed0",
+          "0x100360a0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_5a65239041018a8c94f648965cf6725b2cc070ea149a1dc992093c420f73f65c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100670e0",
+          "0x10035e40",
+          "0x100330e0",
+          "0x10035940",
+          "0x10038fa0",
+          "0x1002d1c0",
+          "0x1002ccc0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_f0655b422e1b0de57af9700d670c5713aea0e6db73e3d3e7b41fa4fb92244c02",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1003e510",
+          "0x10039180",
+          "0x100390b0",
+          "0x1000a6a0",
+          "0x10019400"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_704843f93f7eba48c38dbe236d8fd1e27f4c4e78973b72459457b4ed530abb31",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10032500",
+          "0x100326e0",
+          "0x10032700"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_82f9988f80694f81dda9a44d4b6d0784b8adcc8262aaa9cfcf8a245f339c408d",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10184350",
+        "length": 80
+      }
+    },
+    {
+      "evidence_id": "ev_1423f3ee5aa760cc80d1363c0dcf56db771a00a8be889e15aa22d1794dbf921c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100332a0",
+          "0x10032480",
+          "0x100391a0",
+          "0x10034b40",
+          "0x10016690",
+          "0x10034640"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_47012df693c1b0eed3f83e7a5bba7488d357eff24359b372fa81021623d82158",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10032c00",
+          "0x10033ce0",
+          "0x10034210",
+          "0x10034100",
+          "0x10034470",
+          "0x10034150",
+          "0x100342d0",
+          "0x100343f0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_802d2687d083fb38542abcba5202664f6e9039fe63aecf56dcc06ceb1cf5ba05",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101843a0",
+        "length": 128
+      }
+    },
+    {
+      "evidence_id": "ev_12cdceb6db778883677e91dec3040a785f3b1cf8c8adecd79d909067d13fd9bd",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10033330",
+          "0x10033db0",
+          "0x10033f60"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_f372ea8c039c5caba897f7c57e45487ff1f5cfc6e175048edeafaaa54b2c2b1a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000a780",
+          "0x100238a0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_549a0cc4192d39d806b4b4d529ac6636d5a07608f075ce4756e8856b16ac60f8",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000b500"
+      }
+    },
+    {
+      "evidence_id": "ev_f52c02d9bee5e4a5193da44fda45aeaa58a00bdf97f92564815c84f557886af7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10002c00"
+      }
+    },
+    {
+      "evidence_id": "ev_fdc32e530dd67e72622543a62719d6659bc454f1d573b97294fe5da8fdb4b3f2",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10038850"
+      }
+    },
+    {
+      "evidence_id": "ev_1d4e28602dd165e65d5eca370e1fe71130348163918085f56ddf3ac8f463e7fd",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10033e50"
+      }
+    },
+    {
+      "evidence_id": "ev_2ef3a00e540b29ee7238d6e1bfe41c277155b36224afc4807c8fe84f9d58be7a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10002cf0"
+      }
+    }
+  ],
+  "asm_reads": "SimMain 0x1000927e..0x10009314 and 0x10009750..0x10009a59, FUN_10035ed0 echo 0x10035ff0..0x10036050, FUN_100332a0 0x100332c5..0x100332fe, FUN_10033330 notices 0x10033bcd..0x10033cce, FUN_10032700 SS 0x10032938..0x10032971, FUN_100343a0, FUN_10034a00 and FUN_10034640 0x10034640..0x10034700 from /tmp/mw2.asm. Strings 0x1017f194, 0x10184328..0x10184640 and 0x10184bc0..0x10184c50 and DAT_101842d8 (0x24) from .data.",
+  "findings": [
+    {
+      "id": "message_editor",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10035ed0",
+        "0x10035e40",
+        "0x100670e0",
+        "0x100330e0"
+      ],
+      "conclusion": "40-byte DAT_10117ec0 with cursor DAT_10184844. ALT is not consumed. BSP, Esc, Enter and CTRL-E/F (-3/-2) only in the -1 prompt. SHIFT is toupper then the US shift row. The target maps the player's own slot to 0. Enter at 0x28 characters closes without sending. The echo is \"%s: %s\" via FUN_10002c00(1, 0x2d4, 0x32)."
+    },
+    {
+      "id": "death_flow",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x100360a0",
+        "0x1002d1c0",
+        "0x10038850",
+        "0x100238a0"
+      ],
+      "conclusion": "Single player: CTRL-Q prompt and exit after 0x71c ticks. Networked: 0x43e ticks, then regenerate prompt 2 (config +8) or tracking camera 1. Command 0x4f (SPACE, hard-wired by FUN_10038850) respawns or advances; 0x59 exits; 0x33 opens overlay 4."
+    },
+    {
+      "id": "start_gate",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10009758",
+        "0x1000979f",
+        "0x10009815",
+        "0x10009a4d",
+        "0x10034100",
+        "0x10034150",
+        "0x10034b40"
+      ],
+      "conclusion": "DAT_1017f118 reaches 7 when GO or a lone election sets bit 0. The pass that sees 7 sets bit 31 and clears DAT_1018484c. Otherwise view 3 appears after clock + 0xb5. The master starts when slots 0..count-1 are ready."
+    },
+    {
+      "id": "session_dispatch",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10032700",
+        "0x10032480",
+        "0x100391a0",
+        "0x100390b0",
+        "0x10039180",
+        "0x10034640",
+        "0x10034a00"
+      ],
+      "conclusion": "Packets carry two-letter __strcmpi tags: DA, WE, CO, GO, SN, SU, SS, CH. Silence over 0x38e ticks sets +0x14 |= 0x4800. Sync period 0x24 (.data; the 0x2d store at 0x100349de is dead code). Broadcast flags are 4, or 1 after a failure. Send/Receive/EnumPlayers are IDirectPlay +0x5c/+0x54/+0x34."
+    },
+    {
+      "id": "state_packet",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10032c00",
+        "0x10033330"
+      ],
+      "conclusion": "0x85 bytes: slot, target, attacker, flags (power & 0xf, 0x10..0x800), 16.16 armor (rear zones 3/2/1 at +9/+0xd/+0x11, front/internal at +0x15/+0x35), tick +0x55, position +0x59, orientation +0x65, five mover words +0x71. Power 4/5 credits the attacker once; recovery runs FUN_100238a0."
+    },
+    {
+      "id": "objects_packet",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10034210",
+        "0x100342d0"
+      ],
+      "conclusion": "0x27 bytes: sequence plus 0xfe destroyed-object bits, MSB first. The final partial byte (objects 0xf8..0xfd) is never written."
+    },
+    {
+      "id": "scoring",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10016690",
+        "0x1000a6a0",
+        "0x1000b500"
+      ],
+      "conclusion": "Kill matrix 0x10177ed2[killer*8+victim]. DAT_1018034c changes +-1 for player mech kills. FUN_1000a6a0 ranks only networked free-for-all (config +10 clear) with one visible secondary objective; ties give -2."
+    },
+    {
+      "id": "game_config",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1003e510",
+        "0x1000928d",
+        "0x1017f194",
+        "0x1017f1b0"
+      ],
+      "conclusion": "0x17-byte zero-filled block. A session sets +5 = 2 and +1 = 0. Single player sets +9 = 1 and clears +0x0b..+0x16."
+    },
+    {
+      "id": "hud_text_slots",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10002c00",
+        "0x10002cf0",
+        "0x1017d6f8"
+      ],
+      "conclusion": "Two 9-dword slots. A free slot is taken first, then the lowest priority not above the new one (< 0x29a), ties to the later expiry. Font is at least 1. Expiry frees the slot."
+    }
+  ],
+  "imports": {
+    "MW2.DLL": "DPLAY.DLL ordinals 1 and 2 only (objdump -p)",
+    "NETLAYER.DLL": "exports NumNetworkTransportLayers; imports ADVAPI32, KERNEL32",
+    "NETMECHW.DLL": "exports Launcher, _DllMain@12; imports DPLAY, KERNEL32, USER32, GDI32, COMCTL32, ADVAPI32"
+  },
+  "unresolved": [
+    "DirectPlay transport and the NETMECHW Launcher lobby (milestone 10).",
+    "FUN_100238a0 respawn placement (DAT_101814cc, FUN_10023ce0 of DAT_101819f0); the port respawns at the bound GPS start.",
+    "DAT_101839d4 and DAT_1008de32/35/48 set by the SPACEBAR respawn.",
+    "Effects of WE (FUN_10041bf0), CO (FUN_1000c8d0), SN (FUN_100441c0) and DA zone damage (FUN_10010460, FUN_10016a50).",
+    "FUN_10002cf0 drawing (font/shape resources and pane) and the FUN_10030430 voice."
+  ],
+  "validation": {
+    "test": "tests/native_net_test.cpp",
+    "kind": "hand-derived expectations from the decompiled routines; no original runtime capture",
+    "full_original_game_parity": false
+  }
+}

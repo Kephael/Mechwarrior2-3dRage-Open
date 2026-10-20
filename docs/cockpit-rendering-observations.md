@@ -368,7 +368,7 @@ power state 4, or 0x389 ticks after power state 5 begins. The restart
     below 0x28.
   - CTRL-E/F (flag 0x100 with -1) pick enemy/friendly targets -3/-2.
   - Enter sends with `FUN_100330e0` and echoes `"%s: %s"` through `FUN_10002c00`.
-  - The input editing and sending are not ported.
+  - Ported as `native_message_key`; see [network-observations.md](network-observations.md).
 
 **Instrument 16 (`FUN_100181d0`).** It returns unless `+4` is set and either
 `DAT_1018484c` or `DAT_10180388` is nonzero.
@@ -422,7 +422,8 @@ Port:
 - `NativeHudState::network`, `communication` and `message`.
 - `NativeHudInput::net_view`, `tracked`, `player_slot`, `mechs`, `kills` and
   `config_10`.
-- The play path leaves them at their single-player defaults.
+- `Simulation::set_network` fills these from the network flow, score and config. Single
+  player leaves them at their defaults.
 
 ## Target MFD strings (`FUN_10021110`)
 
@@ -743,9 +744,11 @@ Approximations and gaps:
   command (`0x10036656`) and `FUN_1002d1c0`'s -1 are not ported.
 - The `ANM2` records are replayed into the HUD state on the first cockpit frame
   rather than at `PITF` load.
-- Network play has no transport. Instruments 16/25 draw from their inputs but the
-  play path never enables `NativeHudState::network`. The `FUN_10035ed0` message editor
-  and `FUN_100360a0` regenerate/tracking flow are documented, not ported.
+- Network play runs only over the in-process loopback transport
+  (`mech2 play --network-loopback`). The `FUN_10035ed0` editor, the `FUN_100360a0`
+  flow and the session logic are ported; see
+  [network-observations.md](network-observations.md). The DirectPlay transport is
+  milestone 10.
 
 ## Environment and parity limits
 

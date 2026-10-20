@@ -6,6 +6,7 @@
 #include "mech2/rasterizer.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
+#include "mech2/native_net.hpp"
 
 #include <SDL.h>
 #include <algorithm>
@@ -545,6 +546,105 @@ int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOpt
     return display_view({std::move(model), label}, options, materials, font, anim_nav);
 }
 
+namespace {
+
+// Native key word (DAT_1008de64) of an SDL key: the unshifted ASCII key, 8/0x0d/0x1b, F1..F12
+// as 0xb1..0xbc, and CTRL 0x100, SHIFT 0x200, ALT 0x400. Other keys yield 0.
+std::uint16_t native_key_word(const SDL_Keysym& keysym) {
+    std::uint16_t code = 0;
+    const auto sym = keysym.sym;
+    if (sym >= 0x08 && sym < 0x7f) code = static_cast<std::uint16_t>(sym);
+    else if (sym >= SDLK_F1 && sym <= SDLK_F12) code = static_cast<std::uint16_t>(0xb1 + (sym - SDLK_F1));
+    if (code == 0) return 0;
+    if (keysym.mod & KMOD_CTRL) code |= kNativeKeyCtrl;
+    if (keysym.mod & KMOD_SHIFT) code |= kNativeKeyShift;
+    if (keysym.mod & KMOD_ALT) code |= kNativeKeyAlt;
+    return code;
+}
+
+// --network-loopback: the player (slot 0, DPID 1, master) and a scripted remote (slot 1,
+// DPID 2) share a NativeLoopbackNetwork. The remote stands still, sends GO and DA records
+// and answers chat; it exercises the game-side flow, not a second simulation.
+struct LoopbackPlay {
+    NativeLoopbackNetwork hub{2};
+    std::unique_ptr<NativeNetSession> local_session{hub.endpoint(0)};
+    std::unique_ptr<NativeNetSession> peer_session{hub.endpoint(1)};
+    NativeNetGame local;
+    NativeNetGame peer;
+    NativeNetStart start{2, 0};
+    NativeNetMechState peer_state;
+    std::int64_t peer_ticks{};
+
+    LoopbackPlay(Simulation& sim, const std::optional<std::filesystem::path>& directory)
+        : local(*local_session, 2, sim.simulation_ticks()), peer(*peer_session, 2, sim.simulation_ticks()) {
+        std::vector<std::uint8_t> file;
+        if (directory) {
+            std::ifstream in(*directory / std::string(kNativeNetConfigName), std::ios::binary);
+            file.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        sim.set_network(true, local.role(), native_game_config(file, 1), local.player_slot(), 2);
+        sim.net_mechs()[0] = {true, 1, 0, 0, "Player"};
+        sim.net_mechs()[1] = {true, 1, 0, 1, "Loopback"};
+        for (auto* game : {&local, &peer}) {
+            game->players()[0].name = "Player";
+            game->players()[1].name = "Loopback";
+            game->players()[1].alliance = 1;
+        }
+        peer_state.slot = 1;
+        peer_state.flags = 2;
+        const auto& state = sim.state();
+        peer_state.position = {static_cast<std::int32_t>(state.pos_x), static_cast<std::int32_t>(state.pos_y),
+            static_cast<std::int32_t>(state.pos_z) + 400};
+    }
+
+    // One SimMain pass: start gate, FUN_10032700 for both ends, then FUN_100360a0.
+    NativeNetFrameResult frame(Simulation& sim, std::uint16_t key = 0, CommandId command = CommandId::Unknown) {
+        const std::int64_t clock = sim.simulation_ticks();
+        native_net_pass_begin(start, sim.net_flow(), true, clock);
+        std::int64_t ticks = clock;
+        const std::array<bool, kNativeObjectCount> objects{};
+        std::vector<NativeNetEvent> events;
+        local.update(clock, ticks, sim.network_state(), objects, events);
+        start.bits |= local.start_bit();
+        sim.set_network_role(local.role());
+        for (const auto& e : events) {
+            const auto slot = static_cast<std::size_t>(std::clamp(e.slot, 0, 7));
+            if (e.kind == NativeNetEvent::Kind::Notice)
+                sim.hud_text().show(e.notice.text, 1, e.notice.ticks, e.notice.priority, clock);
+            else if (e.kind == NativeNetEvent::Kind::Kill)
+                native_net_credit(sim.net_score(), e.kill, local.player_slot());
+            else if (e.kind == NativeNetEvent::Kind::Lost)
+                sim.net_mechs()[slot].flags = static_cast<std::uint16_t>(sim.net_mechs()[slot].flags | 0x4800);
+            else if (e.kind == NativeNetEvent::Kind::Rejoined)
+                sim.net_mechs()[slot].flags = static_cast<std::uint16_t>(sim.net_mechs()[slot].flags & 0xb7ff);
+        }
+        std::vector<NativeNetEvent> replies;
+        peer_state.tick = static_cast<std::uint32_t>(clock);
+        peer.update(clock, peer_ticks, peer_state, objects, replies);
+        for (const auto& e : replies)
+            if (e.kind == NativeNetEvent::Kind::Notice && e.sound == 0xdc) peer.send_chat({-1, "Roger.", ""});
+        auto out = sim.native_frame(key, command);
+        if (out.chat) local.send_chat(*out.chat);
+        native_net_pass_end(start);
+        return out;
+    }
+};
+
+// The FUN_100360a0 commands routed while networked; the viewer keeps its own prototype
+// bindings for the rest until GAMEKEY.MAP is wired (milestone 7).
+bool network_command(CommandId command) {
+    switch (command) {
+    case CommandId::StarmateMenu: case CommandId::StarmateOneMenu: case CommandId::StarmateTwoMenu:
+    case CommandId::StarmateThreeMenu: case CommandId::StarmateFourMenu: case CommandId::StarmateFiveMenu:
+    case CommandId::StarmateSixMenu: case CommandId::StarmateSevenMenu: case CommandId::DisplayObjectives:
+    case CommandId::Spacebar: case CommandId::ExitSim: case CommandId::MainMenu:
+        return true;
+    default:
+        return false;
+    }
+}
+} // namespace
+
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
                      const ViewerOptions& options, int max_ticks, bool fire) {
     const auto chunks = parse_bwd(project.data(world_entry));
@@ -698,6 +798,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             break;
         }
     }
+    std::optional<LoopbackPlay> loopback;
+    if (options.network_loopback) loopback.emplace(sim, options.game_directory);
+    InputMap keymap;
+    if (options.game_directory) {
+        std::ifstream map(*options.game_directory / "GAMEKEY.MAP", std::ios::binary);
+        if (map) keymap = InputMap::parse_gamekey_map(std::string((std::istreambuf_iterator<char>(map)),
+            std::istreambuf_iterator<char>()));
+    }
+    std::string hud_title;
     std::optional<SoftwareFramebuffer> framebuffer;
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
@@ -737,8 +846,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             render_sim_frame(renderer.get(), options.width, options.height, texture);
             sim.dispatch_command(command);
         }
+        if (loopback) {
+            for (const char c : options.typed) loopback->frame(sim, static_cast<std::uint8_t>(c));
+            if (options.send) loopback->frame(sim, '\r');
+        }
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
+            if (loopback) loopback->frame(sim);
             advance_palette();
             controls.fire_primary = false;
         }
@@ -796,6 +910,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_KEYDOWN && loopback) {
+                // FUN_100360a0: the open message prompt (FUN_10035ed0) owns the keyboard.
+                const auto word = native_key_word(event.key.keysym);
+                const bool typing = sim.native_hud().communication != 0;
+                if (word != 0) {
+                    const auto command = keymap.lookup_keycode(word);
+                    loopback->frame(sim, word, network_command(command) ? command : CommandId::Unknown);
+                    if (typing || sim.native_hud().communication != 0) continue;
+                }
+            }
             if (event.type == SDL_KEYDOWN) {
                 const auto key = event.key.keysym.sym;
                 if (key == SDLK_ESCAPE) running = false;
@@ -844,6 +968,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
         }
         sim.step(1.0f / 30.0f, controls);
+        if (loopback) {
+            loopback->frame(sim);
+            if (sim.net_flow().exit) running = false;
+            // FUN_10002cf0 text slots are not drawn yet; show them in the title.
+            std::string text = title;
+            for (const auto& slot : sim.hud_text().slots)
+                if (slot.active) text += " | " + slot.text;
+            if (text != hud_title) SDL_SetWindowTitle(window.get(), (hud_title = text).c_str());
+        }
         advance_palette();
         // Type-2 actions and GAMEKEY commands are one-update pulses.
         controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;

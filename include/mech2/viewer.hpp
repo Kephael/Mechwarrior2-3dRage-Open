@@ -22,6 +22,11 @@ struct ViewerOptions {
     bool jumpjets{false}; // Headless play harness: hold vertical jets.
     std::vector<CommandId> commands; // Headless play harness: dispatched before the first tick.
     bool night_vision{false}; // Headless play harness: press INFRARED before the first tick.
+    // Network play over the in-process loopback transport (NativeLoopbackNetwork): the player
+    // is slot 0 (master) and a scripted remote is slot 1. MW2NET.CFG is read when present.
+    bool network_loopback{false};
+    std::string typed;  // Headless play harness: native keys typed after the commands.
+    bool send{false};   // Headless play harness: Enter after `typed`.
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

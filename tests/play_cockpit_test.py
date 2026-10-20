@@ -39,7 +39,16 @@ def main():
                            check=True, env=env, timeout=30)
             frames.append(bitmap(output))
         assert frames[0] != frames[1], "Simulation steps did not update the rendered world/HUD"
-    print("Headless mission cockpit, native dimensions and moving frame passed")
+        # Network loopback: the open message prompt (instrument 16) against the sent message.
+        prompts = []
+        for extra in ([], ["--send"]):
+            output = Path(directory) / f"net-{len(extra)}.bmp"
+            subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "TBR00STD.MEK", "--ticks", "4",
+                            "--network-loopback", "--command", "STARMATE_MENU", "--type", "hi", *extra,
+                            "--screenshot", str(output)], check=True, env=env, timeout=30)
+            prompts.append(bitmap(output))
+        assert prompts[0] != prompts[1], "Message prompt did not close after Enter"
+    print("Headless mission cockpit, native dimensions, moving frame and network prompt passed")
 
 
 if __name__ == "__main__":

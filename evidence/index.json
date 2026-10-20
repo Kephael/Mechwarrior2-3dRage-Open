@@ -1678,5 +1678,11 @@
     "original_routine_replay_manifest": "scratch/native-world-ray-replay.json",
     "original_routine_cases": 920,
     "full_original_game_parity": false
+  },
+  "network_audit": {
+    "ledger": "evidence/network-ledger.json",
+    "document": "docs/network-observations.md",
+    "latest_export": null,
+    "full_original_game_parity": false
   }
 }
