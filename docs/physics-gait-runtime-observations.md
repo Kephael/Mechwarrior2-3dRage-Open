@@ -197,14 +197,63 @@ set by `apply_npc_controls`. `advance_native_npc_physics` smooths
 and the speed target read the physics-stage value. Previously the controller smoothed
 toward its own new target first.
 
-Outside power state 2, `FUN_1001a530` still calls `FUN_1000bb10`. It then runs
-`FUN_1000bac0` (request -1, tier 0, `0x1001ae9a`) and sets `+0x48 = 1/64`. Only
-`+0x10d & 2` makes the controller return; that bit is set 1810 ticks after
-destruction. The player and NPC paths now request neutral while unpowered, and NPCs
-also set a neutral throttle target.
+Outside power state 2, `FUN_1001a530` still calls `FUN_1000bb10` with control `+0x2f`.
+It then runs `FUN_1000bac0` (request -1, tier 0, `0x1001ae9a`), sets `+0x48 = 1/64` and
+clears the control bytes, `+0x2f` included. The player and NPC paths request neutral
+while unpowered. NPCs also set a neutral throttle target, pass the AI's `hold` byte to
+the request and then clear it.
 
-`FUN_1000bb10` also has a branch for class-4 objects: when object `+0 == 4` it copies
-the request into the current gait. Mechs are class 1; this branch has no port use.
+`FUN_10018c00` calls the controller in every frame. It has no elapsed-tick gate, so a
+frame with `DAT_1017ef9c == 0` still runs `FUN_1001a530`. `advance_npc_combat` used to
+return on zero-tick steps; it now runs the whole NPC controller with zero elapsed ticks.
+That covers the AI think, triggers, the gait request, footstep consumption and the
+case-4 timer below. Zero-tick work that depends on elapsed time (weapon cycles, cooling,
+responses, the `FUN_10020bc0` closing rate) changes nothing, as in native.
+
+#### Destroyed controller stop (`+0x10d & 2`)
+
+`FUN_10016690` sets mover `+0x8c = 0` (`NativeDamageState::transition_tick`) and power
+state 4. Switch case 4 at the end of `FUN_1001a530` then works as follows:
+1. It clears object `+0x15 & 0x20`.
+2. When `+0x8c` is 0, it calls `FUN_1001c1d0`. With `+0x8c == 0`, that is
+   `FUN_100433b0(+0x114, 0x0d, pos, pos)`: the destruction explosion, owned by the
+   killer. The case then sets `+0x8c = now + 0x712` and calls the empty `FUN_1000b570`.
+3. While `DAT_1017ef94 < +0x8c` (a signed comparison), it calls `FUN_1001c1d0` again.
+   This includes the first call. It draws `RNG(100) < 0x15`. On a hit, x and z each add
+   `FUN_1003b720() * 0.5`, and a second `RNG(100) < 0x3c` selects effect 3, otherwise
+   0x10b.
+4. Otherwise it sets `+0x10d |= 2`. From the next frame, the controller returns at its
+   first instruction. It then makes no request, consumes no footstep and spawns no effect.
+
+`native_wreck_controller` implements this. The NPC path runs it for power state 4
+(`controller_stopped` is `+0x10d & 2`). It spawns the effects through
+`spawn_native_hit_effects`, with `last_attacker` as the owner.
+
+#### Class-4 movers
+
+`FUN_1000bb10` also has a branch at `0x1000bbd2`: for object `+0 == 4`, after a
+nonneutral request it copies `+0x88` into `+0x84`. Object `+0` is the GP chunk's class
+word, payload `+2`. `FUN_1003bb70` (`0x1003c4a5`..`0x1003c578`) looks the class up in
+the 0x20-byte rows at `0x101806b0` and copies them to `+0x00/+0x28/+0x2c/+0x30/+0x3c`.
+Classes 1, 2, 4, 5, 6 and 8 use controller `FUN_1001a530`. Class 3 uses
+`FUN_10021d20` and class 7 uses `FUN_100221f0`.
+
+The shipped GP classes are:
+
+| Class | Models |
+| --- | --- |
+| 1 | Mechs and elementals (22) |
+| 2 | VEHICLEA..F, H |
+| 3 | Turrets |
+| 4 | TANKA, TANKB, VEHICLEG |
+| 5, 8 | Aircraft |
+| 7 | Doors |
+
+All three class-4 models have a master TSK:3 task: `1;75,129,0` for the tanks and
+`1;60,129,0` for VEHICLEG. The port reads this class into `Scene::mover_class` and the
+AI's `NativeAiMover::kind`. `NativeGaitRuntime::adopt_request` performs the copy for
+class-4 NPCs and a class-4 player model. Because the copy happens immediately, the tier
+cap sees the adopted reverse gait on the next request.
 
 ### Running bit cleared by physics and jets
 
@@ -231,6 +280,35 @@ jump thrust.
   zero);
 - location-0 parts leave the ray list (`FUN_1000e390`).
 
+For part `i`, `FUN_100260a0` checks two things. If mover `+0x14 & 2` is clear or
+location `+0x20` (`DAT_100e5430`) is nonzero, it runs `FUN_10026160(i, 1)`; otherwise
+`FUN_1000e3e0` hides the node (bit 0x1000). Location-0 parts also leave the ray list.
+`FUN_10026160` works as follows:
+- It returns early for a part flagged `+0x42` or whose current node has subtype 0x50.
+- It frees the old node and loads the variant's POLY from `+0x08 + 4 * variant`.
+- It keeps the old node's `0x7ef0` bits (`FUN_10029480`/`FUN_10029460`).
+- It writes code `(+0x38[variant] & 0xf0) | 0x100`, owner and location.
+- A 0x70 subtype is hidden (`FUN_1000e3e0`/`FUN_1000e390`). Any other subtype is shown
+  (`FUN_1000e420`, `FUN_10010530(node, 6)`).
+
+The part object `DAT_100e5438` already exists, and `FUN_1000fec0` places only a new
+one, so the wreck keeps the variant-0 transforms. Registration `FUN_10025ef0` stores
+slot `variant` and copies it into the later slots that are still -1 (`FUN_10025ff0`
+initializes them to -1). A part without a REPR-1 OBJ therefore keeps its variant-0
+POLY. A REPR-1 OBJ without a variant-0 entry is dropped (`param_7 < 0`).
+
+A scan of all 52 GP models found the same OBJ IDs in REPR 0 and REPR 1, with identical
+subtypes per ID. Transforms differ by small offsets: TIMBRWLF translations and TANKA
+byte 38.
+
+`native_wreck_scene(intact, variant1)` builds this wreck model. The collision parts
+(`rebuild_native_mover_parts`) use it, and so does the world scene.
+`Simulation::show_scene_wrecks` applies `apply_wreck_subtree` once to the GPS subtree
+of each destroyed NPC, and of the player (`player_scene_root_`). The swap matches parts
+by raw OBJ ID and changes only geometry and subtype bits, so the map codes become the
+variant-1 codes. Earlier, the world kept variant-0 nodes, and the collision wreck used
+the variant-1 transforms.
+
 Nothing removes or resets the TSK records, and their object pointers stay valid.
 The tasks therefore keep running, now under the neutral request: the animation plays
 its stop sequence (command `0x400`) and clears running.
@@ -256,9 +334,20 @@ it.
 
 Where `+0x90` comes from:
 - `FUN_10018de0` creates objects with `+0x90 = -1` and `+0x10 = 0`.
-- The model's ASND chunk sets it (`0x1003bdd2`; word 0, or `FUN_10025c20` of the
-  11-character name when -1). Examples: TIMBRWLF.BWD 214 "mecfsmed"; 25 shipped
-  models carry ASND.
+- The model's ASND chunk sets it at `0x1003bdd2`, but only when the current object
+  exists and its `+0x10` is 0. The value is word 0. When that word is -1, the handler
+  calls `FUN_10025c20(0xb, payload + 2)` (`0x1003bdf8`) instead. Here 0xb is the TABL
+  resource ID (category pointer `0x1018da04` → `"TABL"`), and the name is the whole C
+  string. Earlier notes called it an "11-character name", which misread ECX.
+  - `FUN_10025c20` reads SNDTABLE (TABL 11): a count at `+8`, then 12-byte entries from
+    `+12`. Each entry holds a 10-byte negated name and the ID at `+10`.
+  - It compares names with `_strcmpi`. It decodes one entry past the count before its
+    final compare; in the shipped table that is entry 411, `TAUPDBFS` = 1123.
+  - It returns -1 when nothing matches.
+  - `native_sound_table_id` implements the lookup, and both scene loaders resolve -1
+    words with it.
+  - Examples: TIMBRWLF.BWD 214 "mecfsmed" (SNDTABLE also gives MECFSMED = 214). All 25
+    shipped ASND words are numeric.
 - At mission start, the class-1 init `FUN_10019460` (pointer at .data
   `0x101806d8`, run by `FUN_10018b80` through object `+0x28`) calls `FUN_1000ba90`.
   That sets `+0x90 = 0x103` for every object except the player, then sets request
@@ -286,13 +375,22 @@ calls it after placing the root. The root itself is owned by the mover transform
 No geometry is created; only existing OBJ nodes move.
 
 Approximations and open items:
-- NPC controllers (`advance_npc_combat`) still skip zero-tick steps. The scheduler
-  runs on them, but the NPC footstep and request updates wait for the next tick.
-- The port does not model `+0x10d & 2` (1810 ticks after destruction). A destroyed
-  NPC's footstep is still consumed after that point. The stop sequence ends long
-  before it.
-- The ASND name fallback (`FUN_10025c20`, used when the word is -1) is not
-  implemented. Every shipped ASND has a numeric ID.
+- Case 4 runs only for NPCs whose native damage state reached power state 4. An NPC
+  destroyed only through `MechHealth`, as the older tests do, keeps power state 2 and
+  skips the timer.
+- The player's case 4 is not ported, for two reasons. `sync_native_damage_input`
+  overwrites the player's `transition_tick` from the thermal state, and the death flow
+  outside the controller is not traced. As a result, the player has no explosion 0x0d,
+  smoke or controller stop.
+- `FUN_100121b0` (the AI think) runs before the power-state test in every power state.
+  It does nothing for AI state 0xc. The port runs it only in power state 2, so movers
+  in power states 1 and 3 do not think.
+- Outside power state 2, the port clears only `+0x2f` (`hold`) of the control bytes
+  that `0x1001ae98` clears.
+- The wreck swap ignores the `+0x42` and subtype-0x50 skips in `FUN_10026160`, because
+  no port path sets them. Debris (`FUN_10015820`) does not replace world parts.
+  Hidden nodes are modelled by removing the part's meshes; its children stay visible,
+  as in native.
 - Sound IDs are exposed, but their playback and SNDS mapping are not.
 
 ## MASC binding and ordering
@@ -347,6 +445,23 @@ Ignored export `scratch/rea-gait-runtime-completion.json`,10 records, SHA-256
 | `FUN_100238a0` callers: `FUN_100360a0` and `FUN_10033330` | `ev_817d5275c0a31dde557dd59d8ee372ba15ff60139cba21d778db2b96ab8367bc`, `ev_010877a149f6544d7549e5ddc08c09b3e6066f9110e401ed355251d691c4e6a2` |
 | `FUN_100360a0` (key `0x4f` reincarnation) | `ev_f193c50a92e74c301fb9bb2b4375a381298d0ecbf0694a4acc7797118447b25c` |
 | Class init dispatch `FUN_10018b80` (object `+0x28`) | `ev_f705eb34efabca2464cf91e52bfe828009a279df809e2187fb996a85675fdc9e` |
+| `FUN_10016690`, `FUN_100260a0`, `FUN_10026160`, `FUN_10025c20`, `FUN_1000bb10`, smoke `FUN_1001c1d0`, `FUN_1000b570` | `ev_80811f365e6f2dfc8f08531a46c008efab415a91665976dd0e9075abafb4966a` |
+| Controller dispatch `FUN_10018c00`, `FUN_10018b80`, `FUN_10018de0`, `FUN_1000bac0`, `FUN_1000ba90` | `ev_b7a32b0ece16a793e7ae3369e422f05b6708052ba9cbc436d34581dd93952443` |
+| `FUN_10018de0` caller `FUN_10018d30` (xref, containing procedure, pseudocode) | `ev_1087a516bb0bdd22ac5e7591ee3361318885bdf07d49bd0211a8560f826f2e9d`, `ev_d0bcc1536470101b6a7452d4ceaad5156b9944da0142376bda4ebdd39b53b09a`, `ev_56a1ca47263a98a484e87aaed79cb92d2bf9649529e60c6ebdb392455959684c` |
+| Category pointers `0x1018da04` → TABL, `0x1018da10` → POLY | `ev_40b14fadd9f3879576af929103b680803470e8c68c9fa25956d80e6ec296c2b3`, `ev_df7ec46d4c51abed6998f04949d54067344aac1d9e04936bbc981c3da6d7487c` |
+| Part registry `FUN_10025ef0`/`FUN_10025ff0`, node helpers `0x1000e3e0/0x1000e420/0x1000e390/0x10029480/0x10029460/0x10010530`, `FUN_10024ba0` | `ev_02db34f95b51347975fa38c472ebdbff1d55dba9e72bc845f9a69a137ea2912f`, `ev_fcfac5281b7fe8ca401ef29c0179ece96c9896baeb3e6550489fb03eb089ff32` |
+| AI think `FUN_100121b0` | `ev_6fa79f650450e7835569d6f6ee1e0eff1dd566fe93326cad0dd6f8512415ece2` |
+
+The NPC timing and wreck pass is in ignored export `scratch/rea-npc-timing-wreck.json`
+(223 records, SHA-256 `ec5da0e302a7ab2d1c834557892bbf51fa4de81b3b6294235e2c39297e1d8d0c`).
+The following were read from the disassembly and the binary:
+- the GP class handler (`0x1003c485..0x1003c5af`), its scan of the row table, the
+  class-4 compare (`0x1000bbd0..0x1000bbdd`) and the ASND call (`0x1003bdf0..0x1003bdfd`);
+- the `.data` row table (`0x101806b0..0x101807cf`, file `0x73ab0`).
+
+The MW2.PRJ scans used the `tools/inspect_world.py` helpers; their scripts are not
+retained. They covered the GP classes, the REPR-0/REPR-1 OBJ IDs and subtypes, and the
+SNDTABLE entries (no 10-character names, no duplicates).
 
 Further instruction-level facts come from the objdump disassembly:
 - the `FUN_10008ac0`/`FUN_10008c10` calling convention (message in ECX);
@@ -392,5 +507,20 @@ Frame-order checks with hand-derived expectations:
   and the airborne running clear.
 - `original_native_ai` checks NPC footsteps of 0x103 at the unit position, and
   checks that destroyed movers request neutral tier 0 and finish the stop sequence.
+- `native_damage_test` checks the case-4 sequence against a mirrored RNG stream:
+  explosion 0x0d, `+0x8c = now + 1810`, the 21%/60% smoke draws with half-offsets, and
+  the stop at `now == +0x8c` with no draw.
+- `native_gait_test` checks the class-4 copy and the tier cap that follows.
+- `scene_test` checks:
+  - the synthetic wreck rules (location 0, 0x70, variant-0 fallback, variant-0
+    transform, subtree-only swap);
+  - GP/ASND parsing;
+  - SNDTABLE IDs: MECFSMED 214, ALLPOINT 2, TAUPDBFS 1123 one past the count, absent -1;
+  - the GP classes of TANKA, VEHICLEG and VEHICLEA;
+  - the TIMBRWLF wreck: 13 shown parts, TW2_HIPS at the variant-0 hips position.
+- `original_native_ai` destroys a powered AMY NPC and runs a zero-tick step. That step
+  arms `+0x8c = now + 0x712`, spawns the explosion, requests neutral and swaps the world
+  subtree to the wreck parts. The stop then comes at the first frame with
+  `now >= +0x8c`, and no footsteps follow.
 These are static reconstructions. They are not observations of the original game
 running.

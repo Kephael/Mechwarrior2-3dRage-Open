@@ -722,8 +722,11 @@ Approximations and gaps:
     subtree. The subtree walk only finds the owner: the alliance from
     `native_ai_alliance` and the culling bits from mover hidden, destroyed and
     `flag10`.
-  - The world scene keeps the variant-0 objects of destroyed mechs. Their codes
-    therefore reflect variant 0, whose shipped subtypes match.
+  - A destroyed mech's GPS subtree takes its variant-1 parts (`Simulation::show_scene_wrecks`,
+    `apply_wreck_subtree`). The parts keep their variant-0 objects. Located parts get the
+    REPR-1 geometry and subtype code. Location-0 and 0x70 nodes are hidden. See
+    [physics-gait-runtime-observations.md](physics-gait-runtime-observations.md).
+    Mech codes are culled on the map once the mover is destroyed (`mech_flags & 4`).
   - Evidence: `ev_6aba4b11e2971c4b6e0a0f49300cb2f4346989a7b27f60a9f38046fc493d0bdd`
     (`FUN_10010170`), `ev_009a1beb7b260a85e62503413ea4780605dc7cef03468ae53d6e907bc2fae9ee`
     (its callers), `ev_4a0f3a8b337d511b9ee1c81fd9102ea013127b9af991c8a31ec2b22e56871c56`

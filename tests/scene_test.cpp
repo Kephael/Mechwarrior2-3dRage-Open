@@ -111,8 +111,82 @@ void subtree_pose() {
     near(std::abs(foot.x-5.0F),10.0F);near(foot.z,35.0F);    // THNG yaw turns its child.
     std::cout<<"[PASS] world subtree gait posing\n";
 }
+// FUN_100260a0(mover, 1): located parts take the variant-1 POLY and subtype on their
+// variant-0 objects; location-0 and 0x70 nodes are hidden; absent variants fall back.
+void wreck_parts() {
+    using mech2::math::make_transform;
+    const auto part=[](std::int32_t id,std::int32_t parent,std::uint16_t mesh,std::uint32_t flags,float y) {
+        mech2::SceneObject o;
+        o.id=id;o.parent_id=parent;o.raw_id=static_cast<std::int16_t>(id&0xffff);
+        o.raw_parent_id=static_cast<std::int16_t>(parent<0?parent:parent&0xffff);
+        o.mesh_id=mesh;o.mesh_name="M"+std::to_string(mesh);o.flags=flags;
+        o.meshes.resize(1);o.base_local=o.local=o.world=make_transform({},{0,y,0});
+        return o;
+    };
+    mech2::Scene intact,variant1;
+    intact.objects={part(10,-1,1,0,0),part(11,10,5,0,10),part(12,11,7,0x70,20),part(13,10,9,0,30)};
+    intact.object_locations={{11,3},{12,2},{13,4}};
+    variant1.objects={part(10,-1,2,0,1),part(11,10,6,0xa0,99),part(12,11,8,0x70,21)};
+    const auto wreck=mech2::native_wreck_scene(intact,variant1);
+    check(wreck.objects[0].meshes.empty()&&wreck.objects[0].mesh_id==1,"location-0 node hidden, not swapped");
+    check(wreck.objects[1].mesh_id==6&&wreck.objects[1].mesh_name=="M6"&&wreck.objects[1].meshes.size()==1&&
+          (wreck.objects[1].flags&0xf0u)==0xa0u,"located part takes the variant-1 POLY and subtype");
+    near(wreck.objects[1].local.translation,{0,10,0}); // Variant-0 part object transform.
+    check(wreck.objects[2].mesh_id==8&&wreck.objects[2].meshes.empty(),"variant-1 0x70 node hidden");
+    check(wreck.objects[3].mesh_id==9&&wreck.objects[3].meshes.size()==1,"variant 0 copied forward (FUN_10025ef0)");
+    mech2::Scene world;
+    world.objects={part(0x20000,-1,50,0,0)};
+    for(auto object:intact.objects) {
+        object.id|=0x30000;if(object.parent_id>=0)object.parent_id|=0x30000;
+        world.objects.push_back(object);
+    }
+    world.objects.push_back(part(0x4000b,-1,5,0,0)); // Same raw ID 11, another mover.
+    mech2::apply_wreck_subtree(world,0x3000a,wreck);
+    check(world.objects[0].mesh_id==50&&world.objects[5].mesh_id==5&&world.objects[5].meshes.size()==1,
+          "parts outside the subtree keep their nodes");
+    check(world.objects[1].meshes.empty()&&world.objects[2].mesh_id==6&&(world.objects[2].flags&0xf0u)==0xa0u&&
+          world.objects[3].meshes.empty()&&world.objects[4].mesh_id==9,"world subtree takes the wreck parts");
+    near(world.objects[2].local.translation,{0,10,0});
+    std::cout<<"[PASS] FUN_100260a0 wreck parts\n";
+}
+// ASND (0x1003bdd2): word -1 resolves the C string at payload +2 through TABL 11;
+// a project without that table leaves -1. GP payload +2 is the object class.
+void control_chunks() {
+    TemporaryProject fixture;
+    const auto chunk=[](const std::string& tag,std::int16_t word0,std::int16_t word1,const std::string& name) {
+        Bytes b(12+name.size()+1);text(b,0,tag);put32(b,4,static_cast<std::uint32_t>(b.size()));
+        put16(b,8,static_cast<std::uint16_t>(word0));
+        if(name.empty())put16(b,10,static_cast<std::uint16_t>(word1));else text(b,10,name);
+        return b;
+    };
+    auto project=fixture.load({object(0,-1),chunk("GP",0,4,""),chunk("ASND",-1,0,"footstep_long1")});
+    auto scene=mech2::load_scene(project,entry(project));
+    check(scene.mover_class==4&&scene.footstep_sound==-1&&scene.footstep_sound_name=="footstep_long1",
+          "GP class and the whole ASND name; no TABL 11 keeps -1");
+    check(mech2::native_sound_table_id(project,"footstep_long1")==-1,"absent SNDTABLE");
+    std::cout<<"[PASS] ASND/GP control chunks\n";
+}
 void corpus(const std::filesystem::path& path) {
     const auto project=mech2::Project::load(path);
+    // FUN_10025c20 on TABL 11 (SNDTABLE): 411 entries, the decoded entry 411 is compared too.
+    check(mech2::native_sound_table_id(project,"mecfsmed")==214&&mech2::native_sound_table_id(project,"MECFSMED")==214,
+          "SNDTABLE MECFSMED is 214, case-insensitively");
+    check(mech2::native_sound_table_id(project,"ALLPOINT")==2&&mech2::native_sound_table_id(project,"TAUPDBFS")==1123&&
+          mech2::native_sound_table_id(project,"NOSUCHSND")==-1,"SNDTABLE first, one-past-count and absent names");
+    {
+        const auto timber=mech2::load_scene(project,entry(project,"TIMBRWLF.BWD"));
+        check(timber.footstep_sound==214&&timber.footstep_sound_name=="mecfsmed"&&timber.mover_class==1,
+              "TIMBRWLF ASND 214 mecfsmed, GP class 1");
+        check(mech2::load_scene(project,entry(project,"TANKA.BWD")).mover_class==4&&
+              mech2::load_scene(project,entry(project,"VEHICLEG.BWD")).mover_class==4&&
+              mech2::load_scene(project,entry(project,"VEHICLEA.BWD")).mover_class==2,"GP classes 4 and 2");
+        const auto wreck=mech2::native_wreck_scene(timber,mech2::load_scene(project,entry(project,"TIMBRWLF.BWD"),1));
+        std::size_t shown=0;
+        for(const auto& o:wreck.objects)shown+=!o.meshes.empty();
+        // OBJL-located, non-0x70 parts: raw 1, 4..13, 22, 24.
+        check(shown==13&&object_at(wreck,1).mesh_name=="TW2_HIPS.WTB","TIMBRWLF wreck shows 13 variant-1 parts");
+        near(object_at(wreck,1).world.translation,{0,548,66}); // Variant-0 hips placement.
+    }
     for(const auto& [filename,representations,count]:{
             std::tuple<std::string,std::size_t,std::size_t>{"TIMBRWLF.BWD",5,26},
             {"AIRCRF1A.BWD",4,11}}) {
@@ -186,6 +260,6 @@ void corpus(const std::filesystem::path& path) {
 }
 }
 int main(int argc,char** argv) {
-    try {synthetic();subtree_pose();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
+    try {synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -227,7 +227,9 @@ void Simulation::bind_world_scene(Scene* scene) {
 
 void Simulation::bind_player_model(const Project& project,const Entry& model) {
     player_model_=load_scene(project,model);
-    player_wreck_=player_model_.representation_count>1?load_scene(project,model,1):player_model_;
+    player_wreck_=native_wreck_scene(player_model_,
+        player_model_.representation_count>1?load_scene(project,model,1):player_model_);
+    player_wreck_shown_=false;
     player_animation_=load_scene_animation(project,player_model_);
     gait_={};
     gait_transition_previous_=-2;
@@ -242,6 +244,8 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     std::int32_t player_gps=-1;
     unit_mover_.clear();
     npc_models_.clear();
+    player_scene_root_=-1;
+    player_wreck_shown_=false;
     native_ai_bound_=false;
     ai_.set_navpoints(scene->navpoints);
     const auto reference=[&](const char* category,std::int16_t id,const std::string& name) -> const Entry& {
@@ -265,6 +269,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                 state_.pos_z=gps.spawn_position.z;
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
                 state_.heading_deg=gps.spawn_yaw_deg;
+                player_scene_root_=gps.root_object_id;
                 placed_player=true;
             }
             continue;
@@ -289,10 +294,11 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.health.write_native_health(unit.damage);
         unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
         unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
-        NpcModel npc_model{load_scene(project,model),std::nullopt,{},{}};
+        NpcModel npc_model{load_scene(project,model),std::nullopt,{},{},false};
         npc_model.animation=load_scene_animation(project,npc_model.scene);
         bind_model_gait(npc_model.gait,npc_model.scene,npc_model.animation);
-        npc_model.wreck=npc_model.scene.representation_count>1?load_scene(project,model,1):npc_model.scene;
+        npc_model.wreck=native_wreck_scene(npc_model.scene,
+            npc_model.scene.representation_count>1?load_scene(project,model,1):npc_model.scene);
         npc_models_.resize(index);
         npc_models_.push_back(std::move(npc_model));
     }
@@ -885,6 +891,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // and, for the player, FUN_1000bc50's transition sound. Outside power state 2
     // FUN_1000bac0 then replaces the request with neutral (0x1001ae9a).
     gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
+    if (player_model_.mover_class == 4 && gait_.requested_gait() != -1) gait_.adopt_request(); // 0x1000bbd2
     if (gait_.bound()) {
         const math::Vec3 position{state_.pos_x, state_.pos_y, state_.pos_z};
         if (player_model_.footstep_sound != -1 && gait_.take_footstep())
@@ -1367,6 +1374,10 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         m.id = static_cast<std::int32_t>(i);
         m.team = gps.star_id < 16 ? gps.star_id : 0;
         m.ai = mover_unit_[i] >= 0;
+        // Object +0x00 is the model's GP class (FUN_1003bb70 0x1003c578).
+        const Scene* model = m.ai ? &npc_models_[static_cast<std::size_t>(mover_unit_[i])].scene
+            : static_cast<std::int32_t>(i) == player_gps ? &player_model_ : nullptr;
+        if (model && model->mover_class > 0) m.kind = model->mover_class;
         m.sensor_flags = gps.object_flags; // 0x1003d147: object +0x14 from GPS +0x1a.
         // FUN_1003efc0 stores the FUN_1003f830 rating at +0x150.
         m.rating = m.ai ? ai_.units()[static_cast<std::size_t>(mover_unit_[i])].loadout.native_rating
@@ -1929,6 +1940,7 @@ void Simulation::npc_gait_controller(std::size_t unit_index, bool reverse, bool 
     if (!gait.bound()) return;
     const auto& unit = ai_.units()[unit_index];
     gait.request(native_requested_gait(unit.smoothed_throttle, reverse));
+    if (npc_models_[unit_index].scene.mover_class == 4 && gait.requested_gait() != -1) gait.adopt_request();
     // 0x1000bbee: FUN_1000ba90 gave every mover but the player footstep sound 0x103.
     if (gait.take_footstep())
         mover_sound_requests_.push_back({static_cast<std::int32_t>(unit_index), kNativeNpcFootstepSound,
@@ -1975,7 +1987,9 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
 void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     auto& units = ai_.units();
     if (npc_combat_states_.size() != units.size()) reset_npc_combat();
-    if (elapsed_ticks <= 0) return;
+    // FUN_10018c00 runs FUN_1001a530 every frame, so a zero-tick step still runs the
+    // controller (with DAT_1017ef9c == 0), its gait request and footstep consumption.
+    if (elapsed_ticks < 0) return;
     const float dt = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
     if (native_ai_bound_) {
         native_ai_.elapsed = elapsed_ticks;
@@ -1985,10 +1999,22 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     for (std::size_t i = 0; i < units.size(); ++i) {
         auto& unit = units[i];
         if (!unit.physics_bound) continue;
+        // +0x10d & 2 (set by case 4 below, 0x712 ticks after destruction) returns at
+        // entry: no request, no footstep consumption and no effects.
+        if (unit.damage.controller_stopped) continue;
         if (!unit.is_alive() || unit.damage.power_state != 2) {
-            // FUN_1001a530 outside power state 2: +0x48 = 1/64 and a neutral request.
+            // FUN_1001a530 outside power state 2: FUN_1000bb10 reads control +0x2f, then
+            // 0x1001ae98 sets +0x48 = 1/64, a neutral request and clears +0x2f.
+            NativeAiMover* mover = native_ai_bound_
+                ? &native_ai_.movers[static_cast<std::size_t>(unit_mover_[i])] : nullptr;
             unit.throttle_target = 0.0f;
-            npc_gait_controller(i, false, false);
+            npc_gait_controller(i, mover && mover->controls.hold, false);
+            if (mover) mover->controls.hold = false;
+            if (unit.damage.power_state == 4) // Switch case 4: FUN_1001c1d0 and the stop timer.
+                for (const auto& effect : native_wreck_controller(unit.damage, simulation_ticks_,
+                         unit.position.x, unit.position.y, unit.position.z, random_))
+                    spawn_native_hit_effects(effect.type, {effect.x, effect.y, effect.z},
+                        {effect.x, effect.y, effect.z}, unit.damage.last_attacker);
             continue;
         }
         auto& state = npc_combat_states_[i];
@@ -2107,8 +2133,26 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     }
 }
 
+// FUN_10016690 -> FUN_100260a0(mover, 1): the world scene's GPS parts of a destroyed
+// mover take the variant-1 nodes and codes, as its collision parts do (rebuild_native_mover_parts).
+void Simulation::show_scene_wrecks() {
+    if (!bound_scene_) return;
+    for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i) {
+        const auto& unit = ai_.units()[i];
+        if (unit.is_alive() || npc_models_[i].wreck_shown || unit.scene_root_id < 0) continue;
+        apply_wreck_subtree(*bound_scene_, unit.scene_root_id, npc_models_[i].wreck);
+        npc_models_[i].wreck_shown = true;
+    }
+    if (player_scene_root_ >= 0 && !player_wreck_shown_ && !player_wreck_.objects.empty() &&
+        player_health_.is_destroyed()) {
+        apply_wreck_subtree(*bound_scene_, player_scene_root_, player_wreck_);
+        player_wreck_shown_ = true;
+    }
+}
+
 void Simulation::sync_npc_scene_transforms() {
     if (!bound_scene_) return;
+    show_scene_wrecks();
     bool moved = false;
     for (std::size_t i = 0; i < ai_.units().size(); ++i) {
         const auto& unit = ai_.units()[i];

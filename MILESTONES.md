@@ -124,6 +124,15 @@ Carried forward, not M5 reconstruction gaps:
   - destroyed movers keep their tasks and request neutral;
   - footstep (0x103/ASND) and `FUN_1000bc50` transition sound requests are exposed;
   - map node codes come from `FUN_10026160`.
+  - NPC controllers also run on zero-tick frames (`FUN_10018c00`).
+  - Destroyed NPCs follow case 4: explosion 0x0d, `FUN_1001c1d0` smoke, and the
+    `+0x10d & 2` stop at `+0x8c = now + 0x712`.
+  - Class-4 movers (TANKA/TANKB/VEHICLEG GP class) copy the request into the current
+    gait.
+  - ASND -1 words resolve through SNDTABLE (`FUN_10025c20`).
+  - Destroyed movers' world and collision parts swap to the variant-1 wreck
+    (`FUN_100260a0`/`FUN_10026160`) on their variant-0 objects.
+  The player's case 4 and AI thinking outside power state 2 remain open.
   Sound playback is milestone 7.
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.

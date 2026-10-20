@@ -64,8 +64,11 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
             result.pofo_object_ids[static_cast<std::size_t>(slot)]=mapped(base,raw_id);
     } else if(chunk.tag=="ASND"&&b.size()>=2) {
         // FUN_1003bb70 (0x1003bdd2): object +0x90 footstep sound; -1 looks up the name.
+        // The name is the C string at payload +2 (0x1003bdf0); 0xb is the TABL ID.
         result.footstep_sound=i16(b,0);
-        if(b.size()>2)result.footstep_sound_name=cstr(b.subspan(2,std::min<std::size_t>(11,b.size()-2)));
+        result.footstep_sound_name=b.size()>2?cstr(b.subspan(2)):std::string{};
+    } else if(chunk.tag=="GP"&&b.size()>=4) {
+        result.mover_class=i16(b,2); // 0x1003c4a5: object +0x00, selects the 0x101806b0 class row.
     } else if(chunk.tag=="OBJL"&&b.size()==4) {
         // FUN_1003bb70 -> FUN_10026470: part object, native damage location (+0x16).
         result.object_locations.push_back({mapped(base,i16(b,0)),i16(b,2)});
@@ -95,6 +98,34 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
         }
     }
 }
+void resolve_footstep_sound(const Project& project,Scene& result) {
+    if(result.footstep_sound==-1&&!result.footstep_sound_name.empty())
+        result.footstep_sound=static_cast<std::int16_t>(native_sound_table_id(project,result.footstep_sound_name));
+}
+}
+
+std::int32_t native_sound_table_id(const Project& project,std::string_view name) {
+    const Entry* table=nullptr;
+    for(const auto& e:project.entries())if(e.category=="TABL"&&e.id==11)table=&e;
+    if(!table)return -1;
+    const auto b=project.data(*table);
+    if(b.size()<12)return -1;
+    // FUN_10025c20: entries of 12 bytes from +12, a negated 10-byte name and the ID at +10.
+    // The scan decodes one entry past the count (+8) before its final compare.
+    const auto count=i16(b,8);
+    const auto last=std::max<std::int32_t>(count,0);
+    for(std::int32_t i=0;i<=last;++i) {
+        const auto offset=12+static_cast<std::size_t>(i)*12;
+        if(offset+12>b.size())break;
+        std::string entry;
+        for(std::size_t k=0;k<10;++k) {
+            const auto ch=static_cast<char>(-static_cast<std::int8_t>(b[offset+k]));
+            if(ch==0)break;
+            entry.push_back(ch);
+        }
+        if(folded(entry)==folded(std::string(name)))return i16(b,offset+10);
+    }
+    return -1;
 }
 
 Scene load_scene(const Project& project,const Entry& entry,std::size_t representation) {
@@ -207,7 +238,48 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
         for(const auto& tag:tags)message+=" "+tag;
         result.limitations.push_back(std::move(message));
     }
+    resolve_footstep_sound(project,result);
     return result;
+}
+
+Scene native_wreck_scene(const Scene& intact,const Scene& variant1) {
+    Scene result=intact;
+    for(auto& object:result.objects) {
+        std::int16_t location=0;
+        for(const auto& [id,loc]:intact.object_locations)if(id==object.id)location=loc;
+        if(location==0) {object.meshes.clear();continue;}
+        const auto replacement=std::find_if(variant1.objects.begin(),variant1.objects.end(),
+            [&](const SceneObject& o) {return o.raw_id==object.raw_id;});
+        if(replacement!=variant1.objects.end()) {
+            object.mesh_id=replacement->mesh_id;
+            object.mesh_name=replacement->mesh_name;
+            object.meshes=replacement->meshes;
+            object.flags=(object.flags&~0xf0u)|(replacement->flags&0xf0u);
+        }
+        if((object.flags&0xf0u)==0x70u)object.meshes.clear();
+    }
+    return result;
+}
+
+void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck) {
+    std::unordered_map<std::int32_t,std::size_t> index;
+    for(std::size_t i=0;i<world.objects.size();++i)index.emplace(world.objects[i].id,i);
+    for(auto& object:world.objects) {
+        const SceneObject* node=&object;
+        for(std::size_t n=0;n<=world.objects.size()&&node->id!=root_id;++n) {
+            const auto parent=index.find(node->parent_id);
+            if(parent==index.end()||&world.objects[parent->second]==node) {node=nullptr;break;}
+            node=&world.objects[parent->second];
+        }
+        if(!node||node->id!=root_id)continue;
+        const auto part=std::find_if(wreck.objects.begin(),wreck.objects.end(),
+            [&](const SceneObject& o) {return o.raw_id==object.raw_id;});
+        if(part==wreck.objects.end())continue;
+        object.mesh_id=part->mesh_id;
+        object.mesh_name=part->mesh_name;
+        object.meshes=part->meshes;
+        object.flags=(object.flags&~0xf0u)|(part->flags&0xf0u);
+    }
 }
 
 void recompute_scene_world_transforms(Scene& scene) {
@@ -861,6 +933,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
     }
 
     recompute_scene_world_transforms(result);
+    resolve_footstep_sound(project,result);
     return result;
 }
 

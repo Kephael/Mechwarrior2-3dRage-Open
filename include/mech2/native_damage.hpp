@@ -47,8 +47,9 @@ struct NativeDamageState {
     std::uint16_t object_flags{}; // 0x6 suppresses repeat destruction.
     std::uint16_t equipment_flags{}; // 0x20 records first leg loss.
     std::int32_t power_state{2}; // Includes native terminal states 4 and 5.
-    std::uint32_t transition_tick{};
+    std::uint32_t transition_tick{}; // Mover +0x8c; also the power-state-4 wreck timer.
     std::int32_t last_attacker{-1};
+    bool controller_stopped{}; // Mover +0x10d & 2: FUN_1001a530 returns at entry.
 };
 
 // This context contains actual native gates. It does not assign unverified
@@ -84,6 +85,20 @@ struct NativeDamageResult {
     bool destroyed{}; // A new accepted destruction, not a repeat notification.
     bool changed{};
 };
+
+// FUN_1001c1d0 effect request: FUN_100433b0(owner +0x114, type, at, at).
+struct NativeWreckEffect {
+    std::uint32_t type{};
+    float x{}, y{}, z{};
+};
+
+// FUN_1001a530 power state 4 (switch case 4). +0x8c is zeroed by FUN_10016690; the
+// first call runs FUN_1001c1d0's explosion 0x0d, arms +0x8c = now + 0x712, then (like
+// every call while now < +0x8c) FUN_1001c1d0's smoke: RNG(100) < 21 offsets x/z by
+// FUN_1003b720 * 0.5 and plays 3 when RNG(100) < 60, else 0x10b. Once now >= +0x8c it
+// sets +0x10d & 2 instead, and the controller returns at entry from the next call.
+std::vector<NativeWreckEffect> native_wreck_controller(NativeDamageState& state, std::uint32_t now,
+    float x, float y, float z, NativeRandomSequence& random);
 
 NativeDamageState initialize_native_damage(const MechLoadout& loadout,
                                            float cooling_per_tick = 0.0f);

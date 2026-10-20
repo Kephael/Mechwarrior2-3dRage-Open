@@ -122,6 +122,25 @@ NativeDamageState initialize_native_damage(const MechLoadout& loadout, float coo
     return state;
 }
 
+std::vector<NativeWreckEffect> native_wreck_controller(NativeDamageState& state, std::uint32_t now,
+    float x, float y, float z, NativeRandomSequence& random) {
+    std::vector<NativeWreckEffect> out;
+    const auto smoke = [&] { // FUN_1001c1d0 with +0x8c != 0.
+        if (random.next(100) >= 0x15) return;
+        const float sx = static_cast<float>(random.next_signed()) * 0.5f + x;
+        const float sz = static_cast<float>(random.next_signed()) * 0.5f + z;
+        out.push_back({random.next(100) < 0x3c ? 3u : 0x10bu, sx, y, sz});
+    };
+    if (state.transition_tick == 0) {
+        out.push_back({0x0d, x, y, z}); // FUN_1001c1d0 with +0x8c == 0.
+        state.transition_tick = now + 0x712;
+    }
+    // Signed tick comparison (DAT_1017ef94 < +0x8c).
+    if (static_cast<std::int32_t>(now) < static_cast<std::int32_t>(state.transition_tick)) smoke();
+    else state.controller_stopped = true;
+    return out;
+}
+
 NativeDamageResult native_destroy_mech(NativeDamageState& state,
                                        const NativeDamageContext& context) {
     NativeDamageResult out;
