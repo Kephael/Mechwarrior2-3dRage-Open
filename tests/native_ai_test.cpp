@@ -482,6 +482,9 @@ void original_amy(const std::filesystem::path& prj) {
         for (const auto& m : sim.native_ai().movers)
             if (m.team == 1) maneuvered = maneuvered || m.maneuver != -1;
         shots = std::max(shots, sim.combat_projectiles().size());
+        // Stop once the exchange is established: on the S_1PLTFR spawn platform further NPC
+        // fire takes out every player weapon through criticals before the shooting check.
+        if (maneuvered && shots > 0 && armor_total() < initial_armor) break;
     }
     check(maneuvered && shots > 0, "state 3 maneuvers run and fire on the player");
     // FUN_100427b0: shots strike the player's posed part spheres (OBJL locations).

@@ -1203,16 +1203,9 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                                 collision.velocity.z*kMovementTicksPerSecond};
         state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
     }
-    // Unsupported static kinds retain the existing prototype proxy.
-    if (!building_collider_.empty()) {
-        const auto col = building_collider_.resolve_sphere_collision(
-            {state_.pos_x, state_.pos_y, state_.pos_z}, mech_radius, state_.ground_velocity, true);
-        if (col.collided) {
-            state_.pos_x = col.resolved_position.x;
-            state_.pos_z = col.resolved_position.z;
-            state_.ground_velocity = col.resolved_velocity;
-        }
-    }
+    // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
+    // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
+    // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
 
     // FUN_100196a0 contact preserves airborne motion until penetration, then
     // snaps to ground + clearance. The ground is FUN_100105e0 over the native

@@ -113,8 +113,37 @@ has no throttle drive, and the HUD correctly showed `0 kph`. The player now uses
 step-support rule, as the NPC loop does. Scenes without native obstacles keep the
 terrain collider. With an up-facing terrain polygon, the mover collision response
 damps a fall before the vertical contact (a -20 units/tick synthetic fall reaches
-contact at about -5, below the damage threshold). Whether the original damps falls
-this way has not been compared against a capture.
+contact at about -5, below the damage threshold).
+
+### Landing damage and static collision checked against the original (2026-10-20)
+
+Static re-reading of `FUN_100196a0` and `FUN_1000bd50` confirms that ordering:
+- `FUN_1000bd50` runs the mover contact (`FUN_1000c190`), the type-6 endpoint sphere
+  (`FUN_1000c5d0`), then one swept ray (`FUN_10010a90`) over every registered kind,
+  terrain type 5 included. The ray length is extended by `(1 - |dy|) * radius +
+  |dy| * clearance`. A hit sets the mover velocity (`+0xf4..+0xfc`) to the reflected
+  direction times `-0.25 * |proposed velocity|` (`+0x100..+0x108`); a straight-down
+  fall keeps a downward quarter of its speed.
+- `FUN_100196a0` rechecks and doubles that response on a second hit, applies step
+  support (gap := -1), then `local_70` (the post-response vertical velocity) feeds the
+  landing sound/camera (`FUN_1001c3d0`, below -5.3846) and the leg damage
+  `(v + 16.15384) * -1.5476197` to locations 8 and 7 (below -16.15384).
+
+So a fall that the swept ray catches lands with at most a quarter of its speed (half
+with a second hit), and fall damage needs an impact faster than about 64.6 units/tick
+(32.3 with the doubled response) or a fall the ray misses. The port matches this; no
+runtime capture of a damaging fall exists.
+
+`FUN_1000bd50` is the whole static response. The prototype `BuildingCollider` AABB
+push-out that `Simulation::step` applied afterwards (to type-7 objects and ground targets)
+has no native counterpart and is removed from movement; the class still serves
+projectile and ground-target damage. On AMY_SCN1 it had pushed the spawn
+(80858, 6300, -83068) out of `S_1WCRNA.WTB` (type 7, x 78748..83706) to x = 78748 - 545.
+Without it the mech falls onto `S_1PLTFR.WTB` (type 5, y 2833) and stands at y 3383
+inside the structure. After 60 ticks the port's frame matches the original capture
+`shot004` in compass heading, altitude tape (35..20), the ramp shape under the cockpit
+and the view through the opening; the port does not yet draw the structure's interior
+walls and ceiling that the original shows.
 
 The original has separate global scratch and cached selected-normal fields.
 The helper accepts an optional mutable scratch-normal pointer to preserve this

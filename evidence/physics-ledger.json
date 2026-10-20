@@ -1802,6 +1802,33 @@
           }
         }
       ]
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "M7 player ground contact, landing damage and static response (2026-10-20)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x100196a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_8c4fe6c1ff52bbe9b1c68edf2d03b0973deb85df372eaf0a424ff0f55ceecdf5",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000bd50",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ]
     }
   ],
   "observations": [
@@ -1815,7 +1842,8 @@
     "docs/physics-jump-integration-observations.md",
     "docs/physics-movement-modifiers-observations.md",
     "docs/physics-power-observations.md",
-    "docs/physics-mover-collision-observations.md"
+    "docs/physics-mover-collision-observations.md",
+    "docs/physics-terrain-contact-observations.md"
   ],
   "validation": {
     "debug": "46/46 CTest passed",
