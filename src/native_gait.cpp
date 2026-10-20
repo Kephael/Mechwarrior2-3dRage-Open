@@ -1,5 +1,6 @@
 #include "mech2/native_gait.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -28,6 +29,19 @@ bool native_toggle_masc(NativeMascState& state, bool equipped, bool operational)
     if (!equipped || !operational) return false;
     state.enabled = !state.enabled;
     return true;
+}
+
+std::int32_t native_gait_transition_sound(std::int32_t& previous, std::int32_t current, std::int32_t request) {
+    // 0x1017f638 (.data raw 0x72a38).
+    static constexpr std::array<std::int32_t, 16> table{
+        -1, 0x12e, 0x12e, -1, 0x14f, -1, -1, 0x14f, 0x11a, 0x11a, 0x148, 0x11a, 0x119, 0x119, 0x119, 0x12d};
+    if (current < -1 || current > 2 || request < -1 || request > 2)
+        throw std::invalid_argument("invalid native gait transition");
+    if (current != request ? previous == current : previous == -2) return -1;
+    const auto sound = current == 0 && previous == 2 ? table[1]
+        : table[static_cast<std::size_t>(5 + request + current * 4)];
+    previous = request == current ? -2 : current;
+    return sound;
 }
 
 void NativeGaitRuntime::bind(Animation animation, std::size_t track_index, int base_ticks,

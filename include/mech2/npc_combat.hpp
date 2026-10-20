@@ -61,7 +61,6 @@ struct NativeNpcCombatState {
     float heat{};                        // +0x98
     NativeLockState lock;                // +0x10c / +0x8c
     float throttle_raw{};
-    float smoothed_throttle{};
     float rudder_raw{};
     float torso_azimuth_command{};       // Control +4, degrees.
     float torso_elevation_command{};     // Control +0, degrees, positive down.

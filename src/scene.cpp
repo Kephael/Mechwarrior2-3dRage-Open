@@ -62,6 +62,10 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
         const auto slot=i16(b,2);
         if(slot>=0&&slot<static_cast<std::int16_t>(result.pofo_object_ids.size()))
             result.pofo_object_ids[static_cast<std::size_t>(slot)]=mapped(base,raw_id);
+    } else if(chunk.tag=="ASND"&&b.size()>=2) {
+        // FUN_1003bb70 (0x1003bdd2): object +0x90 footstep sound; -1 looks up the name.
+        result.footstep_sound=i16(b,0);
+        if(b.size()>2)result.footstep_sound_name=cstr(b.subspan(2,std::min<std::size_t>(11,b.size()-2)));
     } else if(chunk.tag=="OBJL"&&b.size()==4) {
         // FUN_1003bb70 -> FUN_10026470: part object, native damage location (+0x16).
         result.object_locations.push_back({mapped(base,i16(b,0)),i16(b,2)});

@@ -403,7 +403,14 @@ struct NpcMechUnit {
     float speed_response_seconds{0.2f};
     float target_yaw_rate{};
     float yaw_rate{};
+    // Mover +0x48/+0x4c (normalized, bias removed): the controller sets the target and
+    // FUN_100196a0 smooths it at the start of physics (0x1001972f), before the next
+    // controller's FUN_1000bb10 reads the smoothed value.
+    float throttle_target{};
+    float smoothed_throttle{};
     bool grounded{true};
+    bool airborne{};        // Object +0x80 & 4 from the last contact test.
+    bool running_cleared{}; // This physics update cleared object +0x80 bit 0 (0x1001a1a2).
     std::int32_t previous_contact_id{-1};
     bool blocked{};               // Mover +0xa4: collided this update off walkable ground.
     math::Vec3 ground_normal{};

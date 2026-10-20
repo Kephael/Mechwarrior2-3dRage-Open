@@ -132,14 +132,152 @@ gait and the retained 0.5s response duration from the gate. The NPC physics uses
 `NpcMechUnit::speed_response_seconds`. Unbound models keep the earlier adapters:
 the player uses its reverse control, and NPCs have no reverse and no gate.
 
-`SimMain` (`0x10009040`) runs `FUN_10008c10(&DAT_1017f0a0)` before `FUN_10018bc0`.
-A TSK record is placed in a geometry-chunk list (`FUN_10025230`, run late by
-`FUN_10024be0`) only when `FUN_10024c10` finds its object in the chunk table
-`DAT_10181e2c`. Otherwise it is placed in that global list. **Inference:** mover
-objects are not chunk members, so their tasks run at the start of the frame. They
-use the previous controller's request, and that frame's controller then reads the
-new gate. The sim advances every gait before physics. The chunk table's contents for
-GPS movers were not traced.
+### Task list membership (traced)
+
+`SimMain` (`0x10009040`) runs, per frame, `FUN_100360a0`, then
+`FUN_10008c10(&DAT_1017f0a0)`, then physics `FUN_10018bc0`, `FUN_1002cde0`,
+projectiles `FUN_10042700`, effects `FUN_10043bc0`, `FUN_10018c40`, and the
+controllers `FUN_10018c00` (`FUN_1001a530` for movers). Geometry-chunk lists run
+afterwards, from `FUN_10024be0`, once the mission is running.
+
+`FUN_1003bb70` handles TSK chunks at `0x1003cefe`. It resolves the object
+(`FUN_10040aa0`, `DAT_1018e910 + id`) and looks it up in the chunk table with
+`FUN_10024c10`. On a hit, `FUN_10025230` puts the task on the chunk's own list. On
+-1 it goes to `FUN_10008ac0(&DAT_1017f0a0, handler, period)`. Entries enter the chunk
+table `DAT_10181e2c`/`DAT_10181e28` only through `FUN_10024c50`, which has two callers:
+- the GT chunk handler (`0x1003c96a`/`0x1003c991`);
+- `FUN_10024cc0`, which `FUN_10040ac0` calls for an OBJ when the BLK nesting depth
+  `DAT_10181e4c` is nonzero (BLK `FUN_10024dc0` increments it, ENDB `FUN_10025080`
+  decrements it).
+
+An OBJ inside REPR..ENDR (`DAT_10181e20`, the GPS model mode) instead goes to the
+part registry `DAT_10181e1c` (`FUN_10025ef0`, looked up by `FUN_10024ba0`), not the
+chunk table. GPS is loaded immediately (`FUN_100409b0(chunk, FUN_1003bb70)`).
+
+A scan of all 1672 BWD resources in `MW2.PRJ` found:
+- BLK/ENDB are balanced in every file;
+- no file that reaches a GPS chunk is INCL'd inside a BLK;
+- mech BWDs contain no BLK;
+- 764 TSK chunks lie inside BLKs (world animations) and 259 outside.
+
+Every mover TSK:3 task is therefore on the global list, and runs before physics with
+the previous controller's request.
+
+`FUN_10008ac0` allocates a 0x18-byte record `{handler, data, period, last, due, next}`.
+It pushes the record at the list head (`DAT_1017f018` = current) and calls the
+handler with message 0 (ECX), the descriptor (EDX) and `(now, period)`. That init
+call happens at load time.
+- If the init returns 0, the record is removed through `FUN_10008b40`, which calls
+  the handler again and frees `data`.
+- `FUN_10008c10` reads `now = DAT_1017ef94` once, then walks from the head. It runs
+  every handler whose due tick is at or before `now`, with message 1 and
+  `(now, period)`, and sets `due = now + period`.
+- All TSK:3 periods are zero, so every task runs in every frame. There is no
+  elapsed-tick gate, and frames without ticks still run the tasks.
+
+In `FUN_1000e5b0` the task's elapsed time is `now - data[+0x1c]`. It stores `now` in
+`+0x1c` on every message-1 call before testing any flag (`0x1000e7f9`), including
+while not running. Every task of a mover therefore sees the same elapsed ticks.
+
+The port now advances every gait on every step, including zero-tick steps, before
+physics. The player and NPCs use the same pass.
+
+### Request timing
+
+`FUN_100196a0` begins with `FUN_1003a280` response updates of mover `+0x4`, `+0x14`,
+`+0x34`, `+0x24` and the throttle response `+0x44` (`0x10019704..0x1001972f`).
+It skips them when the mover is in power state 4 and grounded, when `+0x10d & 1` is
+set, or when object `+0x14 & 1` is set. The controller then:
+1. writes the new throttle target `+0x48`;
+2. calls `FUN_1000bb10`, which reads `+0x4c` as smoothed by that frame's physics.
+
+The NPC adapter now matches this order. `NpcMechUnit::throttle_target` (`+0x48`) is
+set by `apply_npc_controls`. `advance_native_npc_physics` smooths
+`NpcMechUnit::smoothed_throttle` (`+0x4c`) with the other responses. The gait request
+and the speed target read the physics-stage value. Previously the controller smoothed
+toward its own new target first.
+
+Outside power state 2, `FUN_1001a530` still calls `FUN_1000bb10`. It then runs
+`FUN_1000bac0` (request -1, tier 0, `0x1001ae9a`) and sets `+0x48 = 1/64`. Only
+`+0x10d & 2` makes the controller return; that bit is set 1810 ticks after
+destruction. The player and NPC paths now request neutral while unpowered, and NPCs
+also set a neutral throttle target.
+
+`FUN_1000bb10` also has a branch for class-4 objects: when object `+0 == 4` it copies
+the request into the current gait. Mechs are class 1; this branch has no port use.
+
+### Running bit cleared by physics and jets
+
+`FUN_100196a0` at `0x1001a1a2` handles `gap > clearance`. It clears object `+0x80`
+bit 0 (running) and sets bit 2 (airborne). The controller's thrust branch at
+`0x1001aa29` clears bits 2 and 0. A cleared running bit does not reset the task
+state. The next scheduler pass:
+- the other tasks return;
+- the master sets running again when the request or the current gait is not
+  neutral, refreshes `+0x94` and returns.
+
+The pose therefore holds for every update while the mover is airborne or thrusting.
+Each task still rewrites `+0x1c`, so no ticks accumulate.
+`NativeGaitRuntime::pause` reproduces this. The sim calls it from player contact,
+from `NpcMechUnit::running_cleared` (set by NPC contact), and from player and NPC
+jump thrust.
+
+### Destroyed movers
+
+`FUN_10016690` sets object `+0x14 |= 6`, sets power state 4 and calls
+`FUN_100260a0(mover, 1)`. That function re-runs `FUN_10026160` for each part:
+- it frees the part's geometry node and loads the variant-1 node;
+- it attaches the node to the **same** part object (`DAT_100e5438`, created only when
+  zero);
+- location-0 parts leave the ray list (`FUN_1000e390`).
+
+Nothing removes or resets the TSK records, and their object pointers stay valid.
+The tasks therefore keep running, now under the neutral request: the animation plays
+its stop sequence (command `0x400`) and clears running.
+
+The `+0x80 |= 0x10` reset `FUN_1000bd10` has one caller,
+`FUN_100238a0` (`0x10023b17`). That function is the multiplayer reincarnation reached
+from `FUN_100360a0` key `0x4f` and `FUN_10033330`. It is not a destruction path.
+
+The sim now advances every physics-bound NPC's gait, dead or alive. Dead or
+unpowered NPCs request neutral through `Simulation::npc_gait_controller`.
+
+### Footstep and transition sounds
+
+`FUN_1000bb10` consumes world flag 8 at `0x1000bbee`, when object `+0x90` (the
+footstep sound) is not -1:
+- it clears the flag;
+- `FUN_1000bae0` subtracts the object position (`+0x50..+0x58`) from the eyepoint
+  `PTR_DAT_101824dc`;
+- `FUN_100319f0` → `FUN_100318d0` plays `+0x90` at that offset with `DAT_10182988`.
+
+When `+0x90` is -1, the flag stays set until the master's next command change clears
+it.
+
+Where `+0x90` comes from:
+- `FUN_10018de0` creates objects with `+0x90 = -1` and `+0x10 = 0`.
+- The model's ASND chunk sets it (`0x1003bdd2`; word 0, or `FUN_10025c20` of the
+  11-character name when -1). Examples: TIMBRWLF.BWD 214 "mecfsmed"; 25 shipped
+  models carry ASND.
+- At mission start, the class-1 init `FUN_10019460` (pointer at .data
+  `0x101806d8`, run by `FUN_10018b80` through object `+0x28`) calls `FUN_1000ba90`.
+  That sets `+0x90 = 0x103` for every object except the player, then sets request
+  -1 and tier 0.
+
+For the player only, `FUN_1000bb10` then calls `FUN_1000bc50(obj, 0x1017f638, offset)`.
+`DAT_1013bbc0[id]` holds the previous gait (-2 at load from `FUN_1000ba70`).
+1. With current equal to request and previous -2, nothing plays.
+2. With current different from request and previous equal to current, nothing plays.
+3. Otherwise it plays word `5 + request + 4 * current` of the 16-word table
+   (`.data` raw `0x72a38`: `-1,0x12e,0x12e,-1,0x14f,-1,-1,0x14f,0x11a,0x11a,0x148,0x11a,0x119,0x119,0x119,0x12d`).
+   It uses word 1 for current 0 after previous 2. Then previous becomes -2 if the
+   gait is settled, or the current gait otherwise.
+
+`Simulation::mover_sound_requests()` exposes both requests for the step
+(`NativeMoverSoundRequest`: unit, sound ID, object position, footstep or transition).
+NPC footsteps use `kNativeNpcFootstepSound` (0x103), and the player's use
+`Scene::footstep_sound` (ASND). `native_gait_transition_sound` implements
+`FUN_1000bc50`. Playback and the listener offset belong to milestone 7.
 
 The world scene keeps each GPS mech's TSK:3 bindings and THNG nodes with world
 object IDs. `apply_subtree_track_deltas` applies a unit's track deltas and torso
@@ -148,12 +286,14 @@ calls it after placing the root. The root itself is owned by the mover transform
 No geometry is created; only existing OBJ nodes move.
 
 Approximations and open items:
-- The NPC adapter smooths throttle inside its controller step. The request therefore
-  reads the value after this update's response, rather than the physics-stage value.
-- Dead NPCs stop advancing and keep their last deltas; the native task behavior
-  after destruction (wreck swap) is not traced.
-- Zero-tick sim steps do not call the scheduler.
-- Footstep events (`+0x80` bit8) are exposed but not rendered or played.
+- NPC controllers (`advance_npc_combat`) still skip zero-tick steps. The scheduler
+  runs on them, but the NPC footstep and request updates wait for the next tick.
+- The port does not model `+0x10d & 2` (1810 ticks after destruction). A destroyed
+  NPC's footstep is still consumed after that point. The stop sequence ends long
+  before it.
+- The ASND name fallback (`FUN_10025c20`, used when the word is -1) is not
+  implemented. Every shipped ASND has a numeric ID.
+- Sound IDs are exposed, but their playback and SNDS mapping are not.
 
 ## MASC binding and ordering
 
@@ -192,6 +332,35 @@ Ignored export `scratch/rea-gait-runtime-completion.json`,10 records, SHA-256
 | Task lists `0x10008ac0`/`0x10008c10`, chunk lookup `0x10024c10` | `ev_a331d2c0ebaf02abb805c2c47b0667292b83747c17162d243c3413e4dd32f25a` |
 | `0x10040aa0`, chunk update `0x100254e0` | `ev_21193faf64da9cf7d8e551f9defe90ecacaaff72bce08f4833e026ee6c000cc3` |
 | `SimMain` frame order | `ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db` |
+| Task list `0x10008ab0/ac0/c00/c10`, `FUN_10010170`, chunk lookup/list `0x10024c10/0x10025230/0x10024be0` | `ev_6aba4b11e2971c4b6e0a0f49300cb2f4346989a7b27f60a9f38046fc493d0bdd` |
+| Loader `FUN_1003bb70` (TSK/BTHG/XPLO), `FUN_10015820`, `FUN_10025620`, `FUN_10026160` | `ev_009a1beb7b260a85e62503413ea4780605dc7cef03468ae53d6e907bc2fae9ee` |
+| Chunk add `0x10024c50`, part lookup `0x10024ba0`, `0x10024a90`, `0x10040aa0`, removal `0x10008b40` | `ev_16cf81d2c0d9487ec534541a2490e7dfa3c19b784fdfc43a14ad74c377c44eb0` |
+| Chunk OBJ `0x10024cc0` and OBJ loader `FUN_10040ac0` | `ev_4a0f3a8b337d511b9ee1c81fd9102ea013127b9af991c8a31ec2b22e56871c56` |
+| Task handler `0x1000e5b0` pseudocode | `ev_080f8892d85ad35bb7b615c6018af7e3c2d60f226e2a4a186cd856d723007389` |
+| `0x1001a1a5` lies in `FUN_100196a0` | `ev_184e114069a6fe9436804f515f56f7ccb5f4fdc5b695af340a8ce057b63a1445` |
+| `FUN_1000bb10`, `FUN_1000bae0`, reset `FUN_1000bd10`, `FUN_1000bac0` | `ev_1360e382323dee6418ad4044bc0c5aeaccf04fb23be1313e74ade8740431cfec` |
+| `FUN_1000bc50`, `FUN_100319f0`, class init `FUN_10019460` | `ev_eee97371cd5a4e4c45396ff5c0daa4114de598617b0778832d022c3fb330e64f` |
+| `0x10023b17` lies in `FUN_100238a0` | `ev_653df1ac7bf3f47478916fe660e5edca5c30d1281cf44e769a01038f2ab7ffe6` |
+| Reincarnation `FUN_100238a0`, wreck swap `FUN_100260a0`, destruction `FUN_10016690` | `ev_1fe75285d9d2c25b25cd6ef9270162c764e367a460c979342fb848f9bf9f78f2` |
+| Class dispatch `FUN_10018bc0`/`FUN_10018c00` and `SimMain` | `ev_b5b150c3630037b8b3d5737cb30fb325498588856c0a9f78eba2b19254a70345` |
+| Node helpers `0x1000e3e0/0x1000e420/0x1000e390/0x10029490/0x10010530` | `ev_e189fa86f904fe4b0a4cfd51bf8c15d4e3b3f191581337a56f4350b1730cd11d` |
+| `FUN_100238a0` callers: `FUN_100360a0` and `FUN_10033330` | `ev_817d5275c0a31dde557dd59d8ee372ba15ff60139cba21d778db2b96ab8367bc`, `ev_010877a149f6544d7549e5ddc08c09b3e6066f9110e401ed355251d691c4e6a2` |
+| `FUN_100360a0` (key `0x4f` reincarnation) | `ev_f193c50a92e74c301fb9bb2b4375a381298d0ecbf0694a4acc7797118447b25c` |
+| Class init dispatch `FUN_10018b80` (object `+0x28`) | `ev_f705eb34efabca2464cf91e52bfe828009a279df809e2187fb996a85675fdc9e` |
+
+Further instruction-level facts come from the objdump disassembly:
+- the `FUN_10008ac0`/`FUN_10008c10` calling convention (message in ECX);
+- BLK/ENDB depth (`0x10024dc0`, `0x10025080`);
+- the `FUN_100196a0` prologue and its airborne branch (`0x100196bb..0x1001972f`,
+  `0x1001a19a..0x1001a1df`);
+- the thrust branch (`0x1001aa23..0x1001aa3b`);
+- the footstep consumer (`0x1000bbe3..0x1000bc42`) and ASND (`0x1003bdbe..0x1003be03`);
+- object initialization (`0x10018de0`).
+
+Data comes from MW2.DLL bytes: table `0x1017f638` and the `FUN_10019460` pointers at
+file offsets `0x73ad8..0x73bb8`. The BWD scans (BLK balance, TSK placement, REPR OBJ
+codes and ASND words) read `MW2.PRJ` with `tools/inspect_world.py` helpers; their
+scripts are not retained.
 
 The speed-target and `+0x30` stores (`0x1001ac89`..`0x1001adb1`) and the task
 elapsed-time update (`0x1000e7f9`) were read from the objdump disassembly.
@@ -213,3 +382,15 @@ that an actual command gate enables MASC, then a retained draw12 disables its
 bonus and updates persistent heat before the next speed-target calculation.
 Sanitizer runs disable LeakSanitizer for host ptrace compatibility; leak coverage
 and original-runtime behavioral parity are not claimed.
+
+Frame-order checks with hand-derived expectations:
+- `consumers()` covers pause and restart without a delta or lost ticks, footstep
+  consumption once and expiry at the next command, and the `FUN_1000bc50` table
+  walk.
+- The corpus check reads TIMBRWLF ASND 214.
+- `npc_physics_test` checks physics-stage throttle smoothing (0.5 × (18/181)/0.2)
+  and the airborne running clear.
+- `original_native_ai` checks NPC footsteps of 0x103 at the unit position, and
+  checks that destroyed movers request neutral tier 0 and finish the stop sequence.
+These are static reconstructions. They are not observations of the original game
+running.

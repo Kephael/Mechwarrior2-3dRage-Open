@@ -290,6 +290,11 @@ void map_hooks() {
     check(native_map_face_attr(0x0400, 0, 0, true) == 0xf2, "DAT_10182528 adds bank 0xf0");
     check(native_map_culled(0x0070, 0) && native_map_culled(0x0030, 0) && !native_map_culled(0x04c0, 0) &&
           !native_map_culled(0x0130, 0) && native_map_culled(0x0100, 4), "FUN_10003d40 filters");
+    static_assert(native_mover_part_code(0x0000) == 0x100 && native_mover_part_code(0x0070) == 0x170 &&
+                  native_mover_part_code(0x00a0) == 0x1a0 && native_mover_part_code(0x04c3) == 0x1c0);
+    check(!native_map_culled(native_mover_part_code(0x0070), 0) &&
+          native_map_face_attr(native_mover_part_code(0x00a0), 0x5a12, 2) == 6,
+          "FUN_10026160 part codes keep mech kind 0x100 under the map hooks");
     const auto ramp = native_map_ramp(0, 0);
     check(ramp[0] == -1000 && ramp[1] == 7400, "defaults 0/6400, start - 1000");
     check(native_map_ramp(20000, 500) == std::array<std::int32_t, 2>{-500, 20500}, "PLNT +36/+40");
