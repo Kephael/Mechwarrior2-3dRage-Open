@@ -103,7 +103,7 @@ inline float dot(const math::Vec3& a, const math::Vec3& b) noexcept {
 } // namespace
 
 Simulation::Simulation()
-    : input_(InputMap{}), sound_(16) {}
+    : input_(InputMap{}) {}
 
 void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     loadout_ = std::move(loadout);
@@ -124,6 +124,10 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     masc_toggle_requested_=false;
     cooling_damage_delta_=0;
     damage_events_.clear();
+    notified_damage_events_ = 0;
+    pending_sounds_.clear();
+    sound_requests_.clear();
+    sound_emitters_.clear();
     override_requested_ = false;
     manual_collision_peers_=false;
     collision_self_id_ = 0;
@@ -482,8 +486,17 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
             state_.torso_pitch_deg, weapon_targets_[index], random_);
         combat_projectiles_.push_back(std::move(salvo.front()));
     }
-    const auto snd_id = static_cast<std::uint16_t>(hp.weapon_id + 1);
-    if (!depleted && sound_.get_sound(snd_id)) sound_.play(snd_id, 0.85f, 0.5f, false);
+    // 0x10041362: catalog +0x24 for the player (FUN_1001bfc0 in the cockpit view), skipped
+    // when FUN_10041510 depleted the ammunition.
+    if (!depleted) {
+        NativeSoundRequest request;
+        request.kind = NativeSoundRequest::Kind::Weapon;
+        request.sound = def->fire_sound;
+        request.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+        request.player = true;
+        request.location = native_weapon_location(hp.location);
+        queue_sound(request);
+    }
 }
 
 void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
@@ -697,6 +710,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const int elapsed_ticks = static_cast<int>(tick_remainder_);
     tick_remainder_ -= elapsed_ticks;
     simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
+    if (sound_runtime_) sound_runtime_->set_clock(simulation_ticks_, elapsed_ticks);
     messages_.update(simulation_ticks_);
     const float movement_delta = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
     const float cooling = heat_sink_cooling_per_tick(loadout_.heat_sinks,
@@ -887,11 +901,18 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
     if (gait_.bound()) {
         const math::Vec3 position{state_.pos_x, state_.pos_y, state_.pos_z};
-        if (player_model_.footstep_sound != -1 && gait_.take_footstep())
-            mover_sound_requests_.push_back({-1, player_model_.footstep_sound, position, true});
+        auto play = [&](std::int32_t sound, bool footstep) {
+            mover_sound_requests_.push_back({-1, sound, position, footstep});
+            NativeSoundRequest positional; // FUN_1000bae0: eye minus position, DAT_10182988.
+            positional.kind = NativeSoundRequest::Kind::Positional;
+            positional.sound = sound;
+            positional.position = position;
+            queue_sound(positional);
+        };
+        if (player_model_.footstep_sound != -1 && gait_.take_footstep()) play(player_model_.footstep_sound, true);
         const auto sound = native_gait_transition_sound(gait_transition_previous_,
             gait_.current_gait(), gait_.requested_gait());
-        if (sound != -1) mover_sound_requests_.push_back({-1, sound, position, false});
+        if (sound != -1) play(sound, false);
     }
     if (!controller_powered) gait_.request({});
     if (controller_powered) {
@@ -1232,6 +1253,91 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
 
     // 7. Update mission timer
     mission_.update(delta_time);
+    process_native_notifications();
+    dispatch_native_sounds();
+}
+
+void Simulation::attach_sound(NativeSoundRuntime* runtime) {
+    sound_runtime_ = runtime;
+    messages_.set_voice(runtime);
+    pending_sounds_.clear();
+    sound_requests_.clear();
+    sound_emitters_.clear();
+}
+
+void Simulation::report_night_vision() {
+    NativeSoundRequest request; // 0x100083f0: FUN_10031960(0xb2, 100, 0x40, 5, 0x50).
+    request.sound = 0xb2;
+    queue_sound(request);
+    (void)messages_.push_message(0x1c, 1, simulation_ticks_);
+}
+
+void Simulation::process_native_notifications() {
+    // Damage dispatchers recorded by native_damage: FUN_10030660 (channel -1), FUN_10030690,
+    // FUN_10031960(id, 100, 0x40, 5, 0x50) and 0x10016f64's FUN_100319f0 at mover - eye.
+    for (; notified_damage_events_ < damage_events_.size(); ++notified_damage_events_) {
+        const auto& event = damage_events_[notified_damage_events_];
+        if (event.kind != NativeDamageEventKind::Sound) continue;
+        NativeSoundRequest request;
+        request.sound = event.value;
+        switch (event.native_function) {
+        case 0x10030660: (void)messages_.push_message(event.value, -1, simulation_ticks_); break;
+        case 0x10030690: (void)messages_.push_critical(event.value, simulation_ticks_); break;
+        case 0x10031960: queue_sound(request); break;
+        case 0x100319f0:
+            request.kind = NativeSoundRequest::Kind::Positional;
+            request.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+            request.reversed = true;
+            queue_sound(request);
+            break;
+        default: break;
+        }
+    }
+    // Radar/map requests recorded by the HUD state machines (FUN_10031960 at 100, 0x40,
+    // 5, 0x50; FUN_10030660 with channel -1).
+    auto& events = native_hud_.events;
+    if (notified_hud_events_ > events.size()) notified_hud_events_ = 0;
+    for (; notified_hud_events_ < events.size(); ++notified_hud_events_) {
+        const auto& event = events[notified_hud_events_];
+        if (event.kind == NativeHudEvent::Kind::Voice) {
+            (void)messages_.push_message(event.id, -1, simulation_ticks_);
+            continue;
+        }
+        NativeSoundRequest request;
+        request.sound = event.id;
+        request.volume = event.volume;
+        queue_sound(request);
+    }
+}
+
+void Simulation::dispatch_native_sounds() {
+    if (!sound_runtime_) return;
+    sound_requests_ = std::exchange(pending_sounds_, {});
+    for (const auto& request : sound_requests_) sound_runtime_->request(request, sound_listener_);
+    // FUN_1000f370 records, one per TSK type 4 task in task order.
+    std::size_t index = 0;
+    for (const auto& task : tasks_.tasks()) {
+        if (task.type != SceneTaskType::PositionalSound) continue;
+        if (index == sound_emitters_.size()) {
+            NativeSoundEmitter emitter;
+            emitter.max_distance = static_cast<std::int32_t>(task.max_sound_distance) * 100;
+            emitter.object = task.object_id;
+            emitter.enabled = task.sound_loop; // The third "%d" field.
+            emitter.sound = sound_runtime_->sound_id(task.sound_name);
+            sound_emitters_.push_back(emitter);
+        }
+        auto& emitter = sound_emitters_[index++];
+        const math::Vec3* position = nullptr;
+        if (bound_scene_)
+            for (const auto& object : bound_scene_->objects)
+                if (object.id == task.object_id) { position = &object.world.translation; break; }
+        if (!position || !emitter.enabled) {
+            sound_runtime_->stop_emitter(emitter);
+            continue;
+        }
+        sound_runtime_->update_emitter(emitter, *position, sound_listener_, random_);
+    }
+    sound_runtime_->service(sound_listener_);
 }
 
 float Simulation::maximum_forward_speed() const {
@@ -1747,7 +1853,15 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
 void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, math::Vec3 back, std::int32_t shooter) {
     for (const auto& spawn : native_spawn_effect(native_effects_, flags, at, back, shooter,
                                                  last_elapsed_ticks_, random_)) {
-        if (spawn.sound >= 0) native_effect_sounds_.push_back(spawn.sound);
+        if (spawn.sound < 0) continue;
+        // 0x10043b95: eye minus the hit point, with the effect's own FUN_100319f0 flag.
+        NativeSoundRequest request;
+        request.kind = NativeSoundRequest::Kind::Positional;
+        request.sound = spawn.sound;
+        request.position = at;
+        request.half = spawn.sound_positional ? 1 : 0;
+        native_effect_sounds_.push_back(request);
+        queue_sound(request);
     }
 }
 
@@ -1833,7 +1947,14 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
         slot.ammo_rounds = unit.damage.weapons[slot_index].ammo_rounds;
         depleted = slot.ammo_rounds == 0;
     }
-    if (!depleted) incoming_heat += slot.weapon->heat;
+    if (!depleted) {
+        incoming_heat += slot.weapon->heat;
+        NativeSoundRequest request; // 0x100413a9: a non-player shooter is always positional.
+        request.kind = NativeSoundRequest::Kind::Weapon;
+        request.sound = slot.weapon->fire_sound;
+        request.position = unit.position;
+        queue_sound(request);
+    }
     else slot.cycle.remaining_shots = 0;
     TargetLockState target;
     target.category = TargetCategory::Mech;
@@ -1930,9 +2051,15 @@ void Simulation::npc_gait_controller(std::size_t unit_index, bool reverse, bool 
     const auto& unit = ai_.units()[unit_index];
     gait.request(native_requested_gait(unit.smoothed_throttle, reverse));
     // 0x1000bbee: FUN_1000ba90 gave every mover but the player footstep sound 0x103.
-    if (gait.take_footstep())
+    if (gait.take_footstep()) {
         mover_sound_requests_.push_back({static_cast<std::int32_t>(unit_index), kNativeNpcFootstepSound,
             unit.position, true});
+        NativeSoundRequest positional;
+        positional.kind = NativeSoundRequest::Kind::Positional;
+        positional.sound = kNativeNpcFootstepSound;
+        positional.position = unit.position;
+        queue_sound(positional);
+    }
     if (!powered) gait.request({});
 }
 

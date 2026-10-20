@@ -9,6 +9,7 @@
 
 #include <SDL.h>
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <array>
@@ -583,7 +584,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         else if (c.tag == "OBJL") objectives.push_back(decode_objl(c.payload));
     }
 
+    // Native sound runtime (SNDS + TABL:11) and the mission's CD track (MUSI -> MUS).
+    NativeSoundRuntime sound;
+    sound.load(project);
+    const auto music_track = native_music_track(project, native_mission_music(project, world_entry));
     Simulation sim;
+    sim.attach_sound(&sound);
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
@@ -593,13 +599,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
     sim.task_runner().load_tasks(extract_bwd_scene_tasks(chunks));
 
-    std::uint16_t registered_snds = 0;
-    for (const auto& e : project.entries()) {
-        if (e.category == "SNDS" && registered_snds < 32) {
-            sim.sound_manager().register_sound(e.id, decode_sflx(project.data(e), e.filename));
-            ++registered_snds;
-        }
-    }
 
     // The EYEO node supplies the eye in chassis coordinates and native world
     // units. Never normalize world geometry as the inspection viewer does.
@@ -666,8 +665,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         const bool instrument0_damaged = sim.native_hud().instrument_damage[kInstrumentPanel] > 0;
         int toggles = sim.take_night_vision_toggles();
         if (planet.day_period_seconds <= 0 || !mission_palette) return;
-        for (; toggles > 0; --toggles)
+        for (; toggles > 0; --toggles) {
+            const bool was_on = day_clock.night_vision;
             if (const auto fade = day_clock.toggle_night_vision(instrument0_damaged)) begin_fade(*fade);
+            if (!was_on && day_clock.night_vision) sim.report_night_vision();
+        }
         if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
         if (!palette_fade.active()) return;
         palette_fade.advance();
@@ -698,6 +700,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             break;
         }
     }
+    // DAT_101824dc for positional sounds: the EYEO eye and the torso yaw; DAT_10182988 is 1
+    // in this internal cockpit view.
+    auto update_listener = [&]() {
+        const auto& state = sim.state();
+        const auto pose = math::make_transform({state.torso_pitch_deg,
+            state.heading_deg + state.torso_twist_deg, 0}, {state.pos_x, state.pos_y, state.pos_z});
+        sim.set_sound_listener({pose.apply(eye_offset), state.heading_deg + state.torso_twist_deg, true});
+    };
+    update_listener();
     std::optional<SoftwareFramebuffer> framebuffer;
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
@@ -738,13 +749,14 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             sim.dispatch_command(command);
         }
         for (int t = 0; t < max_ticks; ++t) {
+            update_listener();
             sim.step(0.05f, controls);
             advance_palette();
             controls.fire_primary = false;
         }
-        // Verify software audio mixing produces valid PCM samples
-        std::vector<std::uint8_t> audio_buf(512, 128);
-        sim.sound_manager().mix_audio(audio_buf);
+        // Headless native mix of whatever the steps requested (8-bit stereo, 11025 Hz).
+        std::vector<std::uint8_t> audio_buf(1024, 128);
+        sound.mix(audio_buf);
 
         if (!options.commands.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);
         render_sim_frame(renderer.get(), options.width, options.height, texture);
@@ -755,31 +767,55 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
     struct VideoCleanup { ~VideoCleanup() { SDL_QuitSubSystem(SDL_INIT_VIDEO); } } video_cleanup;
 
-    // Initialize optional SDL2 Audio device connected to SoundManager::mix_audio
-    SDL_AudioDeviceID audio_dev = 0;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+    // Optional SDL2 audio: the WAIL32 waveOut format (FUN_10030d50: 11025 Hz, 8-bit stereo)
+    // for effects and voice, and a second device for the MCI CD track (user-supplied WAVs).
+    NativeCdAudio cd(options.game_directory ? *options.game_directory / "audio" : std::filesystem::path{});
+    SDL_AudioDeviceID audio_dev = 0, music_dev = 0;
+    const bool audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
+    if (audio) {
         SDL_AudioSpec want{}, have{};
-        want.freq = 11025;
+        want.freq = kNativeSoundRate;
         want.format = AUDIO_U8;
-        want.channels = 1;
+        want.channels = 2;
         want.samples = 512;
-        want.userdata = &sim.sound_manager();
+        want.userdata = &sound;
         want.callback = [](void* userdata, Uint8* stream, int len) {
-            auto* sm = static_cast<SoundManager*>(userdata);
-            sm->mix_audio(std::span<std::uint8_t>(stream, static_cast<std::size_t>(len)));
+            static_cast<NativeSoundRuntime*>(userdata)->mix(std::span<std::uint8_t>(stream, static_cast<std::size_t>(len)));
         };
         audio_dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
         if (audio_dev != 0) SDL_PauseAudioDevice(audio_dev, 0);
+        // FUN_10030a20 at mission start (0x100097dc); skipped without a CD or a valid track.
+        if (cd.play(music_track)) {
+            SDL_AudioSpec music{}, got{};
+            music.freq = NativeCdAudio::kRate;
+            music.format = AUDIO_S16SYS;
+            music.channels = 2;
+            music.samples = 2048;
+            music.userdata = &cd;
+            music.callback = [](void* userdata, Uint8* stream, int len) {
+                std::vector<std::int16_t> frames(static_cast<std::size_t>(len) / 2);
+                static_cast<NativeCdAudio*>(userdata)->mix(frames);
+                std::memcpy(stream, frames.data(), frames.size() * 2);
+            };
+            music_dev = SDL_OpenAudioDevice(nullptr, 0, &music, &got, 0);
+            if (music_dev != 0) SDL_PauseAudioDevice(music_dev, 0);
+        }
     }
     struct AudioCleanup {
-        SDL_AudioDeviceID dev;
+        bool initialized;
+        SDL_AudioDeviceID devices[2];
         ~AudioCleanup() {
-            if (dev != 0) {
-                SDL_CloseAudioDevice(dev);
-                SDL_QuitSubSystem(SDL_INIT_AUDIO);
-            }
+            for (const auto dev : devices)
+                if (dev != 0) SDL_CloseAudioDevice(dev);
+            if (initialized) SDL_QuitSubSystem(SDL_INIT_AUDIO);
         }
-    } audio_cleanup{audio_dev};
+    } audio_cleanup{audio, {audio_dev, music_dev}};
+    // Without a WAIL32 device DAT_10183a70 stays zero: no samples, and messages use text.
+    if (audio_dev == 0) {
+        auto settings = sound.settings();
+        settings.enabled = false;
+        sound.set_settings(settings);
+    }
 
     const std::string title = "MechWarrior 2 ATI Simulation | " + world_entry.filename + " | " + mek_entry.filename;
     Window window(SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -843,7 +879,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (key == SDLK_END) controls.jet_backward = false;
             }
         }
+        update_listener();
         sim.step(1.0f / 30.0f, controls);
+        cd.update(); // FUN_10030bb0 replays a finished track.
         advance_palette();
         // Type-2 actions and GAMEKEY commands are one-update pulses.
         controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;

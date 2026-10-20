@@ -1,11 +1,12 @@
 #include "mech2/cockpit_messages.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace mech2 {
 namespace {
 
-// DAT_101829b8 {sound, priority, max duplicates, unused}, in table order.
+// DAT_101829b8 {sound, priority, max duplicates, rate}, in table order; every rate is -1.
 constexpr std::int16_t kPriorityRows[][3] = {
     {15, 80, 1}, {14, 80, 1}, {64, 80, 1}, {327, 10, 1}, {136, 80, -1}, {118, 80, -1}, {120, 80, -1},
     {121, 80, -1}, {131, 80, -1}, {135, 80, -1}, {64, 80, -1}, {75, 80, -1}, {16, 80, -1}, {62, 80, -1},
@@ -80,8 +81,29 @@ NativeSoundPriority native_sound_priority(std::int32_t sound) noexcept {
     NativeSoundPriority result;
     if (sound <= 0 || sound >= 0x4b0) return result;
     for (const auto& row : kPriorityRows)
-        if (row[0] == sound) result = {row[1], row[2]};
+        if (row[0] == sound) result = {row[1], row[2], -1, true};
     return result;
+}
+
+const NativeMessageRecord& native_critical_prefix() noexcept {
+    static constexpr NativeMessageRecord record{54, "Critical hit : "};
+    return record;
+}
+
+const std::array<NativeMessageRecord, 39>& native_critical_messages() noexcept {
+    static constexpr std::array<NativeMessageRecord, 39> table{{
+        {20, "weapon destroyed"}, {48, "internal ammo explosion detected"}, {58, "NARC missle probe"},
+        {59, "anti-missle suite"}, {21, "jump-jet exhaust port"}, {22, "heat-sink"}, {23, "life-support"},
+        {24, "engine"}, {25, "gyro"}, {26, "sensors"}, {27, "leg"}, {28, "hip"}, {29, "arm"}, {30, "torso"},
+        {31, "left leg"}, {32, "right leg"}, {33, "left arm"}, {36, "right arm"}, {37, "left torso"},
+        {38, "right torso"}, {39, "center torso"}, {40, "head"}, {41, "LRM"}, {43, "SRM"},
+        {44, "streak SRM"}, {45, "machine gun"}, {46, "gauss rifle"}, {47, "LBX auto cannon"},
+        {49, "Ultra auto cannon"}, {50, "particle cannon"}, {51, "ER large laser"},
+        {52, "ER medium laser"}, {53, "ER small laser"}, {55, "large pulse laser"},
+        {56, "medium pulse laser"}, {57, "small pulse laser"}, {65, "autopilot"}, {60, "ECM suite"},
+        {61, "MASC"},
+    }};
+    return table;
 }
 
 bool NativeMessageQueue::push(std::optional<NativeMessageRecord> first, std::optional<NativeMessageRecord> second,
@@ -152,19 +174,44 @@ bool NativeMessageQueue::push_radio(std::int32_t radio, std::int32_t speaker, st
     return push(who, radios[static_cast<std::size_t>(radio)], now);
 }
 
+bool NativeMessageQueue::push_critical(std::int32_t component, std::int64_t now) {
+    const auto& table = native_critical_messages();
+    if (component < 0 || static_cast<std::size_t>(component) >= table.size()) return false;
+    return push(native_critical_prefix(), table[static_cast<std::size_t>(component)], now);
+}
+
+void NativeMessageQueue::show(const NativeMessage& message, std::int64_t now) {
+    displayed_ = message;
+    displayed_->expires = now + kNativeMessageTicks;
+    history_.push_back(message.text);
+}
+
 bool NativeMessageQueue::start(NativeMessage& message, std::int64_t now) {
+    if (voice_ && voice_->voice_enabled()) {
+        // 0x10030257: +0x14 cleared; a lone second sound is promoted; no sound shows text only
+        // and fails, since DAT_101839d0 stays zero (stock records carry no voice data).
+        message.expires = 0;
+        auto first = message.first_sound, second = message.second_sound;
+        if (first == 0 && second != 0) std::swap(first, second);
+        if (first == 0) {
+            if (!message.text.empty()) show(message, now);
+            return false;
+        }
+        return voice_->start_voice(first, second);
+    }
     // FUN_10030230 without the voice system: FUN_10002c00 shows the text for 0x712 ticks.
     if (message.text.empty()) return false;
     message.expires = now + kNativeMessageTicks;
-    displayed_ = message;
-    history_.push_back(message.text);
+    show(message, now);
     return true;
 }
 
 void NativeMessageQueue::update(std::int64_t now) {
     if (displayed_ && now >= displayed_->expires) displayed_.reset();
     // Confirmed at 100301da..100301e9: JGE skips retirement, not JL.
-    if (queue_.empty() || (queue_.front().expires != 0 && now >= queue_.front().expires)) return;
+    if (queue_.empty()) return;
+    const auto expires = queue_.front().expires;
+    if (expires == 0 ? voice_ && voice_->voice_playing() : now >= expires) return;
     queue_.erase(queue_.begin());
     --occupied_;
     while (!queue_.empty() && !start(queue_.front(), now)) {

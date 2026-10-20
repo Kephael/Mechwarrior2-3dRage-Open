@@ -116,6 +116,10 @@ const std::vector<WeaponDef>& make_flagged_catalog() {
             result[i].held_fire_repeat = true;
         result[21].victim_heat = 3.5f;
         result[20].spawns_projectile = false; // Catalog +0x14 is zero only for the Flamer. // Catalog +0x38 is zero for every other entry.
+        // Catalog +0x24 shot sounds, in catalog order.
+        constexpr std::int32_t sounds[31]{189, 189, 189, 189, 258, 258, 258, 189, 189, 189, 226, 218, 1, 1, 1, 1,
+            187, 187, 187, 187, 227, 227, 199, 228, 243, 277, 234, 278, 189, 1, 189};
+        for (std::size_t i = 0; i < result.size() && i < 31; ++i) result[i].fire_sound = sounds[i];
         return result;
     }();
     return catalog;
