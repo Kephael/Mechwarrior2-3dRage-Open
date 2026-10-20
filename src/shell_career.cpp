@@ -1,6 +1,7 @@
 #include "mech2/shell_career.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <stdexcept>
 
@@ -59,8 +60,8 @@ std::vector<PilotRecord> decode_career(std::span<const std::uint8_t> bytes) {
     for (std::size_t i = 0; i < kCareerPilots; ++i) {
         const auto r = bytes.subspan(i * kPilotRecordSize, kPilotRecordSize);
         auto& p = pilots[i];
-        p.field_00 = s32(r, 0x00);
-        p.field_04 = s32(r, 0x04);
+        p.exists = s32(r, 0x00);
+        p.selected = s32(r, 0x04);
         p.clan = s32(r, 0x08);
         p.mission = s32(r, 0x0c);
         p.rank = s32(r, 0x10);
@@ -80,8 +81,8 @@ std::vector<std::uint8_t> encode_career(std::span<const PilotRecord> pilots) {
     for (std::size_t i = 0; i < std::min(pilots.size(), kCareerPilots); ++i) {
         const auto& p = pilots[i];
         const std::size_t at = i * kPilotRecordSize;
-        put32(out, at + 0x00, p.field_00);
-        put32(out, at + 0x04, p.field_04);
+        put32(out, at + 0x00, p.exists);
+        put32(out, at + 0x04, p.selected);
         put32(out, at + 0x08, p.clan);
         put32(out, at + 0x0c, p.mission);
         put32(out, at + 0x10, p.rank);
@@ -100,6 +101,26 @@ std::vector<PilotRecord> default_career() {
     std::vector<PilotRecord> pilots(kCareerPilots);
     for (std::size_t i = 10; i < kCareerPilots; ++i) pilots[i].clan = 1;
     return pilots;
+}
+
+void native_create_pilot(PilotRecord& pilot, const std::string& name, std::uint32_t random) {
+    pilot.exists = 1;
+    pilot.selected = 1;
+    pilot.mission = 0;
+    pilot.rank = 0;
+    // fild rand(); fdiv 32767.0; fmul 1000.0; fadd 1000.0; __ftol.
+    pilot.honor = static_cast<std::int32_t>(static_cast<double>(random) / 32767.0 * 1000.0 + 1000.0);
+    pilot.kills = pilot.hits = pilot.shots = pilot.field_24 = 0;
+    // FUN_10016ea1 takes at most 14 characters; the record keeps the rest of its bytes.
+    const auto length = std::min<std::size_t>(name.size(), 14);
+    for (std::size_t i = 0; i < length; ++i)
+        pilot.name[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[i])));
+    pilot.name[length] = '\0';
+}
+
+void native_delete_pilot(PilotRecord& pilot) noexcept {
+    pilot.exists = 0;
+    pilot.name[0] = '\0';
 }
 
 std::span<const CampaignMission> shell_campaign(std::int32_t clan) noexcept {

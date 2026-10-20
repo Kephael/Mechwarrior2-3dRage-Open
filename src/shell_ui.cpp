@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -109,6 +111,231 @@ std::optional<ShellAction> ShellMainMenu::click(int mouse_x, int mouse_y) const 
 
 namespace {
 
+// The registry hotspots (0x10076550 Wolf, 0x10077290 Jade Falcon: identical).
+const std::vector<ShellHotspot>& registry_hotspots() {
+    static const std::vector<ShellHotspot> hotspots = [] {
+        std::vector<ShellHotspot> h{{466, 450, 619, 474, 543, 455, "<~NEW ALLEGIANCE"}};
+        const std::array<std::array<int, 4>, 10> rows{{{83, 116, 91, 0}, {117, 151, 125, 0}, {152, 186, 160, 0},
+            {187, 221, 195, 0}, {222, 256, 230, 0}, {257, 291, 265, 0}, {292, 326, 300, 0}, {327, 361, 335, 0},
+            {362, 397, 370, 0}, {398, 432, 406, 0}}};
+        for (const auto& r : rows) h.push_back({32, r[0], 297, r[1], 41, r[2], ""});
+        h.push_back({294, 450, 393, 474, 344, 455, "<~ACCEPT"});
+        h.push_back({20, 450, 221, 474, 121, 455, "<~DELETE MECHWARRIOR"});
+        h.push_back({373, 403, 562, 427, 468, 408, "<~LAUNCH OLD MISSION"});
+        h.push_back({418, 403, 517, 427, 468, 408, "<~PILOT INFO"});
+        return h;
+    }();
+    return hotspots;
+}
+
+std::array<std::uint8_t, 256> identity_remap() noexcept {
+    std::array<std::uint8_t, 256> remap{};
+    for (std::size_t i = 0; i < remap.size(); ++i) remap[i] = static_cast<std::uint8_t>(i);
+    return remap;
+}
+
+} // namespace
+
+ShellRegistry::ShellRegistry(const MPackDatabase& database, std::int32_t mode, std::vector<PilotRecord>& pilots)
+    : pilots_(pilots), mode_(mode), first_(mode == 1 ? 10 : 0), list_font_(parse_vfx_font(database.raw(0x1a))), background_(decode_pcx(database.unpack(mode == 1 ? 0x18 : 0x11))),
+      label_font_(parse_vfx_font(database.raw(0x1c))), name_font_(parse_vfx_font(database.raw(0x1b))),
+      hotspots_(registry_hotspots()) {
+    if (pilots_.size() < first_ + 10) throw std::runtime_error("career has fewer than 20 pilots");
+    enabled_.fill(true);
+    // FUN_10017eb7: the first selected live pilot is current; other selections clear.
+    for (std::size_t i = first_; i < first_ + 10; ++i) {
+        auto& p = pilots_[i];
+        if (current_ || p.selected == 0) { if (current_) p.selected = 0; continue; }
+        if (p.exists == 1) current_ = &p;
+        else p.selected = 0;
+    }
+    if (!current_) for (const int h : {11, 12, 13, 14}) enabled_[static_cast<std::size_t>(h)] = false;
+    else {
+        enabled_[14] = false;
+        if (current_->mission == 0) enabled_[13] = false;
+    }
+}
+
+void ShellRegistry::select(PilotRecord* pilot) {
+    for (std::size_t i = first_; i < first_ + 10; ++i) pilots_[i].selected = 0;
+    pilot->selected = 1;
+    current_ = pilot;
+}
+
+void ShellRegistry::enable_for_current() {
+    mission_list_ = false;
+    enabled_[11] = enabled_[12] = true;
+    enabled_[13] = current_ && current_->mission != 0;
+    enabled_[14] = false;
+}
+
+std::vector<ShellRegistry::PanelItem> ShellRegistry::panel() const {
+    std::vector<PanelItem> items;
+    if (!current_) return items;
+    const auto campaign = shell_campaign(mode_);
+    const auto title = [&](std::int32_t index) -> std::string {
+        return index >= 0 && static_cast<std::size_t>(index) < campaign.size() ? campaign[static_cast<std::size_t>(index)].title : "";
+    };
+    const std::string name(current_->name.data(), strnlen(current_->name.data(), current_->name.size()));
+    // {x, y or 0x80000000 | rows << 4 | offset, font, text}: an encoded y is `rows` of the
+    // previous item's height plus `offset` below the previous y; a missing sprite keeps
+    // the previous height (FUN_1000fe1d).
+    struct Spec { int x; std::uint32_t y; int w; const VfxFont* font; std::string text; int mission; };
+    std::vector<Spec> specs;
+    specs.push_back({468, 92, -1, &name_font_, "~" + name, -1});
+    if (!mission_list_) {
+        specs.push_back({468, 209, -1, &label_font_, "~RANK", -1});
+        specs.push_back({468, 0x80000013u, -1, &name_font_, std::string("~") + shell_rank_name(current_->rank), -1});
+        specs.push_back({468, 0x80000022u, -1, &label_font_, "~HONOR", -1});
+        specs.push_back({468, 0x80000013u, -1, &name_font_, "~" + std::to_string(current_->honor), -1});
+        specs.push_back({468, 0x80000022u, -1, &label_font_, "~MISSION", -1});
+        // FUN_10017e35 reads table[+0x0c] unchecked; past the 16th entry the port shows nothing.
+        specs.push_back({468, 0x80000013u, -1, &name_font_, "~" + title(current_->mission), -1});
+    } else {
+        specs.push_back({468, 200, -1, &label_font_, "~Select Mission", -1});
+        for (int row = 0; row < 16; ++row) // FUN_10017cae: rows below the campaign position.
+            specs.push_back({418, row == 0 ? 0x80000013u : 0x80000012u, 100, &list_font_,
+                row < current_->mission ? "~" + title(row) : std::string(), row});
+    }
+    int previous_y = 0, previous_h = 0;
+    for (const auto& spec : specs) {
+        PanelItem item;
+        item.x = spec.x;
+        item.y = (spec.y & 0x80000000u) ? static_cast<int>((spec.y & 0xff0u) >> 4) * previous_h + static_cast<int>(spec.y & 0xfu) + previous_y
+                                        : static_cast<int>(spec.y);
+        const bool drawn = spec.text.size() > 1;
+        item.w = spec.w >= 0 ? spec.w : drawn ? shell_text_width(*spec.font, spec.text.substr(1)) : 0;
+        item.h = drawn ? static_cast<int>(spec.font->point_height) : previous_h;
+        if (drawn) { item.text = spec.text; item.font = spec.font; }
+        item.mission = spec.mission;
+        previous_y = item.y;
+        previous_h = item.h;
+        items.push_back(std::move(item));
+    }
+    return items;
+}
+
+ShellCanvas ShellRegistry::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    const auto remap = shell_hotspot_remap();
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && !h.label.empty() && h.label.front() == '<')
+            draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label.substr(1), remap);
+    }
+    const auto plain = identity_remap(); // FUN_100175ce passes no remap.
+    for (std::size_t row = 0; row < 10; ++row) {
+        const auto& p = pilots_[first_ + row];
+        const int y = 0x5c + static_cast<int>(row) * 0x23;
+        if (static_cast<int>(row) == editing_) draw_shell_text(canvas, name_font_, 0x2a, y, entry_ + "_", plain);
+        else if (p.exists) draw_shell_text(canvas, name_font_, 0x2a, y, std::string(p.name.data(), strnlen(p.name.data(), p.name.size())), plain);
+    }
+    const auto hovered = shell_hotspot_at(hotspots_, mouse_x, mouse_y);
+    if (hovered >= 0 && enabled_[static_cast<std::size_t>(hovered)]) {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        if (!h.label.empty() && h.label.front() != '<') draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label, remap);
+    }
+    for (const auto& item : panel()) {
+        if (!item.font) continue;
+        // List rows (width 100) are drawn at their centre, x + w / 2 (FUN_10017cae).
+        const int x = item.mission >= 0 ? item.x + item.w / 2 : item.x;
+        draw_shell_text(canvas, *item.font, x, item.y, item.text, plain);
+    }
+    if (confirming_) // The port's stand-in for FUN_10002c19's message box.
+        draw_shell_text(canvas, label_font_, 320, 30, "~TERMINATE MECHWARRIOR? (Y/N)", remap);
+    return canvas;
+}
+
+ShellRegistry::Result ShellRegistry::click(int x, int y, bool double_click) {
+    if (editing() || confirming_) return {};
+    if (mission_list_ && current_) // FUN_10013b5b over the list rows.
+        for (const auto& item : panel())
+            if (item.mission >= 0 && item.mission < current_->mission && x >= item.x && x < item.x + item.w &&
+                y >= item.y && y < item.y + item.h) {
+                chosen_ = shell_campaign(mode_)[static_cast<std::size_t>(item.mission)].world;
+                return {0x410, false};
+            }
+    int hit = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
+    }
+    switch (hit) {
+    case 0: // NEW ALLEGIANCE
+        current_ = nullptr;
+        return {0x40e, false};
+    case 11: // ACCEPT
+        if (current_) return {0x407, true};
+        return {};
+    case 12: // DELETE MECHWARRIOR
+        if (current_) confirming_ = true;
+        return {};
+    case 13: // LAUNCH OLD MISSION: the mission list replaces the pilot panel.
+        enabled_[13] = false;
+        enabled_[14] = true;
+        mission_list_ = true;
+        return {};
+    case 14: // PILOT INFO: back to the panel.
+        if (current_ && current_->mission != 0) enabled_[13] = true;
+        enabled_[14] = false;
+        mission_list_ = false;
+        return {};
+    default:
+        break;
+    }
+    if (hit >= 1 && hit <= 10) {
+        auto& pilot = pilots_[first_ + static_cast<std::size_t>(hit - 1)];
+        if (pilot.exists) {
+            const bool again = current_ == &pilot && double_click;
+            select(&pilot);
+            if (again) return {0x407, true};
+            enable_for_current();
+            return {};
+        }
+        // An empty row: FUN_10016ea1's name entry.
+        for (const int h : {11, 12, 13, 14}) enabled_[static_cast<std::size_t>(h)] = false;
+        current_ = nullptr;
+        mission_list_ = false;
+        editing_ = hit - 1;
+        entry_.clear();
+    }
+    return {};
+}
+
+void ShellRegistry::type(char c) {
+    if (!editing() || entry_.size() >= 14 || static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7e) return;
+    entry_ += c;
+}
+
+void ShellRegistry::backspace() {
+    if (editing() && !entry_.empty()) entry_.pop_back();
+}
+
+void ShellRegistry::finish_entry(std::uint32_t random) {
+    if (!editing()) return;
+    auto& pilot = pilots_[first_ + static_cast<std::size_t>(editing_)];
+    editing_ = -1;
+    if (entry_.empty()) return;
+    for (std::size_t i = first_; i < first_ + 10; ++i) pilots_[i].selected = 0;
+    native_create_pilot(pilot, entry_, random);
+    current_ = &pilot;
+    enabled_[11] = enabled_[12] = true;
+}
+
+void ShellRegistry::answer(bool yes) {
+    if (!confirming_) return;
+    confirming_ = false;
+    if (!yes || !current_) return;
+    native_delete_pilot(*current_);
+    current_ = nullptr;
+    mission_list_ = false;
+    for (const int h : {11, 12, 13, 14}) enabled_[static_cast<std::size_t>(h)] = false;
+}
+
+namespace {
+
 std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("cannot read " + path.string());
@@ -192,8 +419,18 @@ std::vector<std::uint8_t> ShellMovie::take_audio() {
     return out;
 }
 
-ShellRunner::ShellRunner(std::filesystem::path game_directory)
-    : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_) {}
+ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory)
+    : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_),
+      save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
+      random_(static_cast<std::uint32_t>(std::time(nullptr))) {
+    // FUN_10020060: a missing MW2REG.CFG leaves the default career.
+    for (const auto& folder : {save_directory_, directory_}) {
+        std::ifstream in(folder / "MW2REG.CFG", std::ios::binary);
+        if (!in) continue;
+        pilots_ = decode_career(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        break;
+    }
+}
 
 void ShellRunner::post(std::uint32_t message, std::uint32_t wparam) { queue_.emplace_back(message, wparam); }
 
@@ -212,6 +449,14 @@ void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next
 
 void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     movie_.reset();
+    if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
+        registry_.reset();
+        const auto bytes = encode_career(pilots_);
+        std::ofstream out(save_directory_ / "MW2REG.CFG", std::ios::binary);
+        if (!out) throw std::runtime_error("Error Writing Career File");
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        log_.push_back("career saved");
+    }
     screen_ = message;
     stopped_ = false;
     log_.push_back("message " + hex(message) + " (" + hex(wparam) + ")");
@@ -232,6 +477,30 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
         }
         [[fallthrough]];
     default:
+        if (message == 0x410) { // Hand-over (FUN_10021782); the stars are not set up yet.
+            ShellParams params;
+            params.message = static_cast<std::int32_t>(wparam == 0x406 ? 0x409 : wparam);
+            params.mode = mode_;
+            params.flag = flag_;
+            params.pilot = -1;
+            for (std::size_t i = 0; i < pilots_.size(); ++i)
+                if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
+                    params.pilot = static_cast<std::int32_t>(i);
+            set_shell_command_line(params, mission_);
+            const auto bytes = encode_shell_params(params);
+            std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
+            if (!out) throw std::runtime_error("cannot write mw2prm.cfg");
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            launch_ = params;
+            log_.push_back("launch " + mission_ + " (resume " + hex(static_cast<std::uint32_t>(params.message)) + ")");
+            stopped_ = true;
+            break;
+        }
+        if (message == 0x412) { // FUN_10017eb7
+            registry_ = std::make_unique<ShellRegistry>(database_, mode_, pilots_);
+            flag_ = 0;
+            break;
+        }
         stopped_ = true;
         log_.push_back("screen " + hex(message) + " is not ported yet");
         break;
@@ -243,6 +512,18 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         log_.push_back("movie skipped");
         post(movie_->next(), movie_->wparam());
         movie_.reset();
+    } else if (click && registry_) {
+        if (registry_->confirming()) {
+            // Clicks wait for Y/N.
+        } else {
+            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
+            const auto result = registry_->click(mouse_x, mouse_y, double_click);
+            if (result.enter_hall) flag_ = 1;
+            if (result.message && *result.message == 0x410) mission_ = registry_->chosen_mission();
+            if (result.message) post(*result.message, 0x412);
+        }
+        last_click_x_ = mouse_x;
+        last_click_y_ = mouse_y;
     } else if (click && screen_ == 0x40e && !movie_) {
         if (const auto action = menu_.click(mouse_x, mouse_y)) {
             mode_ = action->mode; // *param_2 in FUN_100052a5
@@ -257,8 +538,19 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     }
 }
 
+void ShellRunner::type(char c) {
+    if (!registry_) return;
+    if (registry_->confirming()) {
+        if (c == 'y' || c == 'Y') registry_->answer(true);
+        else if (c == 'n' || c == 'N' || c == '\x1b') registry_->answer(false);
+    } else if (c == '\r') registry_->finish_entry(random_.next());
+    else if (c == '\b') registry_->backspace();
+    else registry_->type(c);
+}
+
 ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     if (movie_) return movie_->canvas();
+    if (registry_) return registry_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

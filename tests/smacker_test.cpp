@@ -147,8 +147,10 @@ int main(int argc, char** argv) {
     std::cout << "[PASS] Shell main menu\n";
 
     // ShellWindowProc: Jade Falcon hall -> 0x415 landing movie -> (key) 0x407 registration
-    // video -> (click) 0x412, not ported yet.
-    ShellRunner shell(directory);
+    // video -> 0x412 registry. Saves go to a scratch directory, never the game's.
+    const auto flow_save = std::filesystem::temp_directory_path() / "mech2-shell-flow";
+    std::filesystem::create_directories(flow_save);
+    ShellRunner shell(directory, flow_save);
     shell.post(0x40e);
     shell.step(0, -1, -1, false);
     check(shell.screen() == 0x40e && !shell.movie(), "the shell starts at the main menu");
@@ -159,7 +161,55 @@ int main(int argc, char** argv) {
     shell.step(0, 100, 300, false, true);
     check(shell.screen() == 0x407 && shell.movie() && shell.movie()->next() == 0x412, "a key skips to ajfrgstr");
     for (int i = 0; i < 200 && shell.movie(); ++i) shell.step(10, -1, -1, false);
-    check(shell.screen() == 0x412 && shell.stopped(), "the registration video ends at 0x412");
+    check(shell.screen() == 0x412 && shell.registry(), "the registration video ends at the registry");
+    std::filesystem::remove_all(flow_save);
     std::cout << "[PASS] Shell message flow\n";
+
+    // The registry (0x412): a new pilot, ACCEPT, and a veteran's LAUNCH OLD MISSION.
+    const auto save = std::filesystem::temp_directory_path() / "mech2-shell-test";
+    std::filesystem::remove_all(save);
+    std::filesystem::create_directories(save);
+    const auto to_registry = [&](ShellRunner& runner) {
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        runner.step(0, 500, 300, true);              // Wolf Clan Hall
+        runner.step(0, -1, -1, false, true);          // skip mwoland
+        for (int i = 0; i < 200 && runner.movie(); ++i) runner.step(10, -1, -1, false);
+        check(runner.screen() == 0x412 && runner.registry(), "the Wolf registry opens");
+    };
+    {
+        ShellRunner runner(directory, save);
+        to_registry(runner);
+        check(!runner.registry()->current() && !runner.registry()->enabled(11), "no pilot: ACCEPT is disabled");
+        runner.step(0, 100, 100, true);               // An empty first row starts name entry.
+        for (const char c : std::string("tester")) runner.type(c);
+        runner.type('\r');
+        auto* pilot = runner.registry()->current();
+        check(pilot && std::string(pilot->name.data()) == "TESTER" && pilot->honor >= 1000 && pilot->honor <= 2000 &&
+            pilot->exists == 1 && pilot->selected == 1, "a new pilot: upper-cased, honor 1000-2000");
+        check(runner.registry()->enabled(11) && !runner.registry()->enabled(13), "ACCEPT on, LAUNCH OLD MISSION off");
+        runner.step(0, 340, 460, true);               // ACCEPT
+        check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT enters the hall with the flag set");
+        const auto saved = decode_career(read(save / "MW2REG.CFG"));
+        check(std::string(saved[0].name.data()) == "TESTER", "leaving the registry writes MW2REG.CFG");
+    }
+    {
+        auto pilots = decode_career(read(save / "MW2REG.CFG"));
+        pilots[0].mission = 9;
+        const auto bytes = encode_career(pilots);
+        std::ofstream(save / "MW2REG.CFG", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        ShellRunner runner(directory, save);
+        to_registry(runner);
+        check(runner.registry()->current() && runner.registry()->enabled(13), "a veteran can LAUNCH OLD MISSION");
+        runner.step(0, 468, 415, true);               // LAUNCH OLD MISSION
+        runner.step(0, 468, 300, true);               // Row 8: Trial 2
+        check(runner.screen() == 0x410 && runner.launch() && runner.mission() == "amy_SCN1" &&
+            runner.launch()->message == 0x412, "Trial 2 hands amy_SCN1 over, resuming at the registry");
+        const auto params = decode_shell_params(read(save / "mw2prm.cfg"));
+        check(shell_command_mission(params) == "amy_SCN1" && params.pilot == 0, "mw2prm.cfg names the mission and pilot");
+    }
+    std::filesystem::remove_all(save);
+    std::cout << "[PASS] Shell registry\n";
     return 0;
 }

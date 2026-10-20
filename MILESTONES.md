@@ -282,8 +282,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   and the Trials / Wolf / Jade Falcon actions (`mech2 shell`).
 - [x] Shell message flow: `ShellWindowProc`'s screen table, the landing, registration and
   ending movies with skip (`FUN_10007c68`/`FUN_10007b9e`), in `ShellRunner` / `mech2 shell`.
-- Not yet: the registry (`0x412`), clan hall, trials setup, briefing, debrief rendering
-  and mech lab screens, and the shell's cursor.
+- [x] Registry (`0x412`): the Sibko roster with name entry, pilot creation (MSVC `rand`
+  honor), selection, deletion, the pilot panel and LAUNCH OLD MISSION; `0x410` writes the
+  hand-over `mw2prm.cfg`.
+- Not yet: the clan hall (`0x407` with the flag set), trials setup (`0x40d`), briefing,
+  debrief rendering, mech lab, the stars a launch sets up, running SimMain from the shell,
+  and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

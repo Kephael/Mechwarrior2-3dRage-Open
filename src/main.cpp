@@ -395,7 +395,8 @@ void usage() {
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
-              << "  mech2 shell <game directory> [--mouse X,Y] [--click] [--key] [--wait MS]... [--screenshot out.ppm]\n"
+              << "  mech2 shell <game directory> [--save DIR] [--mouse X,Y] [--click] [--key] [--type TEXT] [--enter]\n"
+              << "              [--wait MS]... [--screenshot out.ppm] (MW2REG.CFG is read from and written to --save)\n"
               << "  mech2 mpack <file.MW2> [id output] (DATABASE.MW2/ARCH*.MW2: list, or export; PCX as PPM)\n"
               << "  mech2 smk <file.SMK> <frame> <output.ppm> [--wav out.wav]\n"
               << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
@@ -443,7 +444,10 @@ int main(int argc, char** argv) try {
         // MW2SHELL from its main menu (message 0x40e). Headless: a script of
         // "click X,Y", "key" and "wait MS" steps, with a final --screenshot.
         if (argc < 3) throw std::runtime_error("shell needs <game directory>");
-        mech2::ShellRunner shell(argv[2]);
+        std::filesystem::path save_directory;
+        for (int i = 3; i + 1 < argc; ++i)
+            if (std::string_view(argv[i]) == "--save") save_directory = argv[i + 1];
+        mech2::ShellRunner shell(argv[2], save_directory);
         shell.post(0x40e);
         int mouse_x = -1, mouse_y = -1;
         std::optional<std::string> screenshot;
@@ -455,6 +459,9 @@ int main(int argc, char** argv) try {
             else if (opt == "--key") script.push_back("key");
             else if (opt == "--wait" && i + 1 < argc) script.push_back(std::string("wait ") + argv[++i]);
             else if (opt == "--screenshot" && i + 1 < argc) screenshot = argv[++i];
+            else if (opt == "--type" && i + 1 < argc) script.push_back(std::string("type ") + argv[++i]);
+            else if (opt == "--enter") script.push_back("type \r");
+            else if (opt == "--save" && i + 1 < argc) ++i;
             else throw std::runtime_error("unknown shell option: " + std::string(opt));
         }
         const auto flush = [&] { for (const auto& line : shell.take_log()) std::cout << line << '\n'; };
@@ -470,6 +477,10 @@ int main(int argc, char** argv) try {
                     shell.step(0, mouse_x, mouse_y, false);
                 } else if (step == "click") shell.step(0, mouse_x, mouse_y, true);
                 else if (step == "key") shell.step(0, mouse_x, mouse_y, false, true);
+                else if (step.starts_with("type ")) {
+                    for (const char c : step.substr(5)) shell.type(c);
+                    shell.step(0, mouse_x, mouse_y, false);
+                }
                 else for (auto left = static_cast<double>(number(step.substr(5))); left > 0; left -= 10)
                     shell.step(std::min(10.0, left), mouse_x, mouse_y, false);
                 flush();

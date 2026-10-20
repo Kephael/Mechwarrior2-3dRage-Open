@@ -3,11 +3,15 @@
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
+#include "mech2/shell_career.hpp"
+#include "mech2/shell_params.hpp"
 #include "mech2/smacker.hpp"
 
 #include <deque>
 #include <filesystem>
 #include <memory>
+
+#include "mech2/core.hpp"
 
 #include <array>
 #include <cstdint>
@@ -70,6 +74,56 @@ private:
     std::vector<ShellHotspot> hotspots_;
 };
 
+// The clan registry (0x412, FUN_10017eb7 / FUN_10018197): ten pilot rows of the clan's
+// MW2REG.CFG slots (Wolf 0..9, Jade Falcon 10..19), NEW ALLEGIANCE, ACCEPT, DELETE
+// MECHWARRIOR, LAUNCH OLD MISSION and PILOT INFO. Background ID 0x11 (Wolf) or 0x18
+// (Jade Falcon), hotspots 0x10076550 / 0x10077290, names in font ID 0x1b at
+// (42, 0x5c + row * 0x23) (FUN_10017a10).
+class ShellRegistry {
+public:
+    ShellRegistry(const MPackDatabase& database, std::int32_t mode, std::vector<PilotRecord>& pilots);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    struct Result {
+        std::optional<std::uint32_t> message; // Posted with wParam 0x412 as the screen closes.
+        bool enter_hall{};                    // The flag (DAT_1005f770) becomes 1.
+    };
+    // A click (a second click on the selected row counts as FUN_10001170's double click).
+    Result click(int x, int y, bool double_click = false);
+    // LAUNCH OLD MISSION's choice: the campaign world (0x10078bc0[mode][row].world).
+    [[nodiscard]] const std::string& chosen_mission() const noexcept { return chosen_; }
+    // Name entry (FUN_10016ea1): printable characters, Backspace, Enter to finish.
+    void type(char c);
+    void backspace();
+    void finish_entry(std::uint32_t random);
+    [[nodiscard]] bool editing() const noexcept { return editing_ >= 0; }
+    // "Terminate MechWarrior? Yes/No" (FUN_10002c19: 0 is Yes).
+    [[nodiscard]] bool confirming() const noexcept { return confirming_; }
+    void answer(bool yes);
+    [[nodiscard]] PilotRecord* current() noexcept { return current_; }
+    [[nodiscard]] bool enabled(int hotspot) const noexcept { return enabled_[static_cast<std::size_t>(hotspot)]; }
+
+private:
+    void select(PilotRecord* pilot);
+    void enable_for_current();
+    // FUN_1000fe1d's layout of the info (DAT_10086dd0) or mission list (DAT_10086f50).
+    struct PanelItem { int x{}, y{}, w{}, h{}; std::string text; const VfxFont* font{}; int mission{-1}; };
+    [[nodiscard]] std::vector<PanelItem> panel() const;
+    std::vector<PilotRecord>& pilots_;
+    std::int32_t mode_{};
+    std::size_t first_{};
+    VfxFont list_font_;
+    bool mission_list_{};   // DAT_10087298
+    std::string chosen_;
+    PcxImage background_;
+    VfxFont label_font_, name_font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::array<bool, 15> enabled_{};
+    PilotRecord* current_{};
+    int editing_{-1};
+    std::string entry_;
+    bool confirming_{};
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
@@ -102,11 +156,21 @@ private:
 // stop at a "not ported" screen. DAT_1005f76c is the mode, DAT_1005f770 the flag.
 class ShellRunner {
 public:
-    explicit ShellRunner(std::filesystem::path game_directory);
+    // MW2REG.CFG is read from `save_directory` (else the game directory) and written there.
+    explicit ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory = {});
     void post(std::uint32_t message, std::uint32_t wparam = 0);
     // Runs `ms` of time with the mouse at (x, y), clicking first when `click`. A click or
     // `key` ends a movie early (FUN_10007b9e).
     void step(double ms, int mouse_x, int mouse_y, bool click, bool key = false);
+    // Typed text for name entry: printable characters, '\b' and '\r'.
+    void type(char c);
+    [[nodiscard]] const std::vector<PilotRecord>& pilots() const noexcept { return pilots_; }
+    [[nodiscard]] std::uint8_t flag() const noexcept { return flag_; }
+    [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
+    [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
+    // 0x410 (0x1001bea6): the shell hands over to SimMain. FUN_10021782 writes mw2prm.cfg
+    // (resume message = wParam, 0x406 becoming 0x409) and ShellMain returns 0x401.
+    [[nodiscard]] const std::optional<ShellParams>& launch() const noexcept { return launch_; }
     [[nodiscard]] ShellCanvas frame(int mouse_x, int mouse_y) const;
     [[nodiscard]] std::int32_t mode() const noexcept { return mode_; }
     [[nodiscard]] std::uint32_t screen() const noexcept { return screen_; }   // The message that built it.
@@ -123,6 +187,13 @@ private:
     MPackDatabase database_;
     ShellMainMenu menu_;
     std::unique_ptr<ShellMovie> movie_;
+    std::unique_ptr<ShellRegistry> registry_;
+    std::filesystem::path save_directory_;
+    std::vector<PilotRecord> pilots_;
+    LegacyRandom random_;
+    int last_click_x_{-1}, last_click_y_{-1};
+    std::string mission_;                  // DAT_1005f768
+    std::optional<ShellParams> launch_;
     std::deque<std::pair<std::uint32_t, std::uint32_t>> queue_;
     std::uint32_t screen_{};
     std::int32_t mode_{};

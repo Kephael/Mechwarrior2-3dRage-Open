@@ -1327,6 +1327,7 @@ void run_shell(ShellRunner& shell) {
     const ShellMovie* audio_movie = nullptr;
     const bool have_audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
     int mouse_x = -1, mouse_y = -1;
+    SDL_StartTextInput();
     auto last = SDL_GetTicks();
     for (bool running = true; running;) {
         bool click = false, key = false;
@@ -1337,7 +1338,14 @@ void run_shell(ShellRunner& shell) {
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
                 mouse_x = event.button.x; mouse_y = event.button.y; click = true;
             }
-            if (event.type == SDL_KEYDOWN) key = true;
+            if (event.type == SDL_KEYDOWN) {
+                key = true;
+                if (event.key.keysym.sym == SDLK_RETURN) shell.type('\r');
+                else if (event.key.keysym.sym == SDLK_BACKSPACE) shell.type('\b');
+                else if (event.key.keysym.sym == SDLK_ESCAPE) shell.type('\x1b');
+            }
+            if (event.type == SDL_TEXTINPUT)
+                for (const char* c = event.text.text; *c; ++c) shell.type(*c);
         }
         const auto now = SDL_GetTicks();
         shell.step(static_cast<double>(now - last), mouse_x, mouse_y, click, key);

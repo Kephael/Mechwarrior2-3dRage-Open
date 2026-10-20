@@ -150,3 +150,78 @@ Screens move by posting `0x4xx` messages. The message window's handler switches 
 - Movie sound plays through SDL in the window.
 - `mech2 shell <game directory>` runs it. A headless script of `--mouse X,Y`, `--click`,
   `--key` and `--wait MS` steps, with `--screenshot`, prints the message log.
+
+## Registry (`0x412`, `FUN_10017eb7` / `FUN_10018197`)
+
+The clan's Sibko roster. It opens after the registration video.
+
+**Setup (`FUN_10017eb7`).**
+- **Assets.** Background: DATABASE ID `0x11` (Wolf) or `0x18` (Jade Falcon), from
+  `0x10078cc8[mode]`. Hotspots: 15 records at `0x10076550` / `0x10077290` (both clans are
+  identical), from `0x10078cc0[mode]`.
+- **Roster.** Rows 1–10 are the clan's `MW2REG.CFG` slots: Wolf 0–9, Jade Falcon 10–19.
+- **Current pilot.** The first slot with `+0x04` (selected) set and `+0x00` (exists) equal
+  to 1 becomes current (`DAT_10087c48`). Every other selection is cleared.
+- **Names.** Font ID `0x1b`, no remap, at (42, `0x5c` + row × `0x23`) (`FUN_10017a10`).
+- **Disabled buttons.** With no pilot, ACCEPT, DELETE, LAUNCH OLD MISSION and PILOT INFO
+  (`0xb`–`0xe`) are disabled. Otherwise PILOT INFO is, and LAUNCH OLD MISSION too when
+  `+0x0c` is 0. Disabling (`FUN_1000423d`) also removes a hotspot's static label.
+- **Sound.** ID `0x51` loops.
+
+| Hotspot | Rectangle | Does |
+| --- | --- | --- |
+| 0 NEW ALLEGIANCE | (466, 450)–(619, 474) | Back to `0x40e` |
+| 1–10 rows | (32, 83 + …)–(297, …) | Live pilot: select it (`FUN_10017bee` clears the other nine `+0x04`); a double click (`FUN_10001170`) enters the hall. Empty slot: name entry |
+| 11 ACCEPT | (294, 450)–(393, 474) | Flag = 1, `0x407` (the hall) |
+| 12 DELETE MECHWARRIOR | (20, 450)–(221, 474) | After "Terminate MechWarrior? Yes/No", `FUN_10017b5a` |
+| 13 LAUNCH OLD MISSION | (373, 403)–(562, 427) | Shows the mission list |
+| 14 PILOT INFO | (418, 403)–(517, 427) | Back to the pilot panel |
+
+**Name entry and new pilots.**
+- Name entry is `FUN_10016ea1`: at most 14 characters, 300 pixels wide. The name is
+  upper-cased (`FUN_10023796`).
+- A non-empty name creates the pilot: exists and selected 1, campaign and rank 0, and
+  honor `trunc(rand() / 32767.0 * 1000 + 1000)`. `rand` is the MSVC LCG
+  (`FUN_1004a1a3`, seeded from the clock), and constants `0x100750b0`/`b8` are 32767 and
+  1000. The shipped pilots' honors (1073–1901) fit the formula.
+
+**Deletion (`FUN_10017b5a`).** It clears `+0x00` and `strcpy`'s an empty string over the
+name. Only the first byte changes, which is why the shipped `MW2REG.CFG` holds
+"\0EW GUY" and "\0REEBIRTHTOAD".
+
+**Panels (`FUN_1000fe1d` over item tables of `0x2c` bytes).** Each item is `{x, y, w, h,
+…, sprite, make, hit, arg}`. A y of `0x80000000 | rows << 4 | offset` means `rows` ×
+the previous height + `offset` below the previous item. All text is centred on x 468.
+- **Pilot info (`DAT_10086dd0`):**
+  - the name at 92 (font `0x1b`);
+  - "RANK" at 209 (font `0x1c`), with the rank name below;
+  - "HONOR", with `+0x14` below;
+  - "MISSION", with `0x10078bc0[mode][+0x0c].title` below, read unchecked.
+- **Mission list (`DAT_10086f50`):**
+  - the name, then "Select Mission" at 200;
+  - 16 rows (x 418, width 100, font `0x1a`), each drawn only below the pilot's `+0x0c`;
+  - a click on a row (`FUN_10013b5b`) sets the mission to that entry's world and posts
+    `0x410` after `FUN_10019737(world, 1, 0)` and `FUN_10005687(0, 0, name)`, which set
+    up the star.
+
+**Leaving.** Any exit writes `MW2REG.CFG` (`FUN_100201cc`) and posts the message with
+`0x412`.
+
+## Launch (`0x410`, `0x1001bea6`)
+
+With a mission ready (`DAT_10087a48`), `0x410` calls `FUN_10021782(resume, mode, flag,
+mission)` and exits ShellMain with `0x401`. The resume message is the wParam, with `0x406`
+becoming `0x409`. MECH2.EXE then runs SimMain. Back in the shell, `FUN_10021640` posts
+`0x410` again with the stored message, and without a mission ready that re-posts it.
+
+So a mission replayed from the registry (wParam `0x412`) returns to the registry, while
+the hall's `0x406` returns to the `0x409` debrief. Replays never touch the career.
+
+**Port.** `ShellRegistry` and the runner's `0x410`:
+- The runner writes `mw2prm.cfg` (mission, mode, flag, pilot, resume message) to the
+  save directory.
+- The star records that `FUN_10019737`/`FUN_10005687` would set up are not reconstructed.
+- The confirmation is the port's own centred "(Y/N)" line; `FUN_10002c19`'s dialog is not
+  reproduced.
+- `MW2REG.CFG` is read from and written to `mech2 shell --save DIR` (by default the game
+  directory).
