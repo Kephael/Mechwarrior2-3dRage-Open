@@ -368,6 +368,144 @@ std::string hex(std::uint32_t value) {
 
 } // namespace
 
+ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags)
+    : video_(read_file(file)), x_(x), y_(y), flags_(flags) {
+    if (flags_ & 0x80) { // FUN_10008d53: x at the centre, y at the bottom.
+        x_ -= static_cast<int>(video_.width()) / 2;
+        y_ -= static_cast<int>(video_.height());
+    }
+    if (video_.next(frame_)) shown_ = 1;
+    else active_ = false;
+}
+
+void ShellSlot::advance(double ms) {
+    if (!active_ || (flags_ & 1)) return;
+    clock_ += ms;
+    while (active_ && !(flags_ & 1) && clock_ >= video_.frame_ms()) {
+        clock_ -= video_.frame_ms();
+        if (shown_ < video_.frame_count() && video_.next(frame_)) {
+            ++shown_;
+            continue;
+        }
+        if (flags_ & 4) flags_ |= 1;                  // Hold the last frame.
+        else if (flags_ & 8) {                        // Loop: SmackGoto(1).
+            video_.rewind();
+            if (video_.next(frame_)) shown_ = 1;
+        } else active_ = false;                       // 0x40000001: close and erase.
+    }
+}
+
+void ShellSlot::draw(ShellCanvas& canvas) const {
+    if (!active_ || (flags_ & 0x20)) return;
+    const auto w = static_cast<int>(video_.width()), h = static_cast<int>(video_.height());
+    for (int y = 0; y < h; ++y) {
+        const int py = y_ + y;
+        if (py < 0 || py >= ShellCanvas::kHeight) continue;
+        for (int x = 0; x < w; ++x) {
+            const int px = x_ + x;
+            if (px < 0 || px >= ShellCanvas::kWidth) continue;
+            canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] =
+                frame_.pixels[static_cast<std::size_t>(y * w + x)];
+        }
+    }
+}
+
+std::unique_ptr<ShellSlot> ShellHall::open(const std::string& name, int x, int y, std::uint32_t flags) const {
+    const auto path = movie_path(directory_, name);
+    if (path.empty()) return nullptr; // FUN_10009178 returns -1.
+    return std::make_unique<ShellSlot>(path, x, y, flags);
+}
+
+ShellHall::ShellHall(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+    std::uint32_t arrived_from)
+    : directory_(directory), mode_(mode), background_(decode_pcx(database.unpack(mode == 1 ? 0x12 : 0xb))),
+      font_(parse_vfx_font(database.raw(0x1c))) {
+    // 0x10076438 / 0x10077178; FUN_10004730 passes a count of 4, leaving out ~EXIT.
+    if (mode == 1) hotspots_ = {{66, 167, 152, 303, 69, 187, "CADET TRAINING"},
+        {160, 290, 375, 322, 110, 340, "ARCHIVE HOLOPROJECTOR"}, {523, 154, 636, 332, 450, 200, "READY ROOM"},
+        {397, 385, 492, 466, 397, 443, "REGISTER"}};
+    else hotspots_ = {{185, 280, 240, 400, 197, 327, "CADET TRAINING"},
+        {320, 300, 470, 400, 246, 371, "ARCHIVE HOLOPROJECTOR"}, {20, 245, 90, 411, 25, 307, "READY ROOM"},
+        {95, 385, 180, 479, 80, 455, "REGISTER"}};
+    if (mode == 0) {
+        slots_[0] = open("awoball", 0x5b, 0x17c, 10);
+        slots_[1] = open("awoarcht", 0x148, 0x14c, 0x4a);
+        slots_[2] = open("awolite1", 0, 0x118, 0x4a);
+        slots_[3] = open("awolite2", 0x9e, 300, 0x4a);
+        slots_[4] = open("awolite3", 0x244, 0x113, 0x4a);
+    } else {
+        if (arrived_from == 0x414) slots_[2] = open("ajf8orl1", 0, 0, 2);
+        else if (arrived_from == 0x411) slots_[3] = open("ajf8orr1", 0x194, 1, 2);
+        else if (arrived_from == 0x412) {
+            slots_[2] = open("ajf8orl1", 0, 0, 0x42);
+            slots_[3] = open("ajf8orr1", 0x194, 1, 2);
+        }
+        slots_[1] = open("ajfarcht", 0xdc, 0x118, 0x4a);
+        slots_[0] = open("ajfball", 400, 0x180, 0x4a);
+    }
+}
+
+std::optional<std::uint32_t> ShellHall::advance(double ms) {
+    for (auto& slot : slots_)
+        if (slot) {
+            slot->advance(ms);
+            if (!slot->active()) slot.reset();
+        }
+    if (pending_ < 0) return std::nullopt;
+    // FUN_10004aca: waits for slot `pending_` to end.
+    const auto index = static_cast<std::size_t>(pending_);
+    if (index < slots_.size() && slots_[index]) return std::nullopt;
+    if (after_ == 0x404) { // The Jade Falcon doors: the turn clip, then the room.
+        if (pending_ == 2) { slots_[2] = open("ajf8torl", 0, 0, 2); after_ = 0x414; }
+        else { slots_[3] = open("ajf8torr", 0x194, 1, 2); pending_ = 3; after_ = 0x411; }
+        return std::nullopt;
+    }
+    const auto message = after_;
+    pending_ = -1;
+    after_ = 0x404;
+    return message;
+}
+
+std::optional<std::uint32_t> ShellHall::click(int x, int y, std::int32_t campaign_position) {
+    if (pending_ >= 0) return std::nullopt;
+    switch (shell_hotspot_at(hotspots_, x, y)) {
+    case 0: // CADET TRAINING
+        if (mode_ == 0) return 0x414;
+        slots_[0].reset(); // FUN_10008aa0(0)
+        pending_ = 2;
+        return std::nullopt;
+    case 1: // ARCHIVE HOLOPROJECTOR: the holoprojector clip, then 0x40b.
+        after_ = 0x40b;
+        slots_[0].reset();
+        slots_[1] = mode_ == 1 ? open("ajfholop", 0xd1, 0xca, 2) : open("awoholop", 0x14c, 0xe8, 2);
+        pending_ = 1;
+        return std::nullopt;
+    case 2: // READY ROOM
+        if (campaign_position >= 16) return 0x416; // "This pilot has already won the game"
+        if (mode_ == 0) return 0x411;
+        pending_ = 3;
+        return std::nullopt;
+    case 3: // REGISTER
+        return 0x412;
+    default:
+        return std::nullopt;
+    }
+}
+
+ShellCanvas ShellHall::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    for (const auto& slot : slots_)
+        if (slot) slot->draw(canvas);
+    const auto hovered = shell_hotspot_at(hotspots_, mouse_x, mouse_y);
+    if (hovered >= 0 && pending_ < 0) {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label, shell_hotspot_remap());
+    }
+    return canvas;
+}
+
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
     : video_(read_file(file)), next_(next), wparam_(wparam) {
     SmackerFrame frame;
@@ -449,6 +587,7 @@ void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next
 
 void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     movie_.reset();
+    hall_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         const auto bytes = encode_career(pilots_);
@@ -475,7 +614,8 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             play({mode_ == 1 ? "ajfrgstr" : "aworgstr"}, 0x412, 0x407);
             break;
         }
-        [[fallthrough]];
+        hall_ = std::make_unique<ShellHall>(database_, directory_, mode_, wparam); // FUN_10004730
+        break;
     default:
         if (message == 0x410) { // Hand-over (FUN_10021782); the stars are not set up yet.
             ShellParams params;
@@ -524,6 +664,19 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (hall_) {
+        if (click) {
+            std::int32_t position = 0;
+            for (std::size_t i = 0; i < pilots_.size(); ++i)
+                if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
+                    position = pilots_[i].mission;
+            if (const auto message = hall_->click(mouse_x, mouse_y, position)) {
+                if (*message == 0x412) { // FUN_10004aca: REGISTER replays the registration video.
+                    flag_ = 0;
+                    post(0x407, 0x407);
+                } else post(*message, 0x407);
+            }
+        }
     } else if (click && screen_ == 0x40e && !movie_) {
         if (const auto action = menu_.click(mouse_x, mouse_y)) {
             mode_ = action->mode; // *param_2 in FUN_100052a5
@@ -531,6 +684,8 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
     }
     if (movie_ && movie_->advance(ms)) post(movie_->next(), movie_->wparam());
+    if (hall_)
+        if (const auto message = hall_->advance(ms)) post(*message, 0x407);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -551,6 +706,7 @@ void ShellRunner::type(char c) {
 ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     if (movie_) return movie_->canvas();
     if (registry_) return registry_->render(mouse_x, mouse_y);
+    if (hall_) return hall_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

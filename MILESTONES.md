@@ -285,7 +285,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Registry (`0x412`): the Sibko roster with name entry, pilot creation (MSVC `rand`
   honor), selection, deletion, the pilot panel and LAUNCH OLD MISSION; `0x410` writes the
   hand-over `mw2prm.cfg`.
-- Not yet: the clan hall (`0x407` with the flag set), trials setup (`0x40d`), briefing,
+- [x] Clan halls (`0x407`): backgrounds, the animated Smacker slots (loop/hold/close
+  flags from `FUN_1000832b`), hover hotspots, the holoprojector and Jade Falcon door
+  clips, and the routes to training, archive, ready room and registry.
+- Not yet: the ready room / trials setup (`0x411`/`0x40d`), training (`0x414`), archive
+  (`0x40b`),
   debrief rendering, mech lab, the stars a launch sets up, running SimMain from the shell,
   and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.

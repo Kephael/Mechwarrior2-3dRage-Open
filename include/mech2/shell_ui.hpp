@@ -124,6 +124,53 @@ private:
     bool confirming_{};
 };
 
+// One of the shell's 32 Smacker slots (0x10079a90, stride 0x4c; FUN_10009178 opens,
+// FUN_1000832b advances and draws). Flags: 0x1 stopped, 0x2 decode into the screen,
+// 0x4 hold the last frame, 0x8 loop to frame 1 (with neither, the slot closes when it
+// ends), 0x20 hidden, 0x80 anchor x at the centre and y at the bottom. Frames follow the
+// file's rate (SmackWait). The port draws a slot's indices over the screen.
+class ShellSlot {
+public:
+    ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags);
+    void advance(double ms);
+    void draw(ShellCanvas& canvas) const;
+    [[nodiscard]] bool active() const noexcept { return active_; }   // FUN_10008821
+private:
+    SmackerVideo video_;
+    SmackerFrame frame_;
+    int x_{}, y_{};
+    std::uint32_t flags_{};
+    std::uint32_t shown_{};
+    double clock_{};
+    bool active_{true};
+};
+
+// The clan hall (0x407 with the flag set, FUN_10004730 / FUN_10004aca). Background ID
+// 0xb (Wolf) or 0x12 (Jade Falcon) from 0x10078c98, the first four hotspots of
+// 0x10076438 / 0x10077178 (hover labels), and the animated slots.
+class ShellHall {
+public:
+    ShellHall(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+        std::uint32_t arrived_from);
+    // Advances the slots; returns a message to post (with wParam 0x407) when one is due.
+    std::optional<std::uint32_t> advance(double ms);
+    // A click: the message to post at once, if any (0x412 is reached through the
+    // registration video, which the caller plays).
+    std::optional<std::uint32_t> click(int x, int y, std::int32_t campaign_position);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+
+private:
+    std::unique_ptr<ShellSlot> open(const std::string& name, int x, int y, std::uint32_t flags) const;
+    std::filesystem::path directory_;
+    std::int32_t mode_{};
+    PcxImage background_;
+    VfxFont font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::array<std::unique_ptr<ShellSlot>, 5> slots_;
+    int pending_{-1};             // DAT_100792d4: a slot whose end is awaited, or 2/3 for a door.
+    std::uint32_t after_{0x404};  // DAT_100792d8: the message once it ends.
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
@@ -188,6 +235,7 @@ private:
     ShellMainMenu menu_;
     std::unique_ptr<ShellMovie> movie_;
     std::unique_ptr<ShellRegistry> registry_;
+    std::unique_ptr<ShellHall> hall_;
     std::filesystem::path save_directory_;
     std::vector<PilotRecord> pilots_;
     LegacyRandom random_;

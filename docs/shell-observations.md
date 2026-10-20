@@ -225,3 +225,69 @@ the hall's `0x406` returns to the `0x409` debrief. Replays never touch the caree
   reproduced.
 - `MW2REG.CFG` is read from and written to `mech2 shell --save DIR` (by default the game
   directory).
+
+## Smacker slots (`FUN_10009178`, `FUN_1000832b`)
+
+There are 32 slots at `0x10079a90`, each `0x4c` bytes. `FUN_10009178(slot, name, x, y,
+flags, rate)` opens `smk\<name>.smk` (`FUN_10008d53`) and ORs the flags with
+`0x80000100` (open, dirty). `FUN_100092fa` takes a free slot. `SMACKW32.DLL` is imported
+by ordinal; its export table gives the names:
+
+| Ordinal | Name |
+| --- | --- |
+| 14 | `SmackClose` |
+| 17 | `SmackDoFrame` |
+| 19 | `SmackGetTrackData` |
+| 20 | `SmackGoto` |
+| 21 | `SmackNextFrame` |
+| 22 | `SmackOpen` |
+| 25 | `SmackSoundInTrack` |
+| 28 | `SmackToBuffer` |
+| 32 | `SmackWait` |
+
+`FUN_1000832b` runs every tick. A slot advances when `SmackWait` allows, that is at the
+file's frame rate. Flag bits:
+
+| Flag | Meaning |
+| --- | --- |
+| `0x1` | Stopped |
+| `0x2` | Decode into the screen buffer (otherwise into the slot's own buffer, then blit) |
+| `0x4` | Hold the last frame |
+| `0x8` | Loop: `SmackGoto(1)` |
+| neither `0x4` nor `0x8` | The slot closes and is erased (`0x40000001`) at the end |
+| `0x20` | Hidden |
+| `0x40` | Opens with `SmackOpen` flag `0x20` |
+| `0x80` | Anchor: x at the centre, y at the bottom |
+| `0x1000` | Full screen, owning the palette |
+
+`FUN_10008821(slot)` tells whether a slot is still open.
+
+**Full-screen movies.** `SmackToBuffer` writes at the slot's (x, y) with no doubling. While
+one plays (`DAT_10087a54`), the window repaints the 320 x 200 rectangle through
+`FUN_1001e9e8`, a display-driver blit (`DAT_100899f4 + 0x20`) whose scaling is not traced.
+
+## Clan hall (`0x407` with the flag set, `FUN_10004730` / `FUN_10004aca`)
+
+The hall builds four of the five hotspots: `~EXIT` is left out, as on the main menu. The
+labels are hover-only and left-aligned.
+
+| Clan | Background | Hotspots | Slots (name, x, y, flags) |
+| --- | --- | --- | --- |
+| Wolf | ID `0xb` | `0x10076438` | `awoball` (0x5b, 0x17c, 10), `awoarcht` (0x148, 0x14c, 0x4a), `awolite1/2/3` (0/0x9e/0x244, 0x118/300/0x113, 0x4a); sound ID `0x4f` |
+| Jade Falcon | ID `0x12` | `0x10077178` | `ajfarcht` (0xdc, 0x118, 0x4a), `ajfball` (400, 0x180, 0x4a); arriving from 0x414 `ajf8orl1` (0, 0, 2), from 0x411 `ajf8orr1` (0x194, 1, 2), from 0x412 both |
+
+Arriving from the registry with a new pilot plays sound ID `0x69`: at once for Wolf, after
+the doors for Jade Falcon.
+
+| Hotspot | Wolf | Jade Falcon |
+| --- | --- | --- |
+| CADET TRAINING | `0x414` | Waits for slot 2, plays `ajf8torl`, then `0x414` |
+| ARCHIVE HOLOPROJECTOR | `awoholop` (0x14c, 0xe8, 2) in slot 1, then `0x40b` | `ajfholop` (0xd1, 0xca, 2), then `0x40b` |
+| READY ROOM | `0x411` | Waits for slot 3, plays `ajf8torr`, then `0x411` |
+| REGISTER | The registration video, then `0x412` | Same |
+
+READY ROOM with the campaign position at 16 or more shows "This pilot has already won
+the game" and posts `0x416` (the ending). Messages leave the hall with wParam `0x407`.
+
+**Port.** `ShellSlot` and `ShellHall`. The hall's sounds are not played. Slots draw their
+frames' indices over the background palette.

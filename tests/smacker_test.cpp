@@ -209,7 +209,47 @@ int main(int argc, char** argv) {
         const auto params = decode_shell_params(read(save / "mw2prm.cfg"));
         check(shell_command_mission(params) == "amy_SCN1" && params.pilot == 0, "mw2prm.cfg names the mission and pilot");
     }
+    // The hall (0x407, flag set): Wolf's READY ROOM posts 0x411 at once; Jade Falcon's
+    // plays its doors first; the holoprojector clip ends in 0x40b.
+    const auto run_until = [&](ShellRunner& runner, std::uint32_t screen) {
+        for (int i = 0; i < 3000 && runner.screen() != screen; ++i) runner.step(10, -1, -1, false);
+        return runner.screen() == screen;
+    };
+    const auto to_hall = [&](ShellRunner& runner, int hall_x) {
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        runner.step(0, hall_x, 300, true);
+        runner.step(0, -1, -1, false, true);
+        check(run_until(runner, 0x412), "the registry opens");
+        if (!runner.registry()->current()) {
+            runner.step(0, 100, 100, true);
+            for (const char c : std::string("hall")) runner.type(c);
+            runner.type('\r');
+        }
+        runner.step(0, 340, 460, true);              // ACCEPT
+        check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT opens the hall");
+    };
+    {
+        ShellRunner runner(directory, save);
+        to_hall(runner, 500);
+        runner.step(0, 50, 300, true);                // Wolf READY ROOM
+        check(run_until(runner, 0x411), "Wolf READY ROOM posts 0x411");
+    }
+    {
+        ShellRunner runner(directory, save);
+        to_hall(runner, 500);
+        runner.step(0, 400, 350, true);               // ARCHIVE HOLOPROJECTOR
+        check(runner.screen() == 0x407, "the holoprojector clip plays in the hall first");
+        check(run_until(runner, 0x40b), "the holoprojector clip ends in 0x40b");
+    }
+    {
+        ShellRunner runner(directory, save);
+        to_hall(runner, 100);
+        runner.step(0, 560, 250, true);               // Jade Falcon READY ROOM
+        check(runner.screen() == 0x407, "the Jade Falcon doors play first");
+        check(run_until(runner, 0x411), "then the ready room");
+    }
     std::filesystem::remove_all(save);
-    std::cout << "[PASS] Shell registry\n";
+    std::cout << "[PASS] Shell registry and halls\n";
     return 0;
 }
