@@ -131,6 +131,8 @@ public:
     NativeHudState& native_hud() noexcept { return native_hud_; }
     const NativeHudState& native_hud() const noexcept { return native_hud_; }
     [[nodiscard]] NativeHudInput native_hud_input() const;
+    // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
+    NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
     [[nodiscard]] std::uint32_t simulation_ticks() const noexcept { return simulation_ticks_; }
     [[nodiscard]] std::int32_t last_elapsed_ticks() const noexcept { return last_elapsed_ticks_; }
@@ -317,6 +319,8 @@ private:
     std::vector<std::vector<bool>> npc_slot_locked_;
     NativeAiWorld native_ai_;
     NativeOrderSystem native_orders_;
+    // HUD {name, designation contents} per mover, nav and object index (FUN_10021110).
+    std::vector<std::array<std::string, 2>> hud_mover_text_, hud_nav_text_, hud_object_text_;
     std::vector<std::int32_t> unit_mover_;   // AI unit index -> mover ID.
     std::vector<std::int32_t> mover_unit_;   // Mover ID -> AI unit index, -1 otherwise.
     std::vector<std::vector<std::uint32_t>> npc_shot_target_; // Native +0xdc copied when a slot arms.

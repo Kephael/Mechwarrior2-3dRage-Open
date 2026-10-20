@@ -661,9 +661,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         materials.light_color_enabled = light.enabled;
         materials.light_color = {light.r, light.g, light.b};
     };
-    // Instrument 0 damage (DAT_101124c0 +6) is not yet modeled; it blocks night vision.
-    constexpr bool instrument0_damaged = false;
     auto advance_palette = [&]() {
+        // Instrument 0 damage (DAT_101124c0 +6 > 0) blocks and cancels night vision.
+        const bool instrument0_damaged = sim.native_hud().instrument_damage[kInstrumentPanel] > 0;
         int toggles = sim.take_night_vision_toggles();
         if (planet.day_period_seconds <= 0 || !mission_palette) return;
         for (; toggles > 0; --toggles)
@@ -677,6 +677,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
     CockpitRenderOptions render_options;
     render_options.hud_state = &sim.native_hud();
+    render_options.hud_random = &sim.native_random();
     // FUN_10027460: SKYGND.PAR is a loose file keyed by the mission name's first 4 bytes.
     NativeSkyGround sky_ground;
     if (options.game_directory) {

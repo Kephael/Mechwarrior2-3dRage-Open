@@ -83,15 +83,17 @@ Carried forward, not M5 reconstruction gaps:
 - [x] Per-joint TSK:3 gait clocks (`FUN_1000e5b0`) for the player's aim/muzzle joints.
 - [ ] Radar map layout 4 (`FUN_10004280`, `FUN_10026490`), RADAR_MAP_TOGGLE and panel
   open/close interpolation (`FUN_100017e0`, `FUN_10001620`).
-- [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`).
+- [x] Instrument damage levels (`FUN_1001e940`/`FUN_1001e5a0`) with flicker and static
+  (`FUN_10011c80`, `FUN_100215d0`, `FUN_10002240`, MW2PIT `ANM2`). The shipped radar
+  layouts disable the radar's static (animation index -1).
 - [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
   PALG slots 12/16/17, polygon light color). The band is gated off by
   `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is
   reproduced. Night vision is wired as INFRARED → day clock → palette fade and
-  textured-polygon tint. The sound/queue side effects and the real instrument-0
-  damage input remain open.
-- [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings
-  (mech name object `+0xe8`, designation contents).
+  textured-polygon tint. The sound/queue side effects remain open.
+- [x] Mission objectives (instrument 15, `LAB_10017f40`, DISPLAY_OBJECTIVES) and target
+  MFD strings (GPS/NAVP/GT names and designation contents, `FUN_10021110`).
+- [ ] Instrument 16 multiplayer text (`FUN_100181d0`).
 - [x] NPC gait runtimes (`FUN_1000bb10` request, current-gait reverse, gate response)
   and skeletal animation of NPC world joints in `mech2 play`; tasks run head-first
   (`FUN_10008c10`). The mover-task frame position is inferred (see gait observations).

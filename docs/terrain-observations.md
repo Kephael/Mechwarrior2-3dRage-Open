@@ -80,8 +80,8 @@ unshaded. Palette polygons and HUD colors follow the slot-12 palette fade.
 `native_light_color()` reconstruct this. `Simulation::dispatch_command(Infrared)`
 queues a toggle that the play loop applies to its day clock. The fade also sets
 `SceneMaterialContext::light_color`, and the rasterizer's textured path uses that
-color. Instrument damage is an input: the play loop passes `false` until
-instrument damage levels (`FUN_1001e940`) exist. `mech2 play --night-vision`
+color. The damage input is instrument 0's level from
+`NativeHudState::instrument_damage` (incremented by `FUN_1001e940`). `mech2 play --night-vision`
 presses INFRARED before the first tick.
 
 The play loop runs the clock and fade every frame. Textured (RGB555) surfaces

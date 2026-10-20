@@ -408,6 +408,15 @@ void original_amy(const std::filesystem::path& prj) {
         const auto& target = sim.targeting_system().current_target();
         check(target.category == TargetCategory::Mech && sim.npc_mover_id(static_cast<std::size_t>(target.target_id)) == 1,
             "the TargetingSystem mirrors +0xdc");
+        // FUN_10021110 strings: GPS +0x2e -> mech +0xe8 and GPS +0x44 -> mech +0xfe.
+        const auto hud = sim.native_hud_input();
+        check(hud.target_name == "Star1-Mech1" && hud.target_contents == "Nv.Cpt.Franzen",
+            "target MFD name and designation contents come from the GPS record");
+        // LAB_10017f40 rows: the player's MTBL team, visible primary "Destroy First Mech Star".
+        bool primary = false;
+        for (const auto& o : hud.objectives)
+            primary = primary || (o.visible && o.priority == 1 && o.text == "Destroy First Mech Star");
+        check(primary && hud.mission_time_limit == 1500, "objective rows and the 1500 s MTBL limit");
         sim.dispatch_command(CommandId::NextTarget);
         sim.step(1.0f / 30.0f, idle);
         check(player.current == 0x202, "NEXT_TARGET advances to the next mech");
