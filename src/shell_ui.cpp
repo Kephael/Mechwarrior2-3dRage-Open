@@ -245,8 +245,6 @@ ShellCanvas ShellRegistry::render(int mouse_x, int mouse_y) const {
         const int x = item.mission >= 0 ? item.x + item.w / 2 : item.x;
         draw_shell_text(canvas, *item.font, x, item.y, item.text, plain);
     }
-    if (confirming_) // The port's stand-in for FUN_10002c19's message box.
-        draw_shell_text(canvas, label_font_, 320, 30, "~TERMINATE MECHWARRIOR? (Y/N)", remap);
     return canvas;
 }
 
@@ -962,6 +960,235 @@ std::optional<ShellDebriefScreen::Action> ShellDebriefScreen::click(int x, int y
     }
 }
 
+namespace {
+
+std::uint32_t le32(std::span<const std::uint8_t> b, std::size_t at) {
+    if (at + 4 > b.size()) throw std::runtime_error("PE read past the end");
+    return static_cast<std::uint32_t>(b[at]) | static_cast<std::uint32_t>(b[at + 1]) << 8 |
+        static_cast<std::uint32_t>(b[at + 2]) << 16 | static_cast<std::uint32_t>(b[at + 3]) << 24;
+}
+std::uint16_t le16(std::span<const std::uint8_t> b, std::size_t at) {
+    if (at + 2 > b.size()) throw std::runtime_error("PE read past the end");
+    return static_cast<std::uint16_t>(b[at] | b[at + 1] << 8);
+}
+
+// The first language of resource (type, id) in a PE32 image, or empty.
+std::span<const std::uint8_t> pe_resource(std::span<const std::uint8_t> pe, std::uint16_t type, std::uint16_t id) {
+    if (pe.size() < 0x40) return {};
+    const auto nt = le32(pe, 0x3c);
+    if (le32(pe, nt) != 0x4550) return {};
+    const auto sections = le16(pe, nt + 6);
+    const auto optional_size = le16(pe, nt + 0x14);
+    const auto optional = nt + 0x18;
+    const auto resource_rva = le32(pe, optional + 0x70); // Data directory 2 (PE32).
+    const auto to_offset = [&](std::uint32_t rva) -> std::optional<std::size_t> {
+        for (std::size_t i = 0; i < sections; ++i) {
+            const auto at = optional + optional_size + i * 40;
+            const auto va = le32(pe, at + 12), size = std::max(le32(pe, at + 8), le32(pe, at + 16));
+            if (rva >= va && rva < va + size) return le32(pe, at + 20) + (rva - va);
+        }
+        return std::nullopt;
+    };
+    const auto base = to_offset(resource_rva);
+    if (!base) return {};
+    // Each level: named entries, then ID entries; the high bit marks a subdirectory.
+    const auto find = [&](std::size_t directory, std::optional<std::uint16_t> wanted) -> std::optional<std::uint32_t> {
+        const auto count = static_cast<std::size_t>(le16(pe, directory + 12)) + le16(pe, directory + 14);
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto entry = directory + 16 + i * 8;
+            const auto name = le32(pe, entry);
+            if (!wanted || (!(name & 0x80000000u) && name == *wanted)) return le32(pe, entry + 4);
+        }
+        return std::nullopt;
+    };
+    auto level = find(*base, type);
+    if (!level || !(*level & 0x80000000u)) return {};
+    level = find(*base + (*level & 0x7fffffffu), id);
+    if (!level || !(*level & 0x80000000u)) return {};
+    level = find(*base + (*level & 0x7fffffffu), std::nullopt);
+    if (!level || (*level & 0x80000000u)) return {};
+    const auto data = *base + *level;
+    const auto offset = to_offset(le32(pe, data));
+    const auto size = le32(pe, data + 4);
+    if (!offset || *offset + size > pe.size()) return {};
+    return pe.subspan(*offset, size);
+}
+
+// Windows 95's 3D colours, as the shell's palette best shows them.
+std::uint8_t nearest(const Palette& palette, int r, int g, int b) {
+    int best = 0, best_distance = 1 << 30;
+    for (int i = 0; i < 256; ++i) {
+        const auto& c = palette.colors[static_cast<std::size_t>(i)];
+        const int dr = c.r - r, dg = c.g - g, db = c.b - b;
+        const int distance = dr * dr + dg * dg + db * db;
+        if (distance < best_distance) { best = i; best_distance = distance; }
+    }
+    return static_cast<std::uint8_t>(best);
+}
+
+void fill(ShellCanvas& canvas, int x, int y, int w, int h, std::uint8_t colour) {
+    for (int py = std::max(y, 0); py < std::min(y + h, ShellCanvas::kHeight); ++py)
+        for (int px = std::max(x, 0); px < std::min(x + w, ShellCanvas::kWidth); ++px)
+            canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] = colour;
+}
+
+// A raised edge: top/left `light`, bottom/right `dark`.
+void edge(ShellCanvas& canvas, int x, int y, int w, int h, std::uint8_t light, std::uint8_t dark) {
+    fill(canvas, x, y, w, 1, light);
+    fill(canvas, x, y, 1, h, light);
+    fill(canvas, x, y + h - 1, w, 1, dark);
+    fill(canvas, x + w - 1, y, 1, h, dark);
+}
+
+// MS Sans Serif 8's dialog base units (6 x 13): MapDialogRect.
+int dialog_x(int units) { return (units * 6 + 2) / 4; }
+int dialog_y(int units) { return (units * 13 + 4) / 8; }
+
+} // namespace
+
+ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll)
+    : font_(font) {
+    // FUN_10002c19: up to '#', lines split at '|'.
+    std::size_t at = 0;
+    std::vector<std::string> lines;
+    while (at < text.size() && text[at] != '#') {
+        std::string line;
+        while (at < text.size() && text[at] != '|' && text[at] != '#') line += text[at++];
+        if (at < text.size() && text[at] == '|') ++at;
+        lines.push_back(line);
+    }
+    if (lines.size() == 1) lines_[1] = lines[0];
+    else for (std::size_t i = 0; i < std::min<std::size_t>(lines.size(), 3); ++i) lines_[i] = lines[i];
+    // The buttons after '#' are only counted.
+    int buttons = 0;
+    while (at < text.size()) {
+        do ++at; while (at < text.size() && text[at] != '|');
+        ++buttons;
+    }
+    yes_no_ = buttons == 2;
+    // The DIALOG templates 0x80 and 0x81 (MS Sans Serif 8 and 9; both drawn here with 8's
+    // base units).
+    const std::array<int, 4> box = yes_no_ ? std::array{125, 90, 172, 85} : std::array{125, 90, 171, 84};
+    const auto rect = [](const std::array<int, 4>& r) { return Rect{dialog_x(r[0]), dialog_y(r[1]), dialog_x(r[2]), dialog_y(r[3])}; };
+    const auto client = rect(box);
+    // DS_MODALFRAME's 3-pixel frame and the 18-pixel caption around the client area.
+    window_ = {client.x, client.y, client.w + 6, client.h + 6 + 18};
+    client_ = {window_.x + 3, window_.y + 3 + 18, client.w, client.h};
+    const auto place = [&](const std::array<int, 4>& r, std::string label, int id) {
+        auto c = rect(r);
+        c.x += client_.x;
+        c.y += client_.y;
+        controls_.push_back({c, std::move(label), id});
+    };
+    if (yes_no_) {
+        place({26, 59, 50, 14}, "&Yes", 6);
+        place({94, 59, 50, 14}, "&No", 7);
+        place({62, 15, 103, 9}, lines_[0], 1005);
+        place({62, 26, 103, 7}, lines_[1], 1006);
+        place({62, 37, 103, 10}, lines_[2], 1007);
+        icon_rect_ = rect({27, 20, 18, 20});
+    } else {
+        place({60, 57, 50, 14}, "OK", 1);
+        place({59, 14, 112, 9}, lines_[0], 1005);
+        place({59, 25, 112, 9}, lines_[1], 1006);
+        place({59, 37, 112, 9}, lines_[2], 1007);
+        icon_rect_ = rect({25, 19, 18, 20});
+    }
+    icon_rect_.x += client_.x;
+    icon_rect_.y += client_.y;
+    // Icon 103: RT_GROUP_ICON 103 names an RT_ICON, a 32 x 32 4-bit DIB with its AND mask.
+    const auto group = pe_resource(shell_dll, 14, 103);
+    if (group.size() >= 6 + 14) {
+        const auto image = pe_resource(shell_dll, 3, le16(group, 6 + 12));
+        if (image.size() >= 40 && le32(image, 0) == 40 && le32(image, 4) == 32 && le16(image, 14) == 4) {
+            const std::size_t colours = 40, pixels = colours + 16 * 4, mask = pixels + 32 * 16;
+            if (image.size() >= mask + 32 * 4) {
+                icon_.resize(32 * 32);
+                icon_mask_.resize(32 * 32);
+                for (std::size_t y = 0; y < 32; ++y)
+                    for (std::size_t x = 0; x < 32; ++x) {
+                        const std::size_t row = 31 - y; // Bottom-up.
+                        const auto byte = image[pixels + row * 16 + x / 2];
+                        const auto index = static_cast<std::size_t>(x % 2 ? byte & 0xf : byte >> 4);
+                        const auto quad = colours + index * 4; // B, G, R, 0
+                        icon_[y * 32 + x] = {image[quad + 2], image[quad + 1], image[quad]};
+                        icon_mask_[y * 32 + x] = (image[mask + row * 4 + x / 8] >> (7 - x % 8)) & 1;
+                    }
+            }
+        }
+    }
+}
+
+std::optional<int> ShellMessageBox::click(int x, int y) const {
+    for (const auto& c : controls_) {
+        if (c.id >= 1000 || x < c.rect.x || y < c.rect.y || x >= c.rect.x + c.rect.w || y >= c.rect.y + c.rect.h) continue;
+        return c.id == 7 ? 1 : 0; // FUN_10002d8e: IDOK and IDYES end with 0, IDNO with 1.
+    }
+    return std::nullopt;
+}
+
+std::optional<int> ShellMessageBox::key(char c) const {
+    if (c == '\r' || c == ' ') return 0; // The default button (BS_DEFPUSHBUTTON), which has the focus.
+    if (yes_no_ && (c == 'y' || c == 'Y')) return 0;
+    if (yes_no_ && (c == 'n' || c == 'N')) return 1;
+    return std::nullopt; // Escape sends IDCANCEL, which FUN_10002d8e ignores.
+}
+
+void ShellMessageBox::draw(ShellCanvas& canvas) const {
+    const auto& palette = canvas.palette;
+    const auto face = nearest(palette, 192, 192, 192), white = nearest(palette, 255, 255, 255),
+               shadow = nearest(palette, 128, 128, 128), black = nearest(palette, 0, 0, 0),
+               caption = nearest(palette, 0, 0, 128);
+    // The frame: light grey / black outside, white / dark grey inside, then the face.
+    edge(canvas, window_.x, window_.y, window_.w, window_.h, face, black);
+    edge(canvas, window_.x + 1, window_.y + 1, window_.w - 2, window_.h - 2, white, shadow);
+    fill(canvas, window_.x + 2, window_.y + 2, window_.w - 4, window_.h - 4, face);
+    fill(canvas, window_.x + 3, window_.y + 3, window_.w - 6, 17, caption);
+    std::array<std::uint8_t, 256> ink{};
+    ink.fill(0xff);
+    ink[1] = white;
+    draw_shell_text(canvas, font_, window_.x + 6, window_.y + 3 + (17 - static_cast<int>(font_.point_height)) / 2,
+        "MECHWARRIOR 2", ink);
+    ink[1] = black;
+    for (const auto& c : controls_) {
+        if (c.id >= 1000) { // SS_LEFT statics.
+            draw_shell_text(canvas, font_, c.rect.x, c.rect.y, c.text, ink);
+            continue;
+        }
+        const auto& r = c.rect;
+        const bool primary = c.id != 7;    // BS_DEFPUSHBUTTON: a black outline.
+        int x = r.x, y = r.y, w = r.w, h = r.h;
+        if (primary) {
+            edge(canvas, x, y, w, h, black, black);
+            ++x; ++y; w -= 2; h -= 2;
+        }
+        edge(canvas, x, y, w, h, white, black);
+        fill(canvas, x + w - 2, y + 1, 1, h - 2, shadow);
+        fill(canvas, x + 1, y + h - 2, w - 2, 1, shadow);
+        std::string label;
+        int underline = -1;
+        for (const char ch : c.text) {
+            if (ch == '&') { underline = static_cast<int>(label.size()); continue; }
+            label += ch;
+        }
+        const int text_w = shell_text_width(font_, label);
+        const int tx = r.x + (r.w - text_w) / 2, ty = r.y + (r.h - static_cast<int>(font_.point_height)) / 2;
+        draw_shell_text(canvas, font_, tx, ty, label, ink);
+        if (underline >= 0) {
+            const int ux = tx + shell_text_width(font_, label.substr(0, static_cast<std::size_t>(underline)));
+            fill(canvas, ux, ty + static_cast<int>(font_.point_height), shell_text_width(font_, label.substr(static_cast<std::size_t>(underline), 1)), 1, black);
+        }
+    }
+    if (!icon_.empty()) // SS_ICON draws the icon at its size, from the control's corner.
+        for (int y = 0; y < 32; ++y)
+            for (int x = 0; x < 32; ++x) {
+                const auto i = static_cast<std::size_t>(y * 32 + x);
+                if (icon_mask_[i]) continue;
+                const auto c = icon_[i];
+                fill(canvas, icon_rect_.x + x, icon_rect_.y + y, 1, 1, nearest(palette, c.r, c.g, c.b));
+            }
+}
+
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
     : video_(read_file(file)), next_(next), wparam_(wparam) {
     SmackerFrame frame;
@@ -1048,6 +1275,8 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
     : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_),
       save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
       random_(static_cast<std::uint32_t>(std::time(nullptr))) {
+    for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
+        if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     // FUN_10020060: a missing MW2REG.CFG leaves the default career.
     for (const auto& folder : {save_directory_, directory_}) {
         std::ifstream in(folder / "MW2REG.CFG", std::ios::binary);
@@ -1055,6 +1284,52 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
         pilots_ = decode_career(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
         break;
     }
+}
+
+ShellParams ShellRunner::hand_over(std::int32_t message, const std::string& mission) {
+    // FUN_10021782(message, mode, flag, mission).
+    ShellParams params;
+    params.message = message;
+    params.mode = mode_;
+    params.flag = flag_;
+    params.pilot = -1;
+    for (std::size_t i = 0; i < pilots_.size(); ++i)
+        if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
+            params.pilot = static_cast<std::int32_t>(i);
+    params.stars = stars_.stars;               // FUN_100055d0
+    params.player_star_current = stars_.current == 0 ? 1 : 0;
+    set_shell_command_line(params, mission, briefing_picture_);
+    const auto bytes = encode_shell_params(params);
+    std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
+    if (!out) throw std::runtime_error("cannot write mw2prm.cfg");
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    return params;
+}
+
+void ShellRunner::message_box(const std::string& text, std::function<void(int)> done) {
+    box_ = std::make_unique<ShellMessageBox>(text, parse_vfx_font(database_.raw(0x20)), shell_dll_);
+    box_done_ = std::move(done);
+    notice_ = text;
+    log_.push_back("notice: " + text);
+}
+
+void ShellRunner::close_box(int result) {
+    auto done = std::move(box_done_);
+    box_done_ = {};
+    box_.reset();
+    log_.push_back("notice answered " + std::to_string(result));
+    if (done) done(result);
+}
+
+void ShellRunner::flee() {
+    if (box_ || quit_) return;
+    message_box("Embrace cowardice?#Yes|No", [this](int answer) { // 0x10087fc8
+        if (answer != 0) return;
+        (void)hand_over(0x402, "exittos"); // 0x1001c0df: ShellMain returns 0x402.
+        quit_ = true;
+        stopped_ = true;
+        log_.push_back("quit (exittos)");
+    });
 }
 
 void ShellRunner::resume() {
@@ -1093,7 +1368,6 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     ready_.reset();
     briefing_screen_.reset();
     debrief_screen_.reset();
-    replay_confirming_ = false;
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -1164,24 +1438,9 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
                 std::to_string(result.career_honor));
             break;
         }
-        if (message == 0x410) { // Hand-over (FUN_10021782); the stars are not set up yet.
-            ShellParams params;
-            params.message = static_cast<std::int32_t>(wparam == 0x406 ? 0x409 : wparam);
-            params.mode = mode_;
-            params.flag = flag_;
-            params.pilot = -1;
-            for (std::size_t i = 0; i < pilots_.size(); ++i)
-                if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
-                    params.pilot = static_cast<std::int32_t>(i);
-            params.stars = stars_.stars;               // FUN_100055d0
-            params.player_star_current = stars_.current == 0 ? 1 : 0;
-            set_shell_command_line(params, mission_, briefing_picture_);
-            const auto bytes = encode_shell_params(params);
-            std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
-            if (!out) throw std::runtime_error("cannot write mw2prm.cfg");
-            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-            launch_ = params;
-            log_.push_back("launch " + mission_ + " (resume " + hex(static_cast<std::uint32_t>(params.message)) + ")");
+        if (message == 0x410) { // Hand-over: ShellMain returns 0x401.
+            launch_ = hand_over(static_cast<std::int32_t>(wparam == 0x406 ? 0x409 : wparam), mission_);
+            log_.push_back("launch " + mission_ + " (resume " + hex(static_cast<std::uint32_t>(launch_->message)) + ")");
             stopped_ = true;
             break;
         }
@@ -1232,14 +1491,17 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
 }
 
 void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key) {
+    if (box_) { // DialogBoxParamA is modal: nothing else runs until it ends.
+        if (click)
+            if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
+        return;
+    }
     if (movie_ && (click || key)) {
         log_.push_back("movie skipped");
         post(movie_->next(), movie_->wparam());
         movie_.reset();
     } else if (click && registry_) {
-        if (registry_->confirming()) {
-            // Clicks wait for Y/N.
-        } else {
+        {
             const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
             const auto result = registry_->click(mouse_x, mouse_y, double_click);
             if (result.enter_hall) flag_ = 1;
@@ -1253,11 +1515,15 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
                     (void)stars_.member(0, nullptr, std::string(pilot->name.data(), strnlen(pilot->name.data(), 16)).c_str());
             }
             if (result.message) post(*result.message, 0x412);
+            if (registry_->confirming()) // 0x100183bc
+                message_box("Terminate MechWarrior?#Yes|No", [this](int answer) {
+                    if (registry_) registry_->answer(answer == 0);
+                });
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
     } else if (debrief_screen_) {
-        if (click && !replay_confirming_)
+        if (click)
             if (const auto action = debrief_screen_->click(mouse_x, mouse_y)) {
                 auto* pilot = current_pilot();
                 if (*action == ShellDebriefScreen::Action::Exit) { // FUN_1000f49e
@@ -1271,11 +1537,14 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
                     }
                     post(next, 0x409);
                 } else if (*action == ShellDebriefScreen::Action::Replay) {
-                    if (debrief_success_) { // "Are you Sure?#Yes|No" (0x1007dc70)
-                        replay_confirming_ = true;
-                        notice_ = "Are you Sure?#Yes|No";
-                        log_.push_back("notice: " + notice_);
-                    } else post(0x406, 0x409);
+                    if (debrief_success_) // 0x1007dc70; Yes undoes the mission's career change.
+                        message_box("Are you Sure?#Yes|No", [this](int answer) {
+                            if (answer != 0) return;
+                            if (auto* current = current_pilot(); current && debrief_snapshot_) *current = *debrief_snapshot_;
+                            save_career();
+                            post(0x406, 0x409);
+                        });
+                    else post(0x406, 0x409);
                 } else log_.push_back("the AFTERMATH window (FUN_1002326d) is not ported");
             }
     } else if (briefing_screen_) {
@@ -1288,7 +1557,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             const bool ranked = pilot && pilot->mission >= 0 && static_cast<std::size_t>(pilot->mission) < campaign.size() &&
                 campaign[static_cast<std::size_t>(pilot->mission)].ranked;
             const auto result = ready_->click(mouse_x, mouse_y, ranked);
-            if (!result.notice.empty()) { notice_ = result.notice; log_.push_back("notice: " + result.notice); }
+            if (!result.notice.empty()) message_box(result.notice);
             if (result.mission && pilot) { // FREEBIRTHTOAD: jump, save, load
                 pilot->mission = *result.mission;
                 save_career();
@@ -1305,7 +1574,9 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
                 if (pilots_[i].selected && pilots_[i].exists && static_cast<std::int32_t>(i / 10) == mode_)
                     position = pilots_[i].mission;
             if (const auto message = hall_->click(mouse_x, mouse_y, position)) {
-                if (*message == 0x412) { // FUN_10004aca: REGISTER replays the registration video.
+                if (*message == 0x416) // 0x10004db4, then the ending.
+                    message_box("This pilot has|already won the game.#Finale", [this](int) { post(0x416, 0x407); });
+                else if (*message == 0x412) { // FUN_10004aca: REGISTER replays the registration video.
                     flag_ = 0;
                     post(0x407, 0x407);
                 } else post(*message, 0x407);
@@ -1330,36 +1601,29 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
 }
 
 void ShellRunner::type(char c) {
-    if (debrief_screen_ && replay_confirming_) {
-        if (c == 'y' || c == 'Y') { // Yes: the career goes back to before the mission.
-            replay_confirming_ = false;
-            if (auto* pilot = current_pilot(); pilot && debrief_snapshot_) *pilot = *debrief_snapshot_;
-            save_career();
-            post(0x406, 0x409);
-        } else if (c == 'n' || c == 'N' || c == '\x1b') replay_confirming_ = false;
+    if (box_) {
+        if (const auto result = box_->key(c)) close_box(*result);
         return;
     }
     if (!registry_) return;
-    if (registry_->confirming()) {
-        if (c == 'y' || c == 'Y') registry_->answer(true);
-        else if (c == 'n' || c == 'N' || c == '\x1b') registry_->answer(false);
-    } else if (c == '\r') registry_->finish_entry(random_.next());
+    if (c == '\r') registry_->finish_entry(random_.next());
     else if (c == '\b') registry_->backspace();
     else registry_->type(c);
 }
 
 ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
+    auto canvas = screen_frame(mouse_x, mouse_y);
+    if (box_) box_->draw(canvas);
+    return canvas;
+}
+
+ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (movie_) return movie_->canvas();
     if (registry_) return registry_->render(mouse_x, mouse_y);
     if (hall_) return hall_->render(mouse_x, mouse_y);
     if (ready_) return ready_->render(mouse_x, mouse_y);
     if (briefing_screen_) return briefing_screen_->render(mouse_x, mouse_y);
-    if (debrief_screen_) {
-        auto canvas = debrief_screen_->render(mouse_x, mouse_y);
-        if (replay_confirming_) // The port's stand-in for FUN_10002c19's message box.
-            draw_shell_text(canvas, parse_vfx_font(database_.raw(0x1c)), 320, 10, "~ARE YOU SURE? (Y/N)", shell_hotspot_remap());
-        return canvas;
-    }
+    if (debrief_screen_) return debrief_screen_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

@@ -298,6 +298,8 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   career update and save, the `DBFS`/`DBFF` text with `\Q`/`\H`/`\R` macros and the
   scored table, EXIT to the next mission (or the ending), and REPLAY with its career undo.
   The interactive `mech2 shell` runs MECH2.EXE's shell → SimMain → shell loop.
+- [x] Message boxes (`FUN_10002c19`): the "MECHWARRIOR 2" Yes/No and OK dialogs with icon
+  103, used by DELETE, REPLAY, the Trial notices, the finished campaign and "Flee to Windows".
 - Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
   (`FUN_100190fd`), trials setup (`0x40d`), training
   (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`)

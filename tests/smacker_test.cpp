@@ -196,6 +196,39 @@ int main(int argc, char** argv) {
         const auto saved = decode_career(read(save / "MW2REG.CFG"));
         check(std::string(saved[0].name.data()) == "TESTER", "leaving the registry writes MW2REG.CFG");
     }
+    // FUN_10002c19's message box: dialog 0x80 for two buttons, the line in the middle slot.
+    {
+        ShellRunner runner(directory, save);
+        to_registry(runner);
+        runner.step(0, 121, 460, true);               // DELETE MECHWARRIOR
+        const auto* box = runner.message();
+        check(box && box->yes_no() && box->lines()[1] == "Terminate MechWarrior?" && box->lines()[0].empty(),
+            "DELETE asks through the Yes/No dialog");
+        check(box->window().x == 188 && box->window().y == 146, "the dialog sits at (125, 90) dialog units");
+        runner.step(0, 50, 50, true);                 // Outside the buttons: still modal.
+        check(runner.message() != nullptr, "the box is modal");
+        runner.step(0, 360, 270, true);               // No
+        check(!runner.message() && runner.registry()->current() && runner.registry()->current()->exists,
+            "No keeps the pilot");
+        runner.step(0, 121, 460, true);
+        runner.type('\x1b');                          // IDCANCEL: ignored.
+        check(runner.message() != nullptr, "Escape does not close it");
+        runner.type('y');                             // The &Yes mnemonic
+        check(!runner.message() && !runner.registry()->current(), "Yes deletes");
+        const ShellMessageBox ok("Your 'Mech has been|selected for you.|Prepare for Trial!#Ok",
+            parse_vfx_font(MPackDatabase(read(directory / "DATABASE.MW2")).raw(0x20)));
+        check(!ok.yes_no() && ok.lines()[2] == "Prepare for Trial!" && ok.key('\r') == 0 && !ok.key('y'),
+            "dialog 0x81: three lines and OK");
+        ShellRunner quitting(directory, save);
+        quitting.post(0x40e);
+        quitting.step(0, -1, -1, false);
+        quitting.flee();
+        check(quitting.message() && quitting.message()->lines()[1] == "Embrace cowardice?", "Flee to Windows asks first");
+        quitting.type('\r');
+        const auto params = decode_shell_params(read(save / "mw2prm.cfg"));
+        check(quitting.quit() && params.message == 0x402 && shell_command_mission(params) == "exittos",
+            "Yes writes the exittos hand-over");
+    }
     {
         auto pilots = decode_career(read(save / "MW2REG.CFG"));
         pilots[0].mission = 9;

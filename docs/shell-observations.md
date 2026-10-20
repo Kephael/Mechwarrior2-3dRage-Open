@@ -221,8 +221,8 @@ the hall's `0x406` returns to the `0x409` debrief. Replays never touch the caree
 - The runner writes `mw2prm.cfg` (mission, mode, flag, pilot, resume message) to the
   save directory.
 - The star records that `FUN_10019737`/`FUN_10005687` would set up are not reconstructed.
-- The confirmation is the port's own centred "(Y/N)" line; `FUN_10002c19`'s dialog is not
-  reproduced.
+- DELETE MECHWARRIOR asks "Terminate MechWarrior?#Yes|No" (0x100183bc) through the
+  message box below.
 - `MW2REG.CFG` is read from and written to `mech2 shell --save DIR` (by default the game
   directory).
 
@@ -382,8 +382,7 @@ Messages leave with wParam `0x411`. A slot counts as finished (`FUN_10008821`) o
 closed or stopped; a clip held on its last frame stays drawn.
 
 **Message boxes (`FUN_10002c19`).** `|` separates lines and `#` starts the button labels,
-for example `Embrace cowardice?#Yes|No`. A return of 0 means the first button. The port
-records the text as the runner's `notice()`; it does not draw the box.
+for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_10002c19--fun_10002d8e).
 
 ## Mission briefing (`0x406`, `FUN_10007280` / `FUN_10007681`)
 
@@ -459,4 +458,55 @@ mission ready, 0x410 re-posts it, so a briefing launch comes back to 0x409.
   launches, its window closes. `sim-main` then runs in the same process with the save
   directory's `mw2prm.cfg`, writing `mw2msn.cfg` and `MW2CAR.CFG` there, and a new shell
   resumes from them.
+
+## Message box (`FUN_10002c19` / `FUN_10002d8e`)
+
+**What `FUN_10002c19(text, flag)` does:**
+- Splits the text before `#` at `|` into up to three lines (pointers 0x100542c8/cc/d0,
+  copied to 0x10053888). A single line moves to the middle slot.
+- Counts the items after `#`, but never shows their labels: two items open DIALOG 0x80,
+  any other count DIALOG 0x81. The labels exist only to be counted.
+- Runs it through `DialogBoxParamA(module, id, shell window, FUN_10002d8e)`.
+- The second argument (0 or 1 at the call sites) is not used by the code shown here.
+
+**Dialog procedure (`FUN_10002d8e`):**
+- WM_INITDIALOG sets statics 1005, 1006 and 1007 to the three lines.
+- WM_COMMAND IDOK (1) or IDYES (6) ends the dialog with 0, and IDNO (7) with 1.
+- Anything else, IDCANCEL (Escape) included, is ignored.
+
+**Dialog templates** (resources 0x80 and 0x81, both captioned "MECHWARRIOR 2"). Style
+0x90c000c0 is popup, visible, caption, DS_MODALFRAME and DS_SETFONT, with no system menu.
+Geometry is in dialog units.
+
+| Control | 0x80 (Yes/No) | 0x81 (OK) |
+| --- | --- | --- |
+| Font | MS Sans Serif 8 | MS Sans Serif 9 |
+| Dialog | (125, 90) 172 × 85 | (125, 90) 171 × 84 |
+| Buttons | `&Yes` 6 (default) at (26, 59, 50, 14); `&No` 7 at (94, 59, 50, 14) | `OK` 1 (default) at (60, 57, 50, 14) |
+| Static 1005 | (62, 15, 103, 9) | (59, 14, 112, 9) |
+| Static 1006 | (62, 26, 103, 7) | (59, 25, 112, 9) |
+| Static 1007 | (62, 37, 103, 10) | (59, 37, 112, 9) |
+| Icon 103 (`SS_ICON`) | (27, 20) | (25, 19) |
+
+Group icon 103 names RT_ICON 1, a 32 × 32 4-bit DIB with an AND mask.
+
+**Call sites:**
+- The hall: "This pilot has|already won the game.#Finale", then 0x416.
+- The main menu's EXIT case (unreachable: its hotspot is never built).
+- The registry's delete.
+- The ready room's Trial notices.
+- The debrief's REPLAY.
+- The Clan menu's "Flee to Windows" (command 0x9c43, `0x1001b973`): Yes calls
+  `FUN_10021782(0x402, …, "exittos")` and leaves.
+- The mech lab and cockpit-control errors.
+
+**Port (`ShellMessageBox`, `ShellRunner::message_box`):**
+- Parses the text the same way, places the dialog with MS Sans Serif 8's base units (6 × 13)
+  for both templates, and draws a Windows 95 frame and caption, the buttons with the
+  default outline, and icon 103 from MW2SHELL.DLL.
+- Colours are the shell palette's nearest to the Windows system colours.
+- Text uses the shell's font 0x20, not MS Sans Serif.
+- The box is modal: the screens do not advance while it is open.
+- Enter, space, Y and N answer; Escape does not.
+- The window's close button stands in for "Flee to Windows".
 

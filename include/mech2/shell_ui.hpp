@@ -15,7 +15,9 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -279,6 +281,37 @@ public:
     [[nodiscard]] std::optional<Action> click(int x, int y) const;
 };
 
+// FUN_10002c19's message box: "line|line|line#Button|Button". The text before '#' fills
+// the dialog's three static lines (IDs 1005..1007; a single line goes to the middle one).
+// The button labels are never shown: two of them pick dialog 0x80 ("&Yes", "&No"), any
+// other count dialog 0x81 ("OK"). FUN_10002d8e ends it with 0 for OK or Yes, 1 for No.
+// Both dialogs are "MECHWARRIOR 2" with icon 103, placed at (125, 90) dialog units.
+class ShellMessageBox {
+public:
+    // `shell_dll` is MW2SHELL.DLL's bytes, for the dialog's icon (empty: none drawn).
+    ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll = {});
+    [[nodiscard]] const std::array<std::string, 3>& lines() const noexcept { return lines_; }
+    [[nodiscard]] bool yes_no() const noexcept { return yes_no_; }
+    // A click on a button: its EndDialog value.
+    [[nodiscard]] std::optional<int> click(int x, int y) const;
+    // Enter or space (the default, focused button), and the "&Yes" / "&No" mnemonics.
+    [[nodiscard]] std::optional<int> key(char c) const;
+    void draw(ShellCanvas& canvas) const;
+    struct Rect { int x{}, y{}, w{}, h{}; };
+    [[nodiscard]] Rect window() const noexcept { return window_; }
+
+private:
+    struct Control { Rect rect; std::string text; int id{}; };
+    std::array<std::string, 3> lines_;
+    bool yes_no_{};
+    VfxFont font_;
+    Rect window_, client_;
+    std::vector<Control> controls_;
+    Rect icon_rect_;
+    std::vector<RgbColor> icon_;         // 32 x 32
+    std::vector<bool> icon_mask_;        // AND mask: true is transparent
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
@@ -328,9 +361,14 @@ public:
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
     // (no mission being ready) re-posts that message.
     void resume();
+    // The Clan menu's "Flee to Windows" (0x9c43, 0x1001b973): "Embrace cowardice?" and, on
+    // Yes, the quit hand-over (FUN_10021782 with "exittos" and 0x402).
+    void flee();
+    [[nodiscard]] bool quit() const noexcept { return quit_; }
+    [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
-    // The latest FUN_10002c19 message the screens showed.
+    // The latest FUN_10002c19 message box text.
     [[nodiscard]] const std::string& notice() const noexcept { return notice_; }
     // 0x410 (0x1001bea6): the shell hands over to SimMain. FUN_10021782 writes mw2prm.cfg
     // (resume message = wParam, 0x406 becoming 0x409) and ShellMain returns 0x401.
@@ -357,8 +395,17 @@ private:
     std::unique_ptr<ShellBriefingScreen> briefing_screen_;
     std::unique_ptr<ShellDebriefScreen> debrief_screen_;
     std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
-    bool replay_confirming_{};
     bool debrief_success_{};
+    std::unique_ptr<ShellMessageBox> box_;
+    std::function<void(int)> box_done_;
+    std::vector<std::uint8_t> shell_dll_;
+    bool quit_{};
+    // FUN_10002c19: a modal box; `done` gets its result.
+    void message_box(const std::string& text, std::function<void(int)> done = {});
+    void close_box(int result);
+    // FUN_10021782: writes mw2prm.cfg to the save directory.
+    ShellParams hand_over(std::int32_t message, const std::string& mission);
+    [[nodiscard]] ShellCanvas screen_frame(int mouse_x, int mouse_y) const;
     bool resuming_{};
     std::unique_ptr<Project> project_;
     ShellStars stars_;

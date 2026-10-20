@@ -1333,7 +1333,7 @@ void run_shell(ShellRunner& shell) {
         bool click = false, key = false;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) running = false;
+            if (event.type == SDL_QUIT) shell.flee(); // The Clan menu's "Flee to Windows".
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
                 mouse_x = event.button.x; mouse_y = event.button.y; click = true;
@@ -1351,7 +1351,7 @@ void run_shell(ShellRunner& shell) {
         shell.step(static_cast<double>(now - last), mouse_x, mouse_y, click, key);
         last = now;
         for (const auto& line : shell.take_log()) std::cout << "shell: " << line << '\n';
-        if (shell.launch()) running = false; // ShellMain returns 0x401: SimMain's turn.
+        if (shell.launch() || shell.quit()) running = false; // ShellMain returns 0x401 or 0x402.
         if (have_audio && shell.movie() != audio_movie) {
             if (audio) SDL_CloseAudioDevice(audio);
             audio = 0;
