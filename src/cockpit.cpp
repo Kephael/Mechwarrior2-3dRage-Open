@@ -441,7 +441,8 @@ private:
         const auto range=static_cast<std::int32_t>(v.range);
         const auto ramp=native_map_ramp(static_cast<std::int32_t>(planet_->max_clip_distance),
                                         static_cast<std::int32_t>(planet_->min_clip_distance));
-        // Map mech subtrees take code kind 0x100 (index into DAT_10113e50, alliance FUN_10019400).
+        // FUN_10026160 codes every part of a GPS model 0x100 | subtype with owner +0x14
+        // (DAT_10113e50 index, alliance FUN_10019400); the subtree walk finds that owner.
         struct Mech {std::int32_t alliance;std::uint16_t flags;};
         std::unordered_map<std::int32_t,Mech> mechs;
         if(map){
@@ -471,7 +472,10 @@ private:
                 // Layouts 1/2 keep the main view's LOD, which hides the player's own mech;
                 // the map runs FUN_10026490 in camera mode 6, which keeps it.
                 if(!map&&player_root_>=0&&node->id==player_root_){skip=true;break;}
-                if(map)if(const auto m=mechs.find(node->id);m!=mechs.end()){code=0x100;owner=m->second;break;}
+                if(map)if(const auto m=mechs.find(node->id);m!=mechs.end()){
+                    code=native_mover_part_code(static_cast<std::uint16_t>(object.flags&0xffffu));
+                    owner=m->second;break;
+                }
                 const auto parent=by_id.find(node->parent_id);
                 if(parent==by_id.end()||parent->second==node)break;
                 node=parent->second;

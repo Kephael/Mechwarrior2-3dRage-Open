@@ -111,10 +111,20 @@ Carried forward, not M5 reconstruction gaps:
   textured-polygon tint. The sound/queue side effects remain open.
 - [x] Mission objectives (instrument 15, `LAB_10017f40`, DISPLAY_OBJECTIVES) and target
   MFD strings (GPS/NAVP/GT names and designation contents, `FUN_10021110`).
-- [ ] Instrument 16 multiplayer text (`FUN_100181d0`).
+- [x] Instrument 16 network text (`FUN_100181d0`), kills (`FUN_100186f0`), config `+10`
+  and the `DAT_101791e8` paperdoll/static variant (`FUN_100023b0`). All three
+  instruments/labels need `DAT_101842dc` (network session), so single player draws
+  none of them. The message editor and network death flow are documented only.
 - [x] NPC gait runtimes (`FUN_1000bb10` request, current-gait reverse, gate response)
   and skeletal animation of NPC world joints in `mech2 play`; tasks run head-first
-  (`FUN_10008c10`). The mover-task frame position is inferred (see gait observations).
+  (`FUN_10008c10`) on the global list before physics, which is traced: GPS/REPR objects
+  never enter the `FUN_10024c10` chunk table. Other traced pieces:
+  - the request reads the physics-stage `+0x4c`;
+  - airborne and jet thrust clear the running bit;
+  - destroyed movers keep their tasks and request neutral;
+  - footstep (0x103/ASND) and `FUN_1000bc50` transition sound requests are exposed;
+  - map node codes come from `FUN_10026160`.
+  Sound playback is milestone 7.
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
 - Validation: 875 controlled original-routine cases cover matrix/projection and

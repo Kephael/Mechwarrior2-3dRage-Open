@@ -352,7 +352,20 @@ void original_amy(const std::filesystem::path& prj) {
     sim.step(1.0f / 30.0f, controls);
     check(sim.targeting_system().current_target().category != TargetCategory::Mech,
         "starting-up mechs are hidden from the player's target cycling");
-    for (int frame = 0; frame < 30 * 10; ++frame) sim.step(1.0f / 30.0f, controls);
+    std::size_t npc_footsteps = 0;
+    bool footstep_sounds = true;
+    for (int frame = 0; frame < 30 * 10; ++frame) {
+        sim.step(1.0f / 30.0f, controls);
+        for (const auto& request : sim.mover_sound_requests()) {
+            if (!request.footstep || request.unit < 0) continue;
+            ++npc_footsteps;
+            // FUN_1000bb10 plays +0x90 (0x103 from FUN_1000ba90) at the object position.
+            const auto& unit = sim.ai_manager().units()[static_cast<std::size_t>(request.unit)];
+            footstep_sounds = footstep_sounds && request.sound == 0x103 &&
+                request.position.x == unit.position.x && request.position.z == unit.position.z;
+        }
+    }
+    check(npc_footsteps > 0 && footstep_sounds, "walking NPCs request footstep sound 0x103");
     const auto& ai = sim.native_ai();
     for (const auto& m : ai.movers) {
         if (m.team == 1) check((m.state == 2 || m.state == 3) && m.target == (ai.player | 0x200),
@@ -489,6 +502,21 @@ void original_amy(const std::filesystem::path& prj) {
     check(mission_reports()==1,"native MTBL completion produces one objective report in the simulation queue");
     sim.step(1.0f/30.0f,controls);
     check(mission_reports()==1,"order reports are consumed once, not replayed every frame");
+    {
+        // FUN_10016690/FUN_100260a0 leave a destroyed mover's TSK:3 tasks on the global list;
+        // its controller's FUN_1000bac0 requests neutral, so the stop sequence completes.
+        std::vector<std::size_t> dead;
+        for (std::size_t i=0;i<sim.ai_manager().units().size();++i)
+            if (!sim.ai_manager().units()[i].is_alive()) dead.push_back(i);
+        check(!dead.empty(),"the first star is destroyed");
+        for (const auto i:dead)
+            check(sim.npc_gait_state(i)->requested_gait()==-1 && sim.npc_gait_state(i)->tier()==0,
+                "destroyed movers request neutral gait tier 0");
+        for (int frame=0;frame<30*10;++frame) sim.step(1.0f/30.0f,controls);
+        for (const auto i:dead)
+            check(!sim.npc_gait_state(i)->running() && sim.npc_gait_state(i)->current_gait()==-1,
+                "destroyed movers' gait tasks keep running to the neutral stop");
+    }
     sim.init_mech(decode_mek(project.data(*mek)),chassis.physics);
     check(sim.cockpit_messages().history().empty() && !sim.cockpit_messages().displayed(),
           "new mech initialization clears old mission messages");

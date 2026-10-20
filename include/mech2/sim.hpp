@@ -31,6 +31,16 @@
 
 namespace mech2 {
 
+// FUN_1000bb10 positional sound requests from mover gait tasks, made in the
+// controller phase. FUN_1000bae0 passes eyepoint DAT_101824dc minus `position`
+// (object +0x50..+0x58) to FUN_100319f0; playback belongs to the audio layer.
+struct NativeMoverSoundRequest {
+    std::int32_t unit{-1};    // -1 player, otherwise the AI unit index.
+    std::int32_t sound{-1};
+    math::Vec3 position{};
+    bool footstep{};          // World flag 8 (command 0x800); false: FUN_1000bc50 transition.
+};
+
 #ifndef MECH2_ACTIVE_PROJECTILE_DEFINED
 #define MECH2_ACTIVE_PROJECTILE_DEFINED
 struct ActiveProjectile {
@@ -102,6 +112,10 @@ public:
     // FUN_1000e5b0 runtime of an AI unit's model (GPS order); unbound when absent.
     const NativeGaitRuntime* npc_gait_state(std::size_t unit) const noexcept {
         return unit < npc_models_.size() ? &npc_models_[unit].gait : nullptr;
+    }
+    // This step's FUN_1000bb10 footstep and FUN_1000bc50 transition sounds.
+    const std::vector<NativeMoverSoundRequest>& mover_sound_requests() const noexcept {
+        return mover_sound_requests_;
     }
     const std::vector<NativeDamageEvent>& damage_events() const { return damage_events_; }
     void apply_component_critical(std::uint16_t native_zone, std::size_t slot);
@@ -287,6 +301,8 @@ private:
     NativeRandomSequence random_;
     NativeLegCenterState leg_center_;
     NativeGaitRuntime gait_;
+    std::int32_t gait_transition_previous_{-2}; // DAT_1013bbc0[player], FUN_1000ba70.
+    std::vector<NativeMoverSoundRequest> mover_sound_requests_;
     NativeMascState masc_;
     NativeDamageState native_damage_;
     NativeDamageContext damage_context_;
@@ -331,7 +347,10 @@ private:
     void sync_native_ai();
     NativeAiRayHit native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const;
     void apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state, const NativeAiControls& controls,
-        float dt, NativeGaitRuntime* gait);
+        float dt, NativeGaitRuntime* gait, std::size_t unit_index);
+    // FUN_1000bb10 for a mover without a power-state-2 controller step: the request
+    // is replaced by FUN_1000bac0's neutral one and the footstep is still consumed.
+    void npc_gait_controller(std::size_t unit_index, bool reverse, bool powered);
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);

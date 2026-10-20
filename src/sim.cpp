@@ -117,6 +117,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     random_ = NativeRandomSequence{};
     leg_center_ = {};
     gait_ = {};
+    gait_transition_previous_ = -2;
+    mover_sound_requests_.clear();
     masc_ = {};
     speed_response_seconds_=kSpeedResponseSeconds;
     masc_toggle_requested_=false;
@@ -228,6 +230,7 @@ void Simulation::bind_player_model(const Project& project,const Entry& model) {
     player_wreck_=player_model_.representation_count>1?load_scene(project,model,1):player_model_;
     player_animation_=load_scene_animation(project,player_model_);
     gait_={};
+    gait_transition_previous_=-2;
     bind_model_gait(gait_,player_model_,player_animation_);
 }
 
@@ -686,6 +689,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     }
     if (delta_time <= 0.0f) return;
     designate_requested_ = designate_requested_ || controls.designate;
+    mover_sound_requests_.clear();
 
     // Retain fractional ticks across frames instead of rounding each frame's
     // cooling independently. FUN_1003a240 establishes the 181 Hz time scale.
@@ -709,9 +713,11 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const float movement_heading_deg = state_.heading_deg;
     const math::Vec3 previous_position{state_.pos_x, state_.pos_y, state_.pos_z};
 
-    // FUN_10008c10 runs the global task list (mover TSK:3 tasks, FUN_1000e5b0) before
-    // FUN_10018bc0, with the previous controller's gait request.
-    if (elapsed_ticks > 0) (void)gait_.advance(elapsed_ticks);
+    // FUN_10008c10(&DAT_1017f0a0) runs the global task list before FUN_10018bc0 with
+    // the previous controller's gait request. GPS model OBJs (REPR, not BLK) never
+    // enter the FUN_10024c10 chunk table, so FUN_1003bb70 puts every mover TSK on that
+    // list. It has no tick gate: a frame without elapsed ticks still runs the tasks.
+    (void)gait_.advance(elapsed_ticks);
 
     // Native physics consumes the previous controller targets. FUN_10018bc0
     // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
@@ -835,6 +841,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     state_.vertical_velocity = contact.velocity * kMovementTicksPerSecond;
     state_.grounded = contact.grounded;
     state_.airborne = contact.airborne;
+    if (contact.airborne) gait_.pause(); // 0x1001a1a2 clears object +0x80 bit 0.
     if (contact.damage_per_leg > 0.0f) {
         // Native locations 8 then 7 are the one-based MEK right and left legs.
         player_health_.apply_damage(ArmorZone::RightLeg, contact.damage_per_leg);
@@ -856,7 +863,10 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const bool controller_powered = native_power_is_active(thermal_power_);
     const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
                                            elapsed_ticks, controls.rudder);
-    if (jump.thrusting) state_.airborne = false; // Controller clears native object flag 4.
+    if (jump.thrusting) { // 0x1001aa29: the controller clears object +0x80 bits 2 and 0.
+        state_.airborne = false;
+        gait_.pause();
+    }
     {
         // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
         // reticle pick DAT_1018e95c.
@@ -870,14 +880,26 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     }
     float incoming_heat = jump.incoming_heat + pending_victim_heat_; // +0x94 includes hits.
     pending_victim_heat_ = 0.0f;
+    // FUN_1000bb10 runs in every power state: it requests the gait from smoothed
+    // throttle and control +0x2f, plays a pending footstep (+0x90 is the ASND word)
+    // and, for the player, FUN_1000bc50's transition sound. Outside power state 2
+    // FUN_1000bac0 then replaces the request with neutral (0x1001ae9a).
+    gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
+    if (gait_.bound()) {
+        const math::Vec3 position{state_.pos_x, state_.pos_y, state_.pos_z};
+        if (player_model_.footstep_sound != -1 && gait_.take_footstep())
+            mover_sound_requests_.push_back({-1, player_model_.footstep_sound, position, true});
+        const auto sound = native_gait_transition_sound(gait_transition_previous_,
+            gait_.current_gait(), gait_.requested_gait());
+        if (sound != -1) mover_sound_requests_.push_back({-1, sound, position, false});
+    }
+    if (!controller_powered) gait_.request({});
     if (controller_powered) {
         throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
             controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
-        // FUN_1000bb10 requests the gait from smoothed throttle and control +0x2f; the
-        // speed target then reverses on the CURRENT gait 2 (world object +0x84,
+        // The speed target reverses on the CURRENT gait 2 (world object +0x84,
         // 0x1001acba) and reads the animation gate +0x80 bit2. Without a bound
         // runtime the reverse control is used directly. MASC is not yet bound.
-        gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
         const auto speed = native_ground_speed_command(throttle_,
             maximum_forward_speed()/kMovementTicksPerSecond,
             gait_.bound() ? gait_.current_gait() == 2 : controls.throttle < 0,
@@ -1126,11 +1148,11 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // 6. Step AI units and scene tasks. Bound NPCs follow the native order:
     // physics (FUN_10018bc0 -> FUN_100196a0), then FUN_1001a530 controls.
     const math::Vec3 player_pos{state_.pos_x, state_.pos_y, state_.pos_z};
-    // Every mover's TSK:3 tasks run in the same FUN_10008c10 pass before physics.
-    if (elapsed_ticks > 0)
-        for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
-            if (ai_.units()[i].physics_bound && ai_.units()[i].is_alive())
-                (void)npc_models_[i].gait.advance(elapsed_ticks);
+    // Every mover's TSK:3 tasks run in the same FUN_10008c10 pass before physics. A
+    // destroyed mover keeps them: FUN_10016690/FUN_100260a0 only swap part geometry
+    // under the same objects, and its controller requests neutral (FUN_1000bac0).
+    for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
+        if (ai_.units()[i].physics_bound) (void)npc_models_[i].gait.advance(elapsed_ticks);
     {
         NativeMoverCollisionPeer player_peer;
         player_peer.object_id = collision_self_id_;
@@ -1142,6 +1164,8 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
             falling_damage_enabled_);
+        for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
+            if (ai_.units()[i].running_cleared) npc_models_[i].gait.pause();
     }
     ai_.step(delta_time, player_pos, &terrain_collider_);
     advance_npc_combat(elapsed_ticks);
@@ -1899,8 +1923,21 @@ math::Vec3 Simulation::npc_weapon_muzzle(std::size_t unit_index, std::size_t slo
         &npc_models_[unit_index].gait);
 }
 
+void Simulation::npc_gait_controller(std::size_t unit_index, bool reverse, bool powered) {
+    if (unit_index >= npc_models_.size() || unit_index >= ai_.units().size()) return;
+    auto& gait = npc_models_[unit_index].gait;
+    if (!gait.bound()) return;
+    const auto& unit = ai_.units()[unit_index];
+    gait.request(native_requested_gait(unit.smoothed_throttle, reverse));
+    // 0x1000bbee: FUN_1000ba90 gave every mover but the player footstep sound 0x103.
+    if (gait.take_footstep())
+        mover_sound_requests_.push_back({static_cast<std::int32_t>(unit_index), kNativeNpcFootstepSound,
+            unit.position, true});
+    if (!powered) gait.request({});
+}
+
 void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state,
-    const NativeAiControls& controls, float dt, NativeGaitRuntime* gait) {
+    const NativeAiControls& controls, float dt, NativeGaitRuntime* gait, std::size_t unit_index) {
     // FUN_1001a530 consumes the control record: throttle, rudder, torso and jets.
     unit.jump_held = controls.jump || controls.jet_left || controls.jet_right ||
         controls.jet_forward || controls.jet_backward;
@@ -1910,19 +1947,20 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
     unit.jet_backward = controls.jet_backward;
     unit.rudder_raw = controls.rudder;
     const float rudder = controls.rudder / 1024.0f;
-    const float throttle_target = native_throttle_target(std::max(0.0f, controls.throttle * 64.0f), rudder,
+    // +0x48 for the next physics update; this controller reads the +0x4c value that
+    // this update's FUN_100196a0 already smoothed (advance_native_npc_physics).
+    unit.throttle_target = native_throttle_target(std::max(0.0f, controls.throttle * 64.0f), rudder,
         unit.damage.movement_multiplier, false, false);
-    state.smoothed_throttle = movement_response(state.smoothed_throttle, throttle_target, dt, kSpeedResponseSeconds);
     // FUN_1000bb10 (0x1001a935) runs for every mover: the AI's control +0x2f (set by
     // maneuvers 8/10) is its reverse byte. The speed target reverses on current gait
     // 2 and its response duration +0x30 becomes 90.5 ticks under the animation gate.
     bool reverse = false, gate = false;
     if (gait && gait->bound()) {
-        gait->request(native_requested_gait(state.smoothed_throttle, controls.hold));
+        npc_gait_controller(unit_index, controls.hold, true);
         reverse = gait->current_gait() == 2;
         gate = gait->speed_gate();
     }
-    const auto speed = native_ground_speed_command(state.smoothed_throttle,
+    const auto speed = native_ground_speed_command(unit.smoothed_throttle,
         unit.max_speed / kMovementTicksPerSecond, reverse, gate, controls.jump, false, false);
     unit.target_speed = speed.target * kMovementTicksPerSecond;
     if (speed.extend_response) unit.speed_response_seconds = kSpeedGateResponseSeconds;
@@ -1946,7 +1984,13 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     const math::Vec3 player{state_.pos_x, state_.pos_y, state_.pos_z};
     for (std::size_t i = 0; i < units.size(); ++i) {
         auto& unit = units[i];
-        if (!unit.physics_bound || !unit.is_alive() || unit.damage.power_state != 2) continue;
+        if (!unit.physics_bound) continue;
+        if (!unit.is_alive() || unit.damage.power_state != 2) {
+            // FUN_1001a530 outside power state 2: +0x48 = 1/64 and a neutral request.
+            unit.throttle_target = 0.0f;
+            npc_gait_controller(i, false, false);
+            continue;
+        }
         auto& state = npc_combat_states_[i];
         auto& slots = npc_weapon_slots_[i];
         for (std::size_t w = 0; w < slots.size(); ++w) {
@@ -1980,6 +2024,10 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             const auto jump = native_jump_controls(unit.damage.jump, unit.jump_held, true, elapsed_ticks,
                 unit.rudder_raw / 1024.0f);
             incoming_heat += jump.incoming_heat;
+            if (jump.thrusting) { // 0x1001aa29 clears object +0x80 bits 2 and 0.
+                unit.airborne = false;
+                if (i < npc_models_.size()) npc_models_[i].gait.pause();
+            }
         }
         const float cooling = heat_sink_cooling_per_tick(unit.loadout.heat_sinks,
             planet_.ambient_temperature, thermal_difficulty_, false);
@@ -1999,7 +2047,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                     (void)messages_.push_message(0x1a, -1, simulation_ticks_);
             }
             state.trigger = mover->controls.trigger;
-            apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr);
+            apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);
             lock.target_lockable = (mover->current & 0x1000) == 0 &&
                 ((mover->current & 0xf00) == 0x200 || (mover->current & 0xf00) == 0x400);
             lock.target_bearing_deg = mover->bearing;
@@ -2036,7 +2084,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             } else {
                 controls.azimuth = controls.elevation = 0.0f;
             }
-            apply_npc_controls(unit, state, controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr);
+            apply_npc_controls(unit, state, controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);
             lock.target_lockable = true;
             lock.target_bearing_deg = bearing;
             lock.target_elevation_deg = elevation;

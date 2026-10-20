@@ -100,6 +100,10 @@ struct Scene {
     std::int16_t anim_id{-1};
     std::string anim_name;
     std::vector<MechAnimBinding> anim_bindings;
+    // ASND word: a model's footstep sound (object +0x90); only the player keeps it,
+    // NPCs take 0x103. A world scene retains the last GPS model's value.
+    std::int16_t footstep_sound{-1};
+    std::string footstep_sound_name;
     std::vector<std::int32_t> thng_object_ids;
     std::int32_t eye_object_id{-1};
     std::array<std::int32_t, 8> pofo_object_ids{-1,-1,-1,-1,-1,-1,-1,-1};

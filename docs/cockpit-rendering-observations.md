@@ -119,6 +119,27 @@ config byte `+9`. `FUN_100023b0` picks the resolution index `DAT_101791e4`
 that index: FONT 1..3 are BASE6X7 variants and, for example, SHP 28/29/30 are
 COMPASS, COMPASS6, COMPASSK.
 
+**Resolution variants.** `FUN_100045a0` calls `FUN_100023b0` once per `SimMain`
+with the display size `DAT_10178af4` `{w, h}`.
+- It scans `0x1017d2a0` `{319,199}, {639,479}, {1023,767}` for
+  `|x + 1 - w| + |y + 1 - h| < 7`. The threshold starts at 7 and drops to each match,
+  so the closest entry wins and ties keep the first.
+- A match writes the index to both `DAT_101791e4` and `DAT_101791e8`. Without a match
+  both keep their previous values. Both are `.bss` (initially 0) with no other
+  writer, so an unmatched size gets 0.
+- Exactly 512x384 then forces `DAT_101791e8 = 1`. That size is 376 from 320x200 and
+  224 from 640x480, so `DAT_101791e4` stays 0 there.
+- `DAT_101791e8` offsets only the static (`FUN_10002240`, `0x10002284`) and the
+  paperdoll (`FUN_1001b5c0` `0x1001b624`/`0x1001b669`, `FUN_1001b9b0`
+  `0x1001b9c5`/`0x1001bbff`). Every other HUD shape and font uses `DAT_101791e4`.
+- `FUN_10061df0`, `FUN_10062b60`, `FUN_10062da0` and the code at `0x10062edb` also
+  read `DAT_101791e8`. They are not HUD instruments and are not traced here.
+- The port evaluates both indices from the framebuffer size each frame:
+  `native_hud_resolution`/`native_hud_variant`, `NativeHudLayout::resolution`/`variant`.
+  This matches a single native call for a fixed window. A host size other than
+  320x200, 640x480, 1024x768 (within 7) or 512x384 gets the 320x200 shapes and font,
+  as natively.
+
 **Callbacks and power state.** `FUN_1001e610` runs every frame for the player.
 `DAT_101814a0` (TOGGLE_HUD) gates everything. Mover `+0xa0` is the power state:
 2 runs every `+0x7c` callback and then `FUN_10022500`; 1 runs `+0x78`; 0 and 3 run
@@ -300,6 +321,108 @@ origin (`+0x34`, `DAT_10180e40` entry 15 is `{0,0}`). It reads the player's team
 
 The repository's `MissionManager` is a prototype; the overlay reads `NativeOrderSystem`,
 which mirrors the native table.
+
+## Network state (instruments 16 and 25, config `+10`)
+
+**`DAT_101842dc` is the network-session flag, not a kill switch.**
+- Its only writer is `SimMain` `0x1000928d`: it is set to 1 when the session argument
+  `[ebp+0x14]` is non-null. `DAT_10184320` becomes 1, or 2 when the session's `+4` is
+  not 1.
+- The config is then loaded from `MW2NET.CFG` (`0x1017f194`) instead of `mw2dif.cfg`
+  (`0x1017f1b0`).
+- `FUN_1003e510` copies the file into a 0x17-byte block. In single player it forces
+  `+9 = 1` and zeroes `+0xb..+0x16`; in a network session it sets `+5 = 2` and `+1 = 0`.
+- **Single player never sets it, so instruments 16 and 25 and the objectives
+  relabel are network-only.**
+
+**`DAT_1018484c` (network view).**
+- `SimMain` `0x10009815` sets 3 (waiting for remote players). That needs a network
+  session, bit 31 of `DAT_1017f118` clear, and `DAT_1017ef98` past the `DAT_1017f0ac`
+  deadline, which the first pass arms at now + 0xb5. `0x100097e1` clears it when
+  `DAT_1017f118` reaches 7.
+- `FUN_100360a0` is the per-frame death/exit handler. When the player is destroyed
+  (`DAT_101808e8`) and `DAT_10184320` is clear, it shows "Press CTRL-Q to exit..." and
+  sets `DAT_1017f098` 0x71c ticks later. That is the single-player path, and it never
+  touches `DAT_1018484c`.
+- With `DAT_10184320` set, the deadline (0x43e ticks) sets one of two values:
+  - Config `+8` (MW2NET.CFG byte 8 = 1) set: 2, "Press SPACEBAR to regenerate".
+    Key 0x4f then restarts through `FUN_100238a0` and clears it.
+  - Otherwise: 1, the tracking camera ("Press SPACEBAR to advance viewpoint", with
+    `DAT_10182990` set). Key 0x4f there is `FUN_1002d1c0(1,0)`.
+- `DAT_10182998` is the tracked mech slot. `FUN_1002ccc0` resets it to the player's
+  slot `DAT_1017f0a8`, and `FUN_1002d1c0` cycles it.
+
+**`DAT_101808e8`** is the player-destroyed latch. `FUN_1001b1a0` sets it at once for
+power state 4, or 0x389 ticks after power state 5 begins. The restart
+`FUN_100238a0` (`0x10023b39`) clears it.
+
+**`DAT_10180388` (message target).**
+- `FUN_10036440` cases 0x42..0x49 (`0x10036939`..`0x10036a6b`; index bytes
+  `0x10036e3c`, table `0x10036d08`) clear `DAT_1018038c`.
+- Networked, they set `DAT_10180388` to -1 (0x42) or 1..7.
+- Otherwise 0x42/0x43/0x44 call `FUN_10062ae0(1/7/8)` and 0x45..0x49 do nothing more.
+- DISPLAY_OBJECTIVES (0x41) clears it.
+- While it is nonzero, `FUN_100360a0` routes keys to `FUN_10035ed0`, which edits
+  `DAT_10117ec0` (cursor `DAT_10184844`):
+  - Backspace deletes; Esc clears; printable characters append while the cursor is
+    below 0x28.
+  - CTRL-E/F (flag 0x100 with -1) pick enemy/friendly targets -3/-2.
+  - Enter sends with `FUN_100330e0` and echoes `"%s: %s"` through `FUN_10002c00`.
+  - The input editing and sending are not ported.
+
+**Instrument 16 (`FUN_100181d0`).** It returns unless `+4` is set and either
+`DAT_1018484c` or `DAT_10180388` is nonzero.
+- `FUN_1001e610` calls it through `DAT_10112500 +0x7c` in every power state but 2,
+  before the TOGGLE_HUD and state 4/5 tests. In state 2 it runs as one of the `+0x7c`
+  callbacks.
+- It uses FONT `DAT_101791e4 + 1` from the text origin (`{0,0}`), with `h` the font
+  height.
+- `DAT_1018484c` 1: `"Tracking: %s %s"` of mech `DAT_10182998` `+0xe8`. The second
+  string is `"(dead)"` (`0x101804b8`) when mech `+0x14 & 6`, else `""` (`0x101804b4`),
+  which leaves a trailing space. The color is 0xb when `FUN_10019400` (alliance
+  `DAT_10113ac0[mech+8 * 0xe]`) is nonzero, else 0xe.
+- 2: "Press SPACEBAR to regenerate, or CTRL-Q to exit." in 6.
+- 3: "         Waiting for remote players..." (nine leading spaces) in 0xe.
+- y then advances by `h + h/2` in every case.
+- `DAT_10180388` -1:
+  - "Communication" in 0xe, underlined in color 2 (`FUN_10006ea0`), then `h + h/2`.
+  - With config `+10`: " [Enter] Send to all", " CTRL-F  Send to friendly mechs",
+    " CTRL-E  Send to enemy mechs" and " [Esc] to abort", one `h` apart.
+  - Otherwise: " [Enter] Send to all,    [Esc] to abort".
+  - Then `h + h/2`.
+- `DAT_10180388` 1..7:
+  - The slot is `(n == DAT_1017f0a8) ? 0 : n`.
+  - It returns, drawing nothing more, unless the slot is non-null with `+0 == 1` and
+    `+0x15 & 0x48` clear.
+  - "Communication to %s" (`+0xe8`), underlined in 2, then `h + h/2`.
+  - " [Enter] to send,    [ESC] to abort", then `h + h/2`.
+- Other nonzero values skip straight to the buffer.
+- The buffer `DAT_10117ec0` is drawn in 0xe.
+- `FUN_10006f40` boxes it in color 6 at the width of 40 'M's (`0x10180614`). It draws
+  the lines y-1 and y+h+1 from x to x+W, and the columns x and x+W.
+- `FUN_10006ea0` underlines a " " cursor (`0x10180640`) in 0xe at
+  x = `FUN_10017a60(buffer)`. That x is the bare text width, without the origin.
+
+**Instrument 25 (`FUN_100186f0`).** It draws `"Kills: %i"` of `DAT_1018034c` at the
+text origin, in the current text color (0xe after the other instruments), when
+`DAT_101842dc` is set, `DAT_1018484c == 0` and `DAT_101808e8 == 0`.
+
+**Config byte `+10`.** It is read at three places:
+- `FUN_1000a6a0` `0x1000a6d9`.
+- `FUN_10017a90` `0x10017aea`, the objectives "Primary:" relabel.
+- `FUN_100181d0` `0x100183e7`.
+
+Each read is behind `DAT_101842dc`. Set, it offers friendly/enemy messages. Clear, a
+lone visible secondary objective is labelled "Primary:", and `FUN_1000a6a0` ranks
+players by the kill matrix `0x10177ed2`. That makes it the team-play switch
+(inferred from these uses). Both shipped `MW2DIF.CFG` and `MW2NET.CFG` have byte 10 = 0;
+`MW2NET.CFG` has byte 8 (regenerate) = 1.
+
+Port:
+- `NativeHudState::network`, `communication` and `message`.
+- `NativeHudInput::net_view`, `tracked`, `player_slot`, `mechs`, `kills` and
+  `config_10`.
+- The play path leaves them at their single-player defaults.
 
 ## Target MFD strings (`FUN_10021110`)
 
@@ -584,10 +707,28 @@ Approximations and gaps:
   `fmod`/`fsin` helpers could still move a point by one pixel at an exact boundary.
 - The ellipse outline itself (`FUN_1006003a`, a VFX primitive) is drawn as 720
   line segments.
-- Mech nodes get code kind 0x100 at runtime through an untraced `FUN_10010170`
-  call. The port assigns 0x100 to every AI unit and player GPS subtree, with the
-  alliance from `native_ai_alliance` and the culling bits from mover hidden,
-  destroyed and `flag10`.
+- Mech node codes are traced. `FUN_10026160` gives every part of a GPS model
+  (`DAT_100e5410` table, registered by `FUN_10040ac0` in REPR mode) the code
+  `(variant OBJ +0x34 & 0xf0) | 0x100` through `FUN_10029490`, plus owner `+0x14` and
+  OBJL location `+0x16`. `FUN_100260a0` re-runs it with the variant-1 codes when the
+  mover is destroyed.
+  - `FUN_10010170` (`obj, code`) writes the code recursively into object `+0x6c`
+    nodes and their children. It is called only for subtype-0xa0 parts (`0x1a0`),
+    debris (`FUN_10015820`, 0x50), chunk objects flagged 0x400 (`FUN_10025620`),
+    BTHG models (0x400) and XPLO models with subtype 0 (0x20).
+  - Shipped REPR OBJs have subtypes 0, 0x70 and 0xa0. No 0xa0 part comes after any
+    of its descendants, so the 0x1a0 pass equals the per-part code.
+  - The map uses `native_mover_part_code(object.flags)` for each node of a GPS
+    subtree. The subtree walk only finds the owner: the alliance from
+    `native_ai_alliance` and the culling bits from mover hidden, destroyed and
+    `flag10`.
+  - The world scene keeps the variant-0 objects of destroyed mechs. Their codes
+    therefore reflect variant 0, whose shipped subtypes match.
+  - Evidence: `ev_6aba4b11e2971c4b6e0a0f49300cb2f4346989a7b27f60a9f38046fc493d0bdd`
+    (`FUN_10010170`), `ev_009a1beb7b260a85e62503413ea4780605dc7cef03468ae53d6e907bc2fae9ee`
+    (its callers), `ev_4a0f3a8b337d511b9ee1c81fd9102ea013127b9af991c8a31ec2b22e56871c56`
+    (`FUN_10040ac0`), `ev_e189fa86f904fe4b0a4cfd51bf8c15d4e3b3f191581337a56f4350b1730cd11d`
+    (`FUN_10029490`, node helpers).
 - Map 0x3000 sprites (`FUN_1002a530`) are skipped; no static world face uses them.
   `DAT_10182528` (color bank) is taken as 0.
 - The sound/voice requests are recorded in `NativeHudState::events` but not played.
@@ -600,12 +741,11 @@ Approximations and gaps:
   without the shared RNG stream the map draws normally.
 - `DAT_10182970` follows only `FUN_1001b1a0` and the restart: the external camera
   command (`0x10036656`) and `FUN_1002d1c0`'s -1 are not ported.
-- Instrument 16 (multiplayer text, `FUN_100181d0`) is not drawn.
-- The static uses `DAT_101791e4` as its resolution offset; the original's
-  `DAT_101791e8` differs only at 512x384. The `ANM2` records are replayed into the
-  HUD state on the first cockpit frame rather than at `PITF` load.
-- The objectives' `DAT_101842dc` test uses `NativeHudInput::kills >= 0`. Config
-  byte `+10` is an input that the play path leaves clear.
+- The `ANM2` records are replayed into the HUD state on the first cockpit frame
+  rather than at `PITF` load.
+- Network play has no transport. Instruments 16/25 draw from their inputs but the
+  play path never enables `NativeHudState::network`. The `FUN_10035ed0` message editor
+  and `FUN_100360a0` regenerate/tracking flow are documented, not ported.
 
 ## Environment and parity limits
 

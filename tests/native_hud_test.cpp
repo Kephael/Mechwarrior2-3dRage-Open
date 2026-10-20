@@ -293,6 +293,11 @@ void map_hooks() {
     check(native_map_face_attr(0x0400, 0, 0, true) == 0xf2, "DAT_10182528 adds bank 0xf0");
     check(native_map_culled(0x0070, 0) && native_map_culled(0x0030, 0) && !native_map_culled(0x04c0, 0) &&
           !native_map_culled(0x0130, 0) && native_map_culled(0x0100, 4), "FUN_10003d40 filters");
+    static_assert(native_mover_part_code(0x0000) == 0x100 && native_mover_part_code(0x0070) == 0x170 &&
+                  native_mover_part_code(0x00a0) == 0x1a0 && native_mover_part_code(0x04c3) == 0x1c0);
+    check(!native_map_culled(native_mover_part_code(0x0070), 0) &&
+          native_map_face_attr(native_mover_part_code(0x00a0), 0x5a12, 2) == 6,
+          "FUN_10026160 part codes keep mech kind 0x100 under the map hooks");
     const auto ramp = native_map_ramp(0, 0);
     check(ramp[0] == -1000 && ramp[1] == 7400, "defaults 0/6400, start - 1000");
     check(native_map_ramp(20000, 500) == std::array<std::int32_t, 2>{-500, 20500}, "PLNT +36/+40");
@@ -494,7 +499,7 @@ void objectives() {
     check(at("Time Remaining: 00:23:54.50", 30, 127, 6), "time line below the rows");
     in.mission_status = 2;
     in.mission_end = 250;
-    in.kills = 0;
+    s.network = true;
     in.objectives = {{0, 2, true, "Only"}};
     Recorder done;
     draw_native_hud(s, layout, in, {}, done);
@@ -671,6 +676,142 @@ void death_view() {
     std::cout << "[PASS] FUN_1001b1a0 DAT_101808e8 and the DAT_10182970 leave-voice gate\n";
 }
 
+
+void resolution_variants() {
+    // FUN_100023b0: |x + 1 - w| + |y + 1 - h| < 7, else the .bss 0; DAT_101791e8 is 1 at 512x384.
+    check(native_hud_resolution(646, 480) == 1 && native_hud_resolution(647, 480) == 0, "distance 6 matches, 7 does not");
+    check(native_hud_resolution(1030, 768) == 2 && native_hud_resolution(1024, 775) == 0, "1024x768 window of 7");
+    check(native_hud_resolution(800, 600) == 0 && native_hud_resolution(512, 384) == 0, "unmatched sizes keep 0");
+    check(native_hud_variant(512, 384) == 1 && native_hud_variant(640, 480) == 1 && native_hud_variant(1024, 768) == 2 &&
+          native_hud_variant(800, 600) == 0 && native_hud_variant(513, 384) == 0, "DAT_101791e8 variants");
+    const auto layout = native_hud_layout(nullptr, 512, 384);
+    check(layout.resolution == 0 && layout.variant == 1, "512x384 layout indices");
+    NativeHudState s;
+    NativeHudInput in;
+    NativeHudPaperdoll doll;
+    doll.shape_id = 100;
+    Recorder r;
+    draw_native_hud(s, layout, in, doll, r);
+    bool variant = false, base = false;
+    for (const auto& sh : r.shapes) {
+        variant |= sh.id == 101;
+        base |= sh.id == 100;
+    }
+    check(variant && !base, "the paperdoll draws base + DAT_101791e8");
+    // Instrument 2 level 3 shows the static: SHP 181 + DAT_101791e8.
+    s.damage_mode = 3;
+    s.instrument_damage[kInstrumentDamage] = 3;
+    check(native_hud_add_animation(s, {0, 18, 1, 181}) == 0, "static record");
+    Recorder st;
+    draw_native_hud(s, layout, in, doll, st);
+    check(!st.frames.empty() && st.frames[0].id == 182, "the static draws SHP 181 + DAT_101791e8");
+    std::cout << "[PASS] FUN_100023b0 DAT_101791e4/DAT_101791e8 variants\n";
+}
+
+void multiplayer_text() {
+    // Instrument 16 at (30,70)-(300,170) with text origin {0,0}; font 7 high (h + h/2 = 10), glyphs 6 wide.
+    const auto layout = native_hud_layout(nullptr, 320, 200);
+    NativeHudState s;
+    NativeHudInput in;
+    in.net_view = 1;
+    s.communication = -1;
+    in.tracked = 2;
+    in.mechs[2] = {true, 1, 4, 1, "Star1-Mech1"};
+    Recorder single;
+    draw_native_hud(s, layout, in, {}, single);
+    check(!single.find("Tracking: Star1-Mech1 (dead)") && !single.find("Communication"),
+          "single player (DAT_101842dc clear) draws no network text");
+    s.network = true;
+    s.message = "hi";
+    Recorder r;
+    draw_native_hud(s, layout, in, {}, r);
+    const auto at = [](const Recorder& rec, const char* text, std::int32_t x, std::int32_t y, std::uint8_t color) {
+        const auto* t = rec.find(text);
+        return t && t->x == x && t->y == y && t->color == color;
+    };
+    const auto has_line = [](const Recorder& rec, std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1,
+                              std::uint8_t color) {
+        for (const auto& l : rec.lines)
+            if (l.x0 == x0 && l.y0 == y0 && l.x1 == x1 && l.y1 == y1 && l.color == color) return true;
+        return false;
+    };
+    check(at(r, "Tracking: Star1-Mech1 (dead)", 30, 70, 0x0b), "tracking line in 0xb for a nonzero alliance");
+    check(at(r, "Communication", 30, 80, 0x0e) && has_line(r, 30, 87, 107, 87, 2), "communication title underlined in 2");
+    check(at(r, " [Enter] Send to all,    [Esc] to abort", 30, 90, 0x0e), "config +10 clear prompt");
+    check(at(r, "hi", 30, 100, 0x0e), "message buffer");
+    check(has_line(r, 30, 99, 270, 99, 6) && has_line(r, 30, 108, 270, 108, 6) && has_line(r, 30, 99, 30, 108, 6) &&
+          has_line(r, 270, 99, 270, 108, 6), "FUN_10006f40 box 40 'M' wide");
+    check(has_line(r, 42, 107, 47, 107, 0x0e), "cursor under the next character");
+    in.config_10 = true;
+    in.mechs[2].flags = 0;
+    in.mechs[2].alliance = 0;
+    Recorder team;
+    draw_native_hud(s, layout, in, {}, team);
+    check(at(team, "Tracking: Star1-Mech1 ", 30, 70, 0x0e), "a living friendly is tracked in 0xe");
+    check(at(team, " [Enter] Send to all", 30, 90, 0x0e) && at(team, " CTRL-F  Send to friendly mechs", 30, 97, 0x0e) &&
+          at(team, " CTRL-E  Send to enemy mechs", 30, 104, 0x0e) && at(team, " [Esc] to abort", 30, 111, 0x0e) &&
+          at(team, "hi", 30, 121, 0x0e), "team prompts one line apart");
+    // Player number DAT_1017f0a8 reads slot 0; +0x15 & 0x48 drops the whole prompt.
+    in.net_view = 3;
+    in.power_state = 4;
+    s.hud = false;
+    s.communication = 3;
+    in.player_slot = 3;
+    in.mechs[0] = {true, 1, 0, 0, "Player"};
+    Recorder to;
+    draw_native_hud(s, layout, in, {}, to);
+    check(at(to, "         Waiting for remote players...", 30, 70, 0x0e), "power state 4 with the HUD off still draws it");
+    check(at(to, "Communication to Player", 30, 80, 0x0e) && has_line(to, 30, 87, 167, 87, 2) &&
+          at(to, " [Enter] to send,    [ESC] to abort", 30, 90, 0x0e) && at(to, "hi", 30, 100, 0x0e),
+          "communication to one player");
+    in.mechs[0].flags = 0x4000;
+    Recorder blocked;
+    draw_native_hud(s, layout, in, {}, blocked);
+    check(blocked.find("         Waiting for remote players...") && !blocked.find("hi"), "+0x15 & 0x48 returns early");
+    in.net_view = 2;
+    s.communication = 0;
+    in.power_state = 2;
+    s.hud = true;
+    Recorder regen;
+    draw_native_hud(s, layout, in, {}, regen);
+    check(at(regen, "Press SPACEBAR to regenerate, or CTRL-Q to exit.", 30, 70, 6) && !regen.find("hi") &&
+          regen.lines.size() == r.lines.size() - 6, "regenerate prompt without a message box");
+    // Commands 0x42..0x49 only open the prompt when networked.
+    NativeHudState cmd;
+    check(!native_hud_command(cmd, CommandId::StarmateOneMenu) && cmd.communication == 0, "single-player STARMATE menu");
+    cmd.network = true;
+    cmd.objectives = true;
+    check(native_hud_command(cmd, CommandId::StarmateMenu) && cmd.communication == -1 && !cmd.objectives, "send to all");
+    check(native_hud_command(cmd, CommandId::StarmateSevenMenu) && cmd.communication == 7, "send to player 7");
+    check(native_hud_command(cmd, CommandId::DisplayObjectives) && cmd.communication == 0 && cmd.objectives,
+          "DISPLAY_OBJECTIVES clears DAT_10180388");
+    std::cout << "[PASS] FUN_100181d0 instrument 16 network text\n";
+}
+
+void kills() {
+    // FUN_100186f0 at instrument 25's origin (10,136): networked, no net view, not destroyed.
+    const auto layout = native_hud_layout(nullptr, 320, 200);
+    NativeHudState s;
+    NativeHudInput in;
+    in.kills = 3;
+    Recorder single;
+    draw_native_hud(s, layout, in, {}, single);
+    check(!single.find("Kills: 3"), "single player draws no kills");
+    s.network = true;
+    Recorder r;
+    draw_native_hud(s, layout, in, {}, r);
+    const auto* t = r.find("Kills: 3");
+    check(t && t->x == 10 && t->y == 136, "Kills: %i of DAT_1018034c");
+    s.death_view = true; // DAT_101808e8 (FUN_1001b1a0)
+    Recorder dead;
+    draw_native_hud(s, layout, in, {}, dead);
+    s.death_view = false;
+    in.net_view = 1;
+    Recorder tracking;
+    draw_native_hud(s, layout, in, {}, tracking);
+    check(!dead.find("Kills: 3") && !tracking.find("Kills: 3"), "DAT_101808e8 and DAT_1018484c hide the count");
+    std::cout << "[PASS] FUN_100186f0 kills\n";
+}
 } // namespace
 
 int main() {
@@ -690,5 +831,8 @@ int main() {
     ortho_camera();
     map_glitch();
     death_view();
+    resolution_variants();
+    multiplayer_text();
+    kills();
     return 0;
 }

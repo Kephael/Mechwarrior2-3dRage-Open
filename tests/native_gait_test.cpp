@@ -1,5 +1,6 @@
 #include "mech2/assets.hpp"
 #include "mech2/native_gait.hpp"
+#include "mech2/scene.hpp"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -163,6 +164,60 @@ void requests_and_equipment() {
     speed = mech2::native_ground_speed_command(1, 10, false, gait.speed_gate(), false, masc.enabled);
     near(speed.target, 10, "same controller phase loses MASC speed bonus after failure");
 }
+// FUN_100196a0/FUN_1001a530 clear running bit 0; FUN_1000bb10 consumes flag 8;
+// FUN_1000bc50 selects the player's gait transition sound from 0x1017f638.
+void consumers() {
+    mech2::NativeGaitRuntime gait;
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    gait.advance(3);
+    gait.pause();
+    check(!gait.running(), "pause clears running bit 0");
+    check(!gait.advance(5).command_changed && gait.running() && gait.command_index() == -1,
+          "paused master restarts and returns");
+    check(gait.advance(3).command_changed && gait.command_index() == 1 && gait.remaining_ticks() == 10,
+          "first command after restart");
+    near(gait.advance(4).delta, 4, "partial command before pause");
+    gait.pause();
+    const auto held = gait.advance(4);
+    near(held.delta, 0, "paused update applies no delta");
+    check(gait.remaining_ticks() == 6 && !held.command_changed, "paused update keeps the remaining ticks");
+    near(gait.advance(4).delta, 4, "resumed command continues where it stopped");
+    near(gait.accumulated_delta(), 8, "two partial deltas accumulated");
+
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    gait.advance(3); gait.advance(3);
+    check(gait.advance(10).footstep && gait.footstep_pending(), "command 0x800 sets world flag 8");
+    check(!gait.advance(10).footstep && !gait.footstep_pending() && gait.command_index() == 3,
+          "an unconsumed footstep clears at the next command");
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    gait.advance(3); gait.advance(3); gait.advance(10);
+    check(gait.take_footstep() && !gait.footstep_pending() && !gait.take_footstep(),
+          "FUN_1000bb10 consumes flag 8 once");
+
+    std::int32_t previous = -2;
+    check(mech2::native_gait_transition_sound(previous, -1, -1) == -1 && previous == -2,
+          "settled neutral after load plays nothing");
+    check(mech2::native_gait_transition_sound(previous, -1, 0) == 0x12e && previous == -1,
+          "walk request from neutral plays word 1");
+    check(mech2::native_gait_transition_sound(previous, -1, 0) == -1 && previous == -1,
+          "pending request repeats nothing");
+    check(mech2::native_gait_transition_sound(previous, 0, 0) == -1 && previous == -2,
+          "reached walk: word 5 is -1, settles");
+    check(mech2::native_gait_transition_sound(previous, 0, 1) == -1 && previous == 0,
+          "run request from walk: word 6 is -1");
+    check(mech2::native_gait_transition_sound(previous, 1, 1) == 0x148 && previous == -2,
+          "reached run plays word 10");
+    check(mech2::native_gait_transition_sound(previous, 2, 0) == 0x119 && previous == 2,
+          "walk request while reversing plays word 13");
+    check(mech2::native_gait_transition_sound(previous, 0, 0) == 0x12e && previous == -2,
+          "walk after reverse uses word 1");
+    check(mech2::kNativeNpcFootstepSound == 0x103, "FUN_1000ba90 NPC footstep 0x103");
+    std::cout << "[PASS] gait pause, footstep and transition sound consumers\n";
+}
+
 void corpus(const std::string& path) {
     const auto project = mech2::Project::load(path);
     std::size_t count = 0;
@@ -204,13 +259,20 @@ void corpus(const std::string& path) {
         }
         ++count;
     }
+    // FUN_1003bb70 (0x1003bdd2) ASND: TIMBRWLF.BWD word 214 "mecfsmed" is the player's
+    // footstep sound (object +0x90).
+    for (const auto& entry : project.entries()) {
+        if (entry.category != "BWD" || entry.filename != "TIMBRWLF.BWD") continue;
+        const auto scene = mech2::load_scene(project, entry);
+        check(scene.footstep_sound == 214 && scene.footstep_sound_name == "mecfsmed", "Timber Wolf ASND");
+    }
     check(count == 38, "all38 shipped animations decoded");
 }
 }
 
 int main(int argc, char** argv) {
     try {
-        requests_and_equipment(); timing(); joint_tracks(); task_order();
+        requests_and_equipment(); timing(); joint_tracks(); task_order(); consumers();
         if (argc > 1) corpus(argv[1]);
         std::cout << "Native gait command, timing and equipment checks passed\n";
     } catch (const std::exception& error) {

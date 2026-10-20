@@ -47,12 +47,14 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     Vec3 scratch_normal{};
     for(const auto index:order) {
         auto& unit=units[index];
+        unit.running_cleared=false;
         if(unit.damage.power_state==5 || (unit.damage.power_state==4 && unit.grounded)) continue;
         if(!unit.is_alive() && unit.damage.power_state!=4) continue;
         const auto start=unit.position;
         const float heading=unit.heading_deg*std::numbers::pi_v<float>/180.0f;
         const float sine=std::sin(heading),cosine=std::cos(heading);
         unit.current_speed=movement_response(unit.current_speed,unit.target_speed,dt,unit.speed_response_seconds);
+        unit.smoothed_throttle=movement_response(unit.smoothed_throttle,unit.throttle_target,dt,kSpeedResponseSeconds);
         unit.yaw_rate=movement_response(unit.yaw_rate,unit.target_yaw_rate,dt,kYawResponseSeconds);
         unit.heading_deg=std::fmod(unit.heading_deg+unit.yaw_rate*dt,360.0f);
         if(unit.heading_deg<0) unit.heading_deg+=360;
@@ -137,6 +139,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         const auto contact=native_ground_contact(contact_y,unit.native_velocity.y,ground.ground_y,
             static_cast<float>(unit.physics.ground_clearance),falling_damage_enabled);
         unit.position.y=contact.position_y;unit.native_velocity.y=contact.velocity;unit.grounded=contact.grounded;
+        unit.airborne=contact.airborne;
+        unit.running_cleared=contact.airborne; // Clears +0x80 bit 0 and sets bit 2.
         if(contact.damage_per_leg>0) {
             NativeDamageContext context;context.player=false;context.victim_id=static_cast<std::int32_t>(unit.unit_id);
             for(const std::uint16_t zone:{8,7}) {

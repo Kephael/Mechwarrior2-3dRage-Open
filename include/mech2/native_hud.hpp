@@ -52,10 +52,14 @@ struct NativeHudRect {
 
 // PTR_DAT_10180c38: 26 x {surface 0x10178ab0, x0, y0, x1, y1} at 320x200.
 [[nodiscard]] const std::array<NativeHudRect, kNativeInstrumentCount>& native_instrument_defaults() noexcept;
-// FUN_100023b0: the resolution entry {319,199}, {639,479}, {1023,767} whose
-// |x - w + 1| + |y - h + 1| is below 7 selects the shape/font variant (0..2).
-// Other sizes keep the previous index; this returns the closest entry for them.
+// FUN_100023b0 (called once per mission by FUN_100045a0 with the display size
+// DAT_10178af4): the nearest entry of 0x1017d2a0 {319,199}, {639,479}, {1023,767} with
+// |x + 1 - w| + |y + 1 - h| below 7 (first on ties) sets DAT_101791e4 (shape/font
+// base offset) and DAT_101791e8. Other sizes keep the previous values, which are the
+// .bss zero, so they get 0.
 [[nodiscard]] int native_hud_resolution(int width, int height) noexcept;
+// DAT_101791e8 (paperdoll and static shapes): the resolution index, except 1 at 512x384.
+[[nodiscard]] int native_hud_variant(int width, int height) noexcept;
 // FUN_10006ac0 (16.16 fraction of 319/199) followed by FUN_10006790 (times the
 // window extent, rounded on bit 15).
 [[nodiscard]] NativeHudRect native_scale_rect(const NativeHudRect& rect, int width, int height) noexcept;
@@ -66,6 +70,7 @@ struct NativeHudRect {
 struct NativeHudLayout {
     int width{320}, height{200};
     int resolution{};  // DAT_101791e4: shape/font IDs are base + resolution.
+    int variant{};     // DAT_101791e8: paperdoll (FUN_1001b5c0/FUN_1001b9b0) and static (FUN_10002240).
     std::array<NativeHudRect, kNativeInstrumentCount> panes{};
     // DAT_10180e40 text origins after FUN_1001e330 scales them by each pane.
     std::array<std::array<std::int32_t, 2>, kNativeInstrumentCount> text{};
@@ -169,6 +174,11 @@ struct NativeHudState {
     std::string target_label;           // Instrument 14 label (+0x10).
     float largest_armor{};              // DAT_101809a0: never reset by the original.
     bool objectives{};                  // DAT_1018038c: DISPLAY_OBJECTIVES (instrument 15).
+    // Network play. DAT_101842dc is set only by SimMain (0x1000928d) when its session
+    // argument is non-null, so single player keeps every field below at its default.
+    bool network{};                     // DAT_101842dc
+    std::int32_t communication{};       // DAT_10180388: -1 everyone, 1..7 one player (commands 0x42..0x49).
+    std::string message;                // DAT_10117ec0: the 40-byte message being typed (FUN_10035ed0).
     // Instrument +0x06 damage levels (+0x6c setter): FUN_1001e940 increments, FUN_1001e5a0 clears.
     std::array<std::int16_t, kNativeInstrumentCount> instrument_damage{};
     bool damage_flicker{};              // DAT_1017f7c4 (instrument 2)
@@ -289,6 +299,13 @@ inline constexpr std::int32_t kNativeMapTransitionTicks = 543; // 0x1017e398
 // FUN_10003d40: the map skips mechs (code kind 0x100) whose +0x14 has 0x16 and other
 // nodes with subtype 0x30/0x70. `code` is the geometry node +2 (OBJ +0x34).
 [[nodiscard]] bool native_map_culled(std::uint16_t code, std::uint16_t mech_flags) noexcept;
+// FUN_10026160: each GPS model part node gets (OBJ +0x34 & 0xf0) | 0x100 of its loaded
+// REPR variant (FUN_10029490), owner +0x14 and OBJL location +0x16. Its subtype-0xa0
+// FUN_10010170(obj, 0x1a0) subtree pass precedes the later parts' own codes, so it
+// yields the same per-part code for shipped models (no 0xa0 part follows a child).
+[[nodiscard]] constexpr std::uint16_t native_mover_part_code(std::uint16_t object_code) noexcept {
+    return static_cast<std::uint16_t>(0x100 | (object_code & 0xf0));
+}
 // FUN_10003d90: the map's face attribute for a node code. Mechs (0x100) and GT objects
 // (0x200) take the 0x1017e1f0 color of their alliance, 0x400 objects color 2, and
 // 0x800 terrain and unclassified nodes the 0x4000 height ramp of the face's light nibble.
@@ -306,7 +323,8 @@ inline constexpr std::uint8_t kNativeMapBackground = 0xef; // DAT_10182728 (FUN_
 // FUN_10036440 cases MFD_CYCLE (FUN_10011c60), TOGGLE_HTAL..TOGGLE_DAMAGE_DISPLAY,
 // TOGGLE_TARGET_DISPLAY, TOGGLE_HUD, DISPLAY_OBJECTIVES (0x41) and the radar commands
 // (FUN_10003c40, FUN_10003c90, FUN_10003cd0). STARMATE_MENU..STARMATE_SEVEN_MENU
-// (0x42..0x49) hide the objectives but return false so their own handling still runs.
+// (0x42..0x49) hide the objectives; networked they open the message prompt, otherwise
+// they return false so their own handling still runs.
 // Returns true when the command was a HUD command.
 bool native_hud_command(NativeHudState& state, CommandId command) noexcept;
 
@@ -362,8 +380,20 @@ struct NativeHudInput {
     std::int32_t autopilot{};     // +0xbc: 1 and 2 show AUTOPILOT.
     bool masc{};                  // DAT_101808d4
     std::uint16_t flags{};        // +0x10c: 4 shutdown scheduled, 8 overridden, 0x80 lock, 0x8000 in cone.
-    std::int32_t kills{-1};       // DAT_101842dc count when enabled, else -1.
-    bool config_10{};             // Difficulty config byte +10 (FUN_10017a90).
+    // Network play (instruments 16 and 25), read only when NativeHudState::network is set.
+    std::int32_t net_view{};      // DAT_1018484c: 1 tracking, 2 regenerate prompt, 3 waiting (FUN_100360a0, SimMain).
+    std::int32_t tracked{};       // DAT_10182998: the mech slot the death camera follows.
+    std::int32_t player_slot{};   // DAT_1017f0a8
+    struct Mech {                 // DAT_10113e50 slot
+        bool present{};
+        std::int32_t kind{1};     // +0x00
+        std::uint16_t flags{};    // +0x14: 2 hidden, 4 destroyed; +0x15 & 0x48 blocks messages.
+        std::int32_t alliance{};  // FUN_10019400
+        std::string name;         // +0xe8
+    };
+    std::array<Mech, 8> mechs{};
+    std::int32_t kills{};         // DAT_1018034c
+    bool config_10{};             // Config byte +10 (MW2NET.CFG): team play.
     // Objectives (instrument 15): the player's team record (+0x04/+0x08/+0x0c seconds, +0x38 status).
     std::vector<NativeHudObjective> objectives;
     std::uint8_t mission_status{}; // 0 running, 2 success, 3 failure, 4 time exceeded.
