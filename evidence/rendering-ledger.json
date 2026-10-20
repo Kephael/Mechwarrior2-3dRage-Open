@@ -242,6 +242,83 @@
         "0x10009040"
       ],
       "conclusion": "FUN_1001a530 calls FUN_1000bb10 for every mover (control +0x2f is the reverse byte), reverses the speed target on current gait +0x84 == 2 and stores 90.5 ticks in +0x30 under animation gate +0x80 bit2. FUN_10008ac0 pushes tasks at the list head and FUN_10008c10 runs from the head, so later TSK:3 records run before the master. Mover tasks on the global list run before FUN_10018bc0 (inferred: mover objects are assumed absent from the FUN_10024c10 chunk table)."
+    },
+    {
+      "id": "radar_orthographic_render",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10001000",
+        "0x100013a0",
+        "0x10001220",
+        "0x100014b0",
+        "0x10001180",
+        "0x10029cb0",
+        "0x1002b370",
+        "0x1002ad40",
+        "0x10029da0",
+        "0x10029c20",
+        "0x10029fa0",
+        "0x1002e820",
+        "0x1002e640",
+        "0x100011b0",
+        "0x10063af0"
+      ],
+      "conclusion": "Layouts 1/2 and the map render orthographically: scale range/width, x=(w>>1)+ftol(R/s), y=(h-1)-(h>>1)-ftol(U*vs/s), near +0x18*(w>>1)*0.5+1, far range (range-DAT_1017d758 when negative); no clear, no depth test (ATI3DCIF states 1..0x10 only), polygons drawn far-to-near by deepest vertex."
+    },
+    {
+      "id": "radar_edge_cone_math",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x100073a0",
+        "0x100073e0",
+        "0x100075a0",
+        "0x10007490",
+        "0x100078f0",
+        "0x100079f0",
+        "0x10007b20",
+        "0x10007870",
+        "0x10007800",
+        "0x100039d0",
+        "0x1002f090",
+        "0x1002f010",
+        "0x10022bbf",
+        "0x10022fde",
+        "0x100231d1"
+      ],
+      "conclusion": "Integer edge/cone forms with flag cases 0..7 (4/6 return the pane origin; the uninitialized slope only reaches cases 5/7) and the 513-entry FUN_1002f090 table sine; the forward HUD clamps with FUN_100073e0 on the main view pane."
+    },
+    {
+      "id": "damaged_map_glitch",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x100043a0",
+        "0x10004280",
+        "0x10004140",
+        "0x10004a20",
+        "0x10001700",
+        "0x10002ee0",
+        "0x100069f0",
+        "0x10006bc0",
+        "0x10063960",
+        "0x10063890",
+        "0x10062ab0",
+        "0x100631d0"
+      ],
+      "conclusion": "RNG(543) wait then RNG(543) frames of reverse layout-4 transition with random elapsed time, HUD off and the main view pane moved until FUN_10004a20; FUN_10063960(4) is the MAIN_MENU overlay; DAT_10178b78 is only cleared."
+    },
+    {
+      "id": "map_exit_gates",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1001b344",
+        "0x1001b373",
+        "0x10023b39",
+        "0x1002cde0",
+        "0x1002d070",
+        "0x10003259",
+        "0x10036656"
+      ],
+      "conclusion": "DAT_101808e8 is set by FUN_1001b1a0 (power 4 at once, power 5 after +0x389 ticks) and cleared by FUN_100238a0; DAT_10182970 is FUN_1002cde0's camera mode, 1 being the external/forced camera."
     }
   ],
   "queries": [
@@ -921,9 +998,9 @@
     "Original ATI3DCIF dependency absent; full original renderer execution not observed",
     "Native fog and weather algorithms not recovered",
     "HRZM gouraud band (FUN_10064930) not reproduced",
-    "Damaged-map glitch (FUN_10004280) not reproduced; map mech node codes (runtime FUN_10010170 site) and the 0x10003d40-0x10003f70 map sprite path are adapters",
     "Night vision command and palette slots 12/16/17 not wired",
-    "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting"
+    "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting",
+    "Map mech node codes (runtime FUN_10010170 site), node +0 sort-key variants (FUN_1002b370) and the 0x3000 map sprite path are adapters; the overlay manager behind FUN_10063960(4) and the external camera command are not ported"
   ],
   "additional_exports": [
     {
@@ -949,6 +1026,17 @@
       }
     },
     {
+      "evidence_id": "ev_076382ed958ccfcd9306d396908545794301ef0e589da7b578e122de9882c617",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10030660",
+          "0x1002d070",
+          "0x1002d0a0"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_07949e45d1b1be984ae0c49719d4e6f3d5371b921181092e5c3ce6d1b2eacdf6",
       "operation": "batch_decompile",
       "parameters": {
@@ -963,6 +1051,13 @@
           "0x100017e0",
           "0x10001610"
         ]
+      }
+    },
+    {
+      "evidence_id": "ev_08122e50961def53be02acdb2ec1184b82add86baefa2e76209328f2c92557f7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002ad40"
       }
     },
     {
@@ -981,6 +1076,32 @@
           "0x10003070",
           "0x100041f0",
           "0x10004460"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_1270348bc86e7f6998c595f533e296453fc9570f82bf66eb0188661a5b7eb27c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10011fa0",
+          "0x100219e0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_135a555469131c84819d50208c8b5f305d7a3d47e28b8fbe9c3386b121d020a8",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100078f0",
+          "0x10007b20",
+          "0x10007490",
+          "0x100073e0",
+          "0x100075a0",
+          "0x100073a0",
+          "0x10007800",
+          "0x10007870"
         ]
       }
     },
@@ -1026,6 +1147,18 @@
       }
     },
     {
+      "evidence_id": "ev_1b947bd6cf31203472c23da89e9a9721adf744ed4622271a6603e3b7dd9bfd03",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10029b30",
+          "0x10029da0",
+          "0x10063d30",
+          "0x10025b90"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_1e36e689fc738bbd3d2f6e449996d9aa3c048d63484a8d8f8a6cb6a2a5f913f2",
       "operation": "batch_decompile",
       "parameters": {
@@ -1039,6 +1172,16 @@
           "0x1001cc90",
           "0x1001cb40",
           "0x1003a500"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_21193faf64da9cf7d8e551f9defe90ecacaaff72bce08f4833e026ee6c000cc3",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10040aa0",
+          "0x100254e0"
         ]
       }
     },
@@ -1110,6 +1253,22 @@
       }
     },
     {
+      "evidence_id": "ev_45d92d9dbfc4cf37a3978afe46f470108b6bbaa3ca82b37c1dc0afb3e71dcf72",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003010",
+          "0x10003070",
+          "0x100041f0",
+          "0x10003290",
+          "0x100032b0",
+          "0x10004280",
+          "0x100043a0",
+          "0x100040d0"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_47c53a654d18dcb51e299802a50bb81f352200660db0bc82175cda8a5a8bbe8d",
       "operation": "batch_decompile",
       "parameters": {
@@ -1127,6 +1286,30 @@
           "0x10042120",
           "0x1003a1e0"
         ]
+      }
+    },
+    {
+      "evidence_id": "ev_4d9c719ed82b6700b7ffe1fec21887de31319d3c47095a36de2374636ecd8304",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10026490",
+          "0x10001220"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_4de2a6d067f68c270b765ebfeb7848d3628a38cf5ea14764a8e9caae9005ada5",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1000e5b0"
+      }
+    },
+    {
+      "evidence_id": "ev_5064ccda828fa6e9215adb28e95dba25520df5c76c306b5fa21de3b0ece26794",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002e820"
       }
     },
     {
@@ -1170,10 +1353,28 @@
       }
     },
     {
+      "evidence_id": "ev_5c6d344db8b8dc5fab9b18e32b7f83714d30fb914ced61ff1b059bd4238287d7",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10029c20",
+          "0x1002b370",
+          "0x10029fa0"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_5dc40bb00df6a11cd4916cf02388b7411d55decba81bd5bffb0b71653e93ceb6",
       "operation": "procedure_pseudo_code",
       "parameters": {
         "procedure": "0x10044470"
+      }
+    },
+    {
+      "evidence_id": "ev_6266ef17bcd07a9f3b104e5f8e92eb4807cfe058c7c0af8963a09f80c2907833",
+      "operation": "procedure_callers",
+      "parameters": {
+        "procedure": "0x1000bb10"
       }
     },
     {
@@ -1211,10 +1412,29 @@
       }
     },
     {
+      "evidence_id": "ev_6d398ef3d95f037b942099dfd395f7ac027675eead874eccaf59753f321d0832",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100043a0",
+          "0x10004280",
+          "0x10004a20",
+          "0x10063960"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_7220ed88683f3cf73385ef6ddb7b93f06b5c89c0da6b8b94d6afbf1805a51af2",
       "operation": "xrefs",
       "parameters": {
         "address": "0x10021110"
+      }
+    },
+    {
+      "evidence_id": "ev_759c42bbb53b21c9aee78a1216ece1cf5d29ac0ad3855bfc33160036f657cefe",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000bb10"
       }
     },
     {
@@ -1233,6 +1453,23 @@
       "operation": "procedure_pseudo_code",
       "parameters": {
         "procedure": "0x1002a860"
+      }
+    },
+    {
+      "evidence_id": "ev_7c92d52eb4a9fec152d8315da557bbf125021098afca021c887685c17d24d827",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e610",
+          "0x1001e3c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_7d8e386b1cdb45f10e6b219d6b3943e920fd50ad8859a8527a70f0ddafd36705",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100011b0"
       }
     },
     {
@@ -1274,6 +1511,18 @@
       "operation": "resolve_containing_procedure",
       "parameters": {
         "address": "0x100223c7"
+      }
+    },
+    {
+      "evidence_id": "ev_8b7eb4e513b05acf751570fcc5a567b78ec461c107d184db52c1820dc7e8251c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10063890",
+          "0x10004140",
+          "0x1003b6f0",
+          "0x10001610"
+        ]
       }
     },
     {
@@ -1319,6 +1568,18 @@
       }
     },
     {
+      "evidence_id": "ev_a331d2c0ebaf02abb805c2c47b0667292b83747c17162d243c3413e4dd32f25a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10024c10",
+          "0x10025230",
+          "0x10008c10",
+          "0x10008ac0"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_a5378962f8ad9cb00eed3f0ea52fb5d68848776b8d4e17b81977fa91704ad07d",
       "operation": "batch_decompile",
       "parameters": {
@@ -1334,6 +1595,25 @@
       "operation": "resolve_containing_procedure",
       "parameters": {
         "address": "0x1002a8d8"
+      }
+    },
+    {
+      "evidence_id": "ev_a621b37b2417329eb81764065b7be8351e32b61cce9dd5433402c369f033f38e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10040ac0"
+      }
+    },
+    {
+      "evidence_id": "ev_abf9b38a035fc77a3e598585cd6076869751dba55a4c2950e0d064387af3479d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10002ee0",
+          "0x100069f0",
+          "0x10006bc0",
+          "0x10001700"
+        ]
       }
     },
     {
@@ -1373,6 +1653,18 @@
       }
     },
     {
+      "evidence_id": "ev_c21d918863b2621e4f65174b638dc51b5f3504b96af221cd368dc2778f8db221",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002cf80",
+          "0x1001b340",
+          "0x10023b00",
+          "0x1002d070"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_c303e725cbb930cb2dbb9a1e74afe2186617bacfc386e008cff5ffe442fce529",
       "operation": "procedure_pseudo_code",
       "parameters": {
@@ -1387,6 +1679,13 @@
       }
     },
     {
+      "evidence_id": "ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10009040"
+      }
+    },
+    {
       "evidence_id": "ev_cbde288405fdd73c56e9455e386aec227ac9a4a485b1d14c89fd0721bcfefc33",
       "operation": "batch_decompile",
       "parameters": {
@@ -1395,6 +1694,58 @@
           "0x1001d1d0",
           "0x1001d600",
           "0x1001cfd0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cbf892c6f4aeac218b0626b54c891837137e47c0ee0eea4416945c600316caf6",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002a7a0",
+          "0x10029cb0",
+          "0x10065e94"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cde2d087daa0302d2a49a778fd63c565f90c8b92e3971c1ac724984c51451056",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001610",
+          "0x10002ee0",
+          "0x10001000",
+          "0x10003ae0",
+          "0x10063960",
+          "0x1003b6f0",
+          "0x10001180",
+          "0x100011b0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cf3b0262e22b2e779e13999e6570680579f5a59be2459360f7983309b0bdccc2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e330",
+          "0x10006840",
+          "0x100069f0",
+          "0x10006bc0",
+          "0x10006790",
+          "0x10006980"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cf777ad199319c3b348741c4ed33fd4eb0566c20f5689248b158632059ecc79f",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100032b0",
+          "0x10003290",
+          "0x100039d0"
         ]
       }
     },
@@ -1414,6 +1765,17 @@
       "operation": "procedure_pseudo_code",
       "parameters": {
         "procedure": "0x1003c659"
+      }
+    },
+    {
+      "evidence_id": "ev_db4e9249c0b56e6dec5cbf9dc8e1c0209bc964d7c6f02aad6f6192858a607fb0",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001c9ef",
+          "0x1002024e",
+          "0x100210df"
+        ]
       }
     },
     {
@@ -1473,10 +1835,55 @@
       }
     },
     {
+      "evidence_id": "ev_ebaf7025ba5f2e8a40296b34ecbd9a0288d01d8b3675b181d98662d4c044c06a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003c40",
+          "0x10003cd0",
+          "0x100039d0",
+          "0x100034c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_ebe28ad162fb7fedf23b51d44bf418b1e21cf74ea594399cf15c0516c4741099",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003c90",
+          "0x100030b0",
+          "0x10004140",
+          "0x10001700",
+          "0x100017e0",
+          "0x10001620"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_ef03263148c2b0caebd7fd5e6a5bcc4c73f75cece8d96b7697240d992d83e2a7",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001000",
+          "0x10001220",
+          "0x10001180"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_efcd085503ac15f75c33e54e8bbf034b20f7d5907595494bd72fc43dc0f960c5",
       "operation": "procedure_pseudo_code",
       "parameters": {
         "procedure": "0x1001e3c0"
+      }
+    },
+    {
+      "evidence_id": "ev_f72d4afc2399001b398cb241bae3757e8091eb101adb76862db8c913e21e2a8a",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017e5a8",
+        "length": 24
       }
     },
     {
@@ -1500,196 +1907,8 @@
           "0x10021ac0"
         ]
       }
-    },
-    {
-      "evidence_id": "ev_ebe28ad162fb7fedf23b51d44bf418b1e21cf74ea594399cf15c0516c4741099",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10003c90",
-          "0x100030b0",
-          "0x10004140",
-          "0x10001700",
-          "0x100017e0",
-          "0x10001620"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_45d92d9dbfc4cf37a3978afe46f470108b6bbaa3ca82b37c1dc0afb3e71dcf72",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10003010",
-          "0x10003070",
-          "0x100041f0",
-          "0x10003290",
-          "0x100032b0",
-          "0x10004280",
-          "0x100043a0",
-          "0x100040d0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_cde2d087daa0302d2a49a778fd63c565f90c8b92e3971c1ac724984c51451056",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10001610",
-          "0x10002ee0",
-          "0x10001000",
-          "0x10003ae0",
-          "0x10063960",
-          "0x1003b6f0",
-          "0x10001180",
-          "0x100011b0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_f72d4afc2399001b398cb241bae3757e8091eb101adb76862db8c913e21e2a8a",
-      "operation": "read_bytes",
-      "parameters": {
-        "address": "0x1017e5a8",
-        "length": 24
-      }
-    },
-    {
-      "evidence_id": "ev_7c92d52eb4a9fec152d8315da557bbf125021098afca021c887685c17d24d827",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x1001e610",
-          "0x1001e3c0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_1270348bc86e7f6998c595f533e296453fc9570f82bf66eb0188661a5b7eb27c",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10011fa0",
-          "0x100219e0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_cf3b0262e22b2e779e13999e6570680579f5a59be2459360f7983309b0bdccc2",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x1001e330",
-          "0x10006840",
-          "0x100069f0",
-          "0x10006bc0",
-          "0x10006790",
-          "0x10006980"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_4d9c719ed82b6700b7ffe1fec21887de31319d3c47095a36de2374636ecd8304",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10026490",
-          "0x10001220"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_ebaf7025ba5f2e8a40296b34ecbd9a0288d01d8b3675b181d98662d4c044c06a",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10003c40",
-          "0x10003cd0",
-          "0x100039d0",
-          "0x100034c0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_076382ed958ccfcd9306d396908545794301ef0e589da7b578e122de9882c617",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10030660",
-          "0x1002d070",
-          "0x1002d0a0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_a621b37b2417329eb81764065b7be8351e32b61cce9dd5433402c369f033f38e",
-      "operation": "procedure_pseudo_code",
-      "parameters": {
-        "procedure": "0x10040ac0"
-      }
-    },
-    {
-      "evidence_id": "ev_6266ef17bcd07a9f3b104e5f8e92eb4807cfe058c7c0af8963a09f80c2907833",
-      "operation": "procedure_callers",
-      "parameters": {
-        "procedure": "0x1000bb10"
-      }
-    },
-    {
-      "evidence_id": "ev_759c42bbb53b21c9aee78a1216ece1cf5d29ac0ad3855bfc33160036f657cefe",
-      "operation": "procedure_pseudo_code",
-      "parameters": {
-        "procedure": "0x1000bb10"
-      }
-    },
-    {
-      "evidence_id": "ev_db4e9249c0b56e6dec5cbf9dc8e1c0209bc964d7c6f02aad6f6192858a607fb0",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x1001c9ef",
-          "0x1002024e",
-          "0x100210df"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_4de2a6d067f68c270b765ebfeb7848d3628a38cf5ea14764a8e9caae9005ada5",
-      "operation": "xrefs",
-      "parameters": {
-        "address": "0x1000e5b0"
-      }
-    },
-    {
-      "evidence_id": "ev_a331d2c0ebaf02abb805c2c47b0667292b83747c17162d243c3413e4dd32f25a",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10024c10",
-          "0x10025230",
-          "0x10008c10",
-          "0x10008ac0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_21193faf64da9cf7d8e551f9defe90ecacaaff72bce08f4833e026ee6c000cc3",
-      "operation": "batch_decompile",
-      "parameters": {
-        "addresses": [
-          "0x10040aa0",
-          "0x100254e0"
-        ]
-      }
-    },
-    {
-      "evidence_id": "ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db",
-      "operation": "procedure_pseudo_code",
-      "parameters": {
-        "procedure": "0x10009040"
-      }
     }
   ],
-  "m6_map_notes": "Hook bodies 0x10003d40/0x10003d90/0x10003f70/0x10004020/0x100040d0/0x10007490 and the 0x1017e198..0x1017e5bf layout/transition tables were read from /tmp/mw2.asm and MW2.DLL .data (raw = VA - 0x1017d000 + 0x70400); Ghidra has no procedures at those hook entries."
+  "m6_map_notes": "Hook bodies 0x10003d40/0x10003d90/0x10003f70/0x10004020/0x100040d0/0x10007490 and the 0x1017e198..0x1017e5bf layout/transition tables were read from /tmp/mw2.asm and MW2.DLL .data (raw = VA - 0x1017d000 + 0x70400); Ghidra has no procedures at those hook entries.",
+  "m6_radar_notes": "FUN_10007490, FUN_100079f0, FUN_100014b0 and LAB_100013a0 have no Ghidra procedure entries or hide x87 detail; their bodies, the 0x10007c14 byte table, 0x100077dc jump table, FUN_1002f010/FUN_1002f090 constants (0x1017b828..0x1017b864) and ATI3DCIF ContextSetState arguments were read from /tmp/mw2.asm and MW2.DLL .rdata (raw = VA - 0x1017b000 + 0x6ec00)."
 }

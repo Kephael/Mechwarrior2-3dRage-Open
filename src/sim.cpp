@@ -157,7 +157,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
         hud_zone_initial_[z] = {native_damage_.zones[z].front_armor, native_damage_.zones[z].rear_armor};
     native_hud_.last_target = 0;
     native_hud_.message_until = 0;
-    native_hud_reset_damage(native_hud_); // FUN_100238a0 -> FUN_1001e5a0
+    native_hud_restart_player(native_hud_); // FUN_100238a0 -> FUN_1001e5a0, DAT_101808e8/DAT_101808fc
     // FUN_1001e3c0 -> FUN_1001df90 after FUN_1003efc0 built the records.
     {
         std::vector<NativeWeaponRecordInfo> records;
@@ -922,6 +922,8 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     advance_power_startup(thermal_power_,simulation_ticks_,jitter);
     state_.shutdown = thermal_power_.shutdown;
     state_.power_phase=native_power_phase(thermal_power_);
+    // FUN_1001b1a0 power states 4/5: DAT_101808e8 (forced map exit) and the camera mode.
+    native_hud_player_power(native_hud_, static_cast<std::int32_t>(state_.power_phase), simulation_ticks_);
 
     // Update targeting system with current aim direction
     const float aim_yaw_deg = state_.heading_deg + state_.torso_twist_deg;
@@ -2090,6 +2092,8 @@ NativeHudInput Simulation::native_hud_input() const {
     NativeHudInput in;
     in.power_state = static_cast<std::int32_t>(state_.power_phase);
     in.now = simulation_ticks_;
+    in.map_ramp_start = native_map_ramp(static_cast<std::int32_t>(planet_.max_clip_distance),
+        static_cast<std::int32_t>(planet_.min_clip_distance))[0]; // DAT_1017d758 (FUN_1003bb70, FUN_10003010)
     in.elapsed_ticks = last_elapsed_ticks_;
     in.heat = state_.current_heat;
     in.frame_heat = hud_frame_heat_;

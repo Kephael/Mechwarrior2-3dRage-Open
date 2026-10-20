@@ -177,6 +177,22 @@ struct NativeHudState {
     std::array<std::optional<NativeHudAnimation>, 7> animations{}; // DAT_101791f0
     std::int32_t animation_count{};     // DAT_1017d290
     bool animations_loaded{};           // PITF -> MW2PIT.BWD ANM2 replayed into `animations`.
+    // FUN_10004280 damaged-map glitch: DAT_1017d740 (0 idle, 1 waiting, 2 shrinking), the
+    // wait and end times DAT_10070008/DAT_1007000c and layout 4's transition state 0x1017e388.
+    std::int32_t map_glitch{};
+    std::int64_t map_glitch_start{}, map_glitch_end{};
+    NativePanelTransition map_transition;
+    bool view_shrunk{};                 // DAT_10178af0: FUN_10004140 moved the main view pane.
+    // FUN_10004a20's present rect (DAT_1017d2e4 +0x20) for the frame just drawn; nullopt is a full present.
+    std::optional<NativeHudRect> present_rect;
+    // FUN_1001b1a0 (player power states 4 and 5) and FUN_100238a0 (restart).
+    bool death_view{};                  // DAT_101808e8: forces the map exit and FUN_1002d070's camera.
+    bool death_latch{};                 // DAT_101808fc
+    bool disable_latch{};               // DAT_10180900 (never cleared by FUN_100238a0).
+    std::int64_t disable_until{};       // Player mover +0x8c: now + 0x389 at the first power-5 tick.
+    // DAT_1018297c as FUN_1002cde0 copies it to DAT_10182970 each frame: 0 cockpit, 1 external
+    // (FUN_1002d070 forces DAT_1018298c, 1, while DAT_101808e8 is set), 4 the power-5 wait camera.
+    std::int32_t camera_mode{};
 };
 // FUN_10002120: append an ANM2 record; returns its index or -1.
 std::int32_t native_hud_add_animation(NativeHudState& state, const NativeHudAnimationRecord& record) noexcept;
@@ -210,8 +226,65 @@ struct NativeRadarLayout {
 // to the maximum), 2 doubles (above the maximum wraps to the minimum).
 void native_radar_zoom(NativeHudState& state, int direction) noexcept;
 // FUN_100030b0: apply the requested layout. `forced_exit` is the map's own exit
-// test (DAT_101808e8, or player +0x14 & 6). Returns true when a transition ran.
+// test (DAT_101808e8, or player +0x14 & 6). Leaving the map requests voice 0x11 only
+// when DAT_10182970 (`state.camera_mode`) is 1. Returns true when a transition ran.
 bool native_radar_update(NativeHudState& state, bool forced_exit = false);
+// FUN_1001b1a0 for the player: power state 4 sets DAT_101808e8 once (DAT_101808fc) and
+// selects camera 1; power state 5 arms +0x8c = now + 0x389 once (DAT_10180900), selects
+// camera 4 until then and sets DAT_101808e8 from that tick on.
+void native_hud_player_power(NativeHudState& state, std::int32_t power_state, std::int64_t now) noexcept;
+// FUN_100238a0 for the player (FUN_1001e5a0, DAT_101808e8 = DAT_101808fc = 0) and the
+// restart command's FUN_1002d070(0).
+void native_hud_restart_player(NativeHudState& state) noexcept;
+
+// FUN_1002f090: the table sine of an angle in degrees. FUN_1002f010 fills DAT_10091ed0 with
+// 512 quarter-wave floats sin(i * 0.003067961572265625) plus 1.0 at [512]; the index is
+// ftol(x * 5.688889 + 0.5) of the angle folded into 0..90, and |angle| < 1e-7 returns 0.
+[[nodiscard]] float native_table_sin(float degrees) noexcept;
+
+// FUN_10001000's orthographic camera for one pane: the record {aim x, range, aim z, yaw,
+// 90, 0}, DAT_10179844 = range / width units per pixel, camera +0x8c = 1 and +0x90 = +0x44.
+struct NativeOrthoCamera {
+    math::Vec3 eye{};
+    float yaw{};
+    float scale{1.0f};          // DAT_10179844
+    float vertical{1.0f};       // Camera +0x90 (= +0x44): the up row DAT_10092f64..6c.
+    std::int32_t width{1}, height{1};
+    float near_z{1.0f};         // Camera +0x3c (FUN_1002e820): +0x18 * max(1, w >> 1) * 0.5 + 1.
+    float far_z{};              // Camera +0x40: FUN_100032b0's fourth FUN_10001000 value.
+    // FUN_1002ac80 rows of FUN_1002e640: {right . d, (up . d) * +0x90, forward . d}.
+    [[nodiscard]] math::Vec3 to_camera(const math::Vec3& world) const noexcept;
+    // LAB_100013a0: (w >> 1) + ftol(x / scale), (h - 1) - (h >> 1) - ftol(y / scale).
+    [[nodiscard]] std::array<std::int32_t, 2> to_screen(const math::Vec3& camera) const noexcept;
+    // FUN_100014b0: the screen point, visible when the depth's sign bit is clear and it is
+    // inside 0..w-1 x 0..h-1.
+    [[nodiscard]] std::array<std::int32_t, 2> project(const math::Vec3& world, bool& visible) const noexcept;
+};
+// FUN_100032b0 + FUN_10001000 + FUN_1002e820: `ramp_start` is DAT_1017d758; a negative
+// start extends the far plane to range - start. `normalized_focal` is camera +0x18.
+[[nodiscard]] NativeOrthoCamera native_ortho_camera(const math::Vec3& origin, std::int32_t range, float yaw,
+    std::int32_t width, std::int32_t height, float vertical, float normalized_focal, std::int32_t ramp_start) noexcept;
+
+// Radar edge and cone points, relative to `pane` (only its extents are used).
+// FUN_100073e0 -> FUN_100075a0: the rectangle point toward p from ((w)>>1, (h)>>1).
+[[nodiscard]] std::array<std::int32_t, 2> native_rect_edge(const NativeHudRect& pane,
+    const std::array<std::int32_t, 2>& p) noexcept;
+// FUN_100078f0 -> FUN_10007b20: the ellipse point toward p (radii w/2-1-1 and ftol((w/2-1)*vs)-1).
+[[nodiscard]] std::array<std::int32_t, 2> native_ellipse_edge(const NativeHudRect& pane,
+    const std::array<std::int32_t, 2>& p, float vertical) noexcept;
+// FUN_100079f0 (layouts 1/2) and FUN_10007490 (map): the cone end point at an angle in
+// degrees (0 right, 90 up). A cosine below 1e-7 with the angle outside 90..270 selects
+// FUN_100075a0/FUN_10007b20 cases 4/6, which return the pane origin.
+[[nodiscard]] std::array<std::int32_t, 2> native_ellipse_cone(const NativeHudRect& pane, float degrees,
+    float vertical) noexcept;
+[[nodiscard]] std::array<std::int32_t, 2> native_rect_cone(const NativeHudRect& pane, float degrees,
+    float vertical) noexcept;
+// FUN_10002ee0 for layout 4's transition data 0x1017e398: A (0.35..0.65) and B (0..1) are
+// FUN_100069f0 (x * 319, y * 199 * ftol-scaled by camera +0x44 * 1.2) then FUN_10006bc0
+// (centered in the window, ((w - 1) - width - 2) / 2).
+[[nodiscard]] std::array<NativeHudRect, 2> native_map_transition_rects(int width, int height,
+    float vertical) noexcept;
+inline constexpr std::int32_t kNativeMapTransitionTicks = 543; // 0x1017e398
 
 // FUN_10003d40: the map skips mechs (code kind 0x100) whose +0x14 has 0x16 and other
 // nodes with subtype 0x30/0x70. `code` is the geometry node +2 (OBJ +0x34).
@@ -337,7 +410,10 @@ struct NativeHudInput {
     std::vector<NativeHudRadarNav> radar_navs;
     bool target_sensor_visible{true};     // Mech +0x14 & 0x1400 and not 0x800.
     std::uint16_t player_flags{};         // Player +0x14: 2 hidden, 4 destroyed, 0x10 shut down.
-    bool map_forced_exit{};               // DAT_101808e8 (untraced; also forces FUN_1002d070's camera).
+    // FUN_10063960(4): overlay 4 (MAIN_MENU, FUN_10062ab0) is active; FUN_10004280 then draws normally.
+    bool main_menu_open{};
+    // DAT_1017d758 (native_map_ramp()[0]): a negative start moves the radar far plane to range - start.
+    std::int32_t map_ramp_start{-1000};
     bool target_nav_designated{};
     // Selected weapon (FUN_100229d0).
     std::int32_t selected_kind{};   // Catalog +0x00
@@ -356,8 +432,10 @@ struct NativeHudView {
     std::uint32_t target{};      // Kind::Target: the +0xdc code rendered alone (FUN_10029eb0).
     bool lit{};                  // DAT_1018251c (target view mode 1).
     float range{};               // Kind::Radar/Map: FUN_10001000 orthographic width in world units.
-    // Kind::Map draws with the FUN_100032b0 map hooks (0x10003d40/0x10003d90/0x10003f70):
-    // the eye is {aim x, range, aim z}, north up, over a pane already filled with 0xef.
+    // Kind::Radar/Map: FUN_10001000's camera for the pane (see NativeOrthoCamera). FUN_10001180(0)
+    // renders without clearing or depth testing; Kind::Map adds the FUN_100032b0 hooks
+    // (0x10003d40/0x10003d90/0x10003f70) over a pane already filled with 0xef.
+    std::optional<NativeOrthoCamera> ortho{};
 };
 
 // Drawing services. Shape IDs are absolute SHP resource IDs; text color replaces
@@ -427,7 +505,8 @@ void native_hud_bar(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int
 void native_hud_column(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int32_t x, std::int32_t y,
     std::int32_t columns, std::int32_t height, std::int32_t color);
 
-// FUN_100075a0 adapter: the window-edge point on the ray from the window center.
+// FUN_10022f80/FUN_10023160/FUN_10022af0: FUN_100073e0 on the main view pane 0x10178ad0
+// (the window): the edge point toward (x, y), up to (w >> 1) * 2 and (h >> 1) * 2.
 [[nodiscard]] std::array<std::int32_t, 2> native_hud_edge_point(std::int32_t x, std::int32_t y,
     std::int32_t width, std::int32_t height) noexcept;
 

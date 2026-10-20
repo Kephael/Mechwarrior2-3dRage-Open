@@ -1,6 +1,7 @@
 #include "mech2/native_hud.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
+#include "mech2/native_metric.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -693,40 +694,196 @@ void draw_target_box(const Context& c) {
 }
 
 
-// FUN_100014b0 with the FUN_10001000 orthographic camera: the pane center is the
-// aim-node origin; screen up is the camera heading (rotating layouts) or north.
-struct RadarFrame {
-    NativeHudRect pane{};
-    std::int32_t cx{}, cy{}, rx{}, ry{};
-    double scale{1.0}, vs{1.0}, heading{};
-    math::Vec3 origin{};
-    [[nodiscard]] std::array<std::int32_t, 2> project(const math::Vec3& p) const {
-        const double rad = heading * 3.14159265358979323846 / 180.0;
-        const double dx = static_cast<double>(p.x) - origin.x, dz = static_cast<double>(p.z) - origin.z;
-        const double right = dx * std::cos(rad) - dz * std::sin(rad);
-        const double up = dx * std::sin(rad) + dz * std::cos(rad);
-        return {cx + ftol(right / scale), cy - ftol(up / scale * vs)};
+// fcom/fcomp also set C0 (and C3) for an unordered compare.
+bool fpu_less(double a, double b) noexcept { return std::isnan(a) || std::isnan(b) || a < b; }
+bool fpu_less_equal(double a, double b) noexcept { return std::isnan(a) || std::isnan(b) || a <= b; }
+// The x87 sequences keep 80-bit intermediates; long double is the 80-bit type on x86-64.
+std::int32_t ftol_ld(long double value) noexcept { return ftol(static_cast<double>(std::trunc(value))); }
+// FUN_100073a0: slope b / a stored as a float unless |a| < 1e-7. eax is then 1 and the
+// caller's slope local stays uninitialized.
+bool slope_of(float a, float b, float& slope) noexcept {
+    if (std::fabs(a) < 1.0e-7f) return true;
+    slope = static_cast<float>(static_cast<long double>(b) / a);
+    return false;
+}
+// FUN_100075a0: the pane-rect point from center c along screen slope m. Flags bit 0: the
+// point is left of or on the center, bit 1: above or on it, bit 2: vertical. Cases 4/6 and
+// values above 7 return (0, 0).
+std::array<std::int32_t, 2> rect_clamp(std::int32_t cx, std::int32_t cy, std::uint32_t flags, float m) noexcept {
+    const float r = cx == 0 ? 0.0f : static_cast<float>(static_cast<long double>(cy) / cx);
+    const float nr = -r;
+    const auto x_at = [&] { return ftol_ld(static_cast<long double>(cy) / m); };
+    const auto y_at = [&] { return ftol_ld(static_cast<long double>(cx) * m); };
+    switch (flags) {
+    case 0: return fpu_less(r, m) ? std::array{x_at() + cx, 2 * cy} : std::array{2 * cx, y_at() + cy};
+    case 1: return fpu_less_equal(nr, m) ? std::array{0, cy - y_at()} : std::array{x_at() + cx, 2 * cy};
+    case 2: return fpu_less_equal(nr, m) ? std::array{2 * cx, y_at() + cy} : std::array{cx - x_at(), 0};
+    case 3: return fpu_less(r, m) ? std::array{cx - x_at(), 0} : std::array{0, cy - y_at()};
+    case 5: return {cx, 2 * cy};
+    case 7: return {cx, 0};
+    default: return {0, 0};
     }
-    // FUN_10007870: inside the radar ellipse.
-    [[nodiscard]] bool inside(const std::array<std::int32_t, 2>& p) const {
-        const auto dx = p[0] - cx;
-        const auto dy = ftol(static_cast<double>(p[1] - cy) / vs);
-        return static_cast<std::int64_t>(dx) * dx + static_cast<std::int64_t>(dy) * dy <=
-            static_cast<std::int64_t>(rx) * rx;
+}
+// FUN_10007b20: the ellipse point at angle theta (cases 0..3; byte table 0x10007c14),
+// straight below/above for 5/7, or (0, 0) for 4/6.
+std::array<std::int32_t, 2> ellipse_clamp(const NativeHudRect& pane, std::int32_t cx, std::int32_t cy,
+    std::uint32_t flags, float theta, float vertical) noexcept {
+    const std::int32_t rx = (pane.x1 - pane.x0 + 1) / 2 - 1;
+    const std::int32_t a = rx - 1;
+    const std::int32_t b = ftol_ld(static_cast<long double>(rx) * vertical) - 1;
+    switch (flags) {
+    case 0: case 1: case 2: case 3: {
+        const float cosine = native_table_sin(static_cast<float>(static_cast<long double>(theta) + 90.0L));
+        const auto x = cx - ftol_ld(static_cast<long double>(cosine) * a);
+        return {x, cy - ftol_ld(static_cast<long double>(native_table_sin(theta)) * b)};
     }
-    // FUN_100078f0 / FUN_10007b20: the ellipse point toward an outside position.
-    [[nodiscard]] std::array<std::int32_t, 2> edge(const std::array<std::int32_t, 2>& p) const {
-        const double dx = p[0] - cx, dy = static_cast<double>(p[1] - cy) / vs;
-        const double length = std::sqrt(dx * dx + dy * dy);
-        if (length < 1.0e-7) return {cx, cy};
-        return {cx + ftol(dx / length * rx), cy + ftol(dy / length * rx * vs)};
+    case 5: return {cx, cy + b};
+    case 7: return {cx, cy - b};
+    default: return {0, 0};
     }
-    [[nodiscard]] bool on_pane(const std::array<std::int32_t, 2>& p) const {
-        return p[0] >= 0 && p[1] >= 0 && p[0] <= pane.x1 - pane.x0 && p[1] <= pane.y1 - pane.y0;
-    }
-};
+}
+// FUN_10007490 / FUN_100079f0 prologue: fmod(fmod(a, 360) + 360, 360) as a float; flags
+// bit 0 for 90 <= A <= 270 and bit 1 for A <= 180 (signed compares of the float bits).
+float wrap_degrees(float degrees, std::uint32_t& flags) noexcept {
+    const auto a = static_cast<float>(std::fmod(std::fmod(static_cast<long double>(degrees), 360.0L) + 360.0L, 360.0L));
+    flags = (!fpu_less(a, 90.0f) && static_cast<std::int32_t>(float_bits(a)) <= 0x43870000) ? 1u : 0u;
+    if (static_cast<std::int32_t>(float_bits(a)) <= 0x43340000) flags |= 2u;
+    return a;
+}
+std::int32_t half_extent(std::int32_t a0, std::int32_t a1) noexcept { return (a1 - a0 + 1) >> 1; }
+// FUN_10007870: the radar ellipse test in 32-bit products.
+bool inside_ellipse(const NativeHudRect& pane, const std::array<std::int32_t, 2>& p, float vertical) noexcept {
+    const auto w = pane.x1 - pane.x0 + 1;
+    const auto dx = static_cast<std::uint32_t>(p[0] - (w >> 1));
+    const auto r = static_cast<std::uint32_t>(w / 2 - 1);
+    const auto dy = static_cast<std::uint32_t>(
+        ftol_ld(static_cast<long double>(p[1] - half_extent(pane.y0, pane.y1)) / vertical));
+    return static_cast<std::int32_t>(dy * dy + dx * dx) <= static_cast<std::int32_t>(r * r);
+}
 
 } // namespace
+
+float native_table_sin(float degrees) noexcept {
+    static const auto table = [] {
+        std::array<float, 513> values{};
+        for (std::size_t i = 0; i < 512; ++i)
+            values[i] = static_cast<float>(std::sin(0.003067961572265625L * static_cast<long double>(i)));
+        values[512] = 1.0f; // 0x100926d0
+        return values;
+    }();
+    if (!std::isfinite(degrees) || std::fabs(degrees) < 1.0e-7f) return 0.0f;
+    bool negative = false;
+    float a = degrees;
+    if (std::signbit(a)) {
+        a = -a;
+        negative = true;
+    }
+    if (float_bits(a) > 0x43b40000u) { // Subtract 360 until at most 360.
+        long double t = a;
+        do t -= 360.0L; while (t > 360.0L);
+        a = static_cast<float>(t);
+    }
+    if (float_bits(a) > 0x43340000u) {
+        a = static_cast<float>(static_cast<long double>(a) - 180.0L);
+        negative = !negative;
+    }
+    const long double x = float_bits(a) <= 0x42b40000u ? static_cast<long double>(a) : 180.0L - a;
+    const auto index = std::clamp(ftol_ld(x * static_cast<long double>(5.688889026641846f) + 0.5L), 0, 512);
+    const float value = table[static_cast<std::size_t>(index)];
+    return negative ? -value : value;
+}
+
+math::Vec3 NativeOrthoCamera::to_camera(const math::Vec3& p) const noexcept {
+    // FUN_1002ea00 rotation for {pitch 90, yaw}; the view applies its transpose (CockpitCamera).
+    const auto t = math::make_transform({90.0f, yaw, 0.0f}, eye);
+    const auto& r = t.rotation;
+    const float x = p.x - eye.x, y = p.y - eye.y, z = p.z - eye.z;
+    return {r[0] * x + r[3] * y + r[6] * z, (r[1] * x + r[4] * y + r[7] * z) * vertical,
+        r[2] * x + r[5] * y + r[8] * z};
+}
+
+std::array<std::int32_t, 2> NativeOrthoCamera::to_screen(const math::Vec3& c) const noexcept {
+    return {(width >> 1) + ftol_ld(static_cast<long double>(c.x) / scale),
+        (height - 1) - (height >> 1) - ftol_ld(static_cast<long double>(c.y) / scale)};
+}
+
+std::array<std::int32_t, 2> NativeOrthoCamera::project(const math::Vec3& world, bool& visible) const noexcept {
+    const auto c = to_camera(world);
+    const auto p = to_screen(c);
+    visible = !std::signbit(c.z) && p[0] >= 0 && p[0] <= width - 1 && p[1] >= 0 && p[1] <= height - 1;
+    return p;
+}
+
+NativeOrthoCamera native_ortho_camera(const math::Vec3& origin, std::int32_t range, float yaw, std::int32_t width,
+    std::int32_t height, float vertical, float normalized_focal, std::int32_t ramp_start) noexcept {
+    NativeOrthoCamera c;
+    c.eye = {origin.x, static_cast<float>(range), origin.z};
+    c.yaw = yaw;
+    c.width = std::max(width, 1);
+    c.height = std::max(height, 1);
+    c.scale = static_cast<float>(static_cast<long double>(range) / c.width);
+    c.vertical = vertical;
+    const float focal = std::clamp(normalized_focal, 0.5f, 16.0f);
+    auto half = c.width >> 1;
+    if (half < 2) half = 1;
+    c.near_z = focal * static_cast<float>(half) * 0.5f + 1.0f;
+    c.far_z = static_cast<float>(ramp_start < 0 ? range - ramp_start : range);
+    return c;
+}
+
+std::array<std::int32_t, 2> native_rect_edge(const NativeHudRect& pane, const std::array<std::int32_t, 2>& p) noexcept {
+    const auto cx = half_extent(pane.x0, pane.x1), cy = half_extent(pane.y0, pane.y1);
+    const auto dx = cx - p[0], dy = cy - p[1];
+    std::uint32_t flags = (dx >= 0 ? 1u : 0u) | (dy >= 0 ? 2u : 0u);
+    float slope = 0.0f; // Uninitialized in the original when dx is 0; cases 5/7 never read it.
+    if (slope_of(static_cast<float>(dx), static_cast<float>(dy), slope)) flags |= 4u;
+    return rect_clamp(cx, cy, flags, slope);
+}
+
+std::array<std::int32_t, 2> native_ellipse_edge(const NativeHudRect& pane, const std::array<std::int32_t, 2>& p,
+    float vertical) noexcept {
+    const auto cx = half_extent(pane.x0, pane.x1), cy = half_extent(pane.y0, pane.y1);
+    const auto dx = cx - p[0], dy = cy - p[1];
+    std::uint32_t flags = (dx >= 0 ? 1u : 0u) | (dy >= 0 ? 2u : 0u);
+    if (dx == 0 || dy / dx > 0x7fff || dy / dx < -0x8000) flags |= 4u;
+    const auto scaled = ftol_ld(static_cast<long double>(dy) / vertical);
+    const float theta = native_heading_degrees(static_cast<float>(scaled), static_cast<float>(dx));
+    return ellipse_clamp(pane, cx, cy, flags, theta, vertical);
+}
+
+std::array<std::int32_t, 2> native_ellipse_cone(const NativeHudRect& pane, float degrees, float vertical) noexcept {
+    std::uint32_t flags = 0;
+    const float a = wrap_degrees(degrees, flags);
+    const float cosine = native_table_sin(static_cast<float>(static_cast<long double>(a) + 90.0L));
+    const auto sine = static_cast<float>(static_cast<long double>(native_table_sin(a)) * vertical);
+    if (std::fabs(cosine) < 1.0e-7f) flags |= 4u;
+    const float theta = native_heading_degrees(sine, -cosine);
+    return ellipse_clamp(pane, half_extent(pane.x0, pane.x1), half_extent(pane.y0, pane.y1), flags, theta, vertical);
+}
+
+std::array<std::int32_t, 2> native_rect_cone(const NativeHudRect& pane, float degrees, float vertical) noexcept {
+    std::uint32_t flags = 0;
+    const float a = wrap_degrees(degrees, flags);
+    const float cosine = native_table_sin(static_cast<float>(static_cast<long double>(a) + 90.0L));
+    const auto sine = static_cast<float>(static_cast<long double>(native_table_sin(a)) * vertical);
+    float slope = 0.0f; // Uninitialized in the original when the cosine is below 1e-7.
+    if (slope_of(cosine, sine, slope)) flags |= 4u;
+    return rect_clamp(half_extent(pane.x0, pane.x1), half_extent(pane.y0, pane.y1), flags, -slope);
+}
+
+std::array<NativeHudRect, 2> native_map_transition_rects(int width, int height, float vertical) noexcept {
+    const auto k = static_cast<float>(vertical * 1.2f); // Camera +0x44 * DAT_1017b048.
+    const auto place = [&](std::int32_t fx0, std::int32_t fy0, std::int32_t fx1, std::int32_t fy1) {
+        const auto x0 = round16(static_cast<std::int64_t>(fx0) * 319);
+        const auto x1 = round16(static_cast<std::int64_t>(fx1) * 319);
+        const auto y0 = ftol_ld(static_cast<long double>(round16(static_cast<std::int64_t>(fy0) * 199)) * k);
+        const auto y1 = ftol_ld(static_cast<long double>(round16(static_cast<std::int64_t>(fy1) * 199)) * k);
+        const auto w = x1 - x0, h = y1 - y0; // FUN_10006bc0 against DAT_10178aac/DAT_10178aec.
+        const auto nx = ((width - 1) - w - 2) / 2, ny = ((height - 1) - h - 2) / 2;
+        return NativeHudRect{nx, ny, nx + w, ny + h};
+    };
+    return {place(0x599a, 0x599a, 0xa666, 0xa666), place(0, 0, 0x10000, 0x10000)};
+}
 
 std::int32_t NativeHudFilter::step(std::int32_t to) noexcept {
     target = to;
@@ -863,15 +1020,7 @@ void native_hud_column(NativeHudCanvas& canvas, const NativeHudRect& pane, std::
 
 std::array<std::int32_t, 2> native_hud_edge_point(std::int32_t x, std::int32_t y,
     std::int32_t width, std::int32_t height) noexcept {
-    const double cx = (width) >> 1, cy = (height) >> 1;
-    const double dx = x - cx, dy = y - cy;
-    if (std::fabs(dx) < 1.0e-7 && std::fabs(dy) < 1.0e-7) return {static_cast<std::int32_t>(cx), static_cast<std::int32_t>(cy)};
-    double t = std::numeric_limits<double>::infinity();
-    if (dx > 0.0) t = std::min(t, (2.0 * cx - cx) / dx);
-    else if (dx < 0.0) t = std::min(t, -cx / dx);
-    if (dy > 0.0) t = std::min(t, (2.0 * cy - cy) / dy);
-    else if (dy < 0.0) t = std::min(t, -cy / dy);
-    return {ftol(cx + dx * t), ftol(cy + dy * t)};
+    return native_rect_edge({0, 0, width - 1, height - 1}, {x, y});
 }
 
 const NativeRadarLayout& native_radar_layout(std::int32_t layout) noexcept {
@@ -938,12 +1087,38 @@ bool native_radar_update(NativeHudState& s, bool forced_exit) {
         s.map_view = false;
         s.radar_request = s.radar_previous;
         if (map.leave_sound != -1) s.events.push_back({NativeHudEvent::Kind::Sound, map.leave_sound, 100});
-        // Native gates this request on DAT_10182970 == 1 (untraced view state).
-        s.events.push_back({NativeHudEvent::Kind::Voice, 0x11, -1});
+        // 0x10003259: only while DAT_10182970 (FUN_1002cde0's camera mode) is 1.
+        if (s.camera_mode == 1) s.events.push_back({NativeHudEvent::Kind::Voice, 0x11, -1});
         break;
     default: break;
     }
     return true;
+}
+
+void native_hud_player_power(NativeHudState& s, std::int32_t power_state, std::int64_t now) noexcept {
+    if (power_state == 4) { // 0x1001b344: FUN_1001c110, DAT_101808e8 = 1, FUN_1002d070(1).
+        if (s.death_latch) return;
+        s.death_latch = true;
+        s.death_view = true;
+        s.camera_mode = 1;
+    } else if (power_state == 5) { // 0x1001b373
+        if (!s.disable_latch) {
+            s.disable_until = now + 0x389;
+            s.disable_latch = true;
+        } else if (s.disable_until <= now) {
+            s.death_view = true;
+        } else {
+            // FUN_1002d070(4); DAT_1018298c (1) replaces it once DAT_101808e8 is set.
+            s.camera_mode = s.death_view ? 1 : 4;
+        }
+    }
+}
+
+void native_hud_restart_player(NativeHudState& s) noexcept {
+    native_hud_reset_damage(s);
+    s.death_view = false;
+    s.death_latch = false;
+    s.camera_mode = 0; // 0x10036350: FUN_1002d070(0) after FUN_100238a0.
 }
 
 NativeHudRect native_rect_lerp(const NativeHudRect& from, const NativeHudRect& to, NativeHudRect out,
@@ -1060,79 +1235,72 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     const std::int64_t ex = layout.width - 1, ey = layout.height - 1;
     const NativeHudRect full{round16(ex * l.pane[0]), round16(ey * l.pane[1]), round16(ex * l.pane[2]),
         round16(ey * l.pane[3])};
-    RadarFrame f;
-    f.pane = transition.value_or(full);
-    const auto w = f.pane.width(), h = f.pane.height();
-    if (w < 3 || h < 3) return;
-    const auto range = std::max(1, state.radar_range[static_cast<std::size_t>(mode)]);
-    f.cx = w >> 1;
-    f.cy = h >> 1;
-    f.rx = w / 2 - 1;
-    f.vs = canvas.vertical_scale();
-    f.ry = ftol(static_cast<double>(f.rx) * f.vs);
-    f.scale = static_cast<double>(range) / w; // DAT_10179844
-    f.heading = map ? 0.0 : in.heading;        // Layouts 1 and 2 rotate with the legs (+0x60); the map is north up.
-    f.origin = in.radar_origin;
-    if (map) {
-        // FUN_1005ff51 with DAT_10182728, then FUN_10001180(0) under the map hooks.
-        canvas.fill(f.pane, kNativeMapBackground);
-        NativeHudView view{NativeHudView::Kind::Map, {in.radar_origin.x, static_cast<float>(range), in.radar_origin.z},
-            0.0f, 90.0f, 0.0f, 1.0f, 0, false, static_cast<float>(range)};
-        canvas.view(view, f.pane);
-    } else {
-        NativeHudView view{NativeHudView::Kind::Radar, {in.radar_origin.x, static_cast<float>(range), in.radar_origin.z},
-            in.heading, 90.0f, 0.0f, 1.0f, 0, false, static_cast<float>(range)};
-        canvas.view(view, f.pane);
-    }
+    const NativeHudRect pane = transition.value_or(full);
+    const auto w = pane.width(), h = pane.height();
+    if (w < 1 || h < 1) return;
+    const auto range = state.radar_range[static_cast<std::size_t>(mode)];
+    const float vs = canvas.vertical_scale();
+    // Camera +0x18 is the main view's normalized focal (FUN_10001000 keeps it).
+    const double half_width = std::floor(layout.width * 0.5);
+    const auto focal = static_cast<float>(half_width > 0.0 ? canvas.focal_length() / half_width : 1.0);
+    // FUN_100032b0: yaw +0x60 for layouts 1/2 (heading up), 0 for the map (north up).
+    const auto camera = native_ortho_camera(in.radar_origin, range, map ? 0.0f : in.heading, w, h, vs, focal,
+        in.map_ramp_start);
+    const std::int32_t cx = w >> 1, cy = h >> 1;
+    NativeHudView view{map ? NativeHudView::Kind::Map : NativeHudView::Kind::Radar, camera.eye, camera.yaw, 90.0f,
+        0.0f, focal, 0, false, static_cast<float>(range), camera};
+    if (map) canvas.fill(pane, kNativeMapBackground); // FUN_1005ff51 with DAT_10182728.
+    canvas.view(view, pane);                           // FUN_10001180(0): no clear.
     const auto put = [&](std::int32_t base, const std::array<std::int32_t, 2>& p) {
-        canvas.shape(base + layout.resolution, f.pane.x0 + p[0], f.pane.y0 + p[1], f.pane);
+        canvas.shape(base + layout.resolution, pane.x0 + p[0], pane.y0 + p[1], pane);
     };
     const auto line = [&](std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, std::uint8_t c) {
-        canvas.line(f.pane.x0 + x0, f.pane.y0 + y0, f.pane.x0 + x1, f.pane.y0 + y1, c, f.pane);
+        canvas.line(pane.x0 + x0, pane.y0 + y0, pane.x0 + x1, pane.y0 + y1, c, pane);
     };
-    // [0x21] FUN_100073e0 (map): the pane-rectangle point toward p via FUN_100075a0.
-    const auto rect_edge = [&](const std::array<std::int32_t, 2>& p) { return native_hud_edge_point(p[0], p[1], w, h); };
-    // FUN_100039d0: view cone at the torso twist (map: heading + twist), half-angle
-    // atan2(1, camera +0x18), color table[11]. The map skips it when player +0x14 & 0x16.
+    // FUN_100039d0: the view cone at the torso twist (map: heading + twist) from the pane
+    // center, half angle FUN_1002f180(1, camera +0x18), to the [0x22] end points
+    // (FUN_100079f0 ellipse, FUN_10007490 rectangle), color table[11]. The map skips it
+    // when player +0x14 & 0x16.
     if (!map || (in.player_flags & 0x16) == 0) {
-        const double angle = map ? static_cast<double>(in.heading) + static_cast<double>(in.torso_twist)
-                                 : static_cast<double>(in.torso_twist);
-        const double twist = std::fmod(std::fmod(angle, 360.0) + 360.0, 360.0);
-        const double width = std::floor(layout.width * 0.5);
-        const double nf = width > 0.0 ? canvas.focal_length() / width : 1.0;
-        const double half = std::atan2(1.0, nf) * 180.0 / 3.14159265358979323846;
-        for (const double a : {90.0 - twist - half, 90.0 - twist + half}) {
-            const double rad = a * 3.14159265358979323846 / 180.0;
-            if (map) { // [0x22] FUN_10007490: to the pane edge.
-                const auto e = rect_edge({f.cx + ftol(std::cos(rad) * 4.0 * w), f.cy - ftol(std::sin(rad) * f.vs * 4.0 * w)});
-                line(f.cx, f.cy, e[0], e[1], 1);
-            } else {
-                line(f.cx, f.cy, f.cx + ftol(std::cos(rad) * f.rx), f.cy - ftol(std::sin(rad) * f.ry), 1);
-            }
+        const auto angle = map ? static_cast<float>(static_cast<long double>(in.heading) + in.torso_twist) : in.torso_twist;
+        const auto twist = static_cast<float>(std::fmod(std::fmod(static_cast<long double>(angle), 360.0L) + 360.0L, 360.0L));
+        const float half = native_heading_degrees(1.0f, focal);
+        const auto base = static_cast<float>(90.0L - twist);
+        for (const auto a : {static_cast<float>(static_cast<long double>(base) - half),
+                 static_cast<float>(static_cast<long double>(base) + half)}) {
+            const auto e = map ? native_rect_cone(pane, a, vs) : native_ellipse_cone(pane, a, vs);
+            line(half_extent(pane.x0, pane.x1), half_extent(pane.y0, pane.y1), e[0], e[1], 1);
         }
     }
     // FUN_100034c0 shape table 0x1017e0e8 / 0x1017e198 (identical for all layouts).
     constexpr std::array<std::int32_t, 21> shapes{178, 178, 178, 127, 124, 130, 151, 148, 154, 160, 157, 163,
         136, 139, 136, 166, 142, 166, 172, 169, 175};
-    // [0x20] FUN_10007870 limits layouts 1/2 to the ellipse; the map has none.
-    const auto inside = [&](const std::array<std::int32_t, 2>& p) { return f.on_pane(p) && (map || f.inside(p)); };
+    // FUN_100014b0 visibility, then [0x20] FUN_10007870 for layouts 1/2 (the map has none).
+    const auto project = [&](const math::Vec3& world, bool& shown) {
+        const auto p = camera.project(world, shown);
+        shown = shown && (map || inside_ellipse(pane, p, vs));
+        return p;
+    };
     for (const auto& nav : in.radar_navs) { // FUN_100038a0
-        const auto p = f.project(nav.position);
-        if (inside(p)) put(nav.designated ? shapes[13] : shapes[12], p);
+        bool shown = false;
+        const auto p = project(nav.position, shown);
+        if (shown) put(nav.designated ? shapes[13] : shapes[12], p);
     }
     if (!map) { // FUN_100034c0 skips the center marker and FUN_100035f0 on the map.
-        put(shapes[0], {f.cx, f.cy});
+        put(shapes[0], {cx, cy});
         for (const auto& contact : in.radar_contacts) {
-            const auto p = f.project(contact.position);
-            if (inside(p)) put(shapes[3 + static_cast<std::size_t>(std::clamp(contact.alliance, 0, 2))], p);
+            bool shown = false;
+            const auto p = project(contact.position, shown);
+            if (shown) put(shapes[3 + static_cast<std::size_t>(std::clamp(contact.alliance, 0, 2))], p);
         }
     }
-    // FUN_100036f0: the current target, clamped to the edge when off the radar.
+    // FUN_100036f0: the current target, clamped by [0x21] (FUN_100078f0 ellipse, FUN_100073e0
+    // rectangle) when off the radar.
     const auto code = in.target;
     if (code != 0 && (code & 0x1000) == 0) {
         const auto kind = code & 0xf00;
-        const auto p = f.project(in.target_position);
-        const bool shown = inside(p);
+        bool shown = false;
+        const auto p = project(in.target_position, shown);
         std::int32_t row = -1, column = 0;
         if (kind == 0x100) {
             row = 5;
@@ -1147,12 +1315,13 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
         if (row >= 0) {
             if (!shown) row = 6;
             const auto shape = shapes[static_cast<std::size_t>(row * 3 + column)];
-            put(shape, shown ? p : map ? rect_edge(p) : f.edge(p));
+            put(shape, shown ? p : map ? native_rect_edge(pane, p) : native_ellipse_edge(pane, p, vs));
         }
     }
-    // [0x1f] FUN_10007800: the ellipse in color table[12] (null for the map).
+    // [0x1f] FUN_10007800: FUN_1006003a ellipse at (w >> 1, h >> 1), radii w/2-1 and
+    // ftol((w/2-1) * +0x44), color table[12] (null for the map).
     if (!map) {
-        const auto cx = f.cx, cy = f.cy, rx = f.rx, ry = std::max(f.ry, 1);
+        const auto rx = w / 2 - 1, ry = std::max(ftol_ld(static_cast<long double>(rx) * vs), 1);
         std::int32_t px = rx, py = 0;
         for (int step = 0; step <= 720; ++step) {
             const double a = step * 3.14159265358979323846 / 360.0;
@@ -1162,9 +1331,10 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
             py = cy - y;
         }
     }
-    // FUN_10003ae0 only while DAT_10178afc is 4 (FUN_10003070). Offsets were scaled by
-    // FUN_10002ee0 against the layout's own pane and stay fixed during a transition.
-    if (state.radar_power != 4) return;
+    // FUN_10003ae0 only while DAT_10178afc is 4 (FUN_10003070) and, on the map, DAT_1017d740
+    // (the FUN_10004280 glitch phase) is below 2. Offsets were scaled by FUN_10002ee0 against
+    // the layout's own pane and stay fixed during a transition.
+    if (state.radar_power != 4 || (map && state.map_glitch >= 2)) return;
     const auto half = range / 2;
     const bool km = static_cast<float>(half) >= 100000.0f;
     const auto value = static_cast<double>(static_cast<float>(half) * (km ? 1.0e-5f : 0.01f));
@@ -1172,12 +1342,12 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     char label[48];
     std::snprintf(label, sizeof(label), "%s%3.1lf%s", prefix.c_str(), value, km ? "km" : "m");
     const auto at = native_pane_fraction(full, l.label[0], l.label[1]);
-    canvas.text(f.pane.x0 + at[0], f.pane.y0 + at[1], label, 0x0e, f.pane);
+    canvas.text(pane.x0 + at[0], pane.y0 + at[1], label, 0x0e, pane);
     if (map) { // "%s%3.1lf" with "Bearing: " (0x1017e0d0) and the wrapped heading +0x60.
         const auto bearing = static_cast<float>(std::fmod(std::fmod(static_cast<double>(in.heading), 360.0) + 360.0, 360.0));
         std::snprintf(label, sizeof(label), "Bearing: %3.1lf", static_cast<double>(bearing));
         const auto b = native_pane_fraction(full, l.bearing_label[0], l.bearing_label[1]);
-        canvas.text(f.pane.x0 + b[0], f.pane.y0 + b[1], label, 0x0e, f.pane);
+        canvas.text(pane.x0 + b[0], pane.y0 + b[1], label, 0x0e, pane);
     }
 }
 
@@ -1261,15 +1431,58 @@ std::string native_objective_time(std::int32_t seconds) {
 }
 namespace {
 
+// FUN_10004280: the damaged map (instrument 0 level != 0, layout 4). Unless overlay 4 (the
+// in-game menu) is active, it waits RNG(543) ticks, then for RNG(543) more ticks turns the
+// HUD off (DAT_101814a0) and draws the map into the layout-4 transition rect run in reverse
+// (B -> A) with a random elapsed time RNG(543 - DAT_1017ef9c - 1) every frame
+// (FUN_10004140(1, ..., 1)), which also moves the main view pane (DAT_10178af0).
+// DAT_10178b78, the other "draw normally" flag, is only ever cleared, so it is not kept.
+void draw_map_glitch(NativeHudState& s, const NativeHudLayout& layout, const NativeHudInput& in,
+    NativeHudCanvas& canvas, NativeRandomSequence* random) {
+    if (in.main_menu_open || !random) { // Without the shared stream nothing can be drawn from it.
+        draw_native_radar(s, layout, in, canvas);
+        return;
+    }
+    if (s.map_glitch == 0) {
+        s.map_glitch = 1;
+        s.map_glitch_start = random->next(kNativeMapTransitionTicks) + in.now;
+    }
+    if (s.map_glitch == 1) {
+        if (in.now < s.map_glitch_start) {
+            draw_native_radar(s, layout, in, canvas);
+            return;
+        }
+        s.map_glitch = 2;
+        s.map_glitch_end = random->next(kNativeMapTransitionTicks) + in.now;
+        s.map_transition.reset();
+    }
+    if (s.map_glitch != 2) return;
+    s.hud = false;
+    // FUN_1003b6f0 faults on a non-positive bound; frames of 542 ticks or more draw elapsed 0 instead.
+    const auto bound = kNativeMapTransitionTicks - in.elapsed_ticks - 1;
+    s.map_transition.elapsed = bound > 0 ? static_cast<std::int32_t>(random->next(static_cast<std::uint32_t>(bound))) : 0;
+    const auto rects = native_map_transition_rects(layout.width, layout.height, canvas.vertical_scale());
+    const auto r = s.map_transition.step(true, false, kNativeMapTransitionTicks, rects[0], rects[1], in.elapsed_ticks)
+        .value_or(rects[0]); // FUN_10004140 with param_4 falls back to data +4 (A) in reverse.
+    draw_native_radar(s, layout, in, canvas, r);
+    s.view_shrunk = true;
+    s.present_rect = r;
+    if (in.now > s.map_glitch_end) s.map_glitch = 0;
+}
+
 // FUN_10003290 after FUN_100030b0: FUN_100032b0, or FUN_100043a0 when instrument 0 is
-// damaged. The layout's static animation is -1 in both shipped layouts, so the original
-// makes no RNG draw; the layout-4 branch (FUN_10004280 glitch) is not reconstructed.
+// damaged: FUN_10004280 for the map, the static animation for layouts 1/2. That animation
+// is -1 in both shipped layouts, so the original makes no RNG draw there.
 void draw_radar_main(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
     NativeHudCanvas& canvas, NativeRandomSequence* random) {
-    draw_native_radar(state, layout, in, canvas);
     const auto mode = state.radar_layout;
-    const auto& l = native_radar_layout(mode);
     const auto level = state.instrument_damage[kInstrumentPanel];
+    if (level != 0 && mode == 4) {
+        draw_map_glitch(state, layout, in, canvas, random);
+        return;
+    }
+    draw_native_radar(state, layout, in, canvas);
+    const auto& l = native_radar_layout(mode);
     if (level != 0 && mode >= 1 && mode <= 2 && l.static_animation >= 0) {
         if (level == 1 && random) state.radar_static = random->next(10) < (state.radar_static ? 7u : 3u);
         else if (level == 2) state.radar_static = true;
@@ -1312,15 +1525,13 @@ void radar_power_transition(NativeHudState& s, const NativeHudLayout& layout, co
     }
 }
 
-} // namespace
-
-void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
+void draw_hud_frame(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
     const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels, NativeRandomSequence* random) {
     const Context c{state, layout, in, canvas, random};
     if (state.largest_armor <= 0.0f)
         for (const auto& z : in.zone_initial) state.largest_armor = std::max(state.largest_armor, z[0]);
     // FUN_100030b0 leaves the map when DAT_101808e8 is set or player +0x14 & 6.
-    const bool forced = in.map_forced_exit || (in.player_flags & 6) != 0;
+    const bool forced = state.death_view || (in.player_flags & 6) != 0;
     // While the map is the main view (DAT_1018253c = FUN_10003290) it replaces the 3D
     // view before the instruments, whatever the power state or TOGGLE_HUD.
     if (panels && state.map_view) {
@@ -1399,6 +1610,21 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
     if (in.cockpit_camera && state.hud_reticle) draw_reticle(c);
     if (state.hud_target) draw_target_box(c);
     if (state.hud_altitude) draw_altitude(c);
+}
+
+} // namespace
+
+void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
+    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels, NativeRandomSequence* random) {
+    state.present_rect.reset();
+    draw_hud_frame(state, layout, in, paperdoll, canvas, panels, random);
+    // FUN_10004a20 after the frame: a FUN_10004140 view-pane change presents only that rect
+    // (DAT_1017d2e4 +0x20), restores DAT_10178ad0 from DAT_10070010 and DAT_101814a0 from
+    // DAT_1017d74c.
+    if (state.view_shrunk) {
+        state.hud = state.map_saved_hud;
+        state.view_shrunk = false;
+    }
 }
 
 } // namespace mech2

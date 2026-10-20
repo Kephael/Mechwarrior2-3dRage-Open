@@ -89,9 +89,21 @@ Carried forward, not M5 reconstruction gaps:
   are recorded but not played.
 - [x] Instrument damage levels (`FUN_1001e940`/`FUN_1001e5a0`) with flicker and static
   (`FUN_10011c80`, `FUN_100215d0`, `FUN_10002240`, MW2PIT `ANM2`). The shipped radar
-  layouts disable the radar's static (animation index -1). Still open under it: the
-  damaged-map glitch `FUN_10004280` (random `FUN_1003b6f0` shrink of the main view with
-  layout 4's 543-tick transition, HUD off until `FUN_10004a20`).
+  layouts disable the radar's static (animation index -1).
+- [x] Damaged-map glitch `FUN_10004280`: the RNG(543) wait and duration and the
+  random-elapsed reverse transition into layout 4's 543-tick rects (`FUN_10002ee0`,
+  `FUN_100069f0`/`FUN_10006bc0`). The HUD is off for the glitch frame until
+  `FUN_10004a20`, and `FUN_10063960(4)` (in-game menu overlay) suppresses the glitch.
+  The overlay manager itself is not ported, and the partial present is recorded but
+  the host presents whole frames.
+- [x] Exact radar geometry: the `FUN_10001000`/`LAB_100013a0` orthographic render for
+  layouts 1/2 and the map. It has no clear and no depth test (painter's order by
+  deepest vertex), near/far planes and the `FUN_100014b0` blip projection. Also the
+  integer edge and cone points (`FUN_100073e0`/`FUN_100075a0`, `FUN_100078f0`/
+  `FUN_10007b20`, `FUN_100079f0`, `FUN_10007490`) with the `FUN_1002f090` table sine,
+  the forward-HUD off-screen clamp, `DAT_101808e8` from `FUN_1001b1a0` and the
+  `DAT_10182970 == 1` leave-voice gate. Node `+0` sort-key variants and the external
+  camera command remain unported.
 - [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
   PALG slots 12/16/17, polygon light color). The band is gated off by
   `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is

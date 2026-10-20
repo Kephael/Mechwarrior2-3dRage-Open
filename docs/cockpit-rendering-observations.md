@@ -210,8 +210,8 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
   ready uses RCLINOP.
 - Target bracket (`FUN_10022af0`): four TGTGP corners at ±radius * focal / depth.
   Objects use half the radius, capped at half the viewport. Alliance 1 uses the
-  E variants and 2 the N variants. Off-screen targets use TGTOFF* at the window
-  edge (`FUN_100075a0`). Navs use TGTNP/TGTOFFF.
+  E variants and 2 the N variants. Off-screen targets use TGTOFF* at the edge of
+  the main view pane `0x10178ad0` (`FUN_100073e0`, below). Navs use TGTNP/TGTOFFF.
 - Altitude in instrument 23 (`FUN_100225b0`): ALTTAPE offset by (y - clearance -
   20100) * height/232 * 0.01. ALTMKR2 marks the ground (object `+0x74`,
   `FUN_100105e0`). The target marker is CRTLFT, or CRTUP/CRTDOWN when clamped.
@@ -346,7 +346,12 @@ map, halving or doubling and wrapping at the limits. `FUN_100030b0` applies the
 request to `DAT_10178b7c`:
 - It first restores `DAT_101814a4/a8` from `DAT_1017d748/750` once a panel is
   current again after the map (`DAT_10178b04 == 4`, `DAT_1017d754` set).
-- On the map, `DAT_101808e8` or player `+0x14 & 6` forces request 5.
+- On the map, `DAT_101808e8` or player `+0x14 & 6` forces request 5. Only
+  `FUN_1001b1a0` sets `DAT_101808e8`: power state 4 sets it once (latch
+  `DAT_101808fc`, then `FUN_1001c110` and `FUN_1002d070(1)`); power state 5 first
+  stores mover `+0x8c` = now + 0x389 (latch `DAT_10180900`), selects camera 4 until
+  then and sets it from that tick on. `FUN_100238a0` (player restart) clears
+  `DAT_101808e8`/`DAT_101808fc` but not `DAT_10180900`.
 - 0..2 switch layouts, recording the previous one in `DAT_10178b04`.
 - 3 installs `FUN_10003290` as the main view callback `DAT_1018253c` (saving the
   old one in `PTR_LAB_1017d744`), requests 4, plays sound 232 at volume 100
@@ -354,7 +359,14 @@ request to `DAT_10178b7c`:
 - 4 makes the map current and, once, saves the reticle and target-box flags and
   clears them; `DAT_101814a0` goes to `DAT_1017d74c`.
 - 5 restores the main view callback, requests the previous layout, plays sound 232
-  and calls `FUN_10030660(0x11, -1)` when `DAT_10182970 == 1`.
+  and calls `FUN_10030660(0x11, -1)` when `DAT_10182970 == 1` (`0x10003259`).
+  `FUN_1002cde0` stores the frame's camera mode there (`FUN_1002d0a0`, i.e.
+  `DAT_1018297c`; 2 without a player; `-1` from `FUN_1002d1c0`). `FUN_1002d070`
+  replaces any requested mode with `DAT_1018298c` (initially -1, then 1) while
+  `DAT_101808e8` is set. Mode 0 is the cockpit and 1 the external camera, selected by
+  the camera command at `0x10036656` (which also leaves the map). The port has no
+  camera commands, so `NativeHudState::camera_mode` follows only `FUN_1001b1a0` and
+  the restart's `FUN_1002d070(0)`.
 
 Each step takes one call, so entering costs two frames and leaving two more before
 the flags return. `FUN_10003070` (power state 2) sets `DAT_10178afc` to 4 and
@@ -369,8 +381,8 @@ DAT_1017d758` as its fourth value when that is negative. The map then:
 2. Runs `FUN_10026490` (per-object LOD) in camera mode 6, which keeps the player's
    own mech.
 3. Fills the pane with `DAT_10182728` = 0xef (set only by `FUN_10027b60`) and
-   renders without clearing (`FUN_10001180(0)`).
-4. Draws the view cone at heading + torso twist, to the pane edge, unless player
+   renders without clearing (`FUN_10001180(0)`, below).
+4. Draws the view cone at heading + torso twist with `FUN_10007490`, unless player
    `+0x14 & 0x16`.
 5. Draws nav markers and the target clamped to the rectangle. `FUN_100034c0`
    skips the center marker and `FUN_100035f0` contacts on the map.
@@ -424,53 +436,170 @@ Users:
     nothing.
   - Instrument 2 animates only in camera modes 3..5; instrument 13 only when
     `DAT_101813cc` is nonzero.
-- Layout 4's own data (543 ticks, (0.35,0.35)-(0.65,0.65) to the window,
-  `FUN_100069f0` x319/y199*camera `+0x44`*1.2 then centered by `FUN_10006bc0`) is
-  used only by the damaged-instrument path `FUN_10004280` below.
+- Layout 4's own data `0x1017e398` (543 ticks) is used only by the damaged-map
+  glitch `FUN_10004280` below. `FUN_10002ee0` converts A `0x1017e340` (0x599a..0xa666)
+  and B `0x1017e358` (0..0x10000) in place, once: `FUN_100069f0` scales x by 319 and
+  y by 199 (rounded on bit 15), then multiplies y by camera `+0x44` * 1.2
+  (`DAT_1017b048`, truncated). `FUN_10006bc0` centres the result at
+  `((DAT_10178aac - width - 2) / 2, (DAT_10178aec - height - 2) / 2)`. The rects stay
+  in 320x200 units: at 640x480 A is (271,203)-(366,273) and B (159,119)-(478,357).
 
 `FUN_100032b0` draws the radar:
-1. `FUN_10001000` sets an orthographic top-down camera at height `range` over
-   the aim node, rotated by the heading for layouts 1/2, scaled to `range/width`
-   units per pixel.
+1. `FUN_10001000` sets the orthographic camera from the record {aim x, `range`, aim z,
+   yaw, 90, 0}. The yaw is `+0x60` for layouts 1/2 and 0 for the map. The fourth
+   value (camera `+0x40`, far) is `range`, or `range - DAT_1017d758` when that start is
+   negative (-1000 by default).
 2. It renders the world without clearing the pane (`FUN_10001180(0)`).
-3. `FUN_100039d0` draws the view cone at the torso twist (half angle
-   atan2(1, normalized focal), color 1).
+3. `FUN_100039d0` draws the view cone: torso twist `t` wrapped to 0..360, half angle
+   `FUN_1002f180(1, camera +0x18)`, end points `[0x22](90 - t ∓ half)`, color 1, from
+   ((x1-x0+1)>>1, (y1-y0+1)>>1) of the pane.
 4. Nav markers RNP/RRNP (`FUN_100038a0`), the center marker SHP 178, and
    sensor-visible mechs and objects (`FUN_100035f0`: `+0x14 & 0x1400` and none
-   of `0x4816`/`0x1e`) as RGPF/RGPE/RGPN by alliance.
-5. The target (`FUN_100036f0`) as RTGTGP*/RTGTGT*/RTGTNP, or RTGTOFF* clamped to
-   the edge.
-6. The ellipse with radii w/2-1 and (w/2-1) * camera `+0x44` (`FUN_10007800`,
-   color 2).
+   of `0x4816`/`0x1e`) as RGPF/RGPE/RGPN by alliance. Each is drawn only when
+   `FUN_100014b0` reports it visible and `[0x20]` (`FUN_10007870`) accepts it.
+5. The target (`FUN_100036f0`) as RTGTGP*/RTGTGT*/RTGTNP, or RTGTOFF* at `[0x21]`.
+6. The ellipse `[0x1f]` `FUN_10007800`: `FUN_1006003a` at (w>>1, h>>1) with radii
+   w/2-1 and ftol((w/2-1) * camera `+0x44`), color 2.
 7. The label `"%s%3.1lf%s"` ("R: ", half the range, "km"; `"m"` and x0.01 below
-   100000 units) from `FUN_10003ae0`, only while `DAT_10178afc == 4`.
+   100000 units) from `FUN_10003ae0`, only while `DAT_10178afc == 4` (and, on the
+   map, `DAT_1017d740 < 2`).
 
-Blips are drawn only inside that ellipse (`FUN_10007870`). The shipped
-`MW2DIF.CFG` has byte 9 set, and its bytes 3..5 match the documented fall
-damage/heat/difficulty uses of config `+3..+5`. The renderer therefore enables
+Layouts 1/2 bind `[0x1f..0x22]` = `FUN_10007800`, `FUN_10007870`, `FUN_100078f0`,
+`FUN_100079f0`; the map binds 0, 0, `FUN_100073e0`, `FUN_10007490` (`.data` `+0x7c..+0x88`).
+The shipped `MW2DIF.CFG` has byte 9 set, and its bytes 3..5 match the documented
+fall damage/heat/difficulty uses of config `+3..+5`. The renderer therefore enables
 the panels by default.
 
+**Orthographic render (`FUN_10001000`, `LAB_100013a0`, `FUN_10001220`).**
+`FUN_10001000` copies the pane `DAT_100e4d60[index]` and sets:
+- `DAT_10179844` = range / (x1 - x0 + 1) world units per pixel.
+- `DAT_10179850/54` = ∓range/2 and `DAT_10179858/5c` = ±(y1 - y0 + 1) * scale / 2.
+- `FUN_1002a7a0` the viewport (0, 0, w-1, h-1) and `FUN_1002e820` the centre
+  (w>>1, h>>1) and near `+0x3c` = `+0x18` * max(1, w>>1) * 0.5 + 1.
+- Camera `+0x8c` = 1 and `+0x90` = `+0x44`; `FUN_1002e640` builds the rows: right
+  `DAT_10092f58..60` (x `+0x8c`), up `DAT_10092f64..6c` (x `+0x90`), forward
+  `DAT_10092f70..78`.
+- It installs `FUN_10001220` (node cull) and `LAB_100013a0` (projection) in
+  `DAT_10182540/44`; `FUN_100011b0` restores them and the camera afterwards.
+
+`FUN_10001220` culls a node whose `+1 & 0x10` is set, then tests its bounding sphere
+(`+0x34..+0x40`) against near/far and the four extents. `FUN_1002ac80` gives each
+vertex x = right . d and y = (up . d) * `+0x44`; `LAB_100013a0` maps it to integer
+pane coordinates (ftol truncates):
+- sx = (w>>1) + ftol(x / scale).
+- sy = `DAT_10092efc` - ftol(y / scale) - `DAT_10092f34` - `DAT_10092f28`, i.e.
+  (h - 1) - (h>>1) - ftol(y / scale). The perspective callback `FUN_1002b270` uses
+  (h>>1) instead, so for even h the map centre row is one higher.
+- Outcodes: 1 left of 0, 2 right of w-1, 4 above 0, 8 below h-1.
+
+`FUN_100014b0` projects blips the same way. It returns visible only when the depth
+sign bit is clear and the point is inside the viewport.
+
+`FUN_10029cb0` walks the node list and runs `FUN_1002b370` per face:
+- It back-face tests against the camera point.
+- It rejects polygons whose vertices are all nearer than `+0x3c` or all beyond
+  `+0x40`, and clips the near plane with `FUN_1002ad40`, interpolating from the
+  nearer vertex.
+- It drops polygons that lie wholly outside one edge.
+- It queues each polygon with its deepest vertex depth as the key. Node `+0` bits
+  2/4 select the average or minimum, bit 1 adds 2.68e8, and nodes with `+0 & 0x100`
+  are queued whole and expanded in place.
+
+`FUN_10029da0` quicksorts the queue far to near (`FUN_10029c20`) and `FUN_10029fa0`
+draws it in that order through `DAT_1018254c`. Nothing is depth tested:
+`ATI3DCIF_ContextSetState` is only called with states 1..0x10 (no Z compare or Z
+mode). Layouts 1/2 keep the default `DAT_10182548/4c` (normal face lighting and
+materials); the map replaces them as above.
+
+**Edge and cone points.**
+- `FUN_100073a0` divides b / a into a float slope unless |a| < 1e-7 (`DAT_1017b04c`);
+  eax is then 1 and the slope local is left uninitialized.
+- `FUN_100073e0` (map `[0x21]`, and the forward HUD on `0x10178ad0`) measures
+  dx = hx - x, dy = hy - y from hx = (x1-x0+1)>>1, hy = (y1-y0+1)>>1. Its flags are
+  bit 0 for dx >= 0, bit 1 for dy >= 0 and bit 2 for the `FUN_100073a0` return
+  (dx = 0), and it calls `FUN_100075a0` with the slope dy/dx.
+- `FUN_100075a0` compares the slope with r = hy/hx (cases 0/3) or -r (cases 1/2) and
+  returns (2hx, hy + ftol(hx*m)), (hx ± ftol(hy/m), 0 or 2hy), and so on. Case 5
+  returns (hx, 2hy), case 7 (hx, 0), and cases 4/6 (0, 0). Only cases 5/7 can follow
+  an uninitialized slope from `FUN_100073e0`, and they do not read it. The far edges
+  are 2hx/2hy, one past the last pixel for even extents.
+- `FUN_10007490` (map cone) wraps the angle to A in 0..360 with flags bit 0 for
+  90 <= A <= 270 and bit 1 for A <= 180. It sets bit 2 when the table cosine
+  `FUN_1002f090(A + 90)` is below 1e-7, and the slope is
+  -(`FUN_1002f090(A)` * `+0x44`) / cos.
+- `FUN_100079f0` (layouts 1/2 cone) uses the same flags and calls `FUN_10007b20` with
+  theta = `FUN_1002f180(sin(A) * +0x44, -cos(A))`.
+- `FUN_100078f0` (layouts 1/2 `[0x21]`) sets bit 2 when dx = 0 or the integer dy/dx
+  is outside -0x8000..0x7fff. It uses theta = `FUN_1002f180(ftol(dy / +0x44), dx)`.
+- `FUN_10007b20` maps flags through the byte table `0x10007c14`. Cases 0..3 return
+  (hx - ftol(cos(theta) * (rx-1)), hy - ftol(sin(theta) * (ry-1))) with
+  rx = w/2 - 1 and ry = ftol(rx * `+0x44`). Case 5 is (hx, hy + ry - 1), case 7
+  (hx, hy - ry + 1) and cases 4/6 (0, 0).
+- Because the table cosine is exactly 0 for A in about 89.91..90 (and the mirror
+  near 270), cone angles there just below 90 or just above 270 end at the pane origin.
+- `FUN_1002f090` is the table sine: `FUN_1002f010` fills `DAT_10091ed0[0..511]` with
+  sin(i * 0.003067961572265625) (x87 `fsin`) and sets [512] to 1.0. The function
+  folds the angle to 0..90 (subtract 360 while above 360, subtract 180 and flip the
+  sign above 180, then 180 - x above 90) and indexes ftol(x * 5.688889 + 0.5). An
+  angle with |a| < 1e-7 returns 0.
+
+**Damaged map (`FUN_100043a0` -> `FUN_10004280`).** With instrument 0 damaged, the
+map runs a state machine in `DAT_1017d740`:
+- If `FUN_10063960(4)` (overlay record 4 in `DAT_100874dc` is active: the in-game
+  menu opened by MAIN_MENU 0x33 through `FUN_10062ab0`, made active by
+  `FUN_100631d0`) or `DAT_10178b78` is set, it draws the map normally.
+  `DAT_10178b78` is only ever written 0.
+- State 0 sets `DAT_10070008` = now + RNG(543) and moves to state 1, which draws
+  normally until then.
+- It then moves to state 2, sets `DAT_1007000c` = now + RNG(543) and arms the
+  transition (`FUN_10001610`).
+- Each frame in state 2:
+  - It clears `DAT_101814a0` (HUD) and sets the transition elapsed time to
+    RNG(543 - `DAT_1017ef9c` - 1).
+  - It calls `FUN_10004140(1, layout 4, 0x1017e3a8, 1)`. That runs `FUN_10001700`
+    in reverse (B -> A; its first call returns B and zeroes elapsed), draws
+    `FUN_100032b0` into the rect, and copies the rect into the main view pane
+    `DAT_10178ad0` with `DAT_10178af0` = 1.
+  - It returns to state 0 once now > `DAT_1007000c`.
+- `FUN_10004a20` runs after the frame. When `DAT_10178af0` is set, it presents only
+  that rect (`DAT_1017d2e4` `+0x20` with x0+1, y0+1, x1, y1), restores `DAT_10178ad0`
+  from `DAT_10070010` and `DAT_101814a0` from `DAT_1017d74c`. So the instruments
+  disappear only for the glitch frames.
+
 Approximations and gaps:
-- The orthographic radar camera of layouts 1/2 is rendered with a distant
-  perspective camera (normalized focal 16). The map is projected orthographically
-  in the canvas, with a z-buffer on `range - y`.
-- The edge clamps use the ellipse rather than `FUN_10007b20`'s integer form. The
-  map's rectangle clamps use the `FUN_100075a0` adapter, and its cone end points are
-  a far point clamped to the pane rather than `FUN_10007490`'s slope form.
+- The orthographic queue is drawn in sorted order without a depth test, as native.
+  The port has no geometry node `+0` word, so it does not model three things:
+  `FUN_1002b370`'s average, minimum and +2.68e8 sort keys; the whole-node `0x100`
+  queue entries; and `FUN_10001220`'s `+1 & 0x10` cull. Every polygon uses the
+  deepest-vertex key. Ties keep traversal order (`std::stable_sort`), whereas
+  `FUN_10029c20` is an unstable quicksort. The polygon-count limits
+  `DAT_1018271c`/`DAT_10181eb4` are not modeled.
+- Textures under the orthographic projection are affine (constant w).
+  `LAB_100013a0` writes no `1/z`, so the original rasterizer reads whatever the
+  vertex held.
+- Layouts 1/2 hide the player's own GPS subtree, as the main view's LOD does.
+  `FUN_10026490`'s per-object LOD has no port counterpart.
+- x87 80-bit intermediates are reproduced with `long double` and float stores.
+  Truncation matches, but a sum rounded differently by the original
+  `fmod`/`fsin` helpers could still move a point by one pixel at an exact boundary.
+- The ellipse outline itself (`FUN_1006003a`, a VFX primitive) is drawn as 720
+  line segments.
 - Mech nodes get code kind 0x100 at runtime through an untraced `FUN_10010170`
   call. The port assigns 0x100 to every AI unit and player GPS subtree, with the
   alliance from `native_ai_alliance` and the culling bits from mover hidden,
   destroyed and `flag10`.
 - Map 0x3000 sprites (`FUN_1002a530`) are skipped; no static world face uses them.
-  `FUN_10026490` LOD selection has no port counterpart. `DAT_10182528` (color bank)
-  is taken as 0.
+  `DAT_10182528` (color bank) is taken as 0.
 - The sound/voice requests are recorded in `NativeHudState::events` but not played.
-  The leave voice is recorded without its untraced `DAT_10182970 == 1` gate.
-  `DAT_101808e8` is an input (`map_forced_exit`) that nothing sets yet.
-- Not reconstructed: the damaged-map glitch `FUN_10004280` (`FUN_100043a0` on the
-  map with instrument 0 damaged: random `FUN_1003b6f0` shrink of the main view with
-  layout 4's 543-tick data, HUD off until `FUN_10004a20` restores `DAT_101814a0` from
-  `DAT_1017d74c`; its other trigger `FUN_10063960(4)` is untraced).
+- `FUN_10004a20`'s partial present is recorded as `NativeHudState::present_rect`.
+  The host presents the whole frame, so outside the glitch rect it shows this
+  frame's world view instead of the previously presented frame.
+- `FUN_10063960(4)` is the input `main_menu_open`; the overlay manager
+  (`FUN_10062a50`..`FUN_100631d0`) is not ported, so nothing sets it. A glitch frame
+  whose `DAT_1017ef9c` is 542 or more (a native divide fault) uses elapsed 0, and
+  without the shared RNG stream the map draws normally.
+- `DAT_10182970` follows only `FUN_1001b1a0` and the restart: the external camera
+  command (`0x10036656`) and `FUN_1002d1c0`'s -1 are not ported.
 - Instrument 16 (multiplayer text, `FUN_100181d0`) is not drawn.
 - The static uses `DAT_101791e4` as its resolution offset; the original's
   `DAT_101791e8` differs only at 512x384. The `ANM2` records are replayed into the

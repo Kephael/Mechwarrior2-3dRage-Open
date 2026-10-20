@@ -311,6 +311,25 @@ void test_corpus_timbrwlf(const char* prj_path) {
               << " unique textured RGB colors\n";
 }
 
+// ATI3DCIF has no Z state (FUN_10063af0 sets none): with the test off a later, deeper
+// triangle still covers an earlier, nearer one (FUN_10029da0 painter's order).
+void test_painter_order() {
+    mech2::SoftwareFramebuffer fb(4, 4);
+    fb.clear(0, 0, 0);
+    const auto tri = [&](float z, float r) {
+        mech2::C3dVertex a{}, b{}, c{};
+        a.x = -1; a.y = -1; b.x = 9; b.y = -1; c.x = -1; c.y = 9;
+        for (auto* v : {&a, &b, &c}) { v->z = z; v->w = 1.0f / z; v->r = r; }
+        fb.rasterize_triangle(a, b, c, nullptr, false);
+    };
+    tri(1.0f, 200.0f);
+    tri(5.0f, 100.0f);
+    check(fb.get_pixel(1, 1).r == 200, "the depth test keeps the nearer triangle");
+    fb.set_depth_test(false);
+    tri(9.0f, 50.0f);
+    check(fb.get_pixel(1, 1).r == 50, "without it the last triangle wins");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -318,6 +337,7 @@ int main(int argc, char** argv) {
         test_c3d_vertex_and_clipper();
         test_uv_rotation_and_mipmap();
         test_software_rasterizer_modes();
+        test_painter_order();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
         }

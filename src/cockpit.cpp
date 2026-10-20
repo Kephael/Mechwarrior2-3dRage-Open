@@ -396,27 +396,10 @@ public:
     }
     bool view(const NativeHudView& v,const NativeHudRect& pane) override {
         if(!world_||!materials_||!sun_||!planet_)return false;
+        if(v.ortho){render_ortho(v,*v.ortho,pane);return true;}
         const int w=pane.width(),h=pane.height();
         if(w<2||h<2)return false;
         CockpitRenderOptions options;
-        if(v.kind==NativeHudView::Kind::Map){render_map(v,pane);return true;}
-        if(v.kind==NativeHudView::Kind::Radar){
-            // FUN_10001000 is orthographic; approximate it with a distant narrow
-            // camera (normalized focal 16) whose ground footprint spans `range`.
-            const float height=8.0f*v.range;
-            SoftwareFramebuffer sub(w,h);
-            CockpitCamera camera;
-            camera.update({v.eye.x,v.eye.y+height,v.eye.z},v.yaw,0.0f,90.0f,0.0f);
-            camera.set_viewport(w,h);
-            camera.set_clip_planes(height*0.5f,height*2.0f);
-            camera.set_projection_scale(16.0f*static_cast<float>(w)/(2.0f*std::floor(w*.5f)),camera_.vertical_scale());
-            // FUN_10001180(0) skips the FUN_10027930 clear: only drawn polygons replace the frame.
-            sub.clear(0,0,0);
-            options.ignored_scene_root=player_root_;
-            render_world_scene_geometry(sub,camera,*world_,*materials_,*sun_,*planet_,options);
-            blit(sub,pane,true);
-            return true;
-        }
         if(v.kind==NativeHudView::Kind::Target){
             const auto index=static_cast<std::int32_t>(v.target&0xffu);
             for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
@@ -442,139 +425,178 @@ public:
         return true;
     }
 private:
-    // FUN_100032b0 map: FUN_10001000's orthographic top-down camera at height `range`
-    // (north up, range/width units per pixel) drawn through the map hooks:
-    // FUN_10003d40 skips nodes, FUN_10003d90 recolors faces by node code and
-    // FUN_10003f70 draws class 0 as a color-0 fill outlined in the face color and class
-    // 0x4000 as the FUN_10004020 Gouraud height ramp (FUN_100040d0 shade | row).
-    void render_map(const NativeHudView& v,const NativeHudRect& pane) {
+    // FUN_100032b0 -> FUN_10001000 + FUN_10001180(0): the orthographic top-down render.
+    // FUN_10029cb0 culls nodes (FUN_10001220; the map's 0x10003d40 first), FUN_1002b370
+    // back-face tests against the camera point, rejects polygons wholly nearer than +0x3c or
+    // beyond +0x40, clips at the near plane (FUN_1002ad40), projects with LAB_100013a0 to
+    // integer pane points and queues each polygon keyed by its deepest vertex. FUN_10029da0
+    // sorts the queue far to near and FUN_10029fa0 draws it in order through DAT_1018254c:
+    // no clear (the pane keeps the frame or the map's 0xef fill) and no depth test (ATI3DCIF
+    // has no Z state). The map adds 0x10003d90 (face colors) and 0x10003f70 (class 0 fill and
+    // outline, class 0x4000 FUN_10004020 height ramp).
+    void render_ortho(const NativeHudView& v,const NativeOrthoCamera& cam,const NativeHudRect& pane) {
+        const bool map=v.kind==NativeHudView::Kind::Map;
         const int w=pane.width(),h=pane.height();
-        const double scale=static_cast<double>(v.range)/w,vs=camera_.vertical_scale();
-        const int cx=w>>1,cy=h>>1;
+        if(w<1||h<1)return;
         const auto range=static_cast<std::int32_t>(v.range);
         const auto ramp=native_map_ramp(static_cast<std::int32_t>(planet_->max_clip_distance),
                                         static_cast<std::int32_t>(planet_->min_clip_distance));
-        // Mech subtrees take code kind 0x100 (index into DAT_10113e50, alliance FUN_10019400).
+        // Map mech subtrees take code kind 0x100 (index into DAT_10113e50, alliance FUN_10019400).
         struct Mech {std::int32_t alliance;std::uint16_t flags;};
         std::unordered_map<std::int32_t,Mech> mechs;
-        const auto& ai=sim_.native_ai();
-        const auto mech=[&](std::int32_t mover)->Mech{
-            for(const auto& m:ai.movers)if(m.id==mover)
-                return {native_ai_alliance(ai,static_cast<std::uint16_t>(0x200|(mover&0xff))),
-                        static_cast<std::uint16_t>((m.hidden?2:0)|(m.destroyed?4:0)|(m.flag10?0x10:0))};
-            return {2,0};
-        };
-        for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
-            mechs[sim_.ai_manager().units()[u].scene_root_id]=mech(sim_.npc_mover_id(u));
-        if(player_root_>=0)mechs[player_root_]=mech(ai.player);
+        if(map){
+            const auto& ai=sim_.native_ai();
+            const auto mech=[&](std::int32_t mover)->Mech{
+                for(const auto& m:ai.movers)if(m.id==mover)
+                    return {native_ai_alliance(ai,static_cast<std::uint16_t>(0x200|(mover&0xff))),
+                            static_cast<std::uint16_t>((m.hidden?2:0)|(m.destroyed?4:0)|(m.flag10?0x10:0))};
+                return {2,0};
+            };
+            for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
+                mechs[sim_.ai_manager().units()[u].scene_root_id]=mech(sim_.npc_mover_id(u));
+            if(player_root_>=0)mechs[player_root_]=mech(ai.player);
+        }
         std::unordered_map<std::int32_t,const SceneObject*> by_id;
         for(const auto& o:world_->objects)by_id.emplace(o.id,&o);
-        SoftwareFramebuffer sub(w,h);
-        sub.clear(0,0,0);
-        std::vector<std::uint8_t> drawn(static_cast<std::size_t>(w)*static_cast<std::size_t>(h),0);
-        const auto outline=[&](const std::vector<C3dVertex>& p,const RgbColor& c){
-            for(std::size_t i=0;i<p.size();++i){
-                const auto& a=p[i];const auto& b=p[(i+1)%p.size()];
-                const int n=static_cast<int>(std::ceil(std::max(std::abs(b.x-a.x),std::abs(b.y-a.y))));
-                if(n>4*(w+h))continue; // Native clips; far-off edges never reach the pane.
-                for(int k=0;k<=n;++k){
-                    const float t=n?static_cast<float>(k)/static_cast<float>(n):0.0f;
-                    const int x=static_cast<int>(std::lround(a.x+(b.x-a.x)*t)),y=static_cast<int>(std::lround(a.y+(b.y-a.y)*t));
-                    if(x<0||y<0||x>=w||y>=h)continue;
-                    sub.set_pixel(x,y,c.r,c.g,c.b);
-                    drawn[static_cast<std::size_t>(y)*static_cast<std::size_t>(w)+static_cast<std::size_t>(x)]=1;
-                }
-            }
-        };
-        const auto fan=[&](const std::vector<C3dVertex>& p){
-            for(std::size_t k=1;k+1<p.size();++k)sub.rasterize_triangle(p[0],p[k],p[k+1],nullptr,false,false,false,false);
-        };
-        const math::Vec3 eye{v.eye.x,static_cast<float>(range),v.eye.z};
+        struct Vtx {math::Vec3 c;float u,v,shade;std::array<std::int32_t,2> p{};};
+        struct Poly {float key;std::uint16_t attr;std::vector<Vtx> v;};
+        std::vector<Poly> queue;
         for(const auto& object:world_->objects){
             if(object.hidden)continue;
             std::uint16_t code=static_cast<std::uint16_t>(object.flags&0xffffu);
             Mech owner{2,0};
-            bool hidden=false;
+            bool skip=false;
             const SceneObject* node=&object;
             for(std::size_t n=0;n<=world_->objects.size()&&node;++n){
-                if(const auto m=mechs.find(node->id);m!=mechs.end()){code=0x100;owner=m->second;break;}
+                // Layouts 1/2 keep the main view's LOD, which hides the player's own mech;
+                // the map runs FUN_10026490 in camera mode 6, which keeps it.
+                if(!map&&player_root_>=0&&node->id==player_root_){skip=true;break;}
+                if(map)if(const auto m=mechs.find(node->id);m!=mechs.end()){code=0x100;owner=m->second;break;}
                 const auto parent=by_id.find(node->parent_id);
                 if(parent==by_id.end()||parent->second==node)break;
                 node=parent->second;
-                if(node->hidden){hidden=true;break;}
+                if(node->hidden){skip=true;break;}
             }
-            if(hidden||native_map_culled(code,owner.flags))continue;
+            if(skip||(map&&native_map_culled(code,owner.flags)))continue;
             for(const auto& mesh:object.meshes){
                 std::vector<math::Vec3> world;world.reserve(mesh.vertices.size());
-                for(const auto& vtx:mesh.vertices)
-                    world.push_back(object.world.apply({static_cast<float>(vtx.x)*object.scale.x,
-                        static_cast<float>(vtx.y)*object.scale.y,static_cast<float>(vtx.z)*object.scale.z}));
+                std::vector<Vtx> verts;verts.reserve(mesh.vertices.size());
+                for(const auto& vtx:mesh.vertices){
+                    const auto p=object.world.apply({static_cast<float>(vtx.x)*object.scale.x,
+                        static_cast<float>(vtx.y)*object.scale.y,static_cast<float>(vtx.z)*object.scale.z});
+                    const auto n=vector_transform(object.world,{static_cast<float>(vtx.normal_x),static_cast<float>(vtx.normal_y),static_cast<float>(vtx.normal_z)});
+                    const float shade=!map&&sun_->light_flags!=0?native_vertex_light(*sun_,n,p):1.0f;
+                    world.push_back(p);
+                    verts.push_back({cam.to_camera(p),static_cast<float>(vtx.u),static_cast<float>(vtx.v),shade});
+                }
                 for(const auto& face:mesh.faces){
-                    if(face.indices.size()<3)continue;
+                    const std::size_t minimum=!map&&face.render_mode()==2?2u:3u;
+                    if(face.indices.size()<minimum)continue;
                     bool valid=true;
                     for(const auto idx:face.indices)valid=valid&&idx<world.size();
                     if(!valid)continue;
-                    // FUN_1002b370 back-face test against the camera point.
-                    const auto n=vector_transform(object.world,{static_cast<float>(face.normal_x),static_cast<float>(face.normal_y),static_cast<float>(face.normal_z)});
                     const auto& p0=world[face.indices.front()];
-                    if(!std::signbit((p0.x-eye.x)*n.x+(p0.y-eye.y)*n.y+(p0.z-eye.z)*n.z))continue;
-                    const auto attr=native_map_face_attr(code,face.attr,owner.alliance);
-                    const auto mode=attr>>12;
-                    if(mode==3)continue; // FUN_1002a530 sprites: no static world face uses them.
-                    std::vector<C3dVertex> poly;poly.reserve(face.indices.size());
-                    bool any=false;
+                    if(face.indices.size()>=3){ // FUN_1002b370 back-face test against the camera point.
+                        const auto n=vector_transform(object.world,{static_cast<float>(face.normal_x),static_cast<float>(face.normal_y),static_cast<float>(face.normal_z)});
+                        if(!std::signbit((p0.y-cam.eye.y)*n.y+(p0.x-cam.eye.x)*n.x+(p0.z-cam.eye.z)*n.z))continue;
+                    }
+                    const auto attr=map?native_map_face_attr(code,face.attr,owner.alliance):face.attr;
+                    if(map&&(attr>>12)==3)continue; // FUN_1002a530 sprites: no static world face uses them.
+                    std::vector<Vtx> in;in.reserve(face.indices.size());
+                    std::uint32_t all=3;
                     for(const auto idx:face.indices){
-                        const auto& p=world[idx];
-                        C3dVertex c{};
-                        c.x=static_cast<float>(cx+(static_cast<double>(p.x)-eye.x)/scale);
-                        c.y=static_cast<float>(cy-(static_cast<double>(p.z)-eye.z)/scale*vs);
-                        c.z=static_cast<float>(range)-p.y;c.w=1.0f;
-                        any=any||(c.x>=-1&&c.x<=w&&c.y>=-1&&c.y<=h);
-                        if(mode==4){
-                            const auto index=static_cast<std::uint8_t>(native_map_shade(range,c.z,ramp[0],ramp[1])|(attr&0xf0));
-                            const auto rgb=materials_->palette_floats.lookup(index);
-                            c.r=rgb.r;c.g=rgb.g;c.b=rgb.b;
+                        auto vtx=verts[idx];
+                        // Positional light uses polygon vertex 0 with each vertex's normal.
+                        if(!map&&sun_->light_flags==0){
+                            const auto& m=mesh.vertices[idx];
+                            vtx.shade=native_vertex_light(*sun_,vector_transform(object.world,{static_cast<float>(m.normal_x),static_cast<float>(m.normal_y),static_cast<float>(m.normal_z)}),p0);
                         }
-                        poly.push_back(c);
+                        all&=vtx.c.z<cam.near_z?1u:vtx.c.z>cam.far_z?2u:0u;
+                        in.push_back(vtx);
                     }
-                    float minx=poly[0].x,maxx=minx,miny=poly[0].y,maxy=miny;
-                    for(const auto& c:poly){minx=std::min(minx,c.x);maxx=std::max(maxx,c.x);miny=std::min(miny,c.y);maxy=std::max(maxy,c.y);}
-                    if(!any&&(maxx<0||minx>w||maxy<0||miny>h))continue;
-                    if(mode==0||mode==2){
-                        if(mode==0){
-                            const auto fill=materials_->palette_floats.lookup(0);
-                            for(auto& c:poly){c.r=fill.r;c.g=fill.g;c.b=fill.b;}
-                            fan(poly);
-                        }
-                        outline(poly,materials_->palette_floats.lookup(static_cast<std::uint8_t>(attr&0xffu)));
-                    } else if(mode==4){
-                        fan(poly);
-                    } else {
-                        // FUN_10026b30 unchanged: express the orthographic screen point as a
-                        // camera point the perspective dispatcher projects back onto it.
-                        std::vector<RasterVertex3D> cam;cam.reserve(poly.size());
-                        for(std::size_t i=0;i<poly.size();++i){
-                            const auto& vtx=mesh.vertices[face.indices[i]];
-                            const float z=std::max(poly[i].z,1.0f);
-                            cam.push_back({(poly[i].x-static_cast<float>(w/2))*z,(static_cast<float>(h/2)-poly[i].y)*z,z,
-                                           static_cast<float>(vtx.u),static_cast<float>(vtx.v),1.0f});
-                        }
-                        sub.rasterize_polygon(attr,cam,1.0f,*materials_,false,0.5f);
+                    if(all==1||all==2)continue;
+                    // FUN_1002ad40: intersections at +0x3c, interpolated from the nearer vertex.
+                    const auto clip=[&](const Vtx& a,const Vtx& b){
+                        const Vtx& lo=a.c.z<b.c.z?a:b;const Vtx& hi=a.c.z<b.c.z?b:a;
+                        const double span=static_cast<double>(hi.c.z)-lo.c.z;
+                        if(std::fabs(span)<1.0e-7)return Vtx{{lo.c.x,lo.c.y,cam.near_z},lo.u,lo.v,lo.shade};
+                        const double t=(static_cast<double>(cam.near_z)-lo.c.z)/span;
+                        const auto mix=[&](float x,float y){return static_cast<float>(x+(static_cast<double>(y)-x)*t);};
+                        return Vtx{{mix(lo.c.x,hi.c.x),mix(lo.c.y,hi.c.y),cam.near_z},mix(lo.u,hi.u),mix(lo.v,hi.v),mix(lo.shade,hi.shade)};
+                    };
+                    std::vector<Vtx> out;out.reserve(in.size()+2);
+                    const auto near=[&](const Vtx& x){return x.c.z<cam.near_z;};
+                    if(!near(in[0]))out.push_back(in[0]);
+                    for(std::size_t i=1;i<in.size();++i){
+                        if(near(in[i-1])!=near(in[i]))out.push_back(clip(in[i-1],in[i]));
+                        if(!near(in[i]))out.push_back(in[i]);
                     }
+                    if(near(in.back())!=near(in[0]))out.push_back(clip(in.back(),in[0]));
+                    std::uint32_t outside=0x0f;
+                    float key=0.0f;
+                    for(auto& x:out){
+                        x.p=cam.to_screen(x.c);
+                        outside&=(x.p[0]<0?1u:0u)|(x.p[0]>w-1?2u:0u)|(x.p[1]<0?4u:0u)|(x.p[1]>h-1?8u:0u);
+                        key=std::max(key,x.c.z);
+                    }
+                    if(outside!=0||(out.size()<3&&face.indices.size()>=3))continue;
+                    queue.push_back({key,attr,std::move(out)});
                 }
             }
         }
-        // FUN_10001180(0) does not clear: only drawn pixels replace the 0xef fill.
+        std::stable_sort(queue.begin(),queue.end(),[](const Poly& a,const Poly& b){return a.key>b.key;});
+        SoftwareFramebuffer sub(w,h);
         for(int y=0;y<h;++y)for(int x=0;x<w;++x){
-            const auto i=static_cast<std::size_t>(y)*static_cast<std::size_t>(w)+static_cast<std::size_t>(x);
-            if(!drawn[i]&&!std::isfinite(sub.zbuffer()[i]))continue;
-            const auto c=sub.get_pixel(x,y);
-            if(pane.x0+x>=0&&pane.x0+x<fb_.width()&&pane.y0+y>=0&&pane.y0+y<fb_.height())fb_.set_pixel(pane.x0+x,pane.y0+y,c.r,c.g,c.b);
+            const int fx=pane.x0+x,fy=pane.y0+y;
+            if(fx<0||fy<0||fx>=fb_.width()||fy>=fb_.height())continue;
+            const auto c=fb_.get_pixel(fx,fy);
+            sub.set_pixel(x,y,c.r,c.g,c.b);
         }
+        sub.set_depth_test(false);
+        const auto outline=[&](const std::vector<Vtx>& p,const RgbColor& c){
+            for(std::size_t i=0;i<p.size();++i){
+                const auto& a=p[i].p;const auto& b=p[(i+1)%p.size()].p;
+                const int n=std::max(std::abs(b[0]-a[0]),std::abs(b[1]-a[1]));
+                if(n>4*(w+h))continue; // Native clips; far-off edges never reach the pane.
+                for(int k=0;k<=n;++k){
+                    const float t=n?static_cast<float>(k)/static_cast<float>(n):0.0f;
+                    const int x=static_cast<int>(std::lround(a[0]+(b[0]-a[0])*t)),y=static_cast<int>(std::lround(a[1]+(b[1]-a[1])*t));
+                    if(x>=0&&y>=0&&x<w&&y<h)sub.set_pixel(x,y,c.r,c.g,c.b);
+                }
+            }
+        };
+        const auto fan=[&](const std::vector<Vtx>& p,std::uint16_t attr,bool ramp_colors){
+            std::vector<C3dVertex> c;c.reserve(p.size());
+            const auto fill=materials_->palette_floats.lookup(0);
+            for(const auto& x:p){
+                C3dVertex s{};s.x=static_cast<float>(x.p[0]);s.y=static_cast<float>(x.p[1]);s.z=1.0f;s.w=1.0f;
+                const auto rgb=ramp_colors?materials_->palette_floats.lookup(static_cast<std::uint8_t>(
+                    native_map_shade(range,x.c.z,ramp[0],ramp[1])|(attr&0xf0))):fill;
+                s.r=rgb.r;s.g=rgb.g;s.b=rgb.b;
+                c.push_back(s);
+            }
+            for(std::size_t k=1;k+1<c.size();++k)sub.rasterize_triangle(c[0],c[k],c[k+1],nullptr,false,false,false,false);
+        };
+        for(const auto& poly:queue){
+            const auto mode=poly.attr>>12;
+            if(map&&(mode==0||mode==2)){
+                if(mode==0)fan(poly.v,poly.attr,false);
+                outline(poly.v,materials_->palette_floats.lookup(static_cast<std::uint8_t>(poly.attr&0xffu)));
+            } else if(map&&mode==4){
+                fan(poly.v,poly.attr,true);
+            } else {
+                // FUN_10026b30 unchanged: the integer pane point becomes a camera point at depth 1
+                // that its projection maps back onto itself (constant w: affine, as orthographic).
+                std::vector<RasterVertex3D> c;c.reserve(poly.v.size());
+                for(const auto& x:poly.v)
+                    c.push_back({static_cast<float>(x.p[0]-w/2),static_cast<float>(h/2-x.p[1]),1.0f,x.u,x.v,x.shade});
+                sub.rasterize_polygon(poly.attr,c,1.0f,*materials_,!map,0.5f);
+            }
+        }
+        blit(sub,pane);
     }
-    void blit(const SoftwareFramebuffer& sub,const NativeHudRect& pane,bool drawn_only=false) {
+    void blit(const SoftwareFramebuffer& sub,const NativeHudRect& pane) {
         for(int y=0;y<sub.height();++y)for(int x=0;x<sub.width();++x){
-            if(drawn_only&&!std::isfinite(sub.zbuffer()[static_cast<std::size_t>(y)*static_cast<std::size_t>(sub.width())+static_cast<std::size_t>(x)]))continue;
             const auto c=sub.get_pixel(x,y);
             if(pane.x0+x>=0&&pane.x0+x<fb_.width()&&pane.y0+y>=0&&pane.y0+y<fb_.height())fb_.set_pixel(pane.x0+x,pane.y0+y,c.r,c.g,c.b);
         }

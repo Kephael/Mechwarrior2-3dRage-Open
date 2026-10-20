@@ -575,7 +575,7 @@ void SoftwareFramebuffer::rasterize_triangle(
 
             // Depth buffer test (slightly bias decal / color-keyed polygons so insignias win coplanar ties)
             const float depth_bias = color_key_black ? -1e-3f : 0.0f;
-            if (z_depth + depth_bias > zbuffer_[pix_idx]) continue;
+            if (depth_test_ && z_depth + depth_bias > zbuffer_[pix_idx]) continue;
 
             // Interpolate Gouraud lighting / vertex color [0..255]
             const float r_shade = std::clamp(w0 * v0.r + w1 * v1.r + w2 * v2.r, 0.0f, 255.0f);

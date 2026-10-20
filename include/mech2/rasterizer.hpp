@@ -147,6 +147,9 @@ public:
 
     void clear(std::uint8_t r = 14, std::uint8_t g = 19, std::uint8_t b = 28) noexcept;
     void clear_depth() noexcept;
+    // ATI3DCIF sets no Z state (no C3D_ERS_Z_* in any ContextSetState call): with the test
+    // off, triangles draw in submission order (painter's order) and still record depth.
+    void set_depth_test(bool enabled) noexcept { depth_test_ = enabled; }
 
     void set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept;
     RgbColor get_pixel(int x, int y) const noexcept;
@@ -182,6 +185,7 @@ private:
     int height_{0};
     std::vector<std::uint8_t> rgb_;
     std::vector<float> zbuffer_;
+    bool depth_test_{true};
 };
 
 } // namespace mech2

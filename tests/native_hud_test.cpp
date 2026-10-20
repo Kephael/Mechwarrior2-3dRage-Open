@@ -1,5 +1,6 @@
 #include "mech2/native_hud.hpp"
 
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -233,8 +234,8 @@ void map_state() {
     native_hud_command(s, CommandId::RadarMapToggle);
     check(s.radar_request == 5, "FUN_10003c90 requests 5 on the map");
     native_radar_update(s);
-    check(!s.map_view && s.radar_request == 1 && s.radar_layout == 4 && s.events.size() == 4 &&
-          s.events[2].id == 232 && s.events[3].id == 0x11, "case 5 restores the view and requests the old layout");
+    check(!s.map_view && s.radar_request == 1 && s.radar_layout == 4 && s.events.size() == 3 &&
+          s.events[2].id == 232, "case 5 restores the view and requests the old layout; no voice in camera 0");
     native_radar_update(s);
     check(s.radar_layout == 1 && s.radar_previous == 4 && !s.hud_reticle, "the old layout returns a call later");
     check(!native_radar_update(s) && s.hud_reticle && s.hud_target && !s.map_saved, "then the flags are restored");
@@ -243,8 +244,10 @@ void map_state() {
     f.radar_request = 4;
     f.radar_previous = 2;
     f.map_view = true;
+    f.camera_mode = 1; // DAT_10182970 == 1 (0x10003259).
     native_radar_update(f, true);
-    check(f.radar_request == 2 && !f.map_view, "a forced exit runs case 5");
+    check(f.radar_request == 2 && !f.map_view && f.events.size() == 2 && f.events[1].kind == NativeHudEvent::Kind::Voice &&
+          f.events[1].id == 0x11, "a forced exit runs case 5; camera 1 requests FUN_10030660(0x11)");
     std::cout << "[PASS] FUN_10003c90/FUN_100030b0 map state machine\n";
 }
 
@@ -500,6 +503,174 @@ void objectives() {
     std::cout << "[PASS] LAB_10017f40/FUN_10017a90 mission objectives\n";
 }
 
+void radar_math() {
+    // FUN_1002f010 table: sin(i * 0.003067961572265625) for i < 512, 1.0 at 512.
+    const auto entry = [](int i) { return static_cast<float>(std::sin(0.003067961572265625L * i)); };
+    check(native_table_sin(0.0f) == 0.0f && native_table_sin(5.0e-8f) == 0.0f, "|a| < 1e-7 returns 0");
+    check(native_table_sin(90.0f) == 1.0f && native_table_sin(-90.0f) == -1.0f, "90 degrees is entry 512");
+    check(native_table_sin(30.0f) == entry(171), "ftol(30 * 5.688889 + 0.5) = 171");
+    check(native_table_sin(-200.0f) == entry(114), "-200: 200 - 180 = 20 with the sign flipped twice -> +entry 114");
+    check(native_table_sin(450.0f) == 1.0f && native_table_sin(180.0f) == 0.0f, "450 - 360 = 90; 180 folds to 0");
+
+    // FUN_100073e0/FUN_100075a0 on (0,0)-(99,49): center (50,25), r = 25/50.
+    const NativeHudRect rect{0, 0, 99, 49};
+    using P = std::array<std::int32_t, 2>;
+    check(native_rect_edge(rect, {150, 25}) == P{100, 25}, "case 2, slope -0: the right edge at 2 * cx");
+    check(native_rect_edge(rect, {50, -100}) == P{50, 0}, "dx 0 above: case 7 (the slope is never read)");
+    check(native_rect_edge(rect, {50, 200}) == P{50, 50}, "dx 0 below: case 5");
+    check(native_rect_edge(rect, {200, 100}) == P{100, 50}, "case 0, slope 0.5 = r: the right edge, y 25 + 25");
+    check(native_rect_edge(rect, {0, 100}) == P{34, 50}, "case 1, slope -1.5: bottom, 50 + ftol(25 / -1.5)");
+    check(native_hud_edge_point(700, 240, 640, 480) == P{640, 240}, "forward HUD: FUN_100073e0 on the window");
+
+    // FUN_100078f0/FUN_10007b20 on the 320x200 layout-1 pane (78 x 65): center (39,32),
+    // rx 38, ry ftol(38 * 0.8333334) = 31, radii 37 and 30.
+    const NativeHudRect panel{0, 0, 77, 64};
+    const float vs = 0.8333334f;
+    check(native_ellipse_edge(panel, {39, -100}, vs) == P{39, 2}, "dx 0 above: case 7, cy - 30");
+    check(native_ellipse_edge(panel, {139, 32}, vs) == P{76, 32}, "theta 180: cx - ftol(sin(270) * 37)");
+    check(native_ellipse_edge(panel, {38, 40000}, vs) == P{39, 62}, "dy/dx below -0x8000 with dx >= 0: case 5");
+    check(native_ellipse_edge(panel, {40, 40000}, vs) == P{0, 0}, "the same ratio with dx < 0 is case 4: (0, 0)");
+    // FUN_100079f0 cone end points.
+    check(native_ellipse_cone(panel, 90.0f, vs) == P{39, 2}, "90: sin(180) is 0 -> case 7");
+    check(native_ellipse_cone(panel, 0.0f, vs) == P{76, 32}, "0: theta FUN_1002f180(0, -1) = 180");
+    check(native_ellipse_cone(panel, 270.0f, vs) == P{39, 62}, "270: case 5");
+    check(native_ellipse_cone(panel, 89.95f, vs) == P{0, 0}, "89.95: the table cosine is 0 below 90 -> case 6");
+    // FUN_10007490 on the 320x200 map pane: center (160,100), r 0.625.
+    const NativeHudRect window{0, 0, 319, 199};
+    check(native_rect_cone(window, 90.0f, 1.0f) == P{160, 0}, "map cone 90: case 7");
+    check(native_rect_cone(window, 0.0f, 1.0f) == P{320, 100}, "map cone 0: the right edge");
+    check(native_rect_cone(window, 45.0f, 1.0f) == P{260, 0}, "map cone 45: slope -1 hits the top at 160 + 100");
+    check(native_rect_cone(window, 180.0f, 1.0f) == P{0, 100}, "map cone 180: case 3, the left edge");
+    check(native_rect_cone(window, 225.0f, 1.0f) == P{60, 200}, "map cone 225: case 1, the bottom at 160 - 100");
+    check(native_rect_cone(window, 89.95f, 1.0f) == P{0, 0}, "map cone 89.95: case 6");
+    std::cout << "[PASS] FUN_1002f090 sine table, FUN_100075a0/FUN_10007b20 edges and cones\n";
+}
+
+void ortho_camera() {
+    // FUN_10001000 for the 320x200 layout-1 pane: scale 200000 / 78, near 1 * 39 * 0.5 + 1,
+    // far range + 1000 for the default DAT_1017d758 of -1000.
+    const auto c = native_ortho_camera({1000.0f, 0.0f, 2000.0f}, 200000, 0.0f, 78, 65, 0.8333334f, 1.0f, -1000);
+    check(c.eye.y == 200000.0f && c.scale == static_cast<float>(200000.0L / 78) && c.near_z == 20.5f &&
+          c.far_z == 201000.0f, "FUN_10001000 extents");
+    check(native_ortho_camera({}, 200000, 0.0f, 78, 65, 1.0f, 1.0f, 500).far_z == 200000.0f,
+          "a positive ramp start keeps the far plane at range");
+    bool visible = false;
+    using P = std::array<std::int32_t, 2>;
+    // 20000 north: up 20000 * 0.8333334 / 2564.1 = 6.5 -> 64 - 32 - 6.
+    check(c.project({1000.0f, 0.0f, 22000.0f}, visible) == P{39, 26} && visible, "LAB_100013a0 row (h-1) - (h>>1)");
+    check(c.project({51000.0f, 0.0f, 2000.0f}, visible) == P{58, 32} && visible, "50000 east: 39 + ftol(19.5)");
+    (void)c.project({1000.0f, 300000.0f, 2000.0f}, visible);
+    check(!visible, "above the camera the depth sign bit hides it");
+    (void)c.project({1000.0f, 0.0f, 202000.0f}, visible);
+    check(!visible, "off the pane");
+    const auto east = native_ortho_camera({1000.0f, 0.0f, 2000.0f}, 200000, 90.0f, 78, 65, 0.8333334f, 1.0f, -1000);
+    check(east.project({21000.0f, 0.0f, 2000.0f}, visible) == P{39, 26}, "heading 90: +x is up");
+    const auto map = native_ortho_camera({0.0f, 0.0f, 0.0f}, 100000, 0.0f, 320, 200, 1.0f, 1.0f, -1000);
+    check(map.project({0.0f, 0.0f, 0.0f}, visible) == P{160, 99}, "the map's center row is 199 - 100");
+    std::cout << "[PASS] FUN_10001000/LAB_100013a0/FUN_100014b0 orthographic radar camera\n";
+}
+
+void map_glitch() {
+    // FUN_10002ee0 layout-4 transition data at 640x480, camera +0x44 1.0 (k 1.2f):
+    // A x 112..207, y ftol(70 * 1.2) 84..ftol(129 * 1.2) 154 -> 95 x 70 centered.
+    const auto rects = native_map_transition_rects(640, 480, 1.0f);
+    check(rects[0] == NativeHudRect{271, 203, 366, 273} && rects[1] == NativeHudRect{159, 119, 478, 357},
+          "A (0.35..0.65) and B (0..1) in 320x200 units, centered");
+    const auto small = native_map_transition_rects(320, 200, 0.8333334f);
+    check(small[0] == NativeHudRect{111, 69, 206, 128} && small[1] == NativeHudRect{-1, -1, 318, 198},
+          "at 320x200 B starts at (319 - 319 - 2) / 2 = -1");
+
+    const auto layout = native_hud_layout(nullptr, 640, 480);
+    NativeHudState s;
+    s.radar_layout = s.radar_request = 4;
+    s.radar_previous = 1;
+    s.map_view = s.map_saved = true;
+    s.radar_power = 4; // DAT_10178afc from the previous frame's FUN_10003070.
+    s.instrument_damage[kInstrumentPanel] = 1;
+    NativeHudInput in;
+    in.now = 1000;
+    in.elapsed_ticks = 10;
+    in.target = 0x1000;
+    NativeRandomSequence random, oracle;
+    const auto wait = static_cast<std::int64_t>(oracle.next(543));
+    check(wait > 0, "seed 0 waits");
+    Recorder a;
+    draw_native_hud(s, layout, in, {}, a, true, &random);
+    check(s.map_glitch == 1 && s.map_glitch_start == 1000 + wait && s.hud && !s.present_rect,
+          "FUN_10004280 state 1 waits RNG(543) ticks");
+    check(!a.fills.empty() && a.fills[0].pane == NativeHudRect{0, 0, 639, 479} && a.find("Heat") &&
+          a.find("Range: 500.0m"), "the map draws normally until then");
+    in.now = 1000 + wait;
+    const auto end = in.now + static_cast<std::int64_t>(oracle.next(543));
+    (void)oracle.next(543 - 10 - 1);
+    Recorder b;
+    draw_native_hud(s, layout, in, {}, b, true, &random);
+    check(s.map_glitch == 2 && s.map_glitch_end == end, "state 2 ends RNG(543) ticks later");
+    check(!b.fills.empty() && b.fills[0].pane == rects[1] && b.views[0].pane == rects[1] && s.present_rect == rects[1],
+          "FUN_10001700 first returns B (reverse) and FUN_10004140 moves the view pane");
+    check(!b.find("Heat") && !b.find("Range: 500.0m") && s.hud && !s.view_shrunk,
+          "the HUD is off for the frame, no labels in state 2; FUN_10004a20 restores DAT_101814a0");
+    in.now += 10;
+    const auto elapsed = static_cast<std::int32_t>(oracle.next(543 - 10 - 1)) + 10;
+    Recorder c;
+    draw_native_hud(s, layout, in, {}, c, true, &random);
+    const auto t = static_cast<std::int32_t>((static_cast<std::int64_t>(elapsed) << 16) / 543);
+    check(c.fills[0].pane == native_rect_lerp(rects[1], rects[0], rects[1], t, 0), "a random elapsed time each frame");
+    in.now = end + 1;
+    Recorder d;
+    draw_native_hud(s, layout, in, {}, d, true, &random);
+    (void)oracle.next(543 - 10 - 1);
+    check(s.map_glitch == 0 && d.fills[0].pane != NativeHudRect{0, 0, 639, 479},
+          "the frame past the end time still shrinks, then the glitch waits again");
+    check(random.next(32768) == oracle.next(32768), "the draws follow FUN_1003b6f0's order");
+
+    NativeHudState menu = s;
+    menu.map_glitch = 0;
+    in.main_menu_open = true;
+    NativeRandomSequence quiet, reference;
+    Recorder e;
+    draw_native_hud(menu, layout, in, {}, e, true, &quiet);
+    check(menu.map_glitch == 0 && quiet.next(32768) == reference.next(32768) && e.find("Heat"),
+          "FUN_10063960(4): the in-game menu suppresses the glitch without drawing");
+    std::cout << "[PASS] FUN_10004280/FUN_10004140/FUN_10004a20 damaged-map glitch\n";
+}
+
+void death_view() {
+    NativeHudState d;
+    native_hud_player_power(d, 4, 100);
+    check(d.death_view && d.death_latch && d.camera_mode == 1, "power 4: DAT_101808e8 and FUN_1002d070(1)");
+    d.camera_mode = 0;
+    native_hud_player_power(d, 4, 101);
+    check(d.camera_mode == 0, "DAT_101808fc latches it once");
+    NativeHudState e;
+    native_hud_player_power(e, 5, 100);
+    check(!e.death_view && e.disable_until == 100 + 0x389 && e.camera_mode == 0, "power 5 arms +0x8c first");
+    native_hud_player_power(e, 5, 1004);
+    check(!e.death_view && e.camera_mode == 4, "camera 4 until +0x8c");
+    native_hud_player_power(e, 5, 1005);
+    check(e.death_view && e.camera_mode == 4, "then DAT_101808e8; the camera stays 4");
+    d.instrument_damage[3] = 2;
+    native_hud_restart_player(d);
+    check(!d.death_view && !d.death_latch && d.camera_mode == 0 && d.instrument_damage[3] == 0,
+          "FUN_100238a0 clears DAT_101808e8/DAT_101808fc and the levels");
+
+    // On the map, DAT_101808e8 forces case 5; camera 1 adds voice 0x11.
+    const auto layout = native_hud_layout(nullptr, 320, 200);
+    NativeHudState s;
+    s.radar_layout = s.radar_request = 4;
+    s.radar_previous = 2;
+    s.map_view = true;
+    native_hud_player_power(s, 4, 100);
+    NativeHudInput in;
+    in.power_state = 4;
+    in.target = 0x1000;
+    Recorder r;
+    draw_native_hud(s, layout, in, {}, r, true);
+    check(!s.map_view && s.radar_request == 2 && !s.events.empty() && s.events.back().id == 0x11,
+          "the death view leaves the map with FUN_10030660(0x11)");
+    std::cout << "[PASS] FUN_1001b1a0 DAT_101808e8 and the DAT_10182970 leave-voice gate\n";
+}
+
 } // namespace
 
 int main() {
@@ -515,5 +686,9 @@ int main() {
     animations();
     instrument_damage();
     objectives();
+    radar_math();
+    ortho_camera();
+    map_glitch();
+    death_view();
     return 0;
 }
