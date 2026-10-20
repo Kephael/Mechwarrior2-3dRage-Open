@@ -260,7 +260,20 @@ file's frame rate. Flag bits:
 | `0x80` | Anchor: x at the centre, y at the bottom |
 | `0x1000` | Full screen, owning the palette |
 
-`FUN_10008821(slot)` tells whether a slot is still open.
+`FUN_10008821(slot)` tells whether a slot is still open. `FUN_100089d0(slot, mask, value)`
+sets `flags = flags & ~mask | value & mask`; `FUN_10008a37(slot)` clears a set `0x20`
+(shows the slot).
+
+**Shape slots.** `FUN_10009178` first checks for `smk\<name>.smk` (`FUN_10007b22`). Without
+one, `FUN_1000908e` loads `smk\<name>.shp`, a VFX "1.10" shape table, with the CD path as a
+fallback. Its frames are the shapes: shape 0's bounds (`FUN_10034d67`) give the size, and
+the anchor flag applies the same way. `FUN_1000832b` draws the current shape transparently
+(`FUN_1001f5d6`) and steps it when `FUN_1000810f` allows: `1000 / rate` ms, rate 10 when
+0. The hold, loop and close rules are the video ones.
+
+The disc ships many slots only as shapes: the star configuration's 'Mech pictures
+(`AWOSC<code>.SHP`), Jade Falcon's design light (`WJFDSGN.SHP`) and all the Trials buttons.
+`ShellSlot` takes either kind.
 
 **Full-screen movies.** `SmackToBuffer` writes at the slot's (x, y) with no doubling. While
 one plays (`DAT_10087a54`), the window repaints the 320 x 200 rectangle through
@@ -515,4 +528,82 @@ Group icon 103 names RT_ICON 1, a 32 × 32 4-bit DIB with an AND mask.
 - The box is modal: the screens do not advance while it is open.
 - Enter, space, Y and N answer; Escape does not.
 - The window's close button stands in for "Flee to Windows".
+
+## Star configuration (`0x413`, `FUN_100065da` / `FUN_10006be0`)
+
+**Setup.** It works on the active star (`DAT_10079760`). Backgrounds come from 0x10078d28:
+15 for Wolf, 22 for Jade Falcon, 10 for the Trials.
+
+**Hotspots** (0x10076e68 for Wolf and the Trials, 0x10077ba8 for Jade Falcon, nine each):
+
+| # | Hotspot | Rectangle | Notes |
+| --- | --- | --- | --- |
+| 0 | `<~EXIT CONFIG` | (50,445)-(149,469) | |
+| 1 | `~MECH LAB` | (404,414)-(474,474) | |
+| 2 | NEXT FORMATION | (263,425)-(302,469) | |
+| 3 | PREV FORMATION | (237,425)-(262,469) | |
+| 4 | ADD STARMATE | (303,425)-(330,469) | |
+| 5 | DELETE STARMATE | (200,425)-(236,469) | |
+| 6–8 | CHANGE MECH, one per place | Wolf (159,195), (391,162), (586,218); Jade Falcon (125,201), (358,156), (573,246) | 28 × 34 |
+
+**Slots** (`FUN_10009178`):
+
+| Slot | Wolf | Jade Falcon | Trials | Flags |
+| --- | --- | --- | --- | --- |
+| 0 | `awogrid` | `ajfgrid` | `aiagrid` | 0x4a |
+| 1–3 | `awostr1..3` | `ajfstr1..3` | `aiastr1` ×3 | 0x44 |
+| 4 | `wwobkg` | `wjfbkg` | `wiabkg2` | 2 (Trials 4) |
+| 5 | `wwodsgn` | `wjfdsgn` | `wiadsgn` | design light |
+| 6–9 | `cn`, `cp`, `vn`, `vp` buttons | | | 100, hidden |
+| 10–12 | 'Mech pictures | | | |
+
+The star frames (slots 1–3) are the panels behind each place's text.
+
+**Places** (0x10079408 for Wolf and the Trials, 0x10079528 for Jade Falcon). The tables give
+six formations × three positions of {member, x, y, place}.
+- Formations are star `+0x00`; their names are at 0x100797f8: Echelon Left/Right, Line
+  Abreast/Astern, V-Form, Wedge.
+- The text corners per place are at 0x10079828/38 (Wolf: x 81, 313, 508; y 166, 133, 189)
+  and 0x10079848/58 (Jade Falcon: x 47, 280, 495; y 172, 127, 217).
+
+**`FUN_10005f30(formation, position)`:**
+- For a member below `+0x0c`:
+  - shows the place's star slot and enables its CHANGE MECH;
+  - opens `awosc` / `ajfsc` / `aiasc` + chassis code at the foot (x, y), flags 0x88;
+  - draws the pilot name, cut to 0x5c pixels and written back (`FUN_10005cfa`), then the
+    chassis name and `%d.00 T` 12 and 24 pixels lower, in font 0x20.
+- Otherwise it closes the picture and hides the star slot.
+
+**`FUN_100062ee`** draws the header, centred at x 320:
+- the formation in font 0x1b at y 4;
+- then in font 0x20:
+  - `~Mission: %s` (the campaign title) or `~Mission: Trial of Grievance`, y 0x23;
+  - `~Maximum 'Mechs in current Star: %d` (`+0x08`), y 0x32;
+  - `~Keshik Defined Maximum Tonnage (KDMT) per 'Mech: %d.00 T` (`+0x10`), y 0x41;
+  - `~Current Total Mass of the Star: %d.00 T` (the members' tons), y 0x50.
+
+**Loop (`FUN_10006be0`):**
+- **Slot flags every tick:** the design light (slot 5) is frozen, or hidden in the Trials,
+  unless MECH LAB is hovered. The four button slots are hidden unless their hotspot is
+  hovered with the button down (`+0x33`).
+- **Formations:** NEXT and PREV cycle `+0x00` through 0..5.
+- **Starmates:** ADD raises `+0x0c` up to `+0x08`; DELETE lowers it down to 1.
+- **CHANGE MECH:** sets `+0x04` to the member at that place, `DAT_10086694 = 1`, and posts
+  0x40f. MECH LAB posts 0x40f with `DAT_10086694 = 0`. EXIT CONFIG posts 0x411. All post
+  with wParam 0x413.
+- **Renaming (`FUN_10005d7e`):** a click on a place's 100 × 10 name box edits that pilot.
+  The checks are member ≤ count, and member 0 only in the Trials.
+  - Editing uses `FUN_10016ea1`, a modal entry that starts from the current name plus `_`.
+  - It accepts at most 15 characters, each with a glyph and not `~`, narrower than 100
+    pixels.
+  - Enter, Escape and a click all keep the text.
+- **Double click (`FUN_10005bc0`):** within ±50 pixels of a foot and up to 100 pixels above
+  it, on a member with a chassis, it opens the mech lab for that member.
+- With QuickTips on (`DAT_100896e4`), the first tick shows dialog 0x7c (not ported).
+
+**Port (`ShellStarConfig`):**
+- Mech lab (0x40f) is still unported.
+- The button slots show only on the tick of a click, because the runner gets clicks, not
+  held buttons.
+- The formation's second string (`echelonl`, …) is not used here.
 

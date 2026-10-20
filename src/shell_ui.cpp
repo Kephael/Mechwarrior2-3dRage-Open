@@ -343,8 +343,9 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
 }
 
 // The game directory's SMK\ file for `name`, matched without regard to case.
-std::filesystem::path movie_path(const std::filesystem::path& directory, const std::string& name) {
-    std::string wanted = name + ".smk";
+std::filesystem::path movie_path(const std::filesystem::path& directory, const std::string& name,
+    const char* extension = ".smk") {
+    std::string wanted = name + extension;
     for (auto& c : wanted) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     std::error_code error;
     for (const auto& folder : std::filesystem::directory_iterator(directory, error)) {
@@ -366,40 +367,90 @@ std::string hex(std::uint32_t value) {
     return buffer;
 }
 
+// FUN_10009178: smk\<name>.smk, or failing that (FUN_10007b22) smk\<name>.shp as a shape
+// slot (FUN_1000908e); neither leaves the slot closed (-1).
+std::unique_ptr<ShellSlot> open_slot(const std::filesystem::path& directory, const std::string& name, int x, int y,
+    std::uint32_t flags, std::uint32_t rate = 0) {
+    auto path = movie_path(directory, name);
+    if (path.empty()) path = movie_path(directory, name, ".shp");
+    if (path.empty()) return nullptr;
+    return std::make_unique<ShellSlot>(path, x, y, flags, rate);
+}
+
 } // namespace
 
 bool ShellSlot::playing() const noexcept { return active_ && !(flags_ & 1); }
 
-ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags)
-    : video_(read_file(file)), x_(x), y_(y), flags_(flags) {
-    if (flags_ & 0x80) { // FUN_10008d53: x at the centre, y at the bottom.
-        x_ -= static_cast<int>(video_.width()) / 2;
-        y_ -= static_cast<int>(video_.height());
+void ShellSlot::set_flags(std::uint32_t mask, std::uint32_t value) noexcept {
+    flags_ = (flags_ & ~mask) | (value & mask);
+}
+
+void ShellSlot::show() noexcept {
+    if (flags_ & 0x20) flags_ &= ~0x20u;
+}
+
+ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags, std::uint32_t rate)
+    : x_(x), y_(y), flags_(flags) {
+    const auto bytes = read_file(file);
+    if (bytes.size() >= 4 && std::equal(bytes.begin(), bytes.begin() + 4, "1.10")) {
+        // FUN_1000908e: a VFX shape table; its frames are the shapes, at `rate` per second
+        // (FUN_1000810f, 10 when 0). The size is shape 0's bounds (FUN_10034d67).
+        shapes_ = parse_vfx_shape_table(std::span<const std::uint8_t>(bytes));
+        if (shapes_.shapes.empty()) { active_ = false; return; }
+        shape_ms_ = 1000.0 / (rate ? rate : 10);
+        width_ = shapes_.shapes[0].width;
+        height_ = shapes_.shapes[0].height;
+    } else {
+        video_ = std::make_unique<SmackerVideo>(bytes);
+        width_ = static_cast<int>(video_->width());
+        height_ = static_cast<int>(video_->height());
     }
-    if (video_.next(frame_)) shown_ = 1;
+    if (flags_ & 0x80) { // FUN_10008d53 / FUN_1000908e: x at the centre, y at the bottom.
+        x_ -= width_ / 2;
+        y_ -= height_;
+    }
+    if (!video_) shown_ = 1;
+    else if (video_->next(frame_)) shown_ = 1;
     else active_ = false;
 }
 
 void ShellSlot::advance(double ms) {
     if (!active_ || (flags_ & 1)) return;
     clock_ += ms;
-    while (active_ && !(flags_ & 1) && clock_ >= video_.frame_ms()) {
-        clock_ -= video_.frame_ms();
-        if (shown_ < video_.frame_count() && video_.next(frame_)) {
+    const double step = video_ ? video_->frame_ms() : shape_ms_;
+    const auto frames = video_ ? video_->frame_count() : static_cast<std::uint32_t>(shapes_.shapes.size());
+    while (active_ && !(flags_ & 1) && clock_ >= step) {
+        clock_ -= step;
+        if (shown_ < frames && (!video_ || video_->next(frame_))) {
             ++shown_;
             continue;
         }
         if (flags_ & 4) flags_ |= 1;                  // Hold the last frame.
-        else if (flags_ & 8) {                        // Loop: SmackGoto(1).
-            video_.rewind();
-            if (video_.next(frame_)) shown_ = 1;
+        else if (flags_ & 8) {                        // Loop: SmackGoto(1), or shape 0.
+            if (video_) {
+                video_->rewind();
+                if (video_->next(frame_)) shown_ = 1;
+            } else shown_ = 1;
         } else active_ = false;                       // 0x40000001: close and erase.
     }
 }
 
 void ShellSlot::draw(ShellCanvas& canvas) const {
     if (!active_ || (flags_ & 0x20)) return;
-    const auto w = static_cast<int>(video_.width()), h = static_cast<int>(video_.height());
+    if (!video_) { // FUN_1001f5d6: the current shape, transparent where it skips.
+        const auto& shape = shapes_.shapes[std::min<std::size_t>(shown_ - 1, shapes_.shapes.size() - 1)];
+        for (int y = 0; y < shape.height; ++y)
+            for (int x = 0; x < shape.width; ++x) {
+                const auto i = static_cast<std::size_t>(y * shape.width + x);
+                const int px = x_ + x, py = y_ + y;
+                if (i >= shape.opaque_mask.size() || !shape.opaque_mask[i] || px < 0 || py < 0 ||
+                    px >= ShellCanvas::kWidth || py >= ShellCanvas::kHeight)
+                    continue;
+                canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] = shape.pixels[i];
+            }
+        return;
+    }
+    const auto w = width_, h = height_;
     for (int y = 0; y < h; ++y) {
         const int py = y_ + y;
         if (py < 0 || py >= ShellCanvas::kHeight) continue;
@@ -413,9 +464,7 @@ void ShellSlot::draw(ShellCanvas& canvas) const {
 }
 
 std::unique_ptr<ShellSlot> ShellHall::open(const std::string& name, int x, int y, std::uint32_t flags) const {
-    const auto path = movie_path(directory_, name);
-    if (path.empty()) return nullptr; // FUN_10009178 returns -1.
-    return std::make_unique<ShellSlot>(path, x, y, flags);
+    return open_slot(directory_, name, x, y, flags);
 }
 
 ShellHall::ShellHall(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
@@ -509,9 +558,7 @@ ShellCanvas ShellHall::render(int mouse_x, int mouse_y) const {
 }
 
 std::unique_ptr<ShellSlot> ShellReadyRoom::open(const std::string& name, int x, int y, std::uint32_t flags) const {
-    const auto path = movie_path(directory_, name);
-    if (path.empty()) return nullptr;
-    return std::make_unique<ShellSlot>(path, x, y, flags);
+    return open_slot(directory_, name, x, y, flags);
 }
 
 ShellReadyRoom::ShellReadyRoom(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
@@ -613,6 +660,275 @@ ShellCanvas ShellReadyRoom::render(int mouse_x, int mouse_y) const {
     if (hovered >= 0 && pending_ < 0) {
         const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
         if (h.label.front() != '<') draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label, remap);
+    }
+    return canvas;
+}
+
+namespace {
+
+// 0x10079408 (Wolf, Trials) / 0x10079528 (Jade Falcon): per formation, the three
+// positions {member, x, y, place}.
+constexpr std::array<std::array<std::array<std::int32_t, 4>, 3>, 6> kWolfPlaces{{
+    {{{2, 430, 346, 2}, {1, 333, 353, 1}, {0, 204, 359, 0}}}, {{{2, 295, 330, 0}, {1, 332, 352, 1}, {0, 385, 395, 2}}},
+    {{{2, 245, 341, 0}, {0, 343, 355, 1}, {1, 418, 363, 2}}}, {{{2, 390, 332, 2}, {1, 350, 355, 1}, {0, 277, 374, 0}}},
+    {{{0, 390, 332, 1}, {2, 204, 358, 0}, {1, 385, 395, 2}}}, {{{2, 295, 330, 0}, {1, 430, 346, 2}, {0, 288, 376, 1}}},
+}};
+constexpr std::array<std::array<std::array<std::int32_t, 4>, 3>, 6> kFalconPlaces{{
+    {{{2, 425, 345, 2}, {1, 325, 354, 1}, {0, 181, 362, 0}}}, {{{2, 297, 329, 0}, {1, 325, 354, 1}, {0, 377, 408, 2}}},
+    {{{2, 251, 341, 0}, {0, 330, 350, 1}, {1, 410, 366, 2}}}, {{{2, 373, 338, 2}, {1, 338, 357, 1}, {0, 258, 385, 0}}},
+    {{{0, 373, 338, 1}, {2, 181, 362, 0}, {1, 377, 408, 2}}}, {{{2, 297, 329, 0}, {1, 425, 345, 2}, {0, 258, 385, 1}}},
+}};
+// The text corner of each place: 0x10079828/38 (Wolf, Trials), 0x10079848/58 (Jade Falcon).
+constexpr std::array<std::array<int, 3>, 2> kWolfText{{{81, 313, 508}, {166, 133, 189}}};
+constexpr std::array<std::array<int, 3>, 2> kFalconText{{{47, 280, 495}, {172, 127, 217}}};
+// 0x100797f8: the formation names.
+constexpr std::array<const char*, 6> kFormations{"~Echelon Left", "~Echelon Right", "~Line Abreast", "~Line Astern",
+    "~V-Form", "~Wedge"};
+
+std::string field_text(const char* data, std::size_t size) { return std::string(data, strnlen(data, size)); }
+
+} // namespace
+
+ShellStarConfig::ShellStarConfig(const MPackDatabase& database, const std::filesystem::path& directory,
+    std::int32_t mode, ShellStarRecord& star, std::string mission_title)
+    : directory_(directory), mode_(mode), star_(star), mission_title_(std::move(mission_title)),
+      background_(decode_pcx(database.unpack(mode == 1 ? 22 : mode == 0 ? 15 : 10))), // 0x10078d28
+      label_font_(parse_vfx_font(database.raw(0x1c))), text_font_(parse_vfx_font(database.raw(0x20))),
+      title_font_(parse_vfx_font(database.raw(0x1b))) {
+    // 0x10076e68 (Wolf, Trials) / 0x10077ba8 (Jade Falcon), nine hotspots.
+    hotspots_ = {{50, 445, 149, 469, 100, 450, "<~EXIT CONFIG"}, {404, 414, 474, 474, 440, 460, "~MECH LAB"},
+        {263, 425, 302, 469, 280, 465, "NEXT FORMATION"}, {237, 425, 262, 469, 260, 465, "PREV FORMATION"},
+        {303, 425, 330, 469, 300, 465, "ADD STARMATE"}, {200, 425, 236, 469, 240, 465, "DELETE STARMATE"}};
+    if (mode == 1)
+        for (const auto& h : std::array<ShellHotspot, 3>{{{125, 201, 153, 235, 39, 240, "CHANGE MECH"},
+                 {358, 156, 386, 190, 272, 195, "CHANGE MECH"}, {573, 246, 601, 280, 487, 285, "CHANGE MECH"}}})
+            hotspots_.push_back(h);
+    else
+        for (const auto& h : std::array<ShellHotspot, 3>{{{159, 195, 187, 229, 73, 234, "CHANGE MECH"},
+                 {391, 162, 419, 196, 305, 201, "CHANGE MECH"}, {586, 218, 614, 252, 500, 257, "CHANGE MECH"}}})
+            hotspots_.push_back(h);
+    enabled_.assign(hotspots_.size(), true);
+    const auto open = [&](std::size_t slot, const std::string& name, int x, int y, std::uint32_t flags) {
+        slots_[slot] = open_slot(directory_, name, x, y, flags);
+    };
+    if (mode == 0) {
+        open(0, "awogrid", 0x8c, 0x136, 0x4a); open(1, "awostr1", 0x49, 0x9e, 0x44);
+        open(2, "awostr2", 0x131, 0x7d, 0x44); open(3, "awostr3", 500, 0xb5, 0x44);
+        open(4, "wwobkg", 0xdb, 0x1ad, 2); open(5, "wwodsgn", 0x197, 0x19a, 0x4a);
+        open(6, "wwocn", 0x122, 0x1b1, 100); open(7, "wwocp", 0xf0, 0x1b3, 100);
+        open(8, "wwovn", 300, 0x1ad, 100); open(9, "wwovp", 0xdc, 0x1b0, 100);
+    } else if (mode == 1) {
+        open(0, "ajfgrid", 0x6c, 0x132, 0x4a); open(1, "ajfstr1", 0x27, 0xa4, 0x44);
+        open(2, "ajfstr2", 0x110, 0x77, 0x44); open(3, "ajfstr3", 0x1e7, 0xd1, 0x44);
+        open(4, "wjfbkg", 0xd8, 0x1b2, 2); open(5, "wjfdsgn", 0x171, 0x1a0, 0x48);
+        open(6, "wjfcn", 0x11e, 0x1b6, 100); open(7, "wjfcp", 0xf2, 0x1b6, 100);
+        open(8, "wjfvn", 0x128, 0x1b2, 100); open(9, "wjfvp", 0xdc, 0x1b5, 100);
+    } else { // The Trials use aiastr1 for all three places.
+        open(0, "aiagrid", 0x6c, 0x132, 0x4a); open(1, "aiastr1", 0x49, 0x9e, 0x44);
+        open(2, "aiastr1", 0x131, 0x7d, 0x44); open(3, "aiastr1", 500, 0xb5, 0x44);
+        open(4, "wiabkg2", 0xdb, 0x19e, 4); open(5, "wiadsgn", 0x19f, 0x1a1, 0x24);
+        open(6, "wiacn", 0x109, 0x1ae, 0x24); open(7, "wiacp", 0xee, 0x1b5, 0x24);
+        open(8, "wiavn", 0x12e, 0x1af, 0x24); open(9, "wiavp", 0xdf, 0x1b5, 0x24);
+    }
+    refresh();
+}
+
+ShellStarConfig::Place ShellStarConfig::place(std::size_t position) const {
+    const auto formation = static_cast<std::size_t>(std::clamp(star_.field_00, 0, 5));
+    const auto& row = (mode_ == 1 ? kFalconPlaces : kWolfPlaces)[formation][position];
+    return {row[0], row[1], row[2], row[3]};
+}
+
+void ShellStarConfig::refresh() {
+    for (std::size_t position = 0; position < 3; ++position) { // FUN_10005f30
+        const auto p = place(position);
+        const auto spot = static_cast<std::size_t>(p.place);
+        enabled_[spot + 6] = false;                                // FUN_1000423d
+        auto& picture = slots_[position + 10];
+        const auto* chassis = p.member < star_.count && p.member < 3
+            ? shell_chassis(star_.members[static_cast<std::size_t>(p.member)].chassis) : nullptr;
+        if (p.member < star_.count && p.member < 3) {
+            if (slots_[spot + 1]) slots_[spot + 1]->show();        // FUN_10008a37
+            enabled_[spot + 6] = true;                             // FUN_10004199
+            auto& member = star_.members[static_cast<std::size_t>(p.member)];
+            // "awosc%s" with the chassis code, anchored and looping (0x88).
+            const char* prefix = mode_ == 1 ? "ajfsc" : mode_ == 0 ? "awosc" : "aiasc";
+            picture = chassis ? open_slot(directory_, std::string(prefix) + chassis->code, p.x, p.y, 0x88) : nullptr;
+            // FUN_10005cfa: the pilot name cut to 0x5c pixels, written back.
+            std::string name;
+            int width = 0;
+            for (const char c : field_text(member.pilot.data(), member.pilot.size())) {
+                width += shell_text_width(text_font_, std::string(1, c));
+                if (width > 0x5c) break;
+                name += c;
+            }
+            member.pilot.fill('\0');
+            std::copy_n(name.begin(), std::min(name.size(), member.pilot.size() - 1), member.pilot.begin());
+            member_tons_[static_cast<std::size_t>(p.member)] = chassis ? chassis->tons : 0;
+        } else {
+            picture.reset();                                       // 0x40000000: closed
+            if (slots_[spot + 1]) slots_[spot + 1]->set_flags(0x20, 0x20);
+        }
+    }
+}
+
+std::array<std::string, 5> ShellStarConfig::header() const { // FUN_100062ee
+    char buffer[128];
+    std::array<std::string, 5> out;
+    out[0] = kFormations[static_cast<std::size_t>(std::clamp(star_.field_00, 0, 5))];
+    if (mode_ == 2) out[1] = "~Mission: Trial of Grievance";
+    else {
+        std::snprintf(buffer, sizeof buffer, "~Mission: %s", mission_title_.c_str());
+        out[1] = buffer;
+    }
+    std::snprintf(buffer, sizeof buffer, "~Maximum 'Mechs in current Star: %d", star_.slots);
+    out[2] = buffer;
+    std::snprintf(buffer, sizeof buffer, "~Keshik Defined Maximum Tonnage (KDMT) per 'Mech: %d.00 T", star_.tons_per_slot);
+    out[3] = buffer;
+    int total = 0;
+    for (std::int32_t i = 0; i < std::min(star_.count, 3); ++i) total += member_tons_[static_cast<std::size_t>(i)];
+    std::snprintf(buffer, sizeof buffer, "~Current Total Mass of the Star: %d.00 T", total);
+    out[4] = buffer;
+    return out;
+}
+
+void ShellStarConfig::advance(double ms, int mouse_x, int mouse_y, bool pressed) {
+    if (editing()) return; // FUN_10016ea1 runs its own loop; only the slots advance.
+    const int hovered = [&] {
+        int hit = -1;
+        for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+            const auto& h = hotspots_[i];
+            if (enabled_[i] && mouse_x >= h.x1 && mouse_x <= h.x2 && mouse_y >= h.y1 && mouse_y <= h.y2)
+                hit = static_cast<int>(i);
+        }
+        return hit;
+    }();
+    // The design light: hidden (Trials) or frozen unless MECH LAB is hovered; the four
+    // buttons' pressed frames are hidden unless held.
+    if (slots_[5]) slots_[5]->set_flags(mode_ == 2 ? 0x20 : 1, mode_ == 2 ? 0x20 : 1);
+    for (std::size_t i = 6; i <= 9; ++i)
+        if (slots_[i]) slots_[i]->set_flags(0x20, 0x20);
+    if (hovered == 1 && slots_[5]) {
+        if (mode_ == 2) slots_[5]->show();
+        else slots_[5]->set_flags(1, 0);
+    }
+    if (hovered >= 2 && hovered <= 5 && pressed && slots_[static_cast<std::size_t>(hovered + 4)])
+        slots_[static_cast<std::size_t>(hovered + 4)]->show();
+    for (auto& slot : slots_)
+        if (slot) slot->advance(ms);
+}
+
+ShellStarConfig::Result ShellStarConfig::click(int x, int y, bool double_click) {
+    Result out;
+    if (editing()) { // A click ends the name entry.
+        type('\r');
+        return out;
+    }
+    int hit = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
+    }
+    switch (hit) {
+    case 0: out.message = 0x411; break;                       // EXIT CONFIG
+    case 1: out.message = 0x40f; out.starmate = false; break; // MECH LAB
+    case 2: star_.field_00 = star_.field_00 + 1 > 5 ? 0 : star_.field_00 + 1; refresh(); break;
+    case 3: star_.field_00 = star_.field_00 - 1 < 0 ? 5 : star_.field_00 - 1; refresh(); break;
+    case 4: if (star_.count < star_.slots) ++star_.count; refresh(); break;
+    case 5: if (star_.count > 1) --star_.count; refresh(); break;
+    case 6: case 7: case 8: // CHANGE MECH at a place: the member standing there.
+        for (std::size_t position = 0; position < 3; ++position)
+            if (place(position).place == hit - 6) {
+                star_.field_04 = place(position).member;
+                out = {0x40f, true};
+            }
+        break;
+    default: break;
+    }
+    // FUN_10005d7e: a click on a starmate's name (the player's own only in the Trials).
+    const auto& text = mode_ == 1 ? kFalconText : kWolfText;
+    for (std::size_t position = 0; position < 3 && !out.message; ++position) {
+        const auto p = place(position);
+        if (p.member > star_.count || (p.member == 0 && mode_ != 2) || p.member > 2) continue;
+        const int tx = text[0][static_cast<std::size_t>(p.place)], ty = text[1][static_cast<std::size_t>(p.place)];
+        if (x < tx || x >= tx + 100 || y < ty || y >= ty + 10) continue;
+        editing_ = p.member;
+        const auto& pilot = star_.members[static_cast<std::size_t>(p.member)].pilot;
+        entry_ = field_text(pilot.data(), pilot.size());
+        break;
+    }
+    // FUN_10005bc0: a double click within 50 pixels across and 100 up of a 'Mech's foot.
+    if (double_click && !out.message && !editing())
+        for (int position = 2; position >= 0; --position) {
+            const auto p = place(static_cast<std::size_t>(position));
+            if (x < p.x - 50 || x > p.x + 50 || y < p.y - 100 || y > p.y) continue;
+            if (p.member < 0 || p.member > 2 || star_.members[static_cast<std::size_t>(p.member)].chassis < 0) continue;
+            star_.field_04 = p.member;
+            out = {0x40f, true};
+            break;
+        }
+    return out;
+}
+
+void ShellStarConfig::type(char c) {
+    if (!editing()) return;
+    if (c == '\r' || c == '\x1b') { // Enter and Escape both keep what was typed.
+        auto& pilot = star_.members[static_cast<std::size_t>(editing_)].pilot;
+        pilot.fill('\0');
+        std::copy_n(entry_.begin(), std::min(entry_.size(), pilot.size() - 1), pilot.begin());
+        editing_ = -1;
+        refresh();
+        return;
+    }
+    if (c == '\b') {
+        if (!entry_.empty()) entry_.pop_back();
+        return;
+    }
+    // At most 15 characters with a glyph, '~' excluded, and narrower than 100 pixels.
+    if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) >= 0x80 || c == '~' || entry_.size() >= 15) return;
+    if (shell_text_width(text_font_, std::string(1, c)) == 0) return;
+    if (shell_text_width(text_font_, entry_ + c + "_") >= 100) return;
+    entry_ += c;
+}
+
+ShellCanvas ShellStarConfig::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    for (const auto& slot : slots_)
+        if (slot) slot->draw(canvas);
+    const auto plain = identity_remap(); // The text sprites take no remap.
+    const auto lines = header();
+    draw_shell_text(canvas, title_font_, 0x140, 4, lines[0], plain);
+    for (std::size_t i = 1; i < lines.size(); ++i)
+        draw_shell_text(canvas, text_font_, 0x140, std::array{0x23, 0x32, 0x41, 0x50}[i - 1], lines[i], plain);
+    const auto& text = mode_ == 1 ? kFalconText : kWolfText;
+    for (std::size_t position = 0; position < 3; ++position) {
+        const auto p = place(position);
+        if (p.member >= star_.count || p.member > 2) continue;
+        const auto& member = star_.members[static_cast<std::size_t>(p.member)];
+        const int tx = text[0][static_cast<std::size_t>(p.place)], ty = text[1][static_cast<std::size_t>(p.place)];
+        const auto* chassis = shell_chassis(member.chassis);
+        const std::string name = editing_ == p.member ? entry_ + "_" : field_text(member.pilot.data(), member.pilot.size());
+        draw_shell_text(canvas, text_font_, tx, ty, name, plain);
+        if (chassis) {
+            draw_shell_text(canvas, text_font_, tx, ty + 12, chassis->name, plain);
+            char tons[32];
+            std::snprintf(tons, sizeof tons, "%d.00 T", chassis->tons); // 0x10079898
+            draw_shell_text(canvas, text_font_, tx, ty + 24, tons, plain);
+        }
+    }
+    const auto remap = shell_hotspot_remap();
+    int hovered = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (h.label.front() == '<') draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label.substr(1), remap);
+        if (enabled_[i] && mouse_x >= h.x1 && mouse_x <= h.x2 && mouse_y >= h.y1 && mouse_y <= h.y2)
+            hovered = static_cast<int>(i);
+    }
+    if (hovered >= 0 && hotspots_[static_cast<std::size_t>(hovered)].label.front() != '<') {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label, remap);
     }
     return canvas;
 }
@@ -1393,6 +1709,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     ready_.reset();
     briefing_screen_.reset();
     debrief_screen_.reset();
+    star_config_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -1504,6 +1821,15 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             ready_ = std::make_unique<ShellReadyRoom>(database_, directory_, mode_, wparam, cheat, chassis);
             break;
         }
+        if (message == 0x413) { // FUN_100065da on the active star
+            const auto campaign = shell_campaign(mode_);
+            auto* pilot = current_pilot();
+            std::string title;
+            if (pilot && pilot->mission >= 0 && static_cast<std::size_t>(pilot->mission) < campaign.size())
+                title = campaign[static_cast<std::size_t>(pilot->mission)].title;
+            star_config_ = std::make_unique<ShellStarConfig>(database_, directory_, mode_, stars_.active(), title);
+            break;
+        }
         if (message == 0x412) { // FUN_10017eb7
             registry_ = std::make_unique<ShellRegistry>(database_, mode_, pilots_);
             flag_ = 0;
@@ -1547,6 +1873,17 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (star_config_) {
+        if (click) {
+            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
+            const auto result = star_config_->click(mouse_x, mouse_y, double_click);
+            last_click_x_ = mouse_x;
+            last_click_y_ = mouse_y;
+            if (result.message) {
+                starmate_ = result.starmate;
+                post(*result.message, 0x413);
+            }
+        }
     } else if (debrief_screen_) {
         if (click)
             if (const auto action = debrief_screen_->click(mouse_x, mouse_y)) {
@@ -1618,6 +1955,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         if (const auto message = hall_->advance(ms)) post(*message, 0x407);
     if (ready_)
         if (const auto result = ready_->advance(ms); result.message) post(*result.message, 0x411);
+    if (star_config_) star_config_->advance(ms, mouse_x, mouse_y, click);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -1628,6 +1966,10 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
 void ShellRunner::type(char c) {
     if (box_) {
         if (const auto result = box_->key(c)) close_box(*result);
+        return;
+    }
+    if (star_config_) {
+        star_config_->type(c);
         return;
     }
     if (!registry_) return;
@@ -1649,6 +1991,7 @@ ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (ready_) return ready_->render(mouse_x, mouse_y);
     if (briefing_screen_) return briefing_screen_->render(mouse_x, mouse_y);
     if (debrief_screen_) return debrief_screen_->render(mouse_x, mouse_y);
+    if (star_config_) return star_config_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

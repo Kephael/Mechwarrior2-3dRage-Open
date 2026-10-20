@@ -300,10 +300,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   The interactive `mech2 shell` runs MECH2.EXE's shell → SimMain → shell loop.
 - [x] Message boxes (`FUN_10002c19`): the "MECHWARRIOR 2" Yes/No and OK dialogs with icon
   103, used by DELETE, REPLAY, the Trial notices, the finished campaign and "Flee to Windows".
+- [x] Star configuration (`0x413`): formations, adding and removing starmates, renaming
+  them, the 'Mech pictures (shape slots, now supported by `ShellSlot`), the header lines,
+  and CHANGE MECH / MECH LAB hand-offs to `0x40f`.
 - Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
-  (`FUN_100190fd`), trials setup (`0x40d`), training
-  (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`)
-  and the shell's cursor.
+  (`FUN_100190fd`), trials setup (`0x40d`), training (`0x414`), archive (`0x40b`),
+  mech lab (`0x40f`) and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

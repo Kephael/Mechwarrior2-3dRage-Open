@@ -134,14 +134,21 @@ private:
 // file's rate (SmackWait). The port draws a slot's indices over the screen.
 class ShellSlot {
 public:
-    ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags);
+    // A Smacker file, or a VFX shape table ("1.10") whose shapes are the frames.
+    ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags, std::uint32_t rate = 0);
     void advance(double ms);
+    void set_flags(std::uint32_t mask, std::uint32_t value) noexcept;  // FUN_100089d0
+    void show() noexcept;                                              // FUN_10008a37: clears 0x20
+    [[nodiscard]] std::uint32_t flags() const noexcept { return flags_; }
     void draw(ShellCanvas& canvas) const;
     [[nodiscard]] bool active() const noexcept { return active_; }   // Still drawn.
     [[nodiscard]] bool playing() const noexcept;                     // FUN_10008821: open, not stopped.
 private:
-    SmackerVideo video_;
+    std::unique_ptr<SmackerVideo> video_;
     SmackerFrame frame_;
+    VfxShapeTable shapes_;
+    double shape_ms_{100};
+    int width_{}, height_{};
     int x_{}, y_{};
     std::uint32_t flags_{};
     std::uint32_t shown_{};
@@ -203,6 +210,50 @@ private:
     std::array<std::unique_ptr<ShellSlot>, 2> slots_;   // 0: the grid or a clip; 1: slot 0x10.
     int pending_{-1};                // DAT_100878dc: 0 or 1 (slot 0x10) while a clip plays.
     std::uint32_t after_{0x404};     // DAT_100878e0
+};
+
+// Star configuration (0x413, FUN_100065da / FUN_10006be0) on the active star (DAT_10079760):
+// formation (+0x00, six names at 0x100797f8), members in use (+0x0c, 1..slots), the
+// members' 'Mech pictures (awosc/ajfsc/aiasc + chassis code, slots 10..12) at their
+// formation places (0x10079408 Wolf and Trials / 0x10079528 Jade Falcon: {member, x, y,
+// place}), and per place the pilot, chassis and tonnage at 0x10079828.. / 0x10079848...
+class ShellStarConfig {
+public:
+    ShellStarConfig(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+        ShellStarRecord& star, std::string mission_title);
+    struct Result {
+        std::optional<std::uint32_t> message;  // 0x411 or 0x40f, posted with wParam 0x413
+        bool starmate{};                       // DAT_10086694: the mech lab edits member star.field_04
+    };
+    // FUN_10006be0's click: hotspots, a pilot name (FUN_10005d7e) and a double click on a
+    // 'Mech (FUN_10005bc0).
+    Result click(int x, int y, bool double_click);
+    // The per-tick slot flags (the hovered button shows its pressed frame while `pressed`).
+    void advance(double ms, int mouse_x, int mouse_y, bool pressed);
+    [[nodiscard]] bool editing() const noexcept { return editing_ >= 0; }
+    // FUN_10016ea1 over a starmate's name: printable characters, '\b'; '\r' or '\x1b' ends.
+    void type(char c);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    // FUN_100062ee's five lines: formation, mission, maximum 'Mechs, KDMT, total mass.
+    [[nodiscard]] std::array<std::string, 5> header() const;
+    [[nodiscard]] bool enabled(std::size_t hotspot) const noexcept { return hotspot < enabled_.size() && enabled_[hotspot]; }
+
+private:
+    struct Place { std::int32_t member{}, x{}, y{}, place{}; };
+    [[nodiscard]] Place place(std::size_t position) const;
+    void refresh();                           // FUN_10005f30 for the three positions
+    std::filesystem::path directory_;
+    std::int32_t mode_{};
+    ShellStarRecord& star_;
+    std::string mission_title_;
+    PcxImage background_;
+    VfxFont label_font_, text_font_, title_font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::vector<bool> enabled_;
+    std::array<std::unique_ptr<ShellSlot>, 13> slots_;
+    std::array<std::int32_t, 3> member_tons_{};   // DAT_10056948
+    int editing_{-1};                             // The member whose name is being typed
+    std::string entry_;
 };
 
 // The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into
@@ -363,6 +414,8 @@ public:
     [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
     [[nodiscard]] const ShellBriefingScreen* briefing() const noexcept { return briefing_screen_.get(); }
     [[nodiscard]] const ShellDebriefScreen* debrief() const noexcept { return debrief_screen_.get(); }
+    [[nodiscard]] const ShellStarConfig* star_config() const noexcept { return star_config_.get(); }
+    [[nodiscard]] bool editing_starmate() const noexcept { return starmate_; }
     // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
     // (no mission being ready) re-posts that message.
@@ -400,8 +453,10 @@ private:
     std::unique_ptr<ShellReadyRoom> ready_;
     std::unique_ptr<ShellBriefingScreen> briefing_screen_;
     std::unique_ptr<ShellDebriefScreen> debrief_screen_;
+    std::unique_ptr<ShellStarConfig> star_config_;
     std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
     bool debrief_success_{};
+    bool starmate_{};                                 // DAT_10086694
     std::unique_ptr<ShellMessageBox> box_;
     std::function<void(int)> box_done_;
     std::vector<std::uint8_t> shell_dll_;

@@ -111,10 +111,30 @@ std::string shell_command_mission(const ShellParams& params) {
     return out;
 }
 
+namespace {
+
+constexpr std::array<ShellChassis, 18> kChassis{{
+    {"ds", "frm", "firemoth", "Firemoth", 20, 85}, {"kf", "ktf", "kitfox", "Kit Fox", 30, 89},
+    {"jn", "jnr", "jenner", "Jenner IIC", 35, 88}, {"bh", "nva", "nova", "Nova", 50, 92},
+    {"sc", "stm", "strmcrow", "Stormcrow", 55, 94}, {"md", "mdg", "maddog", "Mad Dog", 60, 90},
+    {"lo", "hlb", "hellbrgr", "Hellbringer", 65, 87}, {"rf", "rfl", "rifleman", "Rifleman IIC", 65, 93},
+    {"su", "smn", "summoner", "Summoner", 70, 95}, {"mc", "tbr", "timbrwlf", "Timber Wolf", 75, 96},
+    {"mw", "grg", "gargoyle", "Gargoyle", 80, 86}, {"wh", "whm", "warhammr", "Warhammer IIC", 80, 97},
+    {"mr", "mrd", "marauder", "Marauder IIC ", 85, 91}, {"ms", "whk", "warhawk", "Warhawk", 85, 98},
+    {"da", "drw", "direwolf", "Dire Wolf", 100, 83}, {"el", "ele", "elementl", "Elemental", 100, 84},
+    {"ta", "tar", "tarantul", "Tarantula", 100, -1}, {"bm", "btm", "btllmstr", "Battle Master IIC", 100, 99},
+}};
+
+} // namespace
+
+const ShellChassis* shell_chassis(std::int32_t chassis) noexcept {
+    return chassis >= 0 && chassis < static_cast<std::int32_t>(kChassis.size()) ? &kChassis[static_cast<std::size_t>(chassis)]
+                                                                                 : nullptr;
+}
+
 std::int32_t shell_chassis_tons(std::int32_t chassis) noexcept {
-    static constexpr std::array<std::int32_t, 18> tons{20, 30, 35, 50, 55, 60, 65, 65, 70, 75, 80, 80, 85, 85,
-        100, 100, 100, 100};
-    return chassis >= 0 && chassis < static_cast<std::int32_t>(tons.size()) ? tons[static_cast<std::size_t>(chassis)] : 0;
+    const auto* row = shell_chassis(chassis);
+    return row ? row->tons : 0;
 }
 
 DebriefStar debrief_star(const ShellStarRecord& star) {

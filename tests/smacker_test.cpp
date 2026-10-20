@@ -308,6 +308,11 @@ int main(int argc, char** argv) {
         const auto& player = runner.stars().stars[0];
         check(player.count == 1 && player.tons_per_slot == 60 && std::string(player.members[0].mek.data()) == "mdg00std" &&
             player.members[0].chassis == 5, "YELLBRF2's SDSC: one Mad Dog in a 60-ton slot");
+        runner.step(0, 530, 445, true);               // STAR CONFIG (Pyre Light is not a Trial)
+        check(runner.screen() == 0x413 && runner.star_config() &&
+            runner.star_config()->header()[2] == "~Maximum 'Mechs in current Star: 1", "STAR CONFIG opens on YELLBRF2's star");
+        runner.step(0, 100, 450, true);               // EXIT CONFIG
+        check(runner.screen() == 0x411, "EXIT CONFIG returns to the ready room");
         runner.step(0, 270, 200, true);               // MISSION BRIEFING
         check(runner.screen() == 0x411, "the briefing clip plays first");
         check(run_until(runner, 0x406), "then 0x406");
@@ -361,6 +366,53 @@ int main(int argc, char** argv) {
             "FUN_1000e956's markup");
         back.step(0, 300, 460, true);                 // EXIT
         check(back.screen() == 0x411 && back.mission() == "oranSCN1", "EXIT goes to the ready room with the next mission");
+    }
+    // Star configuration (0x413).
+    {
+        const MPackDatabase database(read(directory / "DATABASE.MW2"));
+        ShellStarRecord star;
+        star.slots = 3;
+        star.count = 1;
+        star.tons_per_slot = 100;
+        const std::array<std::pair<std::int32_t, const char*>, 3> crew{{{5, "Natasha"}, {9, "Aidan Pryde"}, {14, "Ulric"}}};
+        for (std::size_t i = 0; i < 3; ++i) {
+            star.members[i].chassis = crew[i].first;
+            std::snprintf(star.members[i].pilot.data(), star.members[i].pilot.size(), "%s", crew[i].second);
+        }
+        ShellStarConfig config(database, directory, 0, star, "Pyre Light");
+        auto header = config.header();
+        check(header[0] == "~Echelon Left" && header[1] == "~Mission: Pyre Light" &&
+            header[2] == "~Maximum 'Mechs in current Star: 3" &&
+            header[3] == "~Keshik Defined Maximum Tonnage (KDMT) per 'Mech: 100.00 T" &&
+            header[4] == "~Current Total Mass of the Star: 60.00 T", "FUN_100062ee's lines");
+        // Echelon Left puts member 0 at place 0: only that CHANGE MECH hotspot is live.
+        check(config.enabled(6) && !config.enabled(7) && !config.enabled(8), "CHANGE MECH follows the members");
+        (void)config.click(310, 440, false);            // ADD STARMATE
+        (void)config.click(310, 440, false);
+        (void)config.click(310, 440, false);            // Capped at the three slots.
+        check(star.count == 3 && config.header()[4] == "~Current Total Mass of the Star: 235.00 T", "ADD STARMATE");
+        (void)config.click(220, 440, false);            // DELETE STARMATE
+        check(star.count == 2 && config.enabled(7) && !config.enabled(8), "DELETE STARMATE");
+        (void)config.click(280, 440, false);            // NEXT FORMATION
+        check(star.field_00 == 1 && config.header()[0] == "~Echelon Right", "NEXT FORMATION");
+        (void)config.click(250, 440, false);
+        (void)config.click(250, 440, false);            // PREV FORMATION wraps to Wedge.
+        check(star.field_00 == 5, "PREV FORMATION wraps");
+        // Wedge: member 1 stands at place 2, its name at (508, 189).
+        (void)config.click(510, 190, false);
+        check(config.editing(), "a starmate's name opens the entry");
+        for (int i = 0; i < 5; ++i) config.type('\b');
+        for (const char c : std::string("Joanna")) config.type(c);
+        config.type('\r');
+        check(std::string(star.members[1].pilot.data()) == "Aidan Joanna", "the entry starts from the old name");
+        (void)config.click(210, 175, false);            // Member 0's name: the player's, not editable.
+        check(!config.editing(), "the player's own name is not editable outside the Trials");
+        const auto change = config.click(600, 230, false); // CHANGE MECH at place 2
+        check(change.message == 0x40f && change.starmate && star.field_04 == 1, "CHANGE MECH opens the mech lab");
+        check(config.click(100, 450, false).message == 0x411, "EXIT CONFIG");
+        const auto frame = config.render(-1, -1);
+        check(std::count(frame.pixels.begin(), frame.pixels.end(), frame.pixels[0]) < 640 * 480, "it draws");
+        std::cout << "[PASS] Shell star configuration\n";
     }
     std::filesystem::remove_all(save);
     std::cout << "[PASS] Shell registry, halls and ready room\n";
