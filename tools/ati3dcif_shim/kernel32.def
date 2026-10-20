@@ -1,0 +1,10 @@
+LIBRARY KERNEL32.dll
+EXPORTS
+    GetEnvironmentVariableA@12
+    CreateFileA@28
+    WriteFile@20
+    CloseHandle@4
+    GetTickCount@0
+    GetModuleHandleA@4
+    VirtualProtect@16
+    GetProcAddress@8
