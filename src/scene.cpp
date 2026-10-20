@@ -310,6 +310,25 @@ void apply_animation_pose(Scene& scene,const Animation& anim,float frame_cursor,
     apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
 }
 
+void apply_track_deltas_pose(Scene& scene,const Animation& anim,std::span<const float> track_deltas,
+                             float torso_yaw_deg,float torso_pitch_deg) {
+    std::unordered_map<std::int32_t,std::size_t> index_by_id;
+    index_by_id.reserve(scene.objects.size());
+    for(std::size_t i=0;i<scene.objects.size();++i) {
+        scene.objects[i].local=scene.objects[i].base_local;
+        index_by_id.emplace(scene.objects[i].id,i);
+    }
+    for(const auto& binding:scene.anim_bindings) {
+        if(binding.flags==0||binding.track_index<0)continue;
+        const auto track=static_cast<std::size_t>(binding.track_index);
+        if(track>=track_deltas.size()||track>=anim.tracks.size())continue;
+        const auto it=index_by_id.find(binding.object_id);
+        if(it==index_by_id.end())continue;
+        apply_track_delta(scene.objects[it->second],anim.tracks[track].track_type,track_deltas[track]);
+    }
+    apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
+}
+
 void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0_to_1,
                            float torso_yaw_deg,float torso_pitch_deg) {
     if(anim.frame_count<9) {

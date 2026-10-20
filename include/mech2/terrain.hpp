@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -99,6 +100,42 @@ struct NativeDayPhase {
 // FUN_10008260/10008330: phase selection from a native day clock value in
 // seconds. This is palette/daylight cycling, not atmospheric distance fog.
 NativeDayPhase native_day_phase(std::int32_t day_period_seconds, std::int32_t time_of_day_seconds);
+
+// FUN_1002a970 / FUN_1005ea70 / FUN_1005eb30: a palette fade over whole frames on the
+// raw 6-bit PAL bytes. Each channel accumulates (to - from) and advances by the
+// accumulator divided by the step count, keeping the remainder (exact at the end).
+struct NativePaletteFade {
+    std::array<std::uint8_t, 768> current{};
+    std::array<std::int8_t, 768> delta{};
+    std::array<std::int16_t, 768> accum{};
+    std::int32_t steps{};   // param_6: ftol(ticks / elapsed + 0.5), 1 minimum; 20 when elapsed is 0.
+    std::int32_t step{};
+    [[nodiscard]] bool active() const noexcept { return step < steps; }
+    void start(std::span<const std::uint8_t> from, std::span<const std::uint8_t> to,
+               std::int32_t ticks, std::int32_t elapsed_ticks) noexcept;
+    void advance() noexcept; // One frame (FUN_1002a910).
+};
+
+// FUN_100081d0 / FUN_10008260 / FUN_10008330. The clock evaluates on the third
+// frame and every 0x712 ticks afterwards, but FUN_10008330 only fades while
+// DAT_1017edd8 is -1, which is reset at mission start and by night vision off: the
+// day phase therefore selects one fade per mission (362 ticks for the first).
+struct NativeDayClock {
+    std::int32_t period{};           // PLNT +12 (DAT_1017edec), seconds.
+    std::int32_t days_per_year{365}; // PLNT +8 (DAT_1017edf0).
+    std::int32_t day{};              // DAT_1017edf4 (INIT +12).
+    std::int32_t time_of_day{};      // DAT_1017edf8
+    std::int32_t epoch{};            // DAT_1017edfc
+    std::int32_t applied{-1};        // DAT_1017edd8
+    std::int32_t frames{};           // DAT_10070064
+    std::int64_t next_eval{};        // DAT_10178060
+    struct Fade { std::uint8_t slot{}; std::int32_t ticks{}; };
+    // INIT +8 start phase (or -1) selects the epoch: phase boundary (period / 24) * [5,7,17,19].
+    static NativeDayClock start(std::int32_t period_seconds, std::int32_t days_per_year,
+                                std::int32_t start_phase, std::int32_t start_day);
+    // Per frame at native tick `now`; returns the PALG slot fade to begin, if any.
+    std::optional<Fade> update(std::int64_t now) noexcept;
+};
 
 // Decodes an 80-byte PLNT chunk (72-byte payload or full chunk)
 PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data);

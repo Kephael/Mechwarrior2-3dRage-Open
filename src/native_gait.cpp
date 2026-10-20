@@ -30,18 +30,25 @@ bool native_toggle_masc(NativeMascState& state, bool equipped, bool operational)
     return true;
 }
 
-void NativeGaitRuntime::bind(Animation animation, std::size_t track_index, int base_ticks) {
+void NativeGaitRuntime::bind(Animation animation, std::size_t track_index, int base_ticks,
+                             std::vector<std::size_t> tracks) {
     if (animation.frame_count <= 0 || track_index >= animation.tracks.size() ||
         animation.commands.size() != static_cast<std::size_t>(animation.frame_count) ||
         animation.tracks[track_index].values.size() != animation.commands.size() ||
         base_ticks < 1 || base_ticks > std::numeric_limits<int>::max() / 2)
         throw std::invalid_argument("invalid native master gait animation");
-    for (float value : animation.tracks[track_index].values)
-        if (!std::isfinite(value)) throw std::invalid_argument("nonfinite native gait sample");
+    for (const auto t : tracks)
+        if (t >= animation.tracks.size() || animation.tracks[t].values.size() != animation.commands.size())
+            throw std::invalid_argument("invalid native gait track");
+    for (const auto& t : animation.tracks)
+        for (float value : t.values)
+            if (!std::isfinite(value)) throw std::invalid_argument("nonfinite native gait sample");
     animation_ = std::move(animation);
-    track_index_ = track_index;
+    master_ = {track_index};
+    tracks_.clear();
+    for (const auto t : tracks)
+        if (t != track_index) tracks_.push_back({t});
     base_ticks_ = base_ticks;
-    accumulated_delta_ = 0;
     request_ = {};
     world_flags_ = 0;
     reset();
@@ -55,10 +62,9 @@ void NativeGaitRuntime::request(NativeGaitRequest value) {
 }
 
 void NativeGaitRuntime::reset() {
-    command_index_ = -1;
-    remaining_ticks_ = 0;
-    remaining_delta_ = 0;
-    // The native reset resets command state, not the object's actual pose.
+    // The native reset resets command state, not the objects' actual pose.
+    for (auto* t : {&master_}) { t->index = -1; t->remaining_ticks = 0; t->remaining_delta = 0; }
+    for (auto& t : tracks_) { t.index = -1; t.remaining_ticks = 0; t.remaining_delta = 0; }
     current_gait_ = -1;
     command_interval_ = base_ticks_;
     world_flags_ &= ~0x11U;
@@ -70,44 +76,47 @@ int NativeGaitRuntime::interval() const {
     return base_ticks_;
 }
 
-NativeGaitStep NativeGaitRuntime::advance(int elapsed_ticks) {
-    if (elapsed_ticks < 0) throw std::invalid_argument("negative native animation ticks");
-    NativeGaitStep result;
-    if (!bound()) return result;
-    if (!running()) {
-        if (request_.gait != -1 || current_gait_ != -1) {
-            world_flags_ |= 1;
-            command_interval_ = interval();
-        }
-        return result;
-    }
+float NativeGaitRuntime::track_delta(std::size_t track_index) const {
+    if (bound() && master_.track == track_index) return master_.accumulated;
+    for (const auto& t : tracks_) if (t.track == track_index) return t.accumulated;
+    return 0.0f;
+}
 
-    float delta = remaining_delta_;
-    if (remaining_ticks_ > 0) {
-        delta = static_cast<float>(static_cast<double>(elapsed_ticks) * remaining_delta_ / remaining_ticks_);
-        if ((remaining_delta_ >= 0 && delta > remaining_delta_) ||
-            (remaining_delta_ < 0 && delta < remaining_delta_)) delta = remaining_delta_;
+int NativeGaitRuntime::track_command(std::size_t track_index) const {
+    if (bound() && master_.track == track_index) return master_.index;
+    for (const auto& t : tracks_) if (t.track == track_index) return t.index;
+    return -1;
+}
+
+bool NativeGaitRuntime::step(Track& track, int elapsed_ticks, float& applied, bool& transition, int& desired) {
+    float delta = track.remaining_delta;
+    if (track.remaining_ticks > 0) {
+        delta = static_cast<float>(static_cast<double>(elapsed_ticks) * track.remaining_delta / track.remaining_ticks);
+        if ((track.remaining_delta >= 0 && delta > track.remaining_delta) ||
+            (track.remaining_delta < 0 && delta < track.remaining_delta)) delta = track.remaining_delta;
     }
-    result.delta = delta;
-    accumulated_delta_ += delta;
-    remaining_delta_ -= delta;
+    applied = delta;
+    track.accumulated += delta;
+    track.remaining_delta -= delta;
     // Bound the carried overrun before addition, with wide arithmetic to avoid UB.
-    const auto after = static_cast<std::int64_t>(remaining_ticks_) - elapsed_ticks;
-    remaining_ticks_ = static_cast<int>(std::max<std::int64_t>(after, -std::numeric_limits<int>::max()));
-    if (command_index_ == -1) {
-        command_index_ = 0;
-        remaining_ticks_ = 0;
+    const auto after = static_cast<std::int64_t>(track.remaining_ticks) - elapsed_ticks;
+    track.remaining_ticks = static_cast<int>(std::max<std::int64_t>(after, -std::numeric_limits<int>::max()));
+    if (track.index == -1) {
+        // Every task writes current gait 0 here, not only the master.
+        track.index = 0;
+        track.remaining_ticks = 0;
         current_gait_ = 0;
     }
-    if (remaining_ticks_ > 0) return result;
+    if (track.remaining_ticks > 0) return false;
 
-    const int old = command_index_;
+    const int old = track.index;
     const auto count = static_cast<int>(animation_.commands.size());
     const auto& outgoing = animation_.commands[static_cast<std::size_t>(old)];
     int next = old + 1;
-    remaining_ticks_ = std::max(remaining_ticks_ + command_interval_, -command_interval_);
-    bool transition = false;
-    int desired = 0;
+    // The shared interval +0x94 (written by the master's previous change).
+    track.remaining_ticks = std::max(track.remaining_ticks + command_interval_, -command_interval_);
+    transition = false;
+    desired = 0;
     bool seek = false;
     if (outgoing.flags & 0x40) {
         desired = outgoing.selectors[1];
@@ -156,25 +165,53 @@ NativeGaitStep NativeGaitRuntime::advance(int elapsed_ticks) {
         }
     }
     if ((!transition && (outgoing.flags & 0x400)) || next >= count) {
-        remaining_ticks_ = 0;
+        track.remaining_ticks = 0;
         next = -1;
     }
-    command_index_ = next;
+    track.index = next;
     if (next != -1)
-        remaining_delta_ += animation_.tracks[track_index_].values[static_cast<std::size_t>(next)];
-    if (transition) current_gait_ = desired;
-    world_flags_ &= ~0xaU;
-    if (next != -1) {
-        command_interval_ = interval();
-        const auto flags = animation_.commands[static_cast<std::size_t>(next)].flags;
-        if (flags & 0x10) world_flags_ |= 2;
-        if (flags & 0x800) world_flags_ |= 8;
-    } else if (request_.gait == -1) {
-        current_gait_ = -1;
-        world_flags_ &= ~1U;
+        track.remaining_delta += animation_.tracks[track.track].values[static_cast<std::size_t>(next)];
+    return true;
+}
+
+NativeGaitStep NativeGaitRuntime::advance(int elapsed_ticks) {
+    if (elapsed_ticks < 0) throw std::invalid_argument("negative native animation ticks");
+    NativeGaitStep result;
+    if (!bound()) return result;
+    if (!running()) {
+        // Only the master (flags & 1) starts the shared running state.
+        if (request_.gait != -1 || current_gait_ != -1) {
+            world_flags_ |= 1;
+            command_interval_ = interval();
+        }
+        return result;
     }
-    result.command_changed = true;
-    result.footstep = (world_flags_ & 8) != 0;
+    bool transition = false;
+    int desired = 0;
+    if (step(master_, elapsed_ticks, result.delta, transition, desired)) {
+        const int next = master_.index;
+        if (transition) current_gait_ = desired;
+        world_flags_ &= ~0xaU;
+        if (next != -1) {
+            command_interval_ = interval();
+            const auto flags = animation_.commands[static_cast<std::size_t>(next)].flags;
+            if (flags & 0x10) world_flags_ |= 2;
+            if (flags & 0x800) world_flags_ |= 8;
+        } else if (request_.gait == -1) {
+            current_gait_ = -1;
+            world_flags_ &= ~1U;
+        }
+        result.command_changed = true;
+        result.footstep = (world_flags_ & 8) != 0;
+    }
+    // Later TSK:3 tasks in the same frame see the master's updated shared state.
+    for (auto& track : tracks_) {
+        if (!running()) break;
+        float applied = 0.0f;
+        bool t = false;
+        int d = 0;
+        step(track, elapsed_ticks, applied, t, d);
+    }
     return result;
 }
 

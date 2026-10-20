@@ -1,9 +1,8 @@
-> Current focus: [Milestone 5 continuation](milestone5-handoff.md). Claude's
-> external work already implements state 3, avoidance, rating, native lock,
-> mission orders and hit/effect dispatch. The continuation adds native radio/order
-> reports and verifies the owned-part ray correction. Current validation is 63/63
-> default and sanitizer tests, plus 920 controlled original-routine cases.
-> Earlier validation counts below describe their historical checkpoints.
+> Current focus: Milestone 6. The native cockpit pass is reconstructed: instruments,
+> gauges, damage and target MFDs, forward HUD, the config `+9` radar, the textured
+> sky/ground quads, the day-clock palette fade and per-joint gait clocks. Current
+> validation is 66/66 in the default and sanitizer suites. The original-game frame
+> comparison remains blocked.
 
 # Milestone 6 handoff — native evidence audit, 2026-10-19
 
@@ -43,25 +42,38 @@ formulas, function labels or proposed tests as native evidence.
   30 perspective cases (odd viewport sizes and zoom clamps). Manifest:
   `scratch/native-physics-rendering-replay.json`. This does not run the DLL
   initializer, imports, game loop or original renderer.
-- Full default and ASan/UBSan suites pass 65/65; current results and source hashes are in
+- Full default and ASan/UBSan suites pass 66/66; current results and source hashes are in
   [validation-status.json](evidence/validation-status.json).
 - ASan with leak checking must run outside the sandbox: LeakSanitizer fails
   under sandbox ptrace restrictions. An earlier escalated host run passed all 56 tests then registered.
 - Reconstruction screenshot: `scratch/milestone6-reviewed.bmp` and PNG preview.
   It is a reconstruction artifact, not an original-game reference frame.
 
+## Milestone 6 cockpit pass (2026-10-19)
+
+- `native_hud.hpp/.cpp` (instruments, gauges, MFDs, forward HUD, radar) is drawn by
+  `cockpit.cpp` through `NativeHudCanvas` with the original SHP/FONT resources and
+  the world palette. The XYC canopy blit was removed: `MW2.DLL` never uses XYC.
+- `render_sky_and_horizon` draws the native ground/sky/backdrop quads from
+  `SKYGND.PAR`. `NativeDayClock`/`NativePaletteFade` run the PALG fade in `mech2 play`.
+- `NativeGaitRuntime` schedules every enabled TSK:3 track; the player's aim and
+  muzzle joints use those deltas.
+- Evidence: [cockpit observations](docs/cockpit-rendering-observations.md),
+  [terrain observations](docs/terrain-observations.md), [gait
+  observations](docs/physics-gait-runtime-observations.md) and the M6 export pinned in
+  [rendering-ledger.json](evidence/rendering-ledger.json).
+
 ## Acceptance work remaining
 
-1. Finish native HUD mode selection, EGO/MON selection, target and radar rendering;
-   modern reticle/readout colors and projectile marks are explicitly adapters.
-2. Complete native sky/horizon textured passes and day/night palette integration.
-   Follow the current evidence, not the old invented fog/weather interpretation.
-3. Original-game mission-start layout comparison. The extracted target imports
+1. Original-game mission-start layout comparison. The extracted target imports
    ATI3DCIF, which is absent in the supplied files and current Wine libraries.
    No successful original-game mission capture exists in this workspace.
-4. Milestone 5's reconstruction is complete ([MILESTONES.md](MILESTONES.md)). Items it hands to this
-   milestone: gait-clock posing of muzzle/aim joints, the target MFD `FUN_10021110`
-   (designation and identification messages) and the original HUD text slots.
+2. Known reconstruction gaps, listed in the observations: the radar map layout
+   and panel animation, instrument damage static, the HRZM gouraud band, night
+   vision, mission objectives/multiplayer instruments, and untraced mech name and
+   designation strings. The radar terrain uses a perspective approximation of
+   the orthographic camera.
+3. NPC gait runtimes are not bound; NPC joints keep the phase-0 pose.
 
 Use `MILESTONES.md` as the acceptance checklist. Do not mark completion solely
 because a compilation, synthetic test or reconstruction screenshot succeeds.

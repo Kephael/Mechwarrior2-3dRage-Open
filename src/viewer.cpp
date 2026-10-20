@@ -9,6 +9,8 @@
 
 #include <SDL.h>
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <array>
 #include <cmath>
 #include <cctype>
@@ -554,6 +556,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     MissionInit mission_init;
     std::vector<MissionObjective> objectives;
     std::optional<std::uint16_t> mission_palette;
+    std::array<std::int16_t, 20> palette_slots{};
+    std::int32_t start_phase = -1, start_day = 0;
     std::optional<LightingTable> lighting_table;
     // Environment and palette chunks usually live in included BWDs, rather
     // than the mission's top-level document. Follow the archive's own graph.
@@ -564,9 +568,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         else if (c.tag == "LTBL") lighting_table = decode_ltbl(c.payload);
         else if (c.tag == "PALG" && c.payload.size() >= 2) {
             mission_palette = static_cast<std::uint16_t>(c.payload[0] | (std::uint16_t(c.payload[1]) << 8));
+            // FUN_1003bb70: 16 int16 palette IDs (slots 0..15) then four more (16..19).
+            for (std::size_t i = 0; i < palette_slots.size() && i * 2 + 1 < c.payload.size(); ++i)
+                palette_slots[i] = static_cast<std::int16_t>(c.payload[i * 2] | (c.payload[i * 2 + 1] << 8));
         }
     });
     for (const auto& c : chunks) {
+        if (c.tag == "INIT" && c.payload.size() >= 14) { // INIT +8 start phase, +12 day (FUN_1003bb70).
+            start_phase = static_cast<std::int32_t>(c.payload[8] | (c.payload[9] << 8) | (c.payload[10] << 16) |
+                (static_cast<std::uint32_t>(c.payload[11]) << 24));
+            start_day = static_cast<std::int16_t>(c.payload[12] | (c.payload[13] << 8));
+        }
         if (c.tag == "INIT") mission_init = decode_init(c.payload);
         else if (c.tag == "OBJL") objectives.push_back(decode_objl(c.payload));
     }
@@ -623,8 +635,52 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         materials.palette = decode_pal(project.data(*entry));
         materials.palette_floats = build_palette_float_table(materials.palette);
     }
+    // FUN_10008260 day clock and FUN_1002a910 palette fade over the PALG slots.
+    auto raw_palette = [&](std::int16_t id) -> std::vector<std::uint8_t> {
+        for (const auto& e : project.entries())
+            if (e.category == "PAL" && e.id == static_cast<std::uint16_t>(id)) {
+                const auto data = project.data(e);
+                return {data.begin(), data.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(768, data.size()))};
+            }
+        return {};
+    };
+    auto day_clock = NativeDayClock::start(planet.day_period_seconds, planet.days_per_year, start_phase, start_day);
+    NativePaletteFade palette_fade;
+    {
+        const auto initial = raw_palette(palette_slots[0]);
+        palette_fade.start(initial, initial, 0, 1);
+        palette_fade.step = palette_fade.steps;
+    }
+    auto advance_palette = [&]() {
+        if (planet.day_period_seconds <= 0 || !mission_palette) return;
+        if (const auto fade = day_clock.update(sim.simulation_ticks())) {
+            const auto target = raw_palette(palette_slots[fade->slot]);
+            if (target.size() == 768) {
+                const auto from = palette_fade.current;
+                palette_fade.start(from, target, fade->ticks, sim.last_elapsed_ticks());
+            }
+        }
+        if (!palette_fade.active()) return;
+        palette_fade.advance();
+        materials.palette = decode_pal(palette_fade.current);
+        materials.palette_floats = build_palette_float_table(materials.palette);
+    };
     const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
     CockpitRenderOptions render_options;
+    render_options.hud_state = &sim.native_hud();
+    // FUN_10027460: SKYGND.PAR is a loose file keyed by the mission name's first 4 bytes.
+    NativeSkyGround sky_ground;
+    if (options.game_directory) {
+        std::ifstream par(*options.game_directory / "SKYGND.PAR", std::ios::binary);
+        if (par) {
+            const std::string text((std::istreambuf_iterator<char>(par)), std::istreambuf_iterator<char>());
+            std::string mission = world_entry.filename;
+            std::transform(mission.begin(), mission.end(), mission.begin(),
+                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            sky_ground = parse_skygnd_par(text, mission);
+        }
+    }
+    render_options.sky = &sky_ground;
     for (const auto& gps : world_scene.gps_units) {
         if (gps.is_ai == 0) {
             render_options.ignored_scene_root = gps.root_object_id;
@@ -660,6 +716,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         controls.fire_primary = fire;
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
+            advance_palette();
             controls.fire_primary = false;
         }
         // Verify software audio mixing produces valid PCM samples
@@ -767,6 +824,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
         }
         sim.step(1.0f / 30.0f, controls);
+        advance_palette();
         // Type-2 actions and GAMEKEY commands are one-update pulses.
         controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;
         controls.add_to_group = -1;

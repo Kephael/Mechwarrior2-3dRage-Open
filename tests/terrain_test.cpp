@@ -81,6 +81,26 @@ void test_synthetic_chunks() {
     assert(mech2::native_day_phase(2400, 2400 + 700).phase == 1);
     // Native integer division happens before multiplying the hour boundaries.
     assert(mech2::native_day_phase(2410, 699).phase == 0);
+
+    // FUN_10008260: the third frame fades over 362 ticks; later phases never fade
+    // again because DAT_1017edd8 is only reset at mission start and night vision off.
+    auto clock = mech2::NativeDayClock::start(2400, 365, 1, 0); // epoch 700 (daytime)
+    assert(!clock.update(0) && !clock.update(10));
+    const auto first = clock.update(20);
+    assert(first && first->slot == 0 && first->ticks == 0x16a && clock.applied == 1);
+    assert(!clock.update(20 + 0x712));
+    assert(!clock.update(181 * 2400));
+
+    // FUN_1005eb30: Bresenham steps reach the target exactly after `steps` frames.
+    std::vector<std::uint8_t> from(768, 10), to(768, 10);
+    to[0] = 63; to[1] = 0; to[2] = 11;
+    mech2::NativePaletteFade fade;
+    fade.start(from, to, 362, 9); // ftol(362 / 9 + 0.5) = 40 frames
+    assert(fade.steps == 40);
+    fade.advance();
+    assert(fade.current[0] == 11 && fade.current[1] == 10 && fade.current[2] == 10);
+    for (int i = 1; i < 40; ++i) fade.advance();
+    assert(!fade.active() && fade.current[0] == 63 && fade.current[1] == 0 && fade.current[2] == 11);
     assert(mech2::native_day_phase(2410, 700).phase == 1);
     assert(std::abs(sim.simulation_gravity - 0.0296f) < 1e-4f);
     assert(std::abs(sim.earth_gravity - 1.0f) < 1e-3f);

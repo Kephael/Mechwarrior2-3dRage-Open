@@ -1,0 +1,911 @@
+#include "mech2/native_hud.hpp"
+#include "mech2/hud2d.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+
+namespace mech2 {
+namespace {
+
+// FUN_10006790 / FUN_10006980 / FUN_10006920: 16.16 product rounded on bit 15.
+std::int32_t round16(std::int64_t product) noexcept {
+    return static_cast<std::int32_t>((product >> 16) + ((product >> 15) & 1));
+}
+// FUN_10006ac0 / FUN_10006b60: v << 16 divided by 319 (x) or 199 (y), truncating.
+std::int32_t fraction(std::int32_t value, std::int32_t extent) noexcept {
+    return static_cast<std::int32_t>((static_cast<std::int64_t>(value) * 65536) / extent);
+}
+// __ftol truncates toward zero.
+std::int32_t ftol(double value) noexcept {
+    if (!std::isfinite(value)) return 0;
+    if (value >= 2147483647.0) return std::numeric_limits<std::int32_t>::max();
+    if (value <= -2147483648.0) return std::numeric_limits<std::int32_t>::min();
+    return static_cast<std::int32_t>(value);
+}
+std::uint32_t float_bits(float value) noexcept {
+    std::uint32_t bits{};
+    static_assert(sizeof(bits) == sizeof(value));
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+constexpr std::int32_t kWindowPane = -1;
+
+// DAT_10180e40: 16.16 text origins inside each pane.
+constexpr std::array<std::array<std::int32_t, 2>, kNativeInstrumentCount> kTextFractions{{
+    {0, 0}, {0, 0}, {0, 0}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520},
+    {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {0, 0}, {0, 0}, {0, 0},
+    {0, 0}, {0, 0}, {0, 58982}, {0, 0}, {0, 42598}, {0, 42598}, {0, 42598}, {0, 0}, {0, 0}, {0, 0},
+}};
+
+struct Context {
+    NativeHudState& state;
+    const NativeHudLayout& layout;
+    const NativeHudInput& in;
+    NativeHudCanvas& canvas;
+    [[nodiscard]] const NativeHudRect& pane(std::size_t i) const { return layout.panes[i]; }
+    [[nodiscard]] std::int32_t id(std::int32_t base) const { return base + layout.resolution; }
+    [[nodiscard]] NativeHudRect window() const { return {0, 0, layout.width - 1, layout.height - 1}; }
+    // FUN_100233e0: a resolution shape at pane-relative coordinates, clipped to the pane.
+    void pane_shape(std::size_t i, std::int32_t base, std::int32_t x, std::int32_t y) const {
+        const auto& p = pane(i);
+        canvas.shape(id(base), p.x0 + x, p.y0 + y, p);
+    }
+    // FUN_10023380 into the full-window pane 0x10178ad0; FUN_10023440 offsets by a pane.
+    void window_shape(std::int32_t base, std::int32_t x, std::int32_t y) const {
+        canvas.shape(id(base), x, y, window());
+    }
+    void pane_text(std::size_t i, std::int32_t x, std::int32_t y, std::string_view s, std::uint8_t color) const {
+        const auto& p = pane(i);
+        canvas.text(p.x0 + x, p.y0 + y, s, color, p);
+    }
+    void origin_text(std::size_t i, std::string_view s, std::uint8_t color) const {
+        pane_text(i, layout.text[i][0], layout.text[i][1], s, color);
+    }
+    // FUN_10006dd0: the pane outline.
+    void outline(std::size_t i, std::uint8_t color) const {
+        const auto& p = pane(i);
+        canvas.line(p.x0, p.y0, p.x1, p.y0, color, p);
+        canvas.line(p.x1, p.y0, p.x1, p.y1, color, p);
+        canvas.line(p.x1, p.y1, p.x0, p.y1, color, p);
+        canvas.line(p.x0, p.y1, p.x0, p.y0, color, p);
+    }
+    [[nodiscard]] std::array<std::int32_t, 2> size(std::int32_t base) const {
+        return canvas.shape_size(id(base)).value_or(std::array<std::int32_t, 2>{0, 0});
+    }
+};
+
+std::string format_int(const char* format, long value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), format, value);
+    return buffer;
+}
+
+// FUN_1001eaf0: one weapon row. Instruments 3..7 show slots 0,2,..8 and 8..12 show
+// slots 1,3,..9 after FUN_1001df90.
+void draw_weapon(const Context& c, std::size_t instrument) {
+    const auto slot = instrument < 8 ? 2 * (instrument - 3) : 2 * (instrument - 8) + 1;
+    const auto& w = c.in.weapons[slot];
+    if (w.catalog < 0) return;
+    std::uint8_t color = 0x0b;
+    switch (w.state) {
+    case 0: color = 0x0b; break;
+    case 1: color = w.group == 1 ? 0xfe : w.group == 2 ? 3 : 0x0e; break;
+    case 2: color = 0x0e; break;
+    case -1: color = 8; break;
+    default: color = 0x0b; break;
+    }
+    std::string label(native_weapon_hud_tag(w.catalog));
+    if (w.ammo >= 0) label += format_int(" %ld", w.ammo);
+    c.origin_text(instrument, label, color);
+    if (c.in.selected == static_cast<std::int32_t>(slot)) c.outline(instrument, color);
+}
+
+// FUN_1001c580 bar geometry, computed from 16.16 fractions of each pane.
+struct GaugeGeometry {
+    std::int32_t speed_width{}, speed_height{};                // DAT_10180bd8/bdc
+    std::int32_t frame_x0{}, frame_y0{}, frame_x1{}, frame_y1{}; // be0, be4, be8, bec
+    std::int32_t bar_x{}, bar_y{};                              // bf0, bf4
+    std::array<std::int32_t, 4> heat{}, rate{}, jets{};         // x, y, length, rows
+};
+GaugeGeometry gauge_geometry(const NativeHudLayout& layout) {
+    GaugeGeometry g;
+    const auto& speed = layout.panes[kInstrumentSpeed];
+    const auto s = native_pane_fraction(speed, 7802, 36297);
+    g.speed_width = s[0];
+    g.speed_height = s[1];
+    const auto width = speed.width(), height = speed.height(); // Instrument +0x44/+0x46.
+    g.bar_x = width - g.speed_width;
+    g.frame_x0 = g.bar_x - 1;
+    g.frame_y0 = height - g.speed_height / 2 - g.speed_height - 3;
+    g.frame_x1 = width - 1;
+    g.frame_y1 = height - 1;
+    g.bar_y = height - g.speed_height / 2 - 2;
+    const auto bar = [&](std::size_t instrument, std::int32_t fl, std::int32_t fr) {
+        const auto& p = layout.panes[instrument];
+        const auto origin = native_pane_fraction(p, 0, 13107);
+        const auto extent = native_pane_fraction(p, fl, fr);
+        return std::array<std::int32_t, 4>{origin[0], origin[1], extent[0], extent[1]};
+    };
+    g.heat = bar(kInstrumentHeat, 59982, 21845);
+    g.rate = bar(kInstrumentHeatRate, 57134, 21845);
+    g.jets = bar(kInstrumentJets, 57134, 21845);
+    return g;
+}
+
+// FUN_10018830 + FUN_1001c8e0.
+void draw_speed(const Context& c, const GaugeGeometry& g) {
+    const auto& v = c.in.velocity;
+    const double length = std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y +
+        static_cast<double>(v.z) * v.z);
+    std::int32_t kph = ftol(length * static_cast<double>(6.516f) * 1.5);
+    std::uint8_t color = 0x0e;
+    if (c.in.reverse_command) {
+        kph = -kph;
+        color = 6;
+    }
+    c.origin_text(kInstrumentSpeed, format_int("%d kph", kph), color);
+    const auto& p = c.pane(kInstrumentSpeed);
+    const auto line = [&](std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1) {
+        c.canvas.line(p.x0 + x0, p.y0 + y0, p.x0 + x1, p.y0 + y1, 10, p);
+    };
+    line(g.frame_x0, g.frame_y0, g.frame_x0, g.frame_y1);
+    line(g.frame_x1, g.frame_y0, g.frame_x1, g.frame_y1);
+    line(g.frame_x0, g.frame_y0, g.frame_x1, g.frame_y0);
+    line(g.frame_x0, g.frame_y1, g.frame_x1, g.frame_y1);
+    const auto raw = static_cast<std::int32_t>(static_cast<std::uint32_t>(
+        ftol(static_cast<double>(c.in.throttle) * 65536.0 + 0.5)) << 16);
+    auto target = static_cast<std::int32_t>(static_cast<std::int64_t>(raw) * g.speed_height / 0x400);
+    if (c.in.reverse) target = -(target / 2);
+    std::int32_t value = c.state.speed.step(target) >> 16;
+    std::int32_t y = g.bar_y, color15 = 0x0f;
+    if (c.in.reverse) {
+        value = std::min(-value, g.speed_height / 2);
+        color15 = 7;
+        y = g.bar_y + value;
+    } else {
+        value = std::min(value, g.speed_height);
+    }
+    native_hud_column(c.canvas, p, g.bar_x, y, g.speed_width - 1, value + 1, color15);
+}
+
+// LAB_100189a0 + FUN_1001c680.
+void draw_heat(const Context& c, const GaugeGeometry& g) {
+    const auto flags = c.in.flags;
+    const bool shutdown = (flags & 4) != 0;
+    c.origin_text(kInstrumentHeat, shutdown ? ((flags & 8) == 0 ? "Shutdown..." : "Overridden") : "Heat",
+        shutdown ? 0x0b : 0x0e);
+    const auto& p = c.pane(kInstrumentHeat);
+    const auto [x, y, width, rows4] = g.heat;
+    const auto rows = rows4 - 1;
+    const auto heat = static_cast<std::int64_t>(ftol(c.in.heat));
+    auto value = c.state.heat.step(static_cast<std::int32_t>(heat * width / 100));
+    if (value >= width) {
+        native_hud_bar(c.canvas, p, x, y, width, rows, 0x0b);
+        return;
+    }
+    if (value < 1) {
+        native_hud_bar(c.canvas, p, x, y, width, rows, 7);
+        return;
+    }
+    std::int32_t color = 7;
+    if (value >= width >> 1) {
+        color = 0x0b;
+        value = width - value;
+    }
+    const auto middle = width - 2 * value;
+    native_hud_bar(c.canvas, p, x, y, value, rows, 3);
+    native_hud_bar(c.canvas, p, x + 1 + value, y, middle, rows, color);
+    native_hud_bar(c.canvas, p, x + 1 + value + middle, y, value, rows, 3);
+}
+
+// FUN_10018a80 + FUN_1001c7d0.
+void draw_heat_rate(const Context& c, const GaugeGeometry& g) {
+    c.origin_text(kInstrumentHeatRate, "dH/dT", 0x0e);
+    const auto& p = c.pane(kInstrumentHeatRate);
+    const auto [x, y, width, rows4] = g.rate;
+    const double rate = static_cast<double>(c.in.frame_heat) -
+        static_cast<double>(c.in.elapsed_ticks) * static_cast<double>(c.in.cooling_per_tick);
+    auto value = c.state.heat_rate.step(static_cast<std::int32_t>(static_cast<std::uint32_t>(ftol(rate)) << 10));
+    std::int32_t first = 3, second = 7;
+    if (value < 1) {
+        first = 7;
+        value = 0;
+    } else if (value >= 0x300) {
+        first = 0x0b;
+        second = 3;
+        value -= 0x300;
+    }
+    std::int32_t length = 0;
+    if (value > 0) length = std::clamp(static_cast<std::int32_t>(static_cast<std::int64_t>(width) * value / 0x300), 0, width);
+    if (length > 0) native_hud_bar(c.canvas, p, x, y, length, rows4 - 1, first);
+    if (length < width) native_hud_bar(c.canvas, p, x + length, y, width - length, rows4 - 1, second);
+}
+
+// LAB_10018af0 + FUN_1001ca80.
+void draw_jets(const Context& c, const GaugeGeometry& g) {
+    if (c.in.jump_fuel < 0) return;
+    c.origin_text(kInstrumentJets, "Jets", 0x0e);
+    const auto& p = c.pane(kInstrumentJets);
+    const auto [x, y, width, rows4] = g.jets;
+    const auto value = c.state.jets.step(c.in.jump_fuel);
+    const auto length = std::min(static_cast<std::int32_t>(static_cast<std::int64_t>(width + 1) * value / 0x712), width);
+    native_hud_bar(c.canvas, p, x, y, length, rows4 - 1, 0x0f);
+    native_hud_bar(c.canvas, p, x + length, y, width - length, rows4 - 1, 0x0b);
+}
+
+// FUN_1001b9b0 / FUN_1001b5c0: the chassis SHP centered in instrument 2; each zone
+// pane redraws it with color 6 remapped to FUN_1001b9b0's damage color.
+void draw_paperdoll(const Context& c, const NativeHudPaperdoll& doll) {
+    if (doll.shape_id < 0) return;
+    const auto variant = doll.shape_id + c.layout.resolution;
+    const auto base = c.canvas.shape_size(doll.shape_id);
+    const auto shown = c.canvas.shape_size(variant);
+    if (!base || !shown) return;
+    const auto& inst = c.pane(kInstrumentDamage);
+    NativeHudRect pane;
+    pane.x0 = (inst.width() - (*shown)[0]) / 2 + inst.x0;
+    pane.y0 = (inst.height() - (*shown)[1]) / 2 + inst.y0;
+    pane.x1 = (*shown)[0] + pane.x0 - 1;
+    pane.y1 = (*shown)[1] + pane.y0 - 1;
+    c.canvas.shape(variant, pane.x0, pane.y0, pane);
+    constexpr std::array<std::size_t, 15> zone_of{0, 2, 2, 1, 1, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7};
+    const double w0 = (*base)[0], h0 = (*base)[1];
+    for (std::size_t i = 0; i < doll.zones.size(); ++i) {
+        const auto& z = doll.zones[i];
+        const auto frac = [](double v, double extent) { return ftol(v / extent * 65536.0 + 0.5); };
+        const auto fx0 = frac(z.x, w0), fy0 = frac(z.y, h0);
+        const auto fx1 = fx0 + frac(z.width, w0) - 1, fy1 = fy0 + frac(z.height, h0) - 1;
+        const auto p0 = native_pane_fraction(pane, fx0, fy0);
+        const auto p1 = native_pane_fraction(pane, fx1, fy1);
+        const NativeHudRect zone{pane.x0 + p0[0], pane.y0 + p0[1], pane.x0 + p1[0], pane.y0 + p1[1]};
+        if (zone.x1 - zone.x0 == -1 || zone.x1 - zone.x0 + 1 < 0) continue;
+        const auto color = native_paperdoll_palette(c.in.zones[zone_of[i]], c.in.armor_scale);
+        if (color != 6) c.canvas.shape(variant, pane.x0, pane.y0, zone, color);
+    }
+}
+
+// FUN_1001bc20: H/T/A/L armor columns hanging below a third of the pane.
+void draw_htal(const Context& c) {
+    const auto& p = c.pane(kInstrumentDamage);
+    constexpr std::array<std::array<std::int32_t, 2>, 4> labels{{{7710, 6554}, {20560, 6554}, {38551, 6554}, {53971, 6554}}};
+    constexpr std::array<const char*, 4> text{"H", "T", "A", "L"};
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        const auto at = native_pane_fraction(p, labels[i][0], labels[i][1]);
+        c.pane_text(kInstrumentDamage, at[0], at[1], text[i], 6);
+    }
+    constexpr std::array<std::int32_t, 8> columns{0x2323, 0x7373, 0x5a5a, 0x4141, 0xaaab, 0x9192, 0xe1e2, 0xc8c9};
+    const auto unit = native_pane_fraction(p, 0x1414, 0x8000);
+    const float largest = c.state.largest_armor;
+    for (std::size_t zone = 0; zone < 8; ++zone) {
+        const auto at = native_pane_fraction(p, columns[zone], 0x5555);
+        const bool split = zone > 0 && zone < 4;
+        const auto width = split ? unit[0] / 2 : unit[0];
+        const auto& z = c.in.zones[zone];
+        const bool destroyed = (z.flags & 0x2000u) != 0;
+        for (int side = 0; side < (split ? 2 : 1); ++side) {
+            const float armor = side == 0 ? z.front_armor : z.rear_armor;
+            const float initial = c.in.zone_initial[zone][static_cast<std::size_t>(side)];
+            float current = 0.0f;
+            std::int32_t color = 0xf3;
+            if (!destroyed) {
+                color = initial * 0.25f < armor ? 3 : 0x0b;
+                current = static_cast<float>(static_cast<double>(unit[1]) / largest * armor);
+            }
+            const float full = static_cast<float>(static_cast<double>(unit[1]) * initial / largest);
+            const auto x = at[0] + (side == 1 ? width : 0);
+            const bool draw_current = side == 0 ? std::fabs(current) >= 1.0e-7f : current != 0.0f;
+            if (draw_current)
+                native_hud_column(c.canvas, p, x, at[1] + ftol(current), width, ftol(current), 0x0f);
+            if (current < full)
+                native_hud_column(c.canvas, p, x, at[1] + ftol(full), width,
+                    ftol(static_cast<double>(full) - static_cast<double>(current)), color);
+        }
+    }
+}
+
+// FUN_10011c80: instrument 2's modes.
+void draw_damage_display(const Context& c, const NativeHudPaperdoll& doll) {
+    const auto& p = c.pane(kInstrumentDamage);
+    const auto label = [&](std::int32_t shape) { // FUN_10011fd0
+        c.outline(kInstrumentDamage, 6);
+        c.pane_shape(kInstrumentDamage, shape, p.width() >> 1, 2);
+    };
+    switch (c.state.damage_mode) {
+    case 0: return;
+    case 1: draw_paperdoll(c, doll); return;
+    case 2: draw_htal(c); return;
+    case 3: {
+        NativeHudView view{NativeHudView::Kind::Rear, c.in.camera_position, c.in.object_heading + 180.0f, 0.0f,
+            c.in.camera_roll, 2.0f, 0, false};
+        c.canvas.view(view, p);
+        label(0x100);
+        return;
+    }
+    case 4: {
+        NativeHudView view{NativeHudView::Kind::Down, c.in.position, c.in.camera_yaw, 90.0f, 0.0f, 2.0f, 0, false};
+        c.canvas.view(view, p);
+        label(0xfd);
+        return;
+    }
+    default:
+        // FUN_100440e0 ordnance camera; without a tracked projectile the pane is cleared.
+        c.canvas.fill(p, 0);
+        label(0x103);
+        return;
+    }
+}
+
+// FUN_100215d0: the target camera (instrument 13).
+void draw_target_view(const Context& c) {
+    if (c.state.target_view_mode == 0) return;
+    const auto& p = c.pane(kInstrumentTargetView);
+    const auto code = c.in.target;
+    const auto kind = code & 0xf00;
+    if (kind == 0 || (code & 0x1000) != 0) {
+        c.canvas.fill(p, 0);
+        c.outline(kInstrumentTargetView, 8);
+        return;
+    }
+    if (kind == 0x100) {
+        c.canvas.fill(p, 0);
+        const auto shape = (c.in.target_flags & 0x20) == 0 ? 0x106 : 0x109;
+        c.pane_shape(kInstrumentTargetView, shape, (p.x1 - p.x0) / 2, (p.y1 - p.y0) / 2);
+        c.outline(kInstrumentTargetView, 8);
+        return;
+    }
+    if (!c.in.target_has_model) {
+        // FUN_1001daf0 without a scene object: absolute SHP 0x5e (NULLSEG) at (1, 1).
+        c.canvas.fill(p, 0);
+        c.canvas.shape(0x5e, p.x0 + 1, p.y0 + 1, p);
+        c.outline(kInstrumentTargetView, 8);
+        return;
+    }
+    const double distance = static_cast<double>(c.in.target_radius) * 3.0;
+    const double b = static_cast<double>(c.in.relative_bearing) + static_cast<double>(c.in.heading);
+    const double rad = b * 3.14159265358979323846 / 180.0;
+    NativeHudView view{NativeHudView::Kind::Target,
+        {static_cast<float>(c.in.target_position.x - std::sin(rad) * distance), c.in.target_position.y,
+         static_cast<float>(c.in.target_position.z - std::cos(rad) * distance)},
+        static_cast<float>(b), 0.0f, 0.0f, 2.0f, code, c.state.target_view_mode == 1};
+    c.canvas.fill(p, 0);
+    if (c.in.power_state == 2) c.canvas.view(view, p);
+    c.outline(kInstrumentTargetView, 8);
+}
+
+// FUN_10021110: target identification and range text (instrument 14).
+void draw_target_text(const Context& c) {
+    const auto code = c.in.target;
+    const auto kind = code & 0xf00;
+    if (kind == 0 || (code & 0x1000) != 0) return;
+    auto& s = c.state;
+    if (s.last_target != code) s.message_until = 0;
+    if (c.in.designation == 2) {
+        s.message_until = c.in.now + 0x16a;
+        s.target_label = "Out of range";
+    } else if (c.in.designation != 0) {
+        s.message_until = c.in.now + 0x16a;
+        s.target_label = c.in.target_contents;
+        if (s.target_label.empty()) s.target_label = "Contents unknown";
+    }
+    if (s.message_until == 0 || c.in.now > s.message_until) {
+        s.message_until = 0;
+        const bool unknown = (c.in.target_flags & 0x20) == 0 && (c.in.target_flags & 0x100) != 0;
+        if (kind == 0x100) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Nav Point" : c.in.target_name);
+        else if (kind == 0x200) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Mech" : c.in.target_name);
+        else if (kind == 0x400) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Installation" : c.in.target_name);
+        else s.target_label.clear();
+    }
+    std::uint8_t color = 0x0e;
+    if (kind == 0x400 || kind == 0x200) {
+        color = c.in.target_alliance == 1 ? 10 : c.in.target_alliance == 2 ? 6 : 0x0e;
+    } else if (kind == 0x100) {
+        color = static_cast<std::uint8_t>(((c.in.target_flags & 0x20) == 0) + 1);
+    }
+    c.pane_text(kInstrumentTargetText, 0, 0, s.target_label, color);
+    // FUN_10007040: word-wrapped paragraph from 1% of the pane; "\n" leaves line one empty.
+    const auto meters = ftol(c.in.target_distance) / 100;
+    char buffer[64];
+    if (meters > 1000) std::snprintf(buffer, sizeof(buffer), "%2.2fk", static_cast<double>(meters) * 0.001f);
+    else std::snprintf(buffer, sizeof(buffer), "%3ldm", static_cast<long>(meters));
+    const auto& p = c.pane(kInstrumentTargetText);
+    const auto origin = native_pane_fraction(p, 655, 655);
+    const auto line_y = origin[1] + c.canvas.font_height();
+    if (line_y < p.y1 - p.y0) c.pane_text(kInstrumentTargetText, origin[0], line_y, buffer, 0x0e);
+    s.last_target = code;
+}
+
+// FUN_10022dd0: compass tape, torso-twist bar and center marker (instrument 24).
+void draw_compass(const Context& c, const std::array<std::int32_t, 2>& center, float pixels_per_degree,
+    std::int32_t marker_origin) {
+    const auto& p = c.pane(kInstrumentCompass);
+    const double heading = std::fmod(std::fmod(static_cast<double>(c.in.heading), 360.0) + 360.0, 360.0);
+    const auto x = center[0] + ftol(heading * pixels_per_degree);
+    const auto wrap = ftol(static_cast<double>(pixels_per_degree) * 360.0f);
+    const auto x2 = x < p.width() ? x + wrap : x - wrap;
+    c.pane_shape(kInstrumentCompass, 0x1c, x, center[1]);
+    c.pane_shape(kInstrumentCompass, 0x1c, x2, center[1]);
+    const float twist = c.in.torso_twist;
+    if (std::fabs(twist) >= 1.0e-7f) {
+        const auto t = ftol(twist);
+        if (twist < 0.0f) native_hud_bar(c.canvas, p, center[0] + t, center[1] - marker_origin, -t, marker_origin, 0x0f);
+        else native_hud_bar(c.canvas, p, center[0], center[1] - marker_origin, t, marker_origin, 0x0f);
+    }
+    c.pane_shape(kInstrumentCompass, 0x16, center[0], center[1]);
+}
+
+// FUN_10022c20: target bearing marker and pitch/turn cues.
+void draw_bearing(const Context& c, const std::array<std::int32_t, 2>& center, float pixels_per_degree,
+    std::int32_t marker_origin, std::int32_t marker_below) {
+    const auto& p = c.pane(kInstrumentCompass);
+    const auto code = c.in.target;
+    const float bearing = (code & 0x100) == 0 ? c.in.relative_torso_bearing : c.in.relative_bearing;
+    const auto up = c.size(0x28), left = c.size(0x22);
+    if (c.in.autopilot != 2) {
+        if ((code & 0xf00) == 0 || (code & 0x1000) != 0) return;
+        const auto pitch = float_bits(c.in.relative_pitch);
+        if (pitch < 0xc0400000u) c.window_shape(0x28, p.x0 + center[0], p.y0 + center[1] - marker_origin - up[1]);
+        if (static_cast<std::int32_t>(pitch) < 0x40400000)
+            c.window_shape(0x1f, p.x0 + center[0], p.y0 + up[1] + marker_below + center[1]);
+    }
+    if (std::fabs(bearing) < 1.0e-7f) c.pane_shape(kInstrumentCompass, 0x13, center[0], center[1]);
+    else c.pane_shape(kInstrumentCompass, 0x10, center[0] + ftol(static_cast<double>(bearing) * pixels_per_degree), center[1]);
+    const auto bits = float_bits(bearing);
+    if ((bits & 0x7fffffffu) < 0x33d6bf95u) c.pane_shape(kInstrumentCompass, 0x19, center[0], center[1]);
+    const auto y = center[1] + left[1] / 2;
+    if (bits < 0xc0400000u) {
+        const auto x = p.width() - 1 + left[0];
+        c.window_shape(0x25, p.x0 + x, p.y0 + y);
+        if (static_cast<std::int32_t>(bits) > 0x42b40000) c.window_shape(0x25, p.x0 + x + 1, p.y0 + y);
+    }
+    if (static_cast<std::int32_t>(bits) < 0x40400000) {
+        const auto x = -left[0];
+        c.window_shape(0x22, p.x0 + x, p.y0 + y);
+        if (bits > 0xc2b40000u) c.window_shape(0x22, p.x0 + x - 1, p.y0 + y);
+    }
+}
+
+// FUN_100225b0: altitude tape (instrument 23).
+void draw_altitude(const Context& c) {
+    const auto& p = c.pane(kInstrumentAltitude);
+    auto anchor = native_pane_fraction(p, 45875, 32768);
+    const auto marker = c.size(1);
+    const auto tape = c.size(7);
+    const auto marker1_x = anchor[0], marker2_x = anchor[0] + marker[0], target_x = marker2_x + marker[0];
+    anchor[0] -= tape[0];
+    const float scale = static_cast<float>(tape[1]) * 0.004310345f;
+    const auto offset = [&](float delta) { return ftol(static_cast<double>(delta) * scale * 0.01f); };
+    const auto y = anchor[1] + offset(c.in.altitude - 20100.0f);
+    if (anchor[1] < y) c.pane_shape(kInstrumentAltitude, 0x0a, anchor[0], anchor[1]);
+    c.pane_shape(kInstrumentAltitude, 7, anchor[0], y);
+    c.pane_shape(kInstrumentAltitude, 1, marker1_x, anchor[1]);
+    c.pane_shape(kInstrumentAltitude, 4, marker2_x, anchor[1] + offset(c.in.altitude - c.in.ground));
+    const auto code = c.in.target;
+    if ((code & 0xf00) == 0 || (code & 0x1000) != 0 || !c.in.target_altitude) return;
+    auto m = anchor[1] + offset(c.in.altitude - *c.in.target_altitude);
+    auto x = target_x;
+    std::int32_t shape = 0x22;
+    if (m < 0) {
+        m = 0;
+        shape = 0x28;
+        x += marker[0];
+    } else if (m > p.height()) {
+        m = p.height();
+        shape = 0x1f;
+        x += marker[0];
+    }
+    c.window_shape(shape, p.x0 + x, p.y0 + m);
+}
+
+// FUN_100229d0: reticle shape for the selected weapon at the aim point.
+void draw_reticle(const Context& c) {
+    std::int32_t shape = 0x6a;
+    const auto selected = c.in.selected;
+    if (selected >= 0 && selected < 10 && c.in.weapons[static_cast<std::size_t>(selected)].state == 1) {
+        const bool missile = c.in.selected_kind == 3;
+        const auto lock = missile ? 0x6d : 0x76;
+        shape = missile ? 0x70 : 0x79;
+        if (!c.in.selected_guided) {
+            const auto code = c.in.target;
+            const auto bearing = float_bits(c.in.relative_torso_bearing), pitch = float_bits(c.in.relative_pitch);
+            if (code != 0 && (code & 0x1100) == 0 &&
+                static_cast<float>(c.in.selected_min_range) < c.in.aim_distance &&
+                c.in.aim_distance < static_cast<float>(c.in.selected_max_range) &&
+                static_cast<std::int32_t>(pitch) < 0x40400000 && pitch < 0xc0400000u &&
+                static_cast<std::int32_t>(bearing) < 0x40400000 && bearing < 0xc0400000u)
+                shape = lock;
+        } else {
+            shape = (c.in.flags & 0x80) != 0 ? 100 : (c.in.flags & 0x8000) != 0 ? 0x73 : 0x70;
+        }
+    }
+    if (!c.in.reticle) return;
+    const auto at = c.canvas.project(*c.in.reticle);
+    if (!at.visible) return;
+    c.window_shape(shape, ftol(at.x), ftol(at.y));
+}
+
+void draw_offscreen(const Context& c, const NativeHudProjection& at, std::int32_t shape) {
+    const auto edge = native_hud_edge_point(ftol(at.x), ftol(at.y), c.layout.width, c.layout.height);
+    c.window_shape(shape, edge[0], edge[1]);
+}
+
+// FUN_10022af0 with FUN_10022f80 (mechs) and FUN_10023160 (objects).
+void draw_target_box(const Context& c) {
+    const auto code = c.in.target;
+    if (code == 0 || (code & 0x1000) != 0) return;
+    const auto kind = code & 0xf00;
+    const auto at = c.canvas.project(c.in.target_position);
+    if (kind == 0x100) {
+        if (at.visible) c.window_shape(0xeb, ftol(at.x), ftol(at.y));
+        else draw_offscreen(c, at, 0xf1);
+        return;
+    }
+    if (kind != 0x200 && kind != 0x400) return;
+    const auto alliance = c.in.target_alliance;
+    if (!at.visible) {
+        draw_offscreen(c, at, alliance == 0 ? 0xf1 : alliance == 2 ? 0xf4 : 0xee);
+        return;
+    }
+    float size = 0.0f;
+    if (kind == 0x200) {
+        size = static_cast<float>(static_cast<double>(c.in.target_radius) * c.canvas.focal_length() / at.depth);
+    } else {
+        size = static_cast<float>(static_cast<double>(c.in.target_radius) * 0.5f * c.canvas.focal_length() / at.depth);
+        const float limit = static_cast<float>(c.canvas.viewport_width()) * 0.5f;
+        if (limit < size) size = limit;
+    }
+    std::array<std::int32_t, 4> corners{0xbe, 0xc7, 0xd0, 0xd9};
+    if (alliance == 1) corners = {0xc1, 0xca, 0xd3, 0xdc};
+    else if (alliance == 2) corners = {0xc4, 0xcd, 0xd6, 0xdf};
+    const auto put = [&](std::int32_t shape, float dx, float dy) {
+        c.window_shape(shape, ftol(static_cast<double>(at.x) + dx), ftol(static_cast<double>(at.y) + dy));
+    };
+    put(corners[0], -size, -size);
+    put(corners[1], size, -size);
+    put(corners[2], -size, size);
+    put(corners[3], size, size);
+}
+
+
+// FUN_100014b0 with the FUN_10001000 orthographic camera: the pane center is the
+// aim-node origin; screen up is the camera heading (rotating layouts) or north.
+struct RadarFrame {
+    NativeHudRect pane{};
+    std::int32_t cx{}, cy{}, rx{}, ry{};
+    double scale{1.0}, vs{1.0}, heading{};
+    math::Vec3 origin{};
+    [[nodiscard]] std::array<std::int32_t, 2> project(const math::Vec3& p) const {
+        const double rad = heading * 3.14159265358979323846 / 180.0;
+        const double dx = static_cast<double>(p.x) - origin.x, dz = static_cast<double>(p.z) - origin.z;
+        const double right = dx * std::cos(rad) - dz * std::sin(rad);
+        const double up = dx * std::sin(rad) + dz * std::cos(rad);
+        return {cx + ftol(right / scale), cy - ftol(up / scale * vs)};
+    }
+    // FUN_10007870: inside the radar ellipse.
+    [[nodiscard]] bool inside(const std::array<std::int32_t, 2>& p) const {
+        const auto dx = p[0] - cx;
+        const auto dy = ftol(static_cast<double>(p[1] - cy) / vs);
+        return static_cast<std::int64_t>(dx) * dx + static_cast<std::int64_t>(dy) * dy <=
+            static_cast<std::int64_t>(rx) * rx;
+    }
+    // FUN_100078f0 / FUN_10007b20: the ellipse point toward an outside position.
+    [[nodiscard]] std::array<std::int32_t, 2> edge(const std::array<std::int32_t, 2>& p) const {
+        const double dx = p[0] - cx, dy = static_cast<double>(p[1] - cy) / vs;
+        const double length = std::sqrt(dx * dx + dy * dy);
+        if (length < 1.0e-7) return {cx, cy};
+        return {cx + ftol(dx / length * rx), cy + ftol(dy / length * rx * vs)};
+    }
+    [[nodiscard]] bool on_pane(const std::array<std::int32_t, 2>& p) const {
+        return p[0] >= 0 && p[1] >= 0 && p[0] <= pane.x1 - pane.x0 && p[1] <= pane.y1 - pane.y0;
+    }
+};
+
+} // namespace
+
+std::int32_t NativeHudFilter::step(std::int32_t to) noexcept {
+    target = to;
+    value += (target - value) >> (shift & 0x1f);
+    return value;
+}
+
+const std::array<NativeHudRect, kNativeInstrumentCount>& native_instrument_defaults() noexcept {
+    static constexpr std::array<NativeHudRect, kNativeInstrumentCount> table{{
+        {13, 10, 80, 60}, {260, 145, 312, 197}, {258, 145, 309, 175},
+        {214, 15, 256, 23}, {214, 25, 256, 33}, {214, 35, 256, 43}, {214, 45, 256, 53}, {214, 55, 256, 63},
+        {268, 15, 319, 23}, {268, 25, 319, 33}, {268, 35, 319, 43}, {268, 45, 319, 53}, {268, 55, 319, 63},
+        {10, 145, 62, 179}, {10, 183, 70, 199}, {30, 70, 300, 170}, {30, 70, 300, 170},
+        {55, 190, 120, 199}, {275, 130, 317, 195}, {250, 188, 273, 199},
+        {110, 175, 169, 189}, {170, 175, 209, 189}, {210, 175, 249, 189},
+        {1, 74, 35, 111}, {115, 1, 205, 35}, {10, 136, 70, 145},
+    }};
+    return table;
+}
+
+int native_hud_resolution(int width, int height) noexcept {
+    constexpr std::array<std::array<int, 2>, 3> table{{{319, 199}, {639, 479}, {1023, 767}}};
+    int best = 0, distance = std::numeric_limits<int>::max();
+    for (int i = 0; i < 3; ++i) {
+        const int d = std::abs(table[static_cast<std::size_t>(i)][0] - width + 1) +
+            std::abs(table[static_cast<std::size_t>(i)][1] - height + 1);
+        if (d < distance) {
+            distance = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+NativeHudRect native_scale_rect(const NativeHudRect& r, int width, int height) noexcept {
+    const std::int64_t ex = width - 1, ey = height - 1; // DAT_10178aac / DAT_10178aec
+    return {round16(ex * fraction(r.x0, 319)), round16(ey * fraction(r.y0, 199)),
+        round16(ex * fraction(r.x1, 319)), round16(ey * fraction(r.y1, 199))};
+}
+
+std::array<std::int32_t, 2> native_pane_fraction(const NativeHudRect& pane, std::int32_t fx, std::int32_t fy) noexcept {
+    return {round16(static_cast<std::int64_t>(pane.x1 - pane.x0) * fx),
+        round16(static_cast<std::int64_t>(pane.y1 - pane.y0) * fy)};
+}
+
+NativeHudLayout native_hud_layout(const CockpitLayout* cpit, int width, int height, bool panels) {
+    NativeHudLayout layout;
+    layout.width = std::max(width, 1);
+    layout.height = std::max(height, 1);
+    layout.resolution = native_hud_resolution(layout.width, layout.height);
+    for (std::size_t i = 0; i < kNativeInstrumentCount; ++i) {
+        auto rect = native_instrument_defaults()[i];
+        if (cpit && i < cpit->instruments.size()) {
+            const auto& c = cpit->instruments[i];
+            rect = {c.x, c.y, c.x + c.width - 1, c.y + c.height - 1};
+        }
+        layout.panes[i] = native_scale_rect(rect, layout.width, layout.height);
+        layout.text[i] = native_pane_fraction(layout.panes[i], kTextFractions[i][0], kTextFractions[i][1]);
+        layout.visible[i] = true;
+    }
+    layout.visible[kInstrumentHidden] = false;
+    layout.visible[kInstrumentTargetView] = panels;
+    return layout;
+}
+
+bool native_hud_command(NativeHudState& state, CommandId command) noexcept {
+    auto toggle = [&](std::int32_t mode) { state.damage_mode = state.damage_mode == mode ? 0 : mode; };
+    switch (command) {
+    case CommandId::MfdCycle:
+        if (++state.damage_mode == 6) state.damage_mode = 1;
+        return true;
+    case CommandId::ToggleHtal: toggle(2); return true;
+    case CommandId::ToggleRearView: toggle(3); return true;
+    case CommandId::ToggleDownView: toggle(4); return true;
+    case CommandId::ToggleWeaponDisplay: toggle(5); return true;
+    case CommandId::ToggleDamageDisplay: state.damage_mode = state.damage_mode != 1 ? 1 : 0; return true;
+    case CommandId::ToggleTargetDisplay:
+        if (++state.target_view_mode > 2) state.target_view_mode = 0;
+        return true;
+    case CommandId::ToggleHud: state.hud = !state.hud; return true;
+    // FUN_10003c40: layouts 0..2 cycle while neither is a map layout.
+    case CommandId::NextRadarMode:
+        if (state.radar_layout < 3) state.radar_layout = (state.radar_layout + 1) % 3;
+        return true;
+    case CommandId::RadarZoomIn: native_radar_zoom(state, 1); return true;
+    case CommandId::RadarZoomOut: native_radar_zoom(state, 2); return true;
+    case CommandId::RadarResetZoom: native_radar_zoom(state, 0); return true;
+    default: return false;
+    }
+}
+
+std::string_view native_weapon_hud_tag(std::int32_t id) noexcept {
+    static constexpr std::array<std::string_view, 31> tags{
+        "LRM20", "LRM15", "LRM10", "LRM5", "SRM6", "SRM4", "SRM2", "SSRM6", "SSRM4", "SSRM2",
+        "MGun", "GAUSS", "xAC2", "xAC5", "xAC10", "xAC20", "uAC2", "uAC5", "uAC10", "uAC20",
+        "FLAMER", "PPC", "LLASER", "MLASER", "SLASER", "LPLAS", "MPLAS", "SPLAS", "NARC", "AMS", "NUKE"};
+    return id >= 0 && id < static_cast<std::int32_t>(tags.size()) ? tags[static_cast<std::size_t>(id)] : std::string_view{};
+}
+
+void native_hud_bar(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int32_t x, std::int32_t y,
+    std::int32_t length, std::int32_t rows, std::int32_t color) {
+    if (length <= 0) return;
+    const auto half = rows / 2, quarter = half / 2, third = half + (rows - half) / 2;
+    const auto end = x + length;
+    for (std::int32_t r = 0; r < rows; ++r) {
+        const std::int32_t c = r < quarter ? color - 1 : r < half ? color : r < third ? color - 1 : color - 2;
+        canvas.line(pane.x0 + x, pane.y0 + y + r, pane.x0 + end, pane.y0 + y + r,
+            static_cast<std::uint8_t>(c), pane);
+    }
+}
+
+void native_hud_column(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int32_t x, std::int32_t y,
+    std::int32_t columns, std::int32_t height, std::int32_t color) {
+    if (height <= 0) return;
+    const auto half = columns / 2, quarter = half / 2, third = half + (columns - half) / 2;
+    for (std::int32_t k = 0; k < columns; ++k) {
+        const std::int32_t c = k < quarter ? color - 1 : k < half ? color : k < third ? color - 1 : color - 2;
+        canvas.line(pane.x0 + x + k, pane.y0 + y, pane.x0 + x + k, pane.y0 + y - height,
+            static_cast<std::uint8_t>(c), pane);
+    }
+}
+
+std::array<std::int32_t, 2> native_hud_edge_point(std::int32_t x, std::int32_t y,
+    std::int32_t width, std::int32_t height) noexcept {
+    const double cx = (width) >> 1, cy = (height) >> 1;
+    const double dx = x - cx, dy = y - cy;
+    if (std::fabs(dx) < 1.0e-7 && std::fabs(dy) < 1.0e-7) return {static_cast<std::int32_t>(cx), static_cast<std::int32_t>(cy)};
+    double t = std::numeric_limits<double>::infinity();
+    if (dx > 0.0) t = std::min(t, (2.0 * cx - cx) / dx);
+    else if (dx < 0.0) t = std::min(t, -cx / dx);
+    if (dy > 0.0) t = std::min(t, (2.0 * cy - cy) / dy);
+    else if (dy < 0.0) t = std::min(t, -cy / dy);
+    return {ftol(cx + dx * t), ftol(cy + dy * t)};
+}
+
+const NativeRadarLayout& native_radar_layout(std::int32_t layout) noexcept {
+    static constexpr std::array<NativeRadarLayout, 3> table{{
+        {{0, 0, 0, 0}, 0, 0, 0, {0, 0}},
+        {{1311, 1311, 17039, 22282}, 200000, 50000, 400000, {0, 2621}},
+        {{8520, 0, 57016, 65536}, 200000, 50000, 400000, {5243, 8520}},
+    }};
+    return table[static_cast<std::size_t>(std::clamp(layout, 0, 2))];
+}
+
+void native_radar_zoom(NativeHudState& state, int direction) noexcept {
+    const auto layout = state.radar_layout;
+    if (layout < 1 || layout > 2) return;
+    const auto& l = native_radar_layout(layout);
+    auto& range = state.radar_range[static_cast<std::size_t>(layout)];
+    if (direction == 0) range = l.default_range;
+    else if (direction == 1) {
+        range /= 2;
+        if (range < l.min_range) range = l.max_range;
+    } else if (direction == 2) {
+        range *= 2;
+        if (range > l.max_range) range = l.min_range;
+    }
+}
+
+void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
+    NativeHudCanvas& canvas) {
+    const auto mode = state.radar_layout;
+    if (mode < 1 || mode > 2) return;
+    const auto& l = native_radar_layout(mode);
+    const std::int64_t ex = layout.width - 1, ey = layout.height - 1;
+    RadarFrame f;
+    f.pane = {round16(ex * l.pane[0]), round16(ey * l.pane[1]), round16(ex * l.pane[2]), round16(ey * l.pane[3])};
+    const auto w = f.pane.width(), h = f.pane.height();
+    if (w < 3 || h < 3) return;
+    const auto range = std::max(1, state.radar_range[static_cast<std::size_t>(mode)]);
+    f.cx = w >> 1;
+    f.cy = h >> 1;
+    f.rx = w / 2 - 1;
+    f.vs = canvas.vertical_scale();
+    f.ry = ftol(static_cast<double>(f.rx) * f.vs);
+    f.scale = static_cast<double>(range) / w; // DAT_10179844
+    f.heading = in.heading;                    // Layouts 1 and 2 rotate with the legs (+0x60).
+    f.origin = in.radar_origin;
+    NativeHudView view{NativeHudView::Kind::Radar, {in.radar_origin.x, static_cast<float>(range), in.radar_origin.z},
+        in.heading, 90.0f, 0.0f, 1.0f, 0, false, static_cast<float>(range)};
+    canvas.view(view, f.pane);
+    const auto put = [&](std::int32_t base, const std::array<std::int32_t, 2>& p) {
+        canvas.shape(base + layout.resolution, f.pane.x0 + p[0], f.pane.y0 + p[1], f.pane);
+    };
+    const auto line = [&](std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, std::uint8_t c) {
+        canvas.line(f.pane.x0 + x0, f.pane.y0 + y0, f.pane.x0 + x1, f.pane.y0 + y1, c, f.pane);
+    };
+    // FUN_100039d0: view cone at the torso twist, half-angle atan2(1, camera +0x18), color table[11].
+    {
+        const double twist = std::fmod(std::fmod(static_cast<double>(in.torso_twist), 360.0) + 360.0, 360.0);
+        const double width = std::floor(layout.width * 0.5);
+        const double nf = width > 0.0 ? canvas.focal_length() / width : 1.0;
+        const double half = std::atan2(1.0, nf) * 180.0 / 3.14159265358979323846;
+        for (const double angle : {90.0 - twist - half, 90.0 - twist + half}) {
+            const double rad = angle * 3.14159265358979323846 / 180.0;
+            line(f.cx, f.cy, f.cx + ftol(std::cos(rad) * f.rx), f.cy - ftol(std::sin(rad) * f.ry), 1);
+        }
+    }
+    // FUN_100034c0 shape table 0x1017e0e8 (identical for both layouts).
+    constexpr std::array<std::int32_t, 21> shapes{178, 178, 178, 127, 124, 130, 151, 148, 154, 160, 157, 163,
+        136, 139, 136, 166, 142, 166, 172, 169, 175};
+    for (const auto& nav : in.radar_navs) { // FUN_100038a0
+        const auto p = f.project(nav.position);
+        if (f.on_pane(p) && f.inside(p)) put(nav.designated ? shapes[13] : shapes[12], p);
+    }
+    put(shapes[0], {f.cx, f.cy});
+    for (const auto& contact : in.radar_contacts) { // FUN_100035f0
+        const auto p = f.project(contact.position);
+        if (f.on_pane(p) && f.inside(p)) put(shapes[3 + static_cast<std::size_t>(std::clamp(contact.alliance, 0, 2))], p);
+    }
+    // FUN_100036f0: the current target, clamped to the edge when off the radar.
+    const auto code = in.target;
+    if (code != 0 && (code & 0x1000) == 0) {
+        const auto kind = code & 0xf00;
+        const auto p = f.project(in.target_position);
+        const bool shown = f.on_pane(p) && f.inside(p);
+        std::int32_t row = -1, column = 0;
+        if (kind == 0x100) {
+            row = 5;
+            column = shown && in.target_nav_designated ? 1 : 0;
+        } else if (kind == 0x200) {
+            row = in.target_sensor_visible ? 2 : 3;
+            column = std::clamp(in.target_alliance, 0, 2);
+        } else if (kind == 0x400) {
+            row = 2 + ((in.target_flags & 0x1400) == 0 ? 1 : 0);
+            column = std::clamp(in.target_alliance, 0, 2);
+        }
+        if (row >= 0) {
+            if (!shown) row = 6;
+            const auto shape = shapes[static_cast<std::size_t>(row * 3 + column)];
+            put(shape, shown ? p : f.edge(p));
+        }
+    }
+    // [0x1f] FUN_10007800: the ellipse in color table[12].
+    {
+        const auto cx = f.cx, cy = f.cy, rx = f.rx, ry = std::max(f.ry, 1);
+        std::int32_t px = rx, py = 0;
+        for (int step = 0; step <= 720; ++step) {
+            const double a = step * 3.14159265358979323846 / 360.0;
+            const auto x = cx + ftol(std::cos(a) * rx), y = cy - ftol(std::sin(a) * ry);
+            if (step > 0) line(cx + px, cy - py, x, y, 2);
+            px = x - cx;
+            py = cy - y;
+        }
+    }
+    // FUN_10003ae0: "R: " + half range, km at 100000 units and above.
+    const auto half = range / 2;
+    char label[48];
+    if (half >= 100000) std::snprintf(label, sizeof(label), "R: %3.1lfkm", static_cast<double>(static_cast<float>(half) * 1.0e-5f));
+    else std::snprintf(label, sizeof(label), "R: %3.1lfm", static_cast<double>(static_cast<float>(half) * 0.01f));
+    const auto at = native_pane_fraction(f.pane, l.label[0], l.label[1]);
+    canvas.text(f.pane.x0 + at[0], f.pane.y0 + at[1], label, 0x0e, f.pane);
+}
+
+void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
+    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels) {
+    const Context c{state, layout, in, canvas};
+    if (state.largest_armor <= 0.0f)
+        for (const auto& z : in.zone_initial) state.largest_armor = std::max(state.largest_armor, z[0]);
+    // FUN_1001e610: power state 2 runs every +0x7c callback; 4 and 5 draw nothing.
+    // Power states 0, 1 and 3 run +0x78/+0x80, which only redraw instruments 2 and 13.
+    // FUN_1001e610 skips every instrument when DAT_101814a0 (TOGGLE_HUD) is clear.
+    if (in.power_state == 4 || in.power_state == 5 || !state.hud) return;
+    const auto shown = [&](std::size_t i) { return layout.visible[i]; };
+    // FUN_10003070 (power state 2) and FUN_100041f0 (1) draw the radar before the instruments.
+    if (panels && (in.power_state == 1 || in.power_state == 2)) draw_native_radar(state, layout, in, canvas);
+    if (in.power_state != 2) {
+        // +0x78 (power-up) redraws instrument 2's camera modes; +0x78/+0x80 redraw
+        // instrument 13 without its 3D view (FUN_1001bfe0 requires power state 2).
+        if (in.power_state == 1 && shown(kInstrumentDamage) && state.damage_mode >= 3)
+            draw_damage_display(c, paperdoll);
+        if (shown(kInstrumentTargetView)) draw_target_view(c);
+        return;
+    }
+    if (shown(kInstrumentDamage)) draw_damage_display(c, paperdoll);
+    for (std::size_t i = kInstrumentWeaponFirst; i < kInstrumentWeaponFirst + 10; ++i)
+        if (shown(i)) draw_weapon(c, i);
+    if (shown(kInstrumentTargetView)) draw_target_view(c);
+    if (shown(kInstrumentTargetText)) draw_target_text(c);
+    if (shown(kInstrumentAutopilot) && (in.autopilot == 1 || in.autopilot == 2))
+        c.origin_text(kInstrumentAutopilot, "AUTOPILOT", 0x0e);
+    const auto geometry = gauge_geometry(layout);
+    if (shown(kInstrumentSpeed)) draw_speed(c, geometry);
+    if (shown(kInstrumentMasc) && in.masc) c.origin_text(kInstrumentMasc, "MASC", 0x0e);
+    if (shown(kInstrumentHeat)) draw_heat(c, geometry);
+    if (shown(kInstrumentHeatRate)) draw_heat_rate(c, geometry);
+    if (shown(kInstrumentJets)) draw_jets(c, geometry);
+    if (shown(kInstrumentKills) && in.kills >= 0)
+        c.origin_text(kInstrumentKills, format_int("Kills: %i", in.kills), 0x0e);
+    // FUN_10022500 (FUN_10022760 metrics: compass and tape shapes).
+    const auto& compass = c.pane(kInstrumentCompass);
+    const auto center = native_pane_fraction(compass, 32768, 26214);
+    const float ppd = static_cast<float>(c.size(0x1c)[0]) * 0.0027777778f;
+    const auto marker = c.size(0x16);
+    const auto origin = canvas.shape_origin_y(c.id(0x16));
+    if (state.hud_compass) {
+        draw_compass(c, center, ppd, origin);
+        draw_bearing(c, center, ppd, origin, marker[1] - origin);
+    }
+    if (in.cockpit_camera && state.hud_reticle) draw_reticle(c);
+    if (state.hud_target) draw_target_box(c);
+    if (state.hud_altitude) draw_altitude(c);
+}
+
+} // namespace mech2

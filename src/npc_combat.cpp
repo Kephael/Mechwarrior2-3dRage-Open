@@ -281,4 +281,68 @@ NativeCycleTriggers native_cycle_triggers(NativeWeaponControls controls,
     return {group || controls.fire, group, slot == selected};
 }
 
+NativeWeaponDisplayOrder native_weapon_display_order(std::span<const NativeWeaponRecordInfo> records) noexcept {
+    NativeWeaponDisplayOrder order;
+    order.instrument_record.fill(-1);
+    order.slot_record.fill(-1);
+    // Records beyond the MEK weapon count are zero: location 0, catalog 0, no ammunition.
+    const auto location = [&](std::size_t j) { return j < records.size() ? records[j].location : 0; };
+    const auto assign = [&](std::int32_t instrument, std::int32_t record) {
+        if (instrument >= 0 && instrument < static_cast<std::int32_t>(order.instrument_record.size()))
+            order.instrument_record[static_cast<std::size_t>(instrument)] = record;
+    };
+    std::int32_t column_b = 8;
+    for (std::size_t j = 0; j < 10; ++j) {
+        const auto l = location(j);
+        if (l == 4 || l == 1 || l == 6) ++column_b;
+    }
+    std::int32_t a = 3;
+    for (std::size_t j = 0; j < 10; ++j) {
+        const auto l = location(j);
+        if (l == 5 || l == 3 || l == 7) assign(a++, static_cast<std::int32_t>(j));
+        if (a == 8) a = column_b;
+    }
+    std::int32_t b = 8;
+    for (std::size_t j = 0; j < 10; ++j) {
+        const auto l = location(j);
+        if (l == 4 || l == 1 || l == 6) assign(b++, static_cast<std::int32_t>(j));
+        if (b > 12) b = a;
+    }
+    bool alternate = true;
+    for (std::size_t j = 0; j < 10; ++j) {
+        const auto l = location(j);
+        if (l != 2 && l != 0) continue;
+        std::int32_t use = b;
+        if (alternate && a < b) {
+            if (b == 13) use = a++;
+            else ++b;
+            alternate = false;
+        } else {
+            if (a == 8) ++b;
+            else use = a++;
+            alternate = true;
+        }
+        assign(use, static_cast<std::int32_t>(j));
+    }
+    // Rewrite: instruments 3..7 fill even slots, 8..12 odd slots, in instrument order.
+    std::size_t even = 0, odd = 1;
+    for (std::size_t i = 3; i < 8; ++i) {
+        const auto record = order.instrument_record[i];
+        if (record == -1) continue;
+        if (even < 10) order.slot_record[even] = record;
+        if (i != 7) even += 2;
+    }
+    for (std::size_t i = 8; i < 13; ++i) {
+        const auto record = order.instrument_record[i];
+        if (record == -1) continue;
+        if (odd < 10) order.slot_record[odd] = record;
+        if (i != 12) odd += 2;
+    }
+    for (auto& record : order.slot_record)
+        if (record >= 0 && (static_cast<std::size_t>(record) >= records.size() ||
+                            records[static_cast<std::size_t>(record)].empty))
+            record = -1;
+    return order;
+}
+
 } // namespace mech2

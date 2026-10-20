@@ -18,6 +18,8 @@ struct ViewerOptions {
     int render_mode{1};
     bool show_hud{false};
     bool jumpjets{false}; // Headless play harness: hold vertical jets.
+    // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
+    std::optional<std::filesystem::path> game_directory;
 };
 // A new inspection frontend for recovered geometry, not the original renderer.
 // Project must remain alive throughout this call. Throws on SDL or asset errors.

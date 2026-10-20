@@ -112,10 +112,10 @@ projectile's age `+0x20` is the weapon record clock `+0x10` as it stands before 
 The sim uses these routines whenever the scene has BTHG pools; synthetic scenes without
 them keep the torso-axis adapter. The aim-ray origin also rises by `*DAT_1018299c`, which
 cockpit setup `FUN_1001e3c0` points at the player's mover `+0xd0` (MGDF `+4`); every
-mover's aim ray uses the player's value, and the sim reproduces that. One input stays
-approximate:
-muzzle/aim joints are posed at gait phase 0 because the per-joint animation clocks belong
-to the milestone 6 animation runtime. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
+mover's aim ray uses the player's value, and the sim reproduces that. The player's
+muzzle and aim joints follow the per-joint TSK:3 gait clocks (see the gait runtime
+observations). NPC models remain posed at gait phase 0 because NPC gait runtimes are not
+bound. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
 
 No mandatory Streak launch prohibition was found in these firing routines.
 Guided entries receive a target only when the native lock flag is set; otherwise
@@ -328,6 +328,20 @@ the record enters state 3 with its count refilled and clock reset; after `+0x44`
 ticks it streams again if it is the selection or a group byte is held (the selected
 record therefore re-fires once after release), otherwise it becomes ready. A failed
 `FUN_10041510` (empty ammo) ends the burst without that repeat.
+
+### Weapon display order (`FUN_1001df90`)
+
+`FUN_1001e3c0` calls `FUN_1001df90` on the player's weapon block before the
+cockpit instruments are built. It assigns each record (location `+0x28`, written by
+`FUN_1003efc0` from the decoder zone permutation `{0,2,1,3,4,5,6,7}`) to one of the
+two weapon-instrument columns: locations 5/3/7 fill instruments 3..7, locations
+4/1/6 fill instruments 8..12, and locations 2/0 alternate between the columns. It
+then rewrites the record array so instruments 3..7 occupy slots 0,2,..,8 and
+instruments 8..12 slots 1,3,..,9; a catalog-0 record with no ammunition is emptied.
+Selection, cycling (`FUN_10041880`), groups and the lock therefore index the
+rewritten order, not MEK order. `native_weapon_display_order` ports the rewrite and
+`Sim::player_slot_hardpoint` maps native slots back to hardpoints. The muzzle node
+uses `native_weapon_location`, so leg locations 6/7 fire from torso mounts 1/3.
 
 ## Hit dispatch (`FUN_100427b0`) and effects (`FUN_10043430`)
 

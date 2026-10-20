@@ -326,7 +326,25 @@ void player_trigger_controls() {
     std::cout << "[PASS] FUN_10040ff0 trigger tree, chain fire, groups and cycling\n";
 }
 
+void weapon_display_order() {
+    // FUN_1001df90: locations 5/3/7 fill instruments 3.., 4/1/6 fill 8.., 2/0 alternate
+    // (records beyond the MEK count are location 0); then 3..7 -> even, 8..12 -> odd slots.
+    const std::vector<NativeWeaponRecordInfo> records{{5, false}, {4, false}, {2, false}, {0, false}, {3, false}};
+    const auto order = native_weapon_display_order(records);
+    const std::array<std::int32_t, 10> expected{0, 1, 4, 2, 3, -1, -1, -1, -1, -1};
+    check(order.slot_record == expected, "display order rewrites the records");
+    check(order.instrument_record[5] == 3 && order.instrument_record[9] == 2, "loc 2/0 alternate between columns");
+    // Catalog 0 with no ammunition becomes an empty record.
+    const std::vector<NativeWeaponRecordInfo> lrm{{5, true}, {5, false}};
+    check(native_weapon_display_order(lrm).slot_record[0] == -1 && native_weapon_display_order(lrm).slot_record[2] == 1,
+        "an ammunition-less catalog-0 record is emptied");
+    check(native_weapon_location(6) == 1 && native_weapon_location(7) == 3 && native_weapon_location(2) == 1 &&
+          native_weapon_location(1) == 2, "leg weapons use the torso mounts");
+    std::cout << "[PASS] FUN_1001df90 weapon display order and FUN_1003efc0 locations\n";
+}
+
 int main() {
+    weapon_display_order();
     player_trigger_controls();
     skill_range_and_steering();
     throttle_law();

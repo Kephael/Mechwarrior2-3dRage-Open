@@ -34,6 +34,32 @@ mech2::Animation fixture() {
     check(caught, "partial command footer rejected");
     return result;
 }
+// FUN_1000e5b0 runs every enabled TSK:3 task: a non-master track keeps its own
+// command index and deltas but uses the master's interval and gait state.
+void joint_tracks() {
+    auto animation = fixture();
+    auto joint = animation.tracks[0];
+    joint.track_type = 4;
+    joint.values = {0.0f, 4.0f, 6.0f, 8.0f};
+    animation.tracks.push_back(joint);
+    animation.track_count = 2;
+    mech2::NativeGaitRuntime gait;
+    gait.bind(animation, 0, 10, {1});
+    gait.request(mech2::native_requested_gait(0.5f, false));
+    gait.advance(3);
+    check(gait.track_command(1) == -1, "only the master starts the shared running state");
+    gait.advance(3);
+    check(gait.track_command(1) == 1, "joint track schedules its own command 1");
+    gait.advance(3);
+    near(gait.track_delta(1), 1.2f, "joint delta uses its own sample over the shared interval");
+    near(gait.track_delta(0), 3.0f, "master delta unaffected");
+    gait.advance(7);
+    near(gait.track_delta(1), 4.0f, "joint completes its command with the master");
+    check(gait.track_command(1) == 2, "joint advances on the same command boundary");
+    near(gait.track_delta(5), 0.0f, "unbound tracks report no delta");
+    std::cout << "[PASS] FUN_1000e5b0 per-joint TSK:3 clocks\n";
+}
+
 void timing() {
     mech2::NativeGaitRuntime gait;
     gait.bind(fixture(), 0, 10);
@@ -159,7 +185,7 @@ void corpus(const std::string& path) {
 
 int main(int argc, char** argv) {
     try {
-        requests_and_equipment(); timing();
+        requests_and_equipment(); timing(); joint_tracks();
         if (argc > 1) corpus(argv[1]);
         std::cout << "Native gait command, timing and equipment checks passed\n";
     } catch (const std::exception& error) {

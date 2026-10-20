@@ -78,13 +78,24 @@ void render_tests(){
     scene.objects[0].hidden=false;options.ignored_scene_root=7;
     mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
     check(!std::isfinite(fb.zbuffer()[100*320+160]),"player root excluded from first person");
-    // Integer scaling keeps artwork at the same logical pixel. Palette zero
-    // remains transparent, and native resolution resources stay unmodified.
+    scene.objects[0].hidden=false;options.ignored_scene_root=-1;options.only_scene_root=8;
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(!std::isfinite(fb.zbuffer()[100*320+160]),"only_scene_root excludes other subtrees");
+    options.only_scene_root=7;
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(std::isfinite(fb.zbuffer()[100*320+160]),"only_scene_root keeps its own subtree");
+    // FUN_10027460: first 4-byte strncmp match wins; missing missions keep the defaults.
+    const auto par=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0  anim_rate=0.000275\n"
+        "mission=amy_ tile_sky=9.0 tile_ground=1.0 anim_rate=0.1\n","amy_scn1.bwd");
+    check(close(par.tile_sky,5)&&close(par.tile_ground,30000)&&close(par.skirt_v,1)&&close(par.u1,5)&&
+          std::abs(par.scroll-5*0.000275f)<1e-7f,"SKYGND.PAR tiles and per-frame scroll");
+    const auto none=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0 anim_rate=0.0\n","AMY_SCN1");
+    check(close(none.tile_sky,12)&&close(none.tile_ground,50),"strncmp is case-sensitive; defaults 12/50");
+    // MW2.DLL never addresses the XYC category: no canopy artwork is composited.
     mech2::CockpitResources resources;mech2::XycTable xyc;xyc.width=2;xyc.height=1;xyc.x=10;xyc.y=20;xyc.pixels={1,0};resources.topline_xyc=xyc;
     mech2::SoftwareFramebuffer large(640,400);large.clear(9,9,9);
     mech2::render_cockpit_canopy_frame(large,resources,material);
-    check(large.get_pixel(20,40).b==80&&large.get_pixel(21,41).b==80,"XYC logical coordinates scale together");
-    check(large.get_pixel(22,40).r==9,"XYC palette zero skips background");
+    check(large.get_pixel(20,40).r==9&&large.get_pixel(10,20).r==9,"XYC artwork is not drawn in missions");
 }
 void asset_tests(const char* path){
     const auto project=mech2::Project::load(path);
@@ -99,6 +110,9 @@ void asset_tests(const char* path){
     check(resources.mfd_frames.size()==15,"fifteen alternative MON images decoded");
     for(const auto& image:resources.mfd_frames)check(image.x==209&&image.y==1&&image.width==111&&image.height==91,"MON images share native display coordinates");
     check(resources.ego_xyc&&resources.ego_xyc->x==32&&resources.ego_xyc->y==38,"EGO resource position");
+    check(resources.hud_shapes.count(28)&&resources.hud_shapes.at(28).name=="COMPASS.SHP","SHP resource 28 is the 320x200 compass");
+    check(resources.hud_fonts[0]&&resources.hud_fonts[0]->point_height==7&&resources.hud_fonts[2],"FONT 1..3 per resolution");
+    check(resources.paperdoll.shape_id==250,"paperdoll SHP from HUD integer 0");
     const auto* model=static_cast<const mech2::Entry*>(nullptr);
     for(const auto& entry:project.entries())if(entry.category=="BWD"&&entry.filename=="TIMBRWLF.BWD")model=&entry;
     check(model,"actual Timbrwolf chassis exists");

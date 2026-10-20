@@ -141,6 +141,7 @@ public:
     const std::vector<float>& zbuffer() const noexcept { return zbuffer_; }
 
     void clear(std::uint8_t r = 14, std::uint8_t g = 19, std::uint8_t b = 28) noexcept;
+    void clear_depth() noexcept;
 
     void set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept;
     RgbColor get_pixel(int x, int y) const noexcept;

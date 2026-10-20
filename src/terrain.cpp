@@ -242,6 +242,70 @@ NativeDayPhase native_day_phase(std::int32_t day_period_seconds, std::int32_t ti
     return {phase, palettes[phase], transitions[phase]};
 }
 
+void NativePaletteFade::start(std::span<const std::uint8_t> from, std::span<const std::uint8_t> to,
+                              std::int32_t ticks, std::int32_t elapsed_ticks) noexcept {
+    std::int32_t frames = 20;
+    if (elapsed_ticks < 0) frames = 10;
+    else if (elapsed_ticks > 0)
+        frames = static_cast<std::int32_t>(static_cast<double>(ticks) / elapsed_ticks + 0.5);
+    if (frames == 0) frames = 1;
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        const auto a = i < from.size() ? from[i] : std::uint8_t{};
+        const auto b = i < to.size() ? to[i] : std::uint8_t{};
+        current[i] = a;
+        delta[i] = static_cast<std::int8_t>(static_cast<std::uint8_t>(b - a));
+        accum[i] = 0;
+    }
+    steps = frames;
+    step = 0;
+}
+
+void NativePaletteFade::advance() noexcept {
+    if (step >= steps) return;
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        const auto sum = static_cast<std::int16_t>(delta[i] + accum[i]);
+        current[i] = static_cast<std::uint8_t>(current[i] + static_cast<std::int8_t>(sum / steps));
+        accum[i] = static_cast<std::int16_t>(sum % steps);
+    }
+    ++step;
+}
+
+NativeDayClock NativeDayClock::start(std::int32_t period_seconds, std::int32_t year,
+                                     std::int32_t start_phase, std::int32_t start_day) {
+    NativeDayClock c;
+    c.period = std::max(1, period_seconds);
+    c.days_per_year = std::max(1, year);
+    c.day = start_day;
+    const auto hour = c.period / 24;
+    constexpr std::array<std::int32_t, 4> hours{5, 7, 17, 19};
+    if (start_phase >= 0 && start_phase < 4) c.time_of_day = hour * hours[static_cast<std::size_t>(start_phase)];
+    c.epoch = c.time_of_day;
+    c.applied = -1;
+    return c;
+}
+
+std::optional<NativeDayClock::Fade> NativeDayClock::update(std::int64_t now) noexcept {
+    if (frames < 2) {
+        ++frames;
+        next_eval = 0;
+        return std::nullopt;
+    }
+    if (now < next_eval) return std::nullopt;
+    next_eval = now + 0x712;
+    const auto clock = static_cast<std::int32_t>((now / 181 + epoch) % period);
+    if (clock < time_of_day) day = (day + 1) % days_per_year;
+    const auto phase = native_day_phase(period, clock);
+    time_of_day = clock;
+    if (applied != -1) return std::nullopt;
+    auto ticks = static_cast<std::int32_t>(phase.transition_ticks);
+    if (frames == 2) {
+        ticks = 0x16a;
+        frames = 3;
+    }
+    applied = phase.phase;
+    return Fade{phase.palette_slot, ticks};
+}
+
 GroundTargetRecord decode_gt(std::span<const std::uint8_t> data) {
     std::span<const std::uint8_t> payload = data;
     if (payload.size() >= 8 &&

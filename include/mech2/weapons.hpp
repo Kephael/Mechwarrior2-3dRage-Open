@@ -45,6 +45,16 @@ struct WeaponDef {
     bool spawns_projectile{true}; // +0x14: FUN_10041510 takes a BTHG pool slot only when set.
 };
 
+// FUN_1003efc0 weapon record +0x28 from a hardpoint's MEK zone: zones 0..5 keep their
+// index; the leg zones 6 and 7 become 1 and 3, so leg weapons use torso mounts.
+// WeaponHardpoint::location is the decoder's {0,2,1,3,4,5,6,7} zone permutation.
+[[nodiscard]] constexpr std::int32_t native_weapon_location(std::int32_t location) noexcept {
+    constexpr std::int32_t zone[8]{0, 2, 1, 3, 4, 5, 6, 7};
+    if (location < 0 || location >= 8) return 0;
+    const auto z = zone[location];
+    return z == 6 ? 1 : (z == 7 ? 3 : z);
+}
+
 struct WeaponHardpoint {
     std::int32_t weapon_id{0};
     std::int32_t location{0}; // 0=Head, 1=CT, 2=LT, 3=RT, 4=LA, 5=RA, 6=LL, 7=RL

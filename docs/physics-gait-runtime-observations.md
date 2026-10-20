@@ -72,9 +72,31 @@ which do not change commands. `native_ground_speed_command` uses this actual
 gate to request a retained90.5-tick speed-response duration. The response duration
 must not be restored automatically when the animation gate clears.
 
-`NativeGaitRuntime` models the master track and exposes its applied delta. It
-does not claim that the existing viewer's walk-cycle approximation now evaluates
-all nonmaster skeletal tasks with their independently retained deltas/timers.
+`NativeGaitRuntime` models every enabled TSK:3 task. Each `FUN_1000e5b0` task has
+its own record: command index `+0x24`, remaining ticks `+0x14`, remaining delta
+`+0x18` and last tick `+0x1c`. All tasks share the world-object state: flags
+`+0x80` (bit0 running, bit4 reset), current gait `+0x84`, request `+0x88`, tier
+`+0x8c` and command interval `+0x94`.
+
+Only the master (task flags & 1) writes that shared state:
+- it starts the running bit;
+- it sets the current gait on a transition;
+- it refreshes `+0x94`;
+- it sets the speed-gate/footstep bits.
+
+The other enabled tasks (`TIMBRWLF` has nine with flags 1):
+- return while the shared running bit is clear;
+- otherwise run the same carry, transition-search and loop logic on their own
+  track samples, using the master's interval and gait;
+- write only `+0x84 = 0` on their first command, as the master does.
+
+Tasks run in TSK order, so later tracks see the master's update from the same
+frame. Each task moves its own object incrementally: `FUN_1000fef0` translation
+for track types 0..2, `FUN_10010020` rotation for 3..5. A joint's pose is
+therefore its base pose plus its track's accumulated delta.
+`apply_track_deltas_pose` reconstructs this posing. The player's aim node (THNG)
+and POFO muzzles now use these deltas instead of the walk-cycle phase-0 pose.
+NPC models have no bound runtime and keep phase 0.
 
 ## MASC binding and ordering
 

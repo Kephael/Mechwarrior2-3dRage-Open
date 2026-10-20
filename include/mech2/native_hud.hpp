@@ -1,0 +1,282 @@
+#pragma once
+
+#include "mech2/gameplay.hpp"
+#include "mech2/input.hpp"
+#include "mech2/math.hpp"
+#include "mech2/native_damage.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mech2 {
+
+// Native cockpit instruments (FUN_1001e3c0, array DAT_101124c0). Every instrument
+// draws into a pane of the HUD window 0x10178ab0; rectangles are authored for
+// 320x200 and scaled to the window by FUN_1001e330.
+inline constexpr std::size_t kNativeInstrumentCount = 26;
+
+enum NativeInstrument : std::size_t {
+    kInstrumentPanel = 0,       // No callback; a panel-layout region (config +9).
+    kInstrumentHidden = 1,      // Created hidden (DAT_10112534 = 0).
+    kInstrumentDamage = 2,      // FUN_10011c80, mode DAT_10184830.
+    kInstrumentWeaponFirst = 3, // 3..12: FUN_1001eaf0 weapon rows.
+    kInstrumentTargetView = 13, // FUN_100215d0, mode DAT_101813cc; hidden unless config +9.
+    kInstrumentTargetText = 14, // FUN_10021110
+    kInstrumentObjectives = 15, // LAB_10017f40 (DAT_1018038c)
+    kInstrumentMultiplayer = 16, // FUN_100181d0
+    kInstrumentAutopilot = 17,  // LAB_10018790
+    kInstrumentSpeed = 18,      // FUN_10018830 + FUN_1001c8e0
+    kInstrumentMasc = 19,       // FUN_10018930
+    kInstrumentHeat = 20,       // LAB_100189a0 + FUN_1001c680
+    kInstrumentHeatRate = 21,   // FUN_10018a80 + FUN_1001c7d0
+    kInstrumentJets = 22,       // LAB_10018af0 + FUN_1001ca80
+    kInstrumentAltitude = 23,   // FUN_100225b0 (forward HUD)
+    kInstrumentCompass = 24,    // FUN_10022dd0 / FUN_10022c20 (forward HUD)
+    kInstrumentKills = 25,      // FUN_100186f0
+};
+
+// Inclusive window coordinates, as in a VFX pane.
+struct NativeHudRect {
+    std::int32_t x0{}, y0{}, x1{}, y1{};
+    [[nodiscard]] constexpr std::int32_t width() const noexcept { return x1 - x0 + 1; }
+    [[nodiscard]] constexpr std::int32_t height() const noexcept { return y1 - y0 + 1; }
+    constexpr bool operator==(const NativeHudRect&) const = default;
+};
+
+// PTR_DAT_10180c38: 26 x {surface 0x10178ab0, x0, y0, x1, y1} at 320x200.
+[[nodiscard]] const std::array<NativeHudRect, kNativeInstrumentCount>& native_instrument_defaults() noexcept;
+// FUN_100023b0: the resolution entry {319,199}, {639,479}, {1023,767} whose
+// |x - w + 1| + |y - h + 1| is below 7 selects the shape/font variant (0..2).
+// Other sizes keep the previous index; this returns the closest entry for them.
+[[nodiscard]] int native_hud_resolution(int width, int height) noexcept;
+// FUN_10006ac0 (16.16 fraction of 319/199) followed by FUN_10006790 (times the
+// window extent, rounded on bit 15).
+[[nodiscard]] NativeHudRect native_scale_rect(const NativeHudRect& rect, int width, int height) noexcept;
+// FUN_10006980: 16.16 fractions times the pane extent (x1 - x0, y1 - y0), rounded on bit 15.
+[[nodiscard]] std::array<std::int32_t, 2> native_pane_fraction(const NativeHudRect& pane,
+    std::int32_t fx, std::int32_t fy) noexcept;
+
+struct NativeHudLayout {
+    int width{320}, height{200};
+    int resolution{};  // DAT_101791e4: shape/font IDs are base + resolution.
+    std::array<NativeHudRect, kNativeInstrumentCount> panes{};
+    // DAT_10180e40 text origins after FUN_1001e330 scales them by each pane.
+    std::array<std::array<std::int32_t, 2>, kNativeInstrumentCount> text{};
+    std::array<bool, kNativeInstrumentCount> visible{}; // DAT_10112530 (+0x70/+0x74).
+};
+// FUN_1003e250 (CPIT overrides instruments 0..14), FUN_1001e330 and FUN_1001e3c0.
+// `panels` is config byte +9, which also shows instrument 13.
+[[nodiscard]] NativeHudLayout native_hud_layout(const CockpitLayout* cpit, int width, int height,
+    bool panels = false);
+
+// FUN_1003a500 {value, target, shift}: value += (target - value) >> shift.
+struct NativeHudFilter {
+    std::int32_t value{};
+    std::int32_t target{};
+    std::int32_t shift{};
+    std::int32_t step(std::int32_t to) noexcept;
+};
+
+// Cockpit display state set by commands and the draw callbacks.
+struct NativeHudState {
+    std::int32_t damage_mode{1};      // DAT_10184830: 0 off, 1 damage, 2 HTAL, 3 rear, 4 down, 5 ordnance.
+    std::int32_t target_view_mode{1}; // DAT_101813cc: 0..2.
+    bool hud{true};                   // DAT_101814a0
+    bool hud_reticle{true};           // DAT_101814a4
+    bool hud_target{true};            // DAT_101814a8
+    bool hud_compass{true};           // DAT_101814ac
+    bool hud_altitude{true};          // DAT_101814b4
+    NativeHudFilter heat{0, 0, 1};      // 0x10180b98
+    NativeHudFilter speed{0, 0, 1};     // 0x10180ba8
+    NativeHudFilter heat_rate{0, 0, 4}; // 0x10180bb8
+    NativeHudFilter jets{0, 0, 1};      // 0x10180bc8
+    // Radar panels (config +9): DAT_10178b7c layout 0 off, 1 small, 2 large, 4 map.
+    std::int32_t radar_layout{1};
+    std::array<std::int32_t, 3> radar_range{0, 200000, 200000}; // Layout +0x18.
+    std::uint32_t last_target{};        // DAT_101813d8
+    std::int64_t message_until{};       // DAT_101813d4
+    std::string target_label;           // Instrument 14 label (+0x10).
+    float largest_armor{};              // DAT_101809a0: never reset by the original.
+};
+// FUN_10003010 radar layouts DAT_1017e5a8[1] and [2]: 16.16 window fractions,
+// default/min/max range (+0x20/+0x24/+0x28) and label origin (+0x60/+0x64).
+struct NativeRadarLayout {
+    std::array<std::int32_t, 4> pane{};
+    std::int32_t default_range{}, min_range{}, max_range{};
+    std::array<std::int32_t, 2> label{};
+};
+[[nodiscard]] const NativeRadarLayout& native_radar_layout(std::int32_t layout) noexcept;
+// FUN_10003cd0: 0 resets, 1 halves (below the minimum wraps to the maximum),
+// 2 doubles (above the maximum wraps to the minimum).
+void native_radar_zoom(NativeHudState& state, int direction) noexcept;
+
+// FUN_10036440 cases MFD_CYCLE (FUN_10011c60), TOGGLE_HTAL..TOGGLE_DAMAGE_DISPLAY,
+// TOGGLE_TARGET_DISPLAY and TOGGLE_HUD. Returns true when the command changed the HUD.
+bool native_hud_command(NativeHudState& state, CommandId command) noexcept;
+
+// Catalog +0x50 instrument label (FUN_1001df90 passes it to instrument +0x58).
+[[nodiscard]] std::string_view native_weapon_hud_tag(std::int32_t catalog_id) noexcept;
+
+// Weapon record fields read by FUN_1001eaf0, in native display order.
+struct NativeHudWeapon {
+    std::int32_t catalog{-1};  // +0x04; negative is an empty record.
+    std::int32_t state{1};     // +0x08: -1 destroyed, 0 cooling, 1 ready, 2 streaming, 3 repeat.
+    std::int32_t group{};      // +0x0c
+    std::int32_t ammo{-1};     // +0x20; negative shows no count.
+};
+
+struct NativeHudProjection {
+    float x{}, y{}, depth{};
+    bool visible{};
+};
+
+// FUN_100035f0 / FUN_100038a0 radar contacts that pass the sensor filters.
+struct NativeHudRadarContact {
+    math::Vec3 position{};
+    std::int32_t alliance{2};
+};
+struct NativeHudRadarNav {
+    math::Vec3 position{};
+    bool designated{};           // FUN_100036c0: nav +0x24 & 0x20.
+};
+
+// Player and target state read by the instruments, in native units.
+struct NativeHudInput {
+    std::int32_t power_state{2};  // Mover +0xa0
+    bool cockpit_camera{true};    // DAT_10182984
+    std::int64_t now{};           // DAT_1017ef94
+    std::int32_t elapsed_ticks{}; // DAT_1017ef9c
+    // Gauges.
+    float heat{};                 // +0x98
+    float frame_heat{};           // +0x94
+    float cooling_per_tick{};     // +0x9c
+    std::int32_t jump_fuel{-1};   // +0xc0; negative hides the jets gauge.
+    math::Vec3 velocity{};        // +0xf4..+0xfc, world units per tick.
+    bool reverse_command{};       // Mover +0x2c above 0x80000000 (negative).
+    float throttle{};             // Control +0x08; 1/64 is full.
+    bool reverse{};               // Control +0x2f
+    std::int32_t autopilot{};     // +0xbc: 1 and 2 show AUTOPILOT.
+    bool masc{};                  // DAT_101808d4
+    std::uint16_t flags{};        // +0x10c: 4 shutdown scheduled, 8 overridden, 0x80 lock, 0x8000 in cone.
+    std::int32_t kills{-1};       // DAT_101842dc count when enabled, else -1.
+    // Weapons.
+    std::array<NativeHudWeapon, 10> weapons{};
+    std::int32_t selected{-1};    // +0xac
+    // Damage.
+    std::array<NativeDamageZone, 8> zones{};
+    std::array<std::array<float, 2>, 8> zone_initial{}; // DAT_10071388 (front, rear) at setup.
+    float armor_scale{1.0f};      // DAT_10180344
+    // Target (+0xdc and its FUN_1001dc40 metrics).
+    std::uint32_t target{0x1000};
+    std::string target_name;      // Mech +0xe8, nav +0x04, object +0x14.
+    std::string target_contents;  // Designation text: mech +0xfe, nav +0x1a, object +0x2a.
+    std::uint16_t target_flags{}; // Object +0x14 / nav or object record +0x00.
+    std::int32_t target_alliance{2}; // FUN_10019400 / FUN_10019420.
+    float target_distance{};      // +0xc4
+    math::Vec3 target_position{}; // +0xc8..+0xd0
+    float target_radius{};        // Mech +0x20 -> +0xe8; objects use FUN_100294c0.
+    std::int32_t designation{};   // DAT_10180c2c
+    // Forward HUD (FUN_1001e610 arguments).
+    float heading{};              // fmod(fmod(+0x60, 360) + 360, 360)
+    float torso_twist{};          // fmod(player +0x0c, 360)
+    float relative_bearing{};     // Target bearing - heading, wrapped to +-180.
+    float relative_torso_bearing{}; // ... minus the torso twist, wrapped.
+    float relative_pitch{};       // fmod(+0x1c + target elevation, 360)
+    float aim_distance{};         // FUN_1002f390 to the target position.
+    float altitude{};             // Object +0x54 - mover +0xcc
+    float ground{};               // Object +0x74
+    std::optional<float> target_altitude; // Target height reference, if any.
+    std::optional<math::Vec3> reticle;    // FUN_10022f00 aim point.
+    // Views: main camera position/yaw/roll, object +0x50.., +0x60, torso +0x6c.
+    math::Vec3 camera_position{};
+    float camera_yaw{}, camera_roll{};
+    math::Vec3 position{};
+    float object_heading{};
+    bool target_has_model{true};          // FUN_1001daf0 / object +0x6c.
+    // Radar: aim-node origin, torso twist (+0x0c) and the filtered contacts.
+    math::Vec3 radar_origin{};
+    std::vector<NativeHudRadarContact> radar_contacts;
+    std::vector<NativeHudRadarNav> radar_navs;
+    bool target_sensor_visible{true};     // Mech +0x14 & 0x1400 and not 0x800.
+    bool target_nav_designated{};
+    // Selected weapon (FUN_100229d0).
+    std::int32_t selected_kind{};   // Catalog +0x00
+    bool selected_guided{};         // Catalog +0x18
+    std::int32_t selected_min_range{}; // Catalog +0x3c
+    std::int32_t selected_max_range{}; // Catalog +0x40
+};
+
+// FUN_1001bfe0 3D views drawn into an instrument pane: the camera record
+// {x, y, z, yaw, pitch, roll} with camera +0x18 (normalized focal) set to 2.0.
+struct NativeHudView {
+    enum class Kind { Rear, Down, Target, Radar } kind{Kind::Rear};
+    math::Vec3 eye{};
+    float yaw{}, pitch{}, roll{};
+    float focal{2.0f};
+    std::uint32_t target{};      // Kind::Target: the +0xdc code rendered alone (FUN_10029eb0).
+    bool lit{};                  // DAT_1018251c (target view mode 1).
+    float range{};               // Kind::Radar: FUN_10001000 orthographic width in world units.
+};
+
+// Drawing services. Shape IDs are absolute SHP resource IDs; text color replaces
+// glyph index 14 (0x1017953c). Coordinates are window pixels.
+class NativeHudCanvas {
+public:
+    virtual ~NativeHudCanvas() = default;
+    // FUN_1005f8f1 at (x + xmin, y + ymin), clipped to `clip`; color index 6 may be remapped.
+    virtual void shape(std::int32_t id, std::int32_t x, std::int32_t y, const NativeHudRect& clip,
+        std::int32_t recolor6 = -1) = 0;
+    // FUN_100614f9
+    virtual void text(std::int32_t x, std::int32_t y, std::string_view text, std::uint8_t color,
+        const NativeHudRect& clip) = 0;
+    // FUN_1005ee13
+    virtual void line(std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1,
+        std::uint8_t color, const NativeHudRect& clip) = 0;
+    [[nodiscard]] virtual std::int32_t font_height() const = 0;           // FUN_1005d834
+    [[nodiscard]] virtual std::int32_t char_width(char c) const = 0;     // FUN_1005d847
+    // FUN_1005e2dc (width, height) and FUN_1005e2b9 origin low word; nullopt when absent.
+    [[nodiscard]] virtual std::optional<std::array<std::int32_t, 2>> shape_size(std::int32_t id) const = 0;
+    [[nodiscard]] virtual std::int32_t shape_origin_y(std::int32_t id) const = 0;
+    // FUN_1002ea50 into the full-window pane 0x10178ad0.
+    [[nodiscard]] virtual NativeHudProjection project(const math::Vec3& world) const = 0;
+    [[nodiscard]] virtual float focal_length() const = 0;                // Camera +0x8c
+    [[nodiscard]] virtual std::int32_t viewport_width() const = 0;       // Camera +0x7c
+    [[nodiscard]] virtual float vertical_scale() const { return 1.0f; }  // Camera +0x44
+    // FUN_1005ff51: fill the pane with a color.
+    virtual void fill(const NativeHudRect& pane, std::uint8_t color) = 0;
+    // FUN_1001bfe0; returns false when the view cannot be rendered.
+    virtual bool view(const NativeHudView&, const NativeHudRect&) { return false; }
+};
+
+// Paperdoll resources: HUD file integer 0 (DAT_101125a0) and its 15 zone rectangles.
+struct NativeHudPaperdoll {
+    std::int32_t shape_id{-1};     // Base SHP ID; the drawn shape adds DAT_101791e8.
+    std::array<CockpitRect, 15> zones{};
+};
+
+// FUN_1001e610 for one frame: the power state selects the callback set, then
+// FUN_10022500 draws the forward HUD. Gauge filters and labels advance in `state`.
+// `panels` is config byte +9, which enables the radar (FUN_10003070 / FUN_100032b0).
+void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
+    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels = false);
+// FUN_100032b0 for the current radar layout.
+void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
+    NativeHudCanvas& canvas);
+
+// FUN_1001cc90: a horizontal bar of `rows` rows; rows are shaded color-1, color,
+// color-1, color-2 by quarter. FUN_1001cb40 is the vertical form, drawn upward from y.
+void native_hud_bar(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int32_t x, std::int32_t y,
+    std::int32_t length, std::int32_t rows, std::int32_t color);
+void native_hud_column(NativeHudCanvas& canvas, const NativeHudRect& pane, std::int32_t x, std::int32_t y,
+    std::int32_t columns, std::int32_t height, std::int32_t color);
+
+// FUN_100075a0 adapter: the window-edge point on the ray from the window center.
+[[nodiscard]] std::array<std::int32_t, 2> native_hud_edge_point(std::int32_t x, std::int32_t y,
+    std::int32_t width, std::int32_t height) noexcept;
+
+} // namespace mech2

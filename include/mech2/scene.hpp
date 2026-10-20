@@ -245,6 +245,11 @@ void apply_animation_pose(Scene& scene,const Animation& anim,float frame_cursor,
 
 // Evaluates the 6-frame closed forward walk loop (frames 3..8 after wind-up 0..2)
 // for continuous normalized phase in [0, 1), plus optional torso yaw/pitch.
+// FUN_1000e5b0 posing: every TSK:3 task moves its own object incrementally, so a
+// binding's object is its base pose plus that track's applied delta (FUN_1000fef0
+// translation for track types 0..2, FUN_10010020 rotation for 3..5).
+void apply_track_deltas_pose(Scene& scene, const Animation& anim, std::span<const float> track_deltas,
+                             float torso_yaw_deg = 0.0f, float torso_pitch_deg = 0.0f);
 void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0_to_1,
                            float torso_yaw_deg=0.0f,float torso_pitch_deg=0.0f);
 

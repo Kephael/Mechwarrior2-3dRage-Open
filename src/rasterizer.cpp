@@ -486,6 +486,10 @@ void SoftwareFramebuffer::clear(std::uint8_t r, std::uint8_t g, std::uint8_t b) 
     }
 }
 
+void SoftwareFramebuffer::clear_depth() noexcept {
+    std::fill(zbuffer_.begin(), zbuffer_.end(), std::numeric_limits<float>::infinity());
+}
+
 void SoftwareFramebuffer::set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
     if (x < 0 || x >= width_ || y < 0 || y >= height_) return;
     const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +

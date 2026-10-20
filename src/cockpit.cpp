@@ -23,65 +23,6 @@ const Entry* find(const Project& p, std::string_view cat, std::string_view file)
     return nullptr;
 }
 
-// XYC and CPIT coordinates describe the original 320x200 logical screen. Keep
-// the composition in those coordinates so fonts, sprites and instrument boxes
-// stay aligned when the host window changes size.
-struct Overlay {
-    std::vector<std::uint8_t> rgb=std::vector<std::uint8_t>(320u*200u*3u,0);
-    std::vector<bool> mask=std::vector<bool>(320u*200u,false);
-    void pixel(int x,int y,RgbColor c) {
-        if(x<0||x>=320||y<0||y>=200)return;
-        const auto i=static_cast<std::size_t>(y*320+x);
-        rgb[i*3]=c.r;rgb[i*3+1]=c.g;rgb[i*3+2]=c.b;mask[i]=true;
-    }
-    void line(int x0,int y0,int x1,int y1,RgbColor c) {
-        const int dx=std::abs(x1-x0),dy=-std::abs(y1-y0);
-        const int sx=x0<x1?1:-1,sy=y0<y1?1:-1;
-        int err=dx+dy;
-        for(;;){pixel(x0,y0,c);if(x0==x1&&y0==y1)break;
-            const int twice=2*err;if(twice>=dy){err+=dy;x0+=sx;}if(twice<=dx){err+=dx;y0+=sy;}}
-    }
-    void rect(int x,int y,int w,int h,RgbColor c) {
-        for(int yy=std::max(0,y);yy<std::min(200,y+h);++yy)
-            for(int xx=std::max(0,x);xx<std::min(320,x+w);++xx)pixel(xx,yy,c);
-    }
-    void text(const VfxFont* font,int x,int y,std::string_view s,RgbColor c,int max_width=320) {
-        if(!font)return;
-        int cursor=x;
-        for(const unsigned char ch:s){
-            if(ch>=font->glyphs.size())continue;
-            const auto& g=font->glyphs[ch];
-            if(cursor+static_cast<int>(g.width)>x+max_width)break;
-            for(std::uint32_t yy=0;yy<g.height;++yy)for(std::uint32_t xx=0;xx<g.width;++xx){
-                const auto i=static_cast<std::size_t>(yy)*g.width+xx;
-                if(i<g.pixels.size()&&g.pixels[i]!=font->font_background)
-                    pixel(cursor+static_cast<int>(xx),y+static_cast<int>(yy),c);
-            }
-            cursor+=static_cast<int>(g.width)+1;
-        }
-    }
-    void composite(SoftwareFramebuffer& fb) const noexcept {
-        for(int y=0;y<fb.height();++y)for(int x=0;x<fb.width();++x){
-            const auto i=static_cast<std::size_t>((y*200/fb.height())*320+x*320/fb.width());
-            if(mask[i])fb.set_pixel(x,y,rgb[i*3],rgb[i*3+1],rgb[i*3+2]);
-        }
-    }
-};
-void blit_xyc(SoftwareFramebuffer& fb,const XycTable& image,const Palette& palette) noexcept {
-    if(image.width<=0||image.height<=0||image.pixels.empty())return;
-    for(int y=0;y<fb.height();++y){
-        const int sy=y*200/fb.height()-image.y;
-        if(sy<0||sy>=image.height)continue;
-        for(int x=0;x<fb.width();++x){
-            const int sx=x*320/fb.width()-image.x;
-            if(sx<0||sx>=image.width)continue;
-            const auto i=static_cast<std::size_t>(sy)*image.width+sx;
-            if(i>=image.pixels.size()||image.pixels[i]==0)continue;
-            const auto c=palette.colors[image.pixels[i]];
-            fb.set_pixel(x,y,c.r,c.g,c.b);
-        }
-    }
-}
 }
 
 CockpitCamera::CockpitCamera() noexcept { update({},0,0,0); }
@@ -165,10 +106,54 @@ CockpitResources load_cockpit_resources(const Project& project,const std::string
         }
     }
     std::sort(out.mfd_frames.begin(),out.mfd_frames.end(),[](const auto& a,const auto& b){return a.name<b.name;});
+    for(const auto& entry:project.entries()){
+        if(entry.category=="SHP")out.hud_shapes.emplace(static_cast<std::int32_t>(entry.id),parse_vfx_shape_table(project.data(entry),entry.filename));
+        else if(entry.category=="FONT"&&entry.id>=1&&entry.id<=3)out.hud_fonts[entry.id-1u]=parse_vfx_font(project.data(entry),entry.filename);
+    }
+    if(out.has_damage_diagram){
+        out.paperdoll.shape_id=out.damage_diagram.scale[0];
+        out.paperdoll.zones=out.damage_diagram.zones;
+    }
     return out;
 }
 
-void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,const PlanetEnvironment& planet,const SceneMaterialContext& materials) noexcept {
+NativeSkyGround parse_skygnd_par(std::string_view text,std::string_view mission) {
+    NativeSkyGround out;
+    std::string key(mission.substr(0,std::min<std::size_t>(4,mission.size())));
+    std::size_t pos=0;
+    while(pos<text.size()){
+        const auto eol=text.find('\n',pos);
+        const std::string line(text.substr(pos,eol==std::string_view::npos?std::string_view::npos:eol-pos));
+        pos=eol==std::string_view::npos?text.size():eol+1;
+        char name[5]{};float sky=0,ground=0,rate=0;
+        // "mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f", then a 4-byte strncmp.
+        if(std::sscanf(line.c_str()," mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f",name,&sky,&ground,&rate)!=4)continue;
+        if(key.size()<4||std::string_view(name,4)!=key)continue;
+        out.tile_sky=sky;out.tile_ground=ground;
+        out.skirt_v=sky*0.2f;out.scroll=sky*rate;
+        out.u0=0.0f;out.u1=sky;
+        return out;
+    }
+    return out;
+}
+
+namespace {
+// FUN_1002c630/FUN_1002c740: world quads in normalized repeating UVs on bindings 0x108/0x18c.
+void sky_quad(SoftwareFramebuffer& fb,const CockpitCamera& camera,const SceneMaterialContext& materials,
+              std::uint16_t attr,const std::array<math::Vec3,4>& p,const std::array<std::array<float,2>,4>& uv) {
+    const auto* image=materials.resolve_binding_image(256+(attr&0xff));
+    if(!image||image->width<=0||image->height<=0)return;
+    std::array<RasterVertex3D,4> v{};
+    for(std::size_t i=0;i<4;++i){
+        const auto c=camera.world_to_camera(p[i]);
+        v[i]={c.x,c.y*camera.vertical_scale(),c.z,uv[i][0]*static_cast<float>(image->width),
+              uv[i][1]*static_cast<float>(image->height),1.0f};
+    }
+    fb.rasterize_polygon(attr,v,camera.focal_length(static_cast<float>(fb.width())),materials,false,camera.near_clip());
+}
+} // namespace
+
+void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,const PlanetEnvironment& planet,const SceneMaterialContext& materials,NativeSkyGround* sky_ground) {
     // 10027930 selects texture bindings 0x18c/0x108 and feeds their RGB555
     // averages to sky/ground clear. Palette fallback is for minimal fixtures.
     const auto sky=materials.resolve_binding_image(396)?materials.resolve_mode15_color(396):
@@ -179,6 +164,32 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
     const float horizon=camera.horizon_screen_y(static_cast<float>(fb.height()));
     const int split=static_cast<int>(std::clamp(horizon,0.0f,static_cast<float>(fb.height())));
     for(int y=split;y<fb.height();++y)for(int x=0;x<fb.width();++x)fb.set_pixel(x,y,ground.r,ground.g,ground.b);
+    if(!sky_ground)return;
+    auto& g=*sky_ground;
+    constexpr std::uint16_t mode=0x5000; // perspective textured, unlit
+    if(g.textured_ground){ // FUN_10027860: +-16000000 at y 0, binding 0x108
+        constexpr float e=16000000.0f;
+        const float t=g.tile_ground;
+        sky_quad(fb,camera,materials,mode|0x08,{{{-e,0,-e},{e,0,-e},{e,0,e},{-e,0,e}}},{{{0,0},{t,0},{t,t},{0,t}}});
+    }
+    if(g.textured_sky){
+        // FUN_10027560: four skirts from the sky edge (y 2200000) to +-76800000 at y -400000.
+        constexpr float a=64000000.0f,b=76800000.0f,top=2200000.0f,low=-400000.0f;
+        const std::array<std::array<math::Vec3,4>,4> skirts{{
+            {{{-a,top,-a},{a,top,-a},{b,low,-b},{-b,low,-b}}},
+            {{{-a,top,a},{a,top,a},{b,low,b},{-b,low,b}}},
+            {{{-a,top,-a},{-a,top,a},{-b,low,b},{-b,low,-b}}},
+            {{{a,top,-a},{a,top,a},{b,low,b},{b,low,-b}}}}};
+        const float u=g.tile_sky,v=g.skirt_v;
+        for(const auto& q:skirts)sky_quad(fb,camera,materials,mode|0x8c,q,{{{0,0},{u,0},{u,v},{0,v}}});
+        // FUN_10027760: +-64000000 at y 2000000, scrolled every frame by tile_sky * anim_rate.
+        g.advance();
+        constexpr float s=64000000.0f,y=2000000.0f;
+        sky_quad(fb,camera,materials,mode|0x8c,{{{-s,y,-s},{s,y,-s},{s,y,s},{-s,y,s}}},
+                 {{{g.u0,g.u0},{g.u1,g.u0},{g.u1,g.u1},{g.u0,g.u1}}});
+    }
+    // The backdrop is not depth-tested against the world.
+    fb.clear_depth();
 }
 
 void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Scene& scene,const SceneMaterialContext& materials,const SunLight& sun,const PlanetEnvironment&,const CockpitRenderOptions& options) {
@@ -202,6 +213,17 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
             if(ancestor->hidden){ignored=true;break;}
         }
         if(ignored)continue;
+        if(options.only_scene_root>=0){
+            bool inside=false;
+            const SceneObject* node=&object;
+            for(std::size_t n=0;n<=scene.objects.size()&&node;++n){
+                if(node->id==options.only_scene_root){inside=true;break;}
+                const auto parent=object_by_id.find(node->parent_id);
+                if(parent==object_by_id.end()||parent->second==node)break;
+                node=parent->second;
+            }
+            if(!inside)continue;
+        }
         for(const auto& mesh:object.meshes){
             if(mesh.vertices.empty())continue;
             // Transform each vertex once. Reuse the projected vertices across all
@@ -271,79 +293,188 @@ void render_combat_projectiles_and_effects(SoftwareFramebuffer& fb,const Cockpit
     }
 }
 void render_cockpit_canopy_frame(SoftwareFramebuffer& fb,const CockpitResources& res,const SceneMaterialContext& materials,CockpitViewMode mode) noexcept {
-    if(mode!=CockpitViewMode::Cockpit)return;
-    if(res.topline_xyc)blit_xyc(fb,*res.topline_xyc,materials.palette);
-    if(res.botmline_xyc)blit_xyc(fb,*res.botmline_xyc,materials.palette);
-    // EGO/MON runtime selection remains unrecovered; do not invent canopy struts.
+    // MW2.DLL never addresses the XYC category (0x1018d9b8 has no code references):
+    // the ATI mission runtime composites no EGO/TOPLINE/BOTMLINE/MON artwork.
+    (void)fb;(void)res;(void)materials;(void)mode;
 }
-void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera&,const CockpitResources& resources,const Simulation& sim,const CockpitRenderOptions& options,const Palette* palette) {
-    if(!options.enable_hud)return;
-    const auto* font=resources.font?&*resources.font:nullptr;
-    const auto hud=sim.build_hud_state(font,resources.has_layout?&resources.layout:nullptr,resources.has_damage_diagram?&resources.damage_diagram:nullptr);
-    Overlay out;
-    const RgbColor green{0,235,64},amber{245,195,25}; // modern readout colors; not an RGB parity claim
-    const auto& layout=resources.layout;
-    const int cx=layout.crosshair_x?layout.crosshair_x:160,cy=layout.crosshair_y?layout.crosshair_y:100;
-    out.line(cx-8,cy,cx-3,cy,green);out.line(cx+3,cy,cx+8,cy,green);
-    out.line(cx,cy-8,cx,cy-3,green);out.line(cx,cy+3,cx,cy+8,green);
-    if(resources.has_layout){
-        char buffer[96];
-        const auto gauge=layout.instruments[13];
-        std::snprintf(buffer,sizeof(buffer),"%3.0f KPH",static_cast<double>(hud.speed_kph));
-        out.text(font,gauge.x,gauge.y,buffer,green,gauge.width);
-        std::snprintf(buffer,sizeof(buffer),"HEAT %3.0f",static_cast<double>(hud.heat));
-        out.text(font,gauge.x,gauge.y+9,buffer,amber,gauge.width);
-        std::snprintf(buffer,sizeof(buffer),"JJ %3.0f",static_cast<double>(hud.jump_jet_fuel_pct));
-        out.text(font,gauge.x,gauge.y+18,buffer,green,gauge.width);
-        const auto banner=layout.instruments[14];
-        out.text(font,banner.x,banner.y,hud.mission_status,green,banner.width);
-        for(std::size_t i=0;i<std::min<std::size_t>(10,hud.weapons.size());++i){
-            const auto r=layout.instruments[3+i];
-            out.text(font,r.x,r.y,hud.weapons[i].name,hud.weapons[i].ready?green:amber,r.width);
-        }
-        // 1001b5c0 centers the selected chassis SHP inside CPIT instrument 0.
-        // Rectangles are raw SHP pixels; do not interpret them as percentages.
-        if(resources.has_damage_diagram&&resources.paperdoll_shapes&&!resources.paperdoll_shapes->shapes.empty()){
-            constexpr std::array<std::size_t,15> zone_map{0,2,2,1,1,3,3,4,4,5,5,6,6,7,7};
-            const auto r=layout.instruments[0];
-            const auto& shape=resources.paperdoll_shapes->shapes.front();
-            const int left=r.x+(r.width-shape.width)/2,top=r.y+(r.height-shape.height)/2;
-            for(int y=0;y<shape.height;++y)for(int x=0;x<shape.width;++x){
-                const auto p=static_cast<std::size_t>(y)*shape.width+x;
-                if(p>=shape.opaque_mask.size()||!shape.opaque_mask[p])continue;
-                std::uint8_t selector=6;
-                for(std::size_t i=0;i<resources.damage_diagram.zones.size();++i){
-                    const auto z=resources.damage_diagram.zones[i];
-                    if(x>=z.x&&x<z.x+z.width&&y>=z.y&&y<z.y+z.height)
-                        selector=native_paperdoll_palette(sim.damage_state().zones[zone_map[i]]);
-                }
-                const auto color=palette?palette->colors[selector]:RgbColor{selector,selector,selector};
-                out.pixel(left+x,top+y,color);
-            }
-        }
-        const auto radar=layout.instruments[1];
-        if(radar.width>0&&radar.height>0&&options.radar_range>0){
-            const float yaw=sim.state().heading_deg*pi/180;
-            const int x=radar.x+radar.width/2,y=radar.y+radar.height/2;
-            out.line(x-2,y,x+2,y,green);out.line(x,y-2,x,y+2,green);
-            for(const auto& unit:sim.ai_manager().units()){
-                if(!unit.is_alive())continue;
-                const float dx=unit.position.x-sim.state().pos_x,dz=unit.position.z-sim.state().pos_z;
-                if(dx*dx+dz*dz>options.radar_range*options.radar_range)continue;
-                const float rx=std::cos(yaw)*dx-std::sin(yaw)*dz,rz=std::sin(yaw)*dx+std::cos(yaw)*dz;
-                const int sx=x+static_cast<int>(rx/options.radar_range*radar.width*.5f),sy=y-static_cast<int>(rz/options.radar_range*radar.height*.5f);
-                out.rect(sx-1,sy-1,3,3,amber);
-            }
+namespace {
+class FramebufferHudCanvas final : public NativeHudCanvas {
+public:
+    FramebufferHudCanvas(SoftwareFramebuffer& fb,const CockpitResources& res,const Palette& palette,
+                         const CockpitCamera& camera,int resolution,const Simulation& sim,const Scene* world,
+                         const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet,
+                         std::int32_t player_root)
+        :fb_(fb),res_(res),palette_(palette),camera_(camera),sim_(sim),world_(world),materials_(materials),
+         sun_(sun),planet_(planet),player_root_(player_root) {
+        const auto index=static_cast<std::size_t>(std::clamp(resolution,0,2));
+        font_=res.hud_fonts[index]?&*res.hud_fonts[index]:res.hud_fonts[0]?&*res.hud_fonts[0]:res.font?&*res.font:nullptr;
+        camera_.set_viewport(fb.width(),fb.height());
+    }
+    void shape(std::int32_t id,std::int32_t x,std::int32_t y,const NativeHudRect& clip,std::int32_t recolor6) override {
+        const auto* s=find(id);
+        if(!s)return;
+        const int ox=x+s->xmin,oy=y+s->ymin;
+        for(int row=0;row<s->height;++row)for(int col=0;col<s->width;++col){
+            const auto i=static_cast<std::size_t>(row)*static_cast<std::size_t>(s->width)+static_cast<std::size_t>(col);
+            if(i>=s->opaque_mask.size()||!s->opaque_mask[i])continue;
+            auto index=s->pixels[i];
+            if(recolor6>=0&&index==6)index=static_cast<std::uint8_t>(recolor6);
+            put(ox+col,oy+row,index,clip);
         }
     }
-    out.composite(fb);
+    void text(std::int32_t x,std::int32_t y,std::string_view text,std::uint8_t color,const NativeHudRect& clip) override {
+        if(!font_)return;
+        for(const unsigned char ch:text){
+            if(ch>=font_->glyphs.size())continue;
+            const auto& g=font_->glyphs[ch];
+            for(std::uint32_t gy=0;gy<g.height;++gy)for(std::uint32_t gx=0;gx<g.width;++gx){
+                const auto i=static_cast<std::size_t>(gy)*g.width+gx;
+                if(i>=g.pixels.size()||g.pixels[i]==static_cast<std::uint8_t>(font_->font_background&0xffu))continue;
+                // 0x10179520 maps glyph index 14 to the text color (0x1017953c).
+                put(x+static_cast<int>(gx),y+static_cast<int>(gy),g.pixels[i]==14?color:g.pixels[i],clip);
+            }
+            x+=static_cast<std::int32_t>(g.width);
+        }
+    }
+    void line(std::int32_t x0,std::int32_t y0,std::int32_t x1,std::int32_t y1,std::uint8_t color,const NativeHudRect& clip) override {
+        const int dx=std::abs(x1-x0),dy=-std::abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;
+        int err=dx+dy;
+        for(int guard=0;guard<100000;++guard){
+            put(x0,y0,color,clip);
+            if(x0==x1&&y0==y1)break;
+            const int twice=2*err;
+            if(twice>=dy){err+=dy;x0+=sx;}
+            if(twice<=dx){err+=dx;y0+=sy;}
+        }
+    }
+    std::int32_t font_height() const override { return font_?static_cast<std::int32_t>(font_->point_height):7; }
+    std::int32_t char_width(char c) const override {
+        const auto ch=static_cast<unsigned char>(c);
+        return font_&&ch<font_->glyphs.size()?static_cast<std::int32_t>(font_->glyphs[ch].width):6;
+    }
+    std::optional<std::array<std::int32_t,2>> shape_size(std::int32_t id) const override {
+        const auto* s=find(id);
+        if(!s)return std::nullopt;
+        return std::array<std::int32_t,2>{s->width,s->height};
+    }
+    std::int32_t shape_origin_y(std::int32_t id) const override {
+        const auto* s=find(id);
+        return s?static_cast<std::int32_t>(s->origin&0xffffu):0;
+    }
+    NativeHudProjection project(const math::Vec3& world) const override {
+        // FUN_1002ea50: points behind the near plane project with |depth| and are not visible.
+        const auto p=camera_.world_to_camera(world);
+        const float w=static_cast<float>(fb_.width()),h=static_cast<float>(fb_.height());
+        const float f=camera_.focal_length(w);
+        const bool front=p.z>camera_.near_clip();
+        const float z=std::max(std::abs(p.z),1.0e-7f);
+        NativeHudProjection out{std::floor(w*.5f)+f*p.x/z,std::floor(h*.5f)-f*camera_.vertical_scale()*p.y/z,p.z,false};
+        out.visible=front&&out.x>=0&&out.x<w&&out.y>=0&&out.y<h;
+        return out;
+    }
+    float focal_length() const override { return camera_.focal_length(static_cast<float>(fb_.width())); }
+    std::int32_t viewport_width() const override { return fb_.width(); }
+    float vertical_scale() const override { return camera_.vertical_scale(); }
+    void fill(const NativeHudRect& pane,std::uint8_t color) override {
+        for(int y=pane.y0;y<=pane.y1;++y)for(int x=pane.x0;x<=pane.x1;++x)put(x,y,color,pane);
+    }
+    bool view(const NativeHudView& v,const NativeHudRect& pane) override {
+        if(!world_||!materials_||!sun_||!planet_)return false;
+        const int w=pane.width(),h=pane.height();
+        if(w<2||h<2)return false;
+        CockpitRenderOptions options;
+        if(v.kind==NativeHudView::Kind::Radar){
+            // FUN_10001000 is orthographic; approximate it with a distant narrow
+            // camera (normalized focal 16) whose ground footprint spans `range`.
+            const float height=8.0f*v.range;
+            SoftwareFramebuffer sub(w,h);
+            CockpitCamera camera;
+            camera.update({v.eye.x,v.eye.y+height,v.eye.z},v.yaw,0.0f,90.0f,0.0f);
+            camera.set_viewport(w,h);
+            camera.set_clip_planes(height*0.5f,height*2.0f);
+            camera.set_projection_scale(16.0f*static_cast<float>(w)/(2.0f*std::floor(w*.5f)),camera_.vertical_scale());
+            // FUN_10001180(0) skips the FUN_10027930 clear: only drawn polygons replace the frame.
+            sub.clear(0,0,0);
+            options.ignored_scene_root=player_root_;
+            render_world_scene_geometry(sub,camera,*world_,*materials_,*sun_,*planet_,options);
+            blit(sub,pane,true);
+            return true;
+        }
+        if(v.kind==NativeHudView::Kind::Target){
+            const auto index=static_cast<std::int32_t>(v.target&0xffu);
+            for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
+                if(sim_.npc_mover_id(u)==index&&(v.target&0xf00u)==0x200u)options.only_scene_root=sim_.ai_manager().units()[u].scene_root_id;
+            if(options.only_scene_root<0)return false;
+        } else {
+            options.ignored_scene_root=player_root_;
+        }
+        SoftwareFramebuffer sub(w,h);
+        CockpitCamera camera;
+        camera.update(v.eye,v.yaw,0.0f,v.pitch,0.0f);
+        camera.set_viewport(w,h);
+        camera.set_projection_scale(v.focal,camera.vertical_scale());
+        if(v.kind==NativeHudView::Kind::Target){
+            const auto c=palette_.colors[0];
+            sub.clear(c.r,c.g,c.b);
+            options.enable_lighting=v.lit;
+        } else {
+            render_sky_and_horizon(sub,camera,*planet_,*materials_);
+        }
+        render_world_scene_geometry(sub,camera,*world_,*materials_,*sun_,*planet_,options);
+        blit(sub,pane);
+        return true;
+    }
+private:
+    void blit(const SoftwareFramebuffer& sub,const NativeHudRect& pane,bool drawn_only=false) {
+        for(int y=0;y<sub.height();++y)for(int x=0;x<sub.width();++x){
+            if(drawn_only&&!std::isfinite(sub.zbuffer()[static_cast<std::size_t>(y)*static_cast<std::size_t>(sub.width())+static_cast<std::size_t>(x)]))continue;
+            const auto c=sub.get_pixel(x,y);
+            if(pane.x0+x>=0&&pane.x0+x<fb_.width()&&pane.y0+y>=0&&pane.y0+y<fb_.height())fb_.set_pixel(pane.x0+x,pane.y0+y,c.r,c.g,c.b);
+        }
+    }
+    const VfxShape* find(std::int32_t id) const {
+        const auto it=res_.hud_shapes.find(id);
+        if(it==res_.hud_shapes.end()||it->second.shapes.empty())return nullptr;
+        return &it->second.shapes.front();
+    }
+    void put(int x,int y,std::uint8_t index,const NativeHudRect& clip) {
+        if(x<clip.x0||x>clip.x1||y<clip.y0||y>clip.y1||x<0||y<0||x>=fb_.width()||y>=fb_.height())return;
+        const auto c=palette_.colors[index];
+        fb_.set_pixel(x,y,c.r,c.g,c.b);
+    }
+    SoftwareFramebuffer& fb_;
+    const CockpitResources& res_;
+    const Palette& palette_;
+    CockpitCamera camera_;
+    const Simulation& sim_;
+    const Scene* world_;
+    const SceneMaterialContext* materials_;
+    const SunLight* sun_;
+    const PlanetEnvironment* planet_;
+    std::int32_t player_root_;
+    const VfxFont* font_{};
+};
+} // namespace
+
+void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const CockpitRenderOptions& options,const Palette* palette,const Scene* world,const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet) {
+    if(!options.enable_hud)return;
+    Palette fallback;
+    for(std::size_t i=0;i<fallback.colors.size();++i){
+        const auto v=static_cast<std::uint8_t>(i);
+        fallback.colors[i]={v,v,v};
+    }
+    const auto layout=native_hud_layout(resources.has_layout?&resources.layout:nullptr,fb.width(),fb.height(),options.hud_panels);
+    NativeHudState local=sim.native_hud();
+    auto& state=options.hud_state?*options.hud_state:local;
+    FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,options.ignored_scene_root);
+    draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels);
 }
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment& climate,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());
-    render_sky_and_horizon(fb,view,planet,materials);
+    render_sky_and_horizon(fb,view,planet,materials,options.sky);
     if(world)render_world_scene_geometry(fb,view,*world,materials,sun,planet,options);
     render_combat_projectiles_and_effects(fb,view,sim,climate);
     if(options.enable_cockpit_frame)render_cockpit_canopy_frame(fb,resources,materials,options.view_mode);
-    render_cockpit_hud_and_mfds(fb,view,resources,sim,options,&materials.palette);
+    render_cockpit_hud_and_mfds(fb,view,resources,sim,options,&materials.palette,world,&materials,&sun,&planet);
 }
 } // namespace mech2

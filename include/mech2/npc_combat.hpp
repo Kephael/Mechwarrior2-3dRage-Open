@@ -138,4 +138,20 @@ NativePlayerTriggerResult native_player_weapon_controls(std::span<NativeNpcWeapo
 [[nodiscard]] NativeCycleTriggers native_cycle_triggers(NativeWeaponControls controls,
     const NativePlayerWeaponState& state, std::size_t slot) noexcept;
 
+// FUN_1001df90 (cockpit setup, player only): the weapon display assigns records to
+// instruments 3..7 (locations 5/3/7 first), 8..12 (4/1/6) and alternates 2/0, then
+// rewrites the records so instruments 3..7 hold slots 0,2,..,8 and 8..12 hold 1,3,..,9.
+// `records` gives each original record's +0x28 location and whether it is empty after
+// load (catalog 0 with no ammunition, or beyond the MEK weapon count).
+struct NativeWeaponRecordInfo {
+    std::int32_t location{};
+    bool empty{};
+};
+struct NativeWeaponDisplayOrder {
+    std::array<std::int32_t, 10> slot_record{};   // New slot -> original record, -1 empty.
+    std::array<std::int32_t, 26> instrument_record{}; // Instrument +0x0c before rewrite.
+};
+[[nodiscard]] NativeWeaponDisplayOrder native_weapon_display_order(
+    std::span<const NativeWeaponRecordInfo> records) noexcept;
+
 } // namespace mech2

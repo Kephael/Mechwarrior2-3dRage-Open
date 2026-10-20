@@ -17,6 +17,7 @@
 #include "mech2/native_damage.hpp"
 #include "mech2/npc_combat.hpp"
 #include "mech2/native_ai.hpp"
+#include "mech2/native_hud.hpp"
 #include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
@@ -109,9 +110,22 @@ public:
     // the native FUN_10040ff0 trigger controller on the control bytes.
     void fire_weapons(int group = 0);
     [[nodiscard]] const NativePlayerWeaponState& player_weapon_state() const noexcept { return player_weapons_; }
+    // Hardpoint (MEK order) held by a native weapon slot, or -1 for an empty slot.
+    [[nodiscard]] std::int32_t player_slot_hardpoint(std::size_t slot) const noexcept {
+        return slot < player_slot_hardpoint_.size() ? player_slot_hardpoint_[slot] : -1;
+    }
     [[nodiscard]] std::int32_t player_weapon_group(std::size_t slot) const noexcept {
         return slot < player_weapon_groups_.size() ? player_weapon_groups_[slot] : -1;
     }
+
+    // Native cockpit display state (FUN_1001e3c0 instruments, MFD modes, gauge filters)
+    // and this frame's instrument inputs in native units.
+    NativeHudState& native_hud() noexcept { return native_hud_; }
+    const NativeHudState& native_hud() const noexcept { return native_hud_; }
+    [[nodiscard]] NativeHudInput native_hud_input() const;
+    // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
+    [[nodiscard]] std::uint32_t simulation_ticks() const noexcept { return simulation_ticks_; }
+    [[nodiscard]] std::int32_t last_elapsed_ticks() const noexcept { return last_elapsed_ticks_; }
 
     // Builds a 2D HUD overlay state snapshot from current simulation telemetry
     HudOverlayState build_hud_state(
@@ -189,12 +203,23 @@ private:
     // Mover +0xac (FUN_10019460 starts at slot 0; slots follow MEK order), the
     // +0x10c bit 0 trigger latch and DAT_1018e960 group-fire mode.
     NativePlayerWeaponState player_weapons_;
-    std::vector<std::int32_t> player_weapon_groups_; // Weapon record +0x0c, initially 0.
+    std::vector<std::int32_t> player_weapon_groups_; // Weapon record +0x0c by native slot, initially 0.
+    // FUN_1001df90 rewrites the player's records into display order: native slot -> hardpoint.
+    std::array<std::int32_t, 10> player_slot_hardpoint_{};
+    std::int32_t player_slot_of(std::size_t hardpoint) const noexcept;
     NativeWeaponControls player_weapon_controls_;   // This update's trigger bytes.
     void trigger_native_weapons(const AnalogControlState& controls);
     std::vector<CommandId> pending_target_commands_; // Target bytes for FUN_1001a530.
     // FUN_10042060 aim state: object +0x98/+0xa8 per mover and the player's DAT_1018e95c pick.
     NativeConvergence player_convergence_;
+    NativeHudState native_hud_;
+    float hud_frame_heat_{};      // Player +0x94 of the latest update (including shot heat).
+    float hud_cooling_{};         // Player +0x9c of the latest update.
+    float frame_shot_heat_{};     // FUN_10040ff0 catalog +0x34 heat added this update.
+    bool hud_reverse_{};          // Control +0x2f.
+    std::optional<math::Vec3> hud_aim_origin_; // FUN_100421a0 origin of the latest update.
+    float hud_throttle_{};        // Control +0x08 magnitude, 1.0 full (native 1/64).
+    std::array<std::array<float, 2>, 8> hud_zone_initial_{}; // DAT_10071388 (FUN_1001b5c0).
     std::vector<NativeConvergence> npc_convergence_;
     std::uint16_t reticle_pick_{};
     // BTHG pool by catalog +0x00 kind: slot counts and first-model radii (FUN_10028d20).

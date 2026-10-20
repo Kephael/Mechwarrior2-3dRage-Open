@@ -56,24 +56,31 @@ mission observations](docs/ai-mission-observations.md) and
   evasion, rating, designation, lance radio and order/mission messages.
 
 Carried forward, not M5 reconstruction gaps:
-- Milestone 6: per-joint gait clocks for muzzle/aim joints (posed at gait phase 0), the
-  target MFD (`FUN_10021110`) with designation/identification messages, HUD text slots.
+- Milestone 6: per-joint gait clocks for the player's muzzle/aim joints — done; NPC
+  gait runtimes (and NPC skeletal animation in `mech2 play`) remain unbound.
 - Milestone 7: voice/sound asset mapping and playback for messages and effects.
 - Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
   A 920-case controlled replay of selected original routines exists, but it is not a
   combat capture.
 
-### 6. Cockpit and rendering integration — in progress
+### 6. Cockpit and rendering integration — native cockpit pass done; listed gaps and original comparison remain
 - [x] First-person world view from the selected chassis `EYEO`, actual GPS spawn,
   original world/NPC geometry, original-unit positions and recursive mission materials.
 - [x] Native Euler sign/order, viewport focal/aspect/near plane, face culling,
   polygon lighting, texture-derived sky/ground colors and actual chassis paperdoll.
 - [x] CPIT/XYC placement and font integration; reused framebuffer/SDL texture,
   conservative bounds culling, sorted translucent pass and headless mission test.
-- [ ] Complete native EGO/MON display selection, HUD/radar/target modes and styling.
-- [ ] Integrate native textured sky/horizon bands and palette/day-clock transitions.
-  The earlier PLNT/CLIM fog/weather interpretations were wrong; recover the actual
-  paths before implementing them. HRZM's first word is not a verified mesh ID.
+- [x] Native cockpit instruments (`FUN_1001e3c0`/`FUN_1001e610`): CPIT/default panes scaled
+  like `FUN_1001e330`, power-state callback sets, weapon rows in `FUN_1001df90` order,
+  speed/heat/dH/dT/jets gauges, damage MFD modes (paperdoll, HTAL, rear/down views),
+  target camera and text, compass/bearing/altitude/reticle/target brackets, and the
+  config `+9` radar panels (layouts, zoom, blips). EGO/MON/TOPLINE/BOTMLINE XYC art is
+  never used by `MW2.DLL` and is no longer drawn. Map layout, panel animation and
+  instrument damage static remain open.
+- [x] Native sky path (`FUN_10027930`): textured ground/sky/backdrop quads with
+  `SKYGND.PAR` tiling and per-frame cloud scroll, plus the PALG day clock and
+  Bresenham palette fade (`FUN_10008260`, `FUN_1002a970`, `FUN_1005eb30`). The HRZM
+  gouraud band and night vision remain open.
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
 - Validation: 875 controlled original-routine cases cover matrix/projection and

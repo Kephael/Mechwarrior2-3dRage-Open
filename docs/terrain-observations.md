@@ -21,9 +21,36 @@ These are dawn/day/dusk/night times, not spatial fog distances.
 
 `native_day_phase()` implements that integer phase selection. Logical PALG
 slots `[4, 0, 4, 8]` and transition times `[2715, 2715, 3620, 2715]` native ticks
-come from `DAT_1017edb8..1017edd7` and `FUN_10008330`. Startup can override a fade
-to 362 ticks; night-vision transitions use 181 ticks. Full palette interpolation
-and startup `DTBL` clock selection require separate runtime wiring.
+come from `DAT_1017edb8..1017edd7` and `FUN_10008330`.
+
+`NativeDayClock` reconstructs the clock and `NativePaletteFade` the fade.
+
+**Start.** The `INIT` chunk's payload `+8` is the start phase (`DAT_1017edd8`), and
+its `+12` int16 the day counter. `FUN_100081d0` sets the epoch to that phase's
+boundary, then sets `DAT_1017edd8 = -1`. PALG holds 20 int16 PAL IDs: slots 0..15
+(`FUN_1002aba0`), then 16..19. Slot 0 is the initial palette.
+
+**Clock.** `FUN_10008260` skips two frames, evaluates on the third and then
+every 0x712 ticks. Time of day is `(now / 181 + epoch) % period`. The day counter
+advances modulo `days_per_year` when the time wraps.
+
+**Fade trigger.** `FUN_10008330` fades only while `DAT_1017edd8 == -1`, and then
+records the phase. Only mission start and night-vision off (`FUN_100083b0(0)`)
+reset it. So a mission performs one day-phase fade, 362 ticks on that third
+frame, and never cycles again even when the phase boundary passes.
+
+**Fade.** `FUN_1002a970` converts ticks to frames as `ftol(ticks / elapsed +
+0.5)`: at least 1, 20 when elapsed is 0. `FUN_1005ea70`/`FUN_1005eb30` step the
+raw 6-bit PAL bytes with a Bresenham accumulator: channel `+=
+(delta + acc) / frames`, remainder kept. The fade lands exactly on the target.
+
+**Night vision.** Night vision on fades to slot 12 over 181 ticks, unless
+instrument 0 is damaged. Slots 12/16/17 also set the polygon light color
+`DAT_10094ce0..e8`: (0,255,8), (0,0,0) and (255,8,8). Night vision itself
+(command and slot selection) is not yet wired.
+
+The play loop runs the clock and fade every frame. Textured (RGB555) surfaces
+are unaffected; HUD colors and palette-indexed polygons follow the fade.
 
 The old `atmospheric_density` and `fog_distances` C++ fields remain compatibility
 aliases for the day period and phase boundaries. New code uses
@@ -74,9 +101,34 @@ loading is established by the first word. The caller passes null for the rest
 of the payload. Old `rotation_scale` remains a legacy parsed value, not a proven
 native rendering parameter.
 
-Large textured ground and sky quads are emitted by `FUN_10027860` and
-`FUN_10027760`; `FUN_10027560` emits additional textured backdrop quads.
-Flat clear colors are therefore only one part of the original sky path.
+`FUN_10027930` draws textured quads before the world. Each is emitted by
+`FUN_1002c630`/`FUN_1002c740` with normalized repeating UVs and a white vertex
+color, or the night-vision light color when `DAT_101827a8` is set.
+- **Ground** (`FUN_10027860`): binding 0x108, corners ±16,000,000 at y=0. UVs run
+  0..`tile_ground`.
+- **Backdrop** (`FUN_10027560`, table `0x10182558`): four sky skirts from
+  (±64,000,000, 2,200,000) down to (±76,800,000, -400,000). U is 0 or `tile_sky`;
+  V is 0 or `0.2·tile_sky`.
+- **Sky** (`FUN_10027760`): binding 0x18c, ±64,000,000 at y=2,000,000. UVs are
+  (u0, u1) = (0, `tile_sky`), both increased by `tile_sky·anim_rate` every frame,
+  so the scroll is frame-rate dependent.
+
+**Parameters.** `FUN_10027460` reads loose `SKYGND.PAR` lines
+(`mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f`). The first line whose
+4-byte `strncmp` matches the mission name is used, e.g. `amy_` gives 5 / 30000 /
+0.000275. The defaults are 12 / 50 / scroll 0.0012.
+
+**Settings.** The "Sky" and "Ground" settings (`FUN_1003ba10`, default 1) enable
+the textured sky and ground. When disabled, `FUN_10027930` instead fills the
+viewport by horizon classification with palette 0xe0 (sky average) and 0xef
+(ground average). PLNT payload `+0x3c..+0x44` set those fill flags, but they are
+overwritten every frame. The HRZM band (`DAT_10182504`, PLNT `+0x44 == 0`) is
+only kept with the textured sky; GNDM/SKYM set fill indices that `FUN_10027930`
+also overwrites.
+
+**Reconstruction.** `render_sky_and_horizon` draws the textured quads through
+the rasterizer (mode 5, unlit) after the flat clear, and then clears depth. The
+HRZM gouraud band (`FUN_10064930`) is not drawn.
 
 `LTBL` resolves a resource ID in the `LUMA` bank. Its optional name lookup
 `FUN_10025c20(13, name)` uses TABL resource 13 as the symbol directory; 13 is

@@ -1,12 +1,16 @@
 #pragma once
 
 #include "mech2/hud2d.hpp"
+#include "mech2/native_hud.hpp"
 #include "mech2/rasterizer.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
 
+#include <array>
 #include <optional>
+#include <unordered_map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace mech2 {
@@ -59,10 +63,30 @@ struct CockpitResources {
     std::vector<XycTable> mfd_frames;
     std::optional<VfxFont> font;
     std::optional<VfxShapeTable> paperdoll_shapes;
+    // Native instrument resources: every SHP by resource ID (HUD shapes are base +
+    // DAT_101791e4), FONT 1..3 (BASE6X7 per resolution) and the chassis paperdoll.
+    std::unordered_map<std::int32_t, VfxShapeTable> hud_shapes;
+    std::array<std::optional<VfxFont>, 3> hud_fonts;
+    NativeHudPaperdoll paperdoll;
     bool has_layout{}, has_damage_diagram{};
 };
 CockpitResources load_cockpit_resources(const Project& project,
                                        const std::string& mek_filename = "TIMBRWLF.MEK");
+
+// FUN_10027460 SKYGND.PAR entry for the mission (first line whose 4-character
+// `mission=` prefix matches) and the per-frame sky scroll of FUN_10027760.
+struct NativeSkyGround {
+    float tile_sky{12.0f};      // DAT_10182428 (sky quad UV extent).
+    float skirt_v{2.4f};        // DAT_1018242c = tile_sky * 0.2 (backdrop V extent).
+    float tile_ground{50.0f};   // DAT_10182430 (ground quad UV extent).
+    float scroll{0.0012f};      // DAT_100e5170 = tile_sky * anim_rate, per frame.
+    float u0{0.0f};             // DAT_10182434
+    float u1{12.0f};            // DAT_100e4edc
+    bool textured_sky{true};    // DAT_10182508 ("Sky" setting, default 1).
+    bool textured_ground{true}; // DAT_1018250c ("Ground" setting, default 1).
+    void advance() noexcept { u0 += scroll; u1 += scroll; }
+};
+[[nodiscard]] NativeSkyGround parse_skygnd_par(std::string_view text, std::string_view mission);
 
 struct CockpitRenderOptions {
     CockpitViewMode view_mode{CockpitViewMode::Cockpit};
@@ -72,10 +96,20 @@ struct CockpitRenderOptions {
     float radar_range{175000.0f}; // native world units, not meters
     float near_z{1.0f};
     std::int32_t ignored_scene_root{-1}; // player GPS subtree in first person
+    std::int32_t only_scene_root{-1};    // render just this subtree (FUN_10029eb0 target view)
+    bool clear_to_sky{true};
+    // Persistent cockpit display state; the simulation's copy is used when null.
+    NativeHudState* hud_state{};
+    // Config byte +9: the radar panels and instrument 13. The shipped MW2DIF.CFG
+    // has byte 9 set (its bytes 3..5 match the fall-damage/heat/difficulty uses).
+    bool hud_panels{true};
+    // FUN_10027930 textured sky/ground quads; flat fills only when null.
+    NativeSkyGround* sky{};
 };
 
 void render_sky_and_horizon(SoftwareFramebuffer&, const CockpitCamera&,
-                            const PlanetEnvironment&, const SceneMaterialContext&) noexcept;
+                            const PlanetEnvironment&, const SceneMaterialContext&,
+                            NativeSkyGround* sky = nullptr);
 void render_world_scene_geometry(SoftwareFramebuffer&, const CockpitCamera&, const Scene&,
                                   const SceneMaterialContext&, const SunLight&,
                                   const PlanetEnvironment&, const CockpitRenderOptions& = {});
@@ -92,10 +126,16 @@ void render_combat_projectiles_and_effects(SoftwareFramebuffer&, const CockpitCa
 void render_cockpit_canopy_frame(SoftwareFramebuffer&, const CockpitResources&,
                                  const SceneMaterialContext&,
                                  CockpitViewMode = CockpitViewMode::Cockpit) noexcept;
+// FUN_1001e610 instruments and the FUN_10022500 forward HUD through native_hud.
+// `world` and the material/light context enable the instrument 3D views.
 void render_cockpit_hud_and_mfds(SoftwareFramebuffer&, const CockpitCamera&,
                                 const CockpitResources&, const Simulation&,
                                 const CockpitRenderOptions& = {},
-                                const Palette* palette = nullptr);
+                                const Palette* palette = nullptr,
+                                const Scene* world = nullptr,
+                                const SceneMaterialContext* materials = nullptr,
+                                const SunLight* sun = nullptr,
+                                const PlanetEnvironment* planet = nullptr);
 void render_first_person_cockpit(SoftwareFramebuffer&, const CockpitCamera&,
                                  const CockpitResources&, const Simulation&, const Scene*,
                                  const SceneMaterialContext&, const PlanetEnvironment&,

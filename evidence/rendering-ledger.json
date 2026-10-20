@@ -145,6 +145,91 @@
         "0x1003bb70"
       ],
       "conclusion": "Only temperature+4 consumed in inspected dispatcher; all55 CLIM zero. Prototype weather bit labels have no native evidence."
+    },
+    {
+      "id": "native_instruments",
+      "evidence_type": "observed-static-and-original-assets",
+      "locations": [
+        "0x1001e3c0",
+        "0x1001e330",
+        "0x1001e610",
+        "0x1001df90",
+        "0x1001eaf0",
+        "0x1001c580"
+      ],
+      "conclusion": "26 instruments from PTR_DAT_10180c38 (CPIT overrides 0..14), 16.16 scaling, power-state callback sets, weapon rows, gauges and bar shading."
+    },
+    {
+      "id": "no_xyc_in_mission",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1018d9b4",
+        "0x1018d9b8"
+      ],
+      "conclusion": "MW2.DLL never references the XYC category; EGO/TOPLINE/BOTMLINE/MON are not composited in missions."
+    },
+    {
+      "id": "forward_hud",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10022500",
+        "0x10022760",
+        "0x10022dd0",
+        "0x10022c20",
+        "0x100229d0",
+        "0x10022af0",
+        "0x100225b0"
+      ],
+      "conclusion": "Compass, bearing cues, reticle shape selection at the convergence point, target brackets and altitude tape from resolution-indexed SHP resources."
+    },
+    {
+      "id": "radar_panels",
+      "evidence_type": "observed-static-and-original-assets",
+      "locations": [
+        "0x10003010",
+        "0x100032b0",
+        "0x10001000",
+        "0x100035f0",
+        "0x100036f0",
+        "0x10007800",
+        "0x10003cd0"
+      ],
+      "conclusion": "Config +9 panel layouts with orthographic top-down world render, sensor-filtered blips, ellipse and zoom; shipped MW2DIF.CFG byte 9 is set."
+    },
+    {
+      "id": "sky_quads_skygnd",
+      "evidence_type": "observed-static-and-original-assets",
+      "locations": [
+        "0x10027460",
+        "0x10027760",
+        "0x10027860",
+        "0x10027560",
+        "0x1002c630",
+        "0x1002c740"
+      ],
+      "conclusion": "Textured ground/sky/backdrop quads on bindings 0x108/0x18c with SKYGND.PAR tiling and per-frame scroll."
+    },
+    {
+      "id": "palette_fade",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10008260",
+        "0x10008330",
+        "0x100083b0",
+        "0x1002a970",
+        "0x1005ea70",
+        "0x1005eb30"
+      ],
+      "conclusion": "One day-phase fade per mission (DAT_1017edd8 gate); Bresenham fade over ftol(ticks/elapsed+0.5) frames on raw PAL bytes."
+    },
+    {
+      "id": "joint_gait_clocks",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1000e5b0",
+        "0x1000ecf0"
+      ],
+      "conclusion": "Each enabled TSK:3 task schedules its own track with the master-written shared interval and gait state."
     }
   ],
   "queries": [
@@ -823,9 +908,586 @@
     "No original game frame capture or screenshot parity",
     "Original ATI3DCIF dependency absent; full original renderer execution not observed",
     "Native fog and weather algorithms not recovered",
-    "Full sky/backdrop textured composition and HRZM band blend not yet reproduced",
-    "MON/EGO visibility and UI resource dispatch not recovered",
-    "Radar routine and resolution-specific HUD variant selection remain incomplete",
+    "HRZM gouraud band (FUN_10064930) not reproduced",
+    "Radar map layout 4, panel open/close interpolation and instrument damage static not reproduced",
+    "Night vision command and palette slots 12/16/17 not wired",
     "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting"
+  ],
+  "additional_exports": [
+    {
+      "path": "scratch/rea-m6-cockpit-session.json",
+      "sha256": "fb0029d68c8afe76dcc2bb05d27882e0446a71ce3e66b18d21f00c261c1d072d",
+      "bytes": 737353,
+      "records": 54,
+      "tracked": false,
+      "scope": "Milestone 6: cockpit instruments (FUN_1001e3c0/FUN_1001e610), gauges, target MFD, forward HUD, radar panels (FUN_10003010/FUN_100032b0), sky quads (FUN_10027930), day clock and palette fade, per-joint TSK:3 gait clocks (FUN_1000e5b0)."
+    }
+  ],
+  "m6_queries": [
+    {
+      "evidence_id": "ev_01530fe62978950b316780804cdb7a5a3f4cb251d21bc83f38a7d76fbdcba4f2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10006790",
+          "0x10006ac0",
+          "0x10006980",
+          "0x10002430"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_07949e45d1b1be984ae0c49719d4e6f3d5371b921181092e5c3ce6d1b2eacdf6",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003c40",
+          "0x10003cd0",
+          "0x10003c90",
+          "0x10003560",
+          "0x100032b0",
+          "0x100043a0",
+          "0x10001700",
+          "0x100017e0",
+          "0x10001610"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_093814c36f1950eaef67ae48a718678679c0dd87defed142f521566c69882f39",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10021ea3"
+      }
+    },
+    {
+      "evidence_id": "ev_11d752dd953a19ff86ba205708647ed18ab426483be0c1c77f4b3bace67002f6",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003010",
+          "0x10003070",
+          "0x100041f0",
+          "0x10004460"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_15ffc07d2be4fffe713b87011eaec9bd1556930e756fbbcf35e2b8524a48d624",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001dd90",
+          "0x1001ddf0",
+          "0x1001ddb0",
+          "0x1001ddd0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_172d3c31f38d947031a4eed2d66b2fb216b494c28198e232a6c97d85f6d68ebb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003bb50"
+      }
+    },
+    {
+      "evidence_id": "ev_19353f70725ea447fc38bc4d191d2872c1cb918f919653ab083c25e5d6682985",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10042120",
+          "0x1000b860",
+          "0x100421a0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_1b17147eb4ef79ec7916c3cc071c8517719db5cdf21f4b3f2fc44fbbcfb09f83",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001b9b0",
+          "0x1001bc20",
+          "0x1001b5c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_1e36e689fc738bbd3d2f6e449996d9aa3c048d63484a8d8f8a6cb6a2a5f913f2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100233e0",
+          "0x10023440",
+          "0x10023380",
+          "0x10022f00",
+          "0x10022f80",
+          "0x10023160",
+          "0x1001cc90",
+          "0x1001cb40",
+          "0x1003a500"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_212527b55dbe7fae280eb8d0ccf056b22f48a4ba71b1d30073a0daef0e37b8d0",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002c630",
+          "0x1002c740",
+          "0x1002bc10",
+          "0x1002c500"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_2b9a9e690a4b89c46b5679606b92a4518f8d2883708e62fc078b5b22a6ef2319",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x100274a6"
+      }
+    },
+    {
+      "evidence_id": "ev_2e0cce5b65cd8e172fa8bf373e960b09844cab9239606bc469f951484b31122b",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000e5b0",
+          "0x1000ecf0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_2ee0f36955ebe2b3bf314dfcb8247bff81b35f999ce214bbd8089add43ffb50c",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017c438",
+        "length": 16
+      }
+    },
+    {
+      "evidence_id": "ev_307d10a01bdc3ad718616b26ffbd8ea4c8704454e1c7d9c144a7055698639df5",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10002ee0",
+          "0x10004140",
+          "0x10003290",
+          "0x100030b0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_3bd7f3da2b417e9fa6187475dc3a1674c9865ec8d5cf6fc66f9778c759d93d94",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001000",
+          "0x100039d0",
+          "0x100034c0",
+          "0x10003ae0",
+          "0x100011b0",
+          "0x10001180",
+          "0x100014b0",
+          "0x10007800",
+          "0x10007870",
+          "0x100078f0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_47c53a654d18dcb51e299802a50bb81f352200660db0bc82175cda8a5a8bbe8d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1005eb30"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_48387a22c1a0f02ec721c7af67a0c9f44a6f1fae1cc2a6ef5ce72c62ad06b516",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100421a0",
+          "0x10042120",
+          "0x1003a1e0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_52b50d82c2bb69063ee64ae986a302813f3a2fabd19d59bbfb87e34566e2f428",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10023700",
+          "0x1001df90",
+          "0x10022760"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_55674fbed2a67f130cc6404b72d719a6a403026f862d8de4dc0216bd200e5135",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001e4de"
+      }
+    },
+    {
+      "evidence_id": "ev_59e871f79daa6f9b74d07c25c2c90a1d439092ae2aa2213085a95ebc3aec8f71",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001de30",
+          "0x1001db40",
+          "0x1001d1b0",
+          "0x1001dc40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_5b68e545cae6ae804becbdfdb6379cd2a5ab6db3ee32852ff4b387775d2f9cbd",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10019420",
+          "0x10019400"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_5dc40bb00df6a11cd4916cf02388b7411d55decba81bd5bffb0b71653e93ceb6",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10044470"
+      }
+    },
+    {
+      "evidence_id": "ev_638084db3de4c9df1eb91216b90934668dbc4e2b7b570d464fd017286fa6b12b",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001bfe0",
+          "0x10011fd0",
+          "0x10011f50",
+          "0x100219e0",
+          "0x10011fa0",
+          "0x1002d130"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_692261cd1b64d0bfe290021ce0071599e9bd250a370f8a95165dec258e20596e",
+      "operation": "procedure_callers",
+      "parameters": {
+        "procedure": "0x10042060"
+      }
+    },
+    {
+      "evidence_id": "ev_69aaf899d1fe29a8244fa9cf2eb24c36120b9b0669080f29df94beae2eb2d96f",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001220",
+          "0x100038a0",
+          "0x100035f0",
+          "0x100036f0",
+          "0x10007b20"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_7220ed88683f3cf73385ef6ddb7b93f06b5c89c0da6b8b94d6afbf1805a51af2",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10021110"
+      }
+    },
+    {
+      "evidence_id": "ev_766e7bf68d8d21610ba443e4e89c39388427128e97c7405b44046ac36595ab05",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000fef0",
+          "0x1000b670",
+          "0x1000b860"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_790c19f99f40de3d22e81b77e820fafce8c08f1cbc11f4e62ca78f15f729fdde",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002a860"
+      }
+    },
+    {
+      "evidence_id": "ev_7f835a816bc42950d765acb3a4b03d9c63dafc61f6d9055ab79c50e429343d7c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10023700",
+          "0x10022760",
+          "0x1001c580",
+          "0x1003e250"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_84f9101eec91acac464f4a7ca763e126200907891f8b687596dd106bce32f0d2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10011c80",
+          "0x100215d0",
+          "0x10021110",
+          "0x10017f40",
+          "0x100181d0",
+          "0x10018790",
+          "0x10018830",
+          "0x10018930",
+          "0x100189a0",
+          "0x10018a80",
+          "0x10018af0",
+          "0x100186f0",
+          "0x1001ec70",
+          "0x1001eaf0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_88e2c4971236edb73b2fa716ffc26ce214453fae50de66652efb7704c9a3e873",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x100223c7"
+      }
+    },
+    {
+      "evidence_id": "ev_8cde0d1949e32da49ef9f1f3aa23e0e572e561de0a829cc680e63787b2947e1e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001de10"
+      }
+    },
+    {
+      "evidence_id": "ev_8fed2aa7d9ca4f478adb85eaca76b5e126c6df281eb07aaa7f12deb3a986d8dd",
+      "operation": "procedure_callers",
+      "parameters": {
+        "procedure": "0x1001de30"
+      }
+    },
+    {
+      "evidence_id": "ev_921137c3631cc15516d8ccef19f058b20d2ec6b5385b8c7695a8864dabb05ca4",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10042130",
+          "0x10042060",
+          "0x100422a0",
+          "0x10042310",
+          "0x10042220",
+          "0x10042680"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_95674b56673667476e3129b79b0248920d690eac4f4606fa3c3ae40c823d852c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003a1a0"
+      }
+    },
+    {
+      "evidence_id": "ev_9e49dd6c1545a20e4e98171303099a2089f0cb7fa35a9ad7b23b664ad5f8c010",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001af32"
+      }
+    },
+    {
+      "evidence_id": "ev_a5378962f8ad9cb00eed3f0ea52fb5d68848776b8d4e17b81977fa91704ad07d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e610",
+          "0x10022500",
+          "0x1001e990"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_a5c303e94a830d0beaf4e986e3b5a65080456848fff1d5597eb6b26871dca578",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1002a8d8"
+      }
+    },
+    {
+      "evidence_id": "ev_ae9d5c30576cc493db064d2eff9175470f8690e1851c823ed9c7cac16da12d56",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100083b0",
+          "0x1002abe0",
+          "0x1005ea70"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_aec0f46380b5153bde5fa0a352363132024972c25dc8404cb6002d7b53450cba",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100073e0"
+      }
+    },
+    {
+      "evidence_id": "ev_b8d82753dd24c624974b927139ca5742c7b1eb91e6ecea57cfdd117cb0f2669d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100036c0",
+          "0x1006003a",
+          "0x10003d40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_bd00d885efce12d838c384c13c9c8f0cf228b3450f34494c824fbfdedb12f9ab",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001a530"
+      }
+    },
+    {
+      "evidence_id": "ev_c303e725cbb930cb2dbb9a1e74afe2186617bacfc386e008cff5ffe442fce529",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10007040"
+      }
+    },
+    {
+      "evidence_id": "ev_c5873ac0d947b8b9bf41fb42fb475b8ce7d7d641ad28ba764f73a52de3e37136",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10027bee"
+      }
+    },
+    {
+      "evidence_id": "ev_cbde288405fdd73c56e9455e386aec227ac9a4a485b1d14c89fd0721bcfefc33",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001d380",
+          "0x1001d1d0",
+          "0x1001d600",
+          "0x1001cfd0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_d38411a41d744dd5f9b615f8f56db3a9fc35bf0c8b7132e76a118fefc04c71e1",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100073a0",
+          "0x100075a0",
+          "0x1002ea50"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_da2cf1354d81e135bbe42461658c23bcdfbc1088e8b39455007553a4f98ac613",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003c659"
+      }
+    },
+    {
+      "evidence_id": "ev_dbed2ca250185bf92a0960e81fac5e64279dc54b901c2ce9070135ce0760c24f",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10027930",
+          "0x10027760",
+          "0x10027860",
+          "0x10027560",
+          "0x10028ba0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_df5f0e08aa02c240c0b0bea6568ab1d26215405d8283773834c760480b4ebe1e",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10008260",
+          "0x10008330",
+          "0x1002a7a0",
+          "0x1002a990",
+          "0x1002ab00",
+          "0x100081d0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_e365a5278b4b2d772cbbc2d4eca4917116f61177f7792227fb8533e4368aece7",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001c680",
+          "0x1001c7d0",
+          "0x1001c8e0",
+          "0x1001ca80",
+          "0x10006dd0",
+          "0x10022dd0",
+          "0x10022c20",
+          "0x100229d0",
+          "0x10022af0",
+          "0x100225b0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_e787cae1f21e49e2d2aaf44ec73c4c17ca461fed20a9d43c388a5a416ba3cd41",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e330",
+          "0x10006b60",
+          "0x10006920"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_efcd085503ac15f75c33e54e8bbf034b20f7d5907595494bd72fc43dc0f960c5",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001e3c0"
+      }
+    },
+    {
+      "evidence_id": "ev_fa1da5f1e711e4a59b3e21ab3c6c010c3b57bc706ccddc4df750bdd6e3682b04",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002a910",
+          "0x1002a810"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_fac1388bacd85b81315ad032e6ff49490208fdce16ae37b4428c651ad1e69c24",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001ead0",
+          "0x10012000",
+          "0x10021a00",
+          "0x10021ac0"
+        ]
+      }
+    }
   ]
 }

@@ -449,6 +449,7 @@ int main(int argc, char** argv) try {
         mech2::ViewerOptions options;
         options.show_hud = true;
         options.height = 600; // Integer 3x scaling of the original 320x200 layout.
+        options.game_directory = std::filesystem::path(argv[2]).parent_path();
         int ticks = 60;
         bool fire = true;
         for (int i = 5; i < argc; ++i) {
