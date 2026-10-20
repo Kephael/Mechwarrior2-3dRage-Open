@@ -125,9 +125,20 @@ Detections over the whole recordings:
 | SMLEXPL1 | 4 | 0 | MECBLASR/PULSEBIG | 6 | 1 |
 | MECRICX2 | 0 | 5 | MECRDWA1 | 0 | 3 |
 
+- **Jump jets.** The thrust branch of `FUN_1001a530` calls `FUN_1001c2c0` every
+  update. The player's fuel (`+0xc0`) crossing below 450 ticks plays the cockpit
+  warning 0xde. Otherwise it plays MECJJRXX (0xdf) positionally at the jet attachment,
+  halved with `DAT_10182988`. The port had no jet audio for any mech.
+
 **Remaining differences come from combat behaviour, not the mixer:**
 - The original's enemies use their jump jets (MECJJRXX) and land missile hits
   (MIS2HEAD, SMLEXPL1).
+  - The original's jets are one jump sequence about 26–30 s into the run (the
+    detections fall at 66–76 s of the stretched recording).
+  - The port's maneuver selection (`FUN_1001f300`) and climb test
+    (`FUN_10020360`/`FUN_10020a80`) match the binary. In a 1500-tick port run the
+    enemies drew six maneuvers, none of them a jump (4/9/11), so this difference is
+    the random draw, not a missing path.
 - The port's enemies mostly fire lasers that ricochet (MECRICX2).
 - A few weak matches (correlation 0.6–0.75: FUCH001F, RUST002S, MECLIGHT, SPLAT)
   are probably false positives from overlapping sounds.

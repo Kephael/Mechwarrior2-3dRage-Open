@@ -40,6 +40,13 @@ def check_audio(executable, project, directory):
     assert "MECBLASR" not in played, "a weapon fired during the power-up"
 
 
+def check_jets(executable, project, directory):
+    # FUN_1001c2c0: every thrusting update plays MECJJRXX (0xdf) at the jets.
+    out, _ = play(executable, project, directory, "jets", "--ticks", "200", "--jumpjets",
+                  "--audio-wav", str(Path(directory) / "jets.wav"), mek="JNR01STD.MEK")
+    assert "MECJJRXX" in out, "the jump jets were silent"
+
+
 def check_input(executable, project, directory):
     # An unbound control selects the native poller with neutral input; Period is torso_pan_plus.
     # The torso answers only once the power-up (about 125 ticks) is over.
@@ -68,6 +75,7 @@ def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-runtime-") as directory:
         check_audio(executable, project, directory)
+        check_jets(executable, project, directory)
         check_input(executable, project, directory)
         check_exit(executable, project, directory)
     print("play runtime test passed")

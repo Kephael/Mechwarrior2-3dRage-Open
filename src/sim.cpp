@@ -842,6 +842,24 @@ void Simulation::update_render_representations(math::Vec3 eye,float camera_scale
     apply_mover_representations(*bound_scene_,eye,camera_scale,player_scene_root_,internal_camera);
 }
 
+void Simulation::queue_jet_sound(bool player, std::int32_t fuel, std::int32_t elapsed, math::Vec3 position) {
+    // FUN_1001c2c0 from the thrust branch: the player's fuel (+0xc0) crossing below 450
+    // ticks this update plays the cockpit warning 0xde, otherwise every thrusting update
+    // plays the jets (0xdf) at the attachment, halved with DAT_10182988.
+    if (player && fuel < 0x1c4 && 0x1c4 < fuel + elapsed) {
+        NativeSoundRequest warning;
+        warning.sound = 0xde;
+        warning.priority = 0x32;
+        queue_sound(warning);
+        return;
+    }
+    NativeSoundRequest jets;
+    jets.kind = NativeSoundRequest::Kind::Positional;
+    jets.sound = 0xdf;
+    jets.position = position;
+    queue_sound(jets);
+}
+
 void Simulation::queue_lock_warning(const NativeNpcCombatState& state) {
     // 0x100236e1: a guided weapon chosen against the player (+0x14e == player | 0x200)
     // plays the ENEMYFIR cockpit warning, FUN_10031960(0x6f, 100, 0x40, 5, 0x32).
@@ -1329,6 +1347,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (jump.thrusting) { // 0x1001aa29: the controller clears object +0x80 bits 2 and 0.
         state_.airborne = false;
         gait_.pause();
+        queue_jet_sound(true, state_.jump.fuel_ticks, elapsed_ticks, {state_.pos_x, state_.pos_y, state_.pos_z});
     }
     {
         // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
@@ -2777,6 +2796,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             if (jump.thrusting) { // 0x1001aa29 clears object +0x80 bits 2 and 0.
                 unit.airborne = false;
                 if (i < npc_models_.size()) npc_models_[i].gait.pause();
+                queue_jet_sound(false, unit.damage.jump.fuel_ticks, elapsed_ticks, unit.position);
             }
         }
         const float cooling = heat_sink_cooling_per_tick(unit.loadout.heat_sinks,
