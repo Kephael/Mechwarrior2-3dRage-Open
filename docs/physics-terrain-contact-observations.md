@@ -102,7 +102,19 @@ branch precedes this when native global `DAT_101842dc` is enabled, a mover
 contact exists and normal Y is at least `bitfloat(0x3f5db22e)`
 (0.8660000562667847). `native_ground_contact_kind` exposes these three outcomes;
 the optional global is kept explicit rather than assigned an invented setting.
-Vertical support snapping and landing damage remain separate integration.
+The NPC physics loop applied this from the start; the player's `Simulation::step`
+did not until milestone 7 (2026-10-20). In `mech2 play` on AMY_SCN1 the player
+spawns at the GPS height (y 6300), falls to the terrain, and the mover collision
+against the up-facing terrain leaf (object `0x9000b`) held it 0.4 units above
+ground + clearance with zero response velocity every update. Without step support
+the vertical contact never grounded it, so it stayed on the airborne path, which
+has no throttle drive, and the HUD correctly showed `0 kph`. The player now uses
+`native_ground_sample` over the native obstacles (selected normal cleared) and the
+step-support rule, as the NPC loop does. Scenes without native obstacles keep the
+terrain collider. With an up-facing terrain polygon, the mover collision response
+damps a fall before the vertical contact (a -20 units/tick synthetic fall reaches
+contact at about -5, below the damage threshold). Whether the original damps falls
+this way has not been compared against a capture.
 
 The original has separate global scratch and cached selected-normal fields.
 The helper accepts an optional mutable scratch-normal pointer to preserve this

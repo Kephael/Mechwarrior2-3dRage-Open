@@ -1215,18 +1215,32 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     }
 
     // FUN_100196a0 contact preserves airborne motion until penetration, then
-    // snaps to terrain + clearance. Missing terrain keeps the prototype Y=0 plane.
+    // snaps to ground + clearance. The ground is FUN_100105e0 over the native
+    // obstacles (terrain leaves and type-0 box tops), as for NPCs. Scenes without native
+    // obstacles use the terrain collider; missing terrain keeps the prototype Y=0 plane.
     float ground_y = 0.0f;
     state_.ground_normal = {0.0f, 1.0f, 0.0f};
-    if (!terrain_collider_.empty()) {
+    const auto native_ground = native_ground_sample(state_.pos_x, state_.pos_z, state_.pos_y,
+                                                    native_static_obstacles_, {0, 0, 0});
+    if (native_ground.hit) {
+        ground_y = native_ground.ground_y;
+        state_.ground_normal = native_ground.normal;
+    } else if (!terrain_collider_.empty()) {
         const auto sample = terrain_collider_.sample_height(state_.pos_x, state_.pos_z, state_.pos_y);
         if (sample.hit) {
             ground_y = sample.ground_y;
             state_.ground_normal = sample.normal;
         }
     }
+    // A walkable collision normal near the ground is step support: the gap becomes -1
+    // and the vertical snap places the mover (native_ground_contact_kind).
+    float contact_y = state_.pos_y;
+    if (collision.collided && native_ground_contact_kind(collision.normal.y,
+            (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y)
+            == NativeGroundContactKind::StepSupport)
+        contact_y = ground_y + static_cast<float>(physics_.ground_clearance) - 1.0f;
     const float landing_velocity=state_.vertical_velocity/kMovementTicksPerSecond;
-    const auto contact = native_ground_contact(state_.pos_y,
+    const auto contact = native_ground_contact(contact_y,
         landing_velocity, ground_y,
         static_cast<float>(physics_.ground_clearance), falling_damage_enabled_);
     state_.pos_y = contact.position_y;

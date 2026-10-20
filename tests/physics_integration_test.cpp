@@ -114,7 +114,7 @@ void ground_clearance() {
     mesh.vertices = {{-1000, 100, -1000}, {1000, 100, -1000},
                      {1000, 100, 1000}, {-1000, 100, 1000}};
     mech2::Face face;
-    face.indices = {0, 3, 2, 1};
+    face.indices = {0, 1, 2, 3};
     mesh.faces.push_back(face);
     ground.meshes.push_back(mesh);
     scene.objects.push_back(ground);
@@ -186,7 +186,7 @@ mech2::Scene plane(int near_y, int far_y) {
     mesh.vertices = {{-1000, near_y, -1000}, {1000, near_y, -1000},
                      {1000, far_y, 1000}, {-1000, far_y, 1000}};
     mech2::Face face;
-    face.indices = {0, 3, 2, 1};
+    face.indices = {0, 1, 2, 3};
     mesh.faces.push_back(face);
     ground.meshes.push_back(mesh);
     scene.objects.push_back(ground);
@@ -202,6 +202,31 @@ mech2::Simulation falling_sim(mech2::Scene& scene) {
     sim.init_mech(loadout, physics);
     sim.bind_world_scene(&scene);
     return sim;
+}
+// The player's FUN_100196a0 contact: a walkable terrain collision near the ground is step
+// support, so a mover held just above rest by the collision is grounded and can walk
+// (mech2 play's AMY spawn hovered at ground + clearance + 0.4 with zero ground speed).
+void step_support() {
+    auto terrain = plane(1000, 1000);
+    mech2::Simulation sim;
+    mech2::MechLoadout loadout;
+    loadout.armor.fill(100);
+    loadout.internal_structure.fill(50);
+    loadout.walk_mp = 5;
+    mech2::MechPhysics physics;
+    physics.ground_clearance = 100;
+    sim.init_mech(loadout, physics);
+    sim.bind_world_scene(&terrain);
+    sim.mutable_state().pos_y = 1100.4f;
+    sim.mutable_state().grounded = false;
+    sim.step(0.1f, {});
+    check(sim.state().grounded, "terrain collision near rest grounds the mover");
+    near(sim.state().pos_y, 1100, "step support snaps to ground plus clearance");
+    mech2::AnalogControlState walk;
+    walk.throttle = 1.0f;
+    for (int i = 0; i < 20; ++i) sim.step(0.05f, walk);
+    const auto& v = sim.state().ground_velocity;
+    check(sim.state().grounded && std::hypot(v.x, v.z) > 1.0f, "grounded mover walks under throttle");
 }
 void falls_and_slopes() {
     auto terrain = plane(1000, 1000);
@@ -227,8 +252,11 @@ void falls_and_slopes() {
     low_g.step(0.5f, {});
     near(low_g.state().pos_y, 1440.06f, "planetary gravity scales the fall");
 
-    auto hard = falling_sim(terrain);
-    hard.mutable_state().pos_y = 1100.5f;
+    // The damage formula on the obstacle-free y=0 plane: an up-facing terrain polygon
+    // intercepts the fall in the native mover collision first (FUN_1000bd50).
+    mech2::Scene open_plane;
+    auto hard = falling_sim(open_plane);
+    hard.mutable_state().pos_y = 100.5f;
     hard.mutable_state().grounded = false;
     hard.mutable_state().vertical_velocity = -20 * 181;
     hard.step(1.0f / 181.0f, {});
@@ -238,9 +266,9 @@ void falls_and_slopes() {
     hard.step(0.1f, {});
     near(hard.player_health().armor(mech2::ArmorZone::LeftLeg), 94.0018f, "landing damage applies once");
 
-    auto immune = falling_sim(terrain);
+    auto immune = falling_sim(open_plane);
     immune.set_falling_damage_enabled(false);
-    immune.mutable_state().pos_y = 1100.5f;
+    immune.mutable_state().pos_y = 100.5f;
     immune.mutable_state().grounded = false;
     immune.mutable_state().vertical_velocity = -20 * 181;
     immune.step(1.0f / 181.0f, {});
@@ -262,6 +290,7 @@ int main() {
         delayed_shutdown();
         manual_power_and_centering();
         falls_and_slopes();
+        step_support();
         std::cout << "physics integration tests passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

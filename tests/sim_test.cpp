@@ -291,7 +291,7 @@ void test_simulation_synthetic() {
         mech2::Mesh m;
         m.vertices = {{-1000, 100, -1000, 0, 1, 0, 0, 0}, {1000, 100, -1000, 0, 1, 0, 0, 0},
                       {1000, 100, 1000, 0, 1, 0, 0, 0}, {-1000, 100, 1000, 0, 1, 0, 0, 0}};
-        m.faces.push_back(mkface({0, 3, 2, 1}));
+        m.faces.push_back(mkface({0, 1, 2, 3}));
         ground.meshes.push_back(m);
         scene.objects.push_back(ground);
 
