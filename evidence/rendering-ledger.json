@@ -935,6 +935,120 @@
       "scope": "Milestone 6: cockpit instruments (FUN_1001e3c0/FUN_1001e610), gauges, target MFD, forward HUD, radar panels (FUN_10003010/FUN_100032b0), sky quads (FUN_10027930), day clock and palette fade, per-joint TSK:3 gait clocks (FUN_1000e5b0)."
     }
   ],
+  "m6_instrument16_queries": [
+    {
+      "evidence_id": "ev_15e422ee9cc1ec4e88cfc997a34753dade6d5f152e55626c53e4ccb627568e56",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100181d0",
+          "0x100023b0",
+          "0x100186f0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_dd21b8b0deab14cb95e9d07b7d0058dcee6e20381381e4f08ea96cf33c09e329",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100360a0",
+          "0x10035ed0",
+          "0x1002ccc0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_3db369e6f559e1ce6065d2178c3dcaa74d5d37dbfce165bb2688e91f39630e7d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10006ea0",
+          "0x10006f40",
+          "0x10017a60",
+          "0x10019400"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_5eb70260c3bf4ccd8009c5b1ef845dd974780b6819814b9a7868c514caaa214f",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003e510"
+      }
+    },
+    {
+      "evidence_id": "ev_a933dd6863df432fb9ec14d917b83215cf1ca92526f7157ec934966dbdbac440",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001b1a0"
+      }
+    },
+    {
+      "evidence_id": "ev_16b12040569f69a56295c77acba67be1b0052d372fea972f0f1037908a0f51ee",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100045a0"
+      }
+    },
+    {
+      "evidence_id": "ev_f889ac5b146800dd503d64ce7aea1a87beb237d0312fb261e7b8ae7bf3119631",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001e610"
+      }
+    },
+    {
+      "evidence_id": "ev_14484dfcb230cb5ab3f1a5049a8b802db68fe6bed68cfdac83d29ef77417800a",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x100097e1"
+      }
+    },
+    {
+      "evidence_id": "ev_717365706030ca8dc4dda17bad2a176c741a88a53674287d65c39745db43cb77",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x100361ba"
+      }
+    },
+    {
+      "evidence_id": "ev_6b187f822110628b764489cf2e125d50cdd0e20a102e4a192f1ed306a0aa84d1",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1000928d"
+      }
+    },
+    {
+      "evidence_id": "ev_d910e2f43909c7a94c7401b2c86540976725ac74ae6932a6fe1699463e20f2dd",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1002cdc6"
+      }
+    },
+    {
+      "evidence_id": "ev_8e8b73f67914dfb1c5a04a7def1a4e3563678b19963db94bc6668fc6a495e5fb",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001b363"
+      }
+    },
+    {
+      "evidence_id": "ev_5c62f898a8aa0b2502b1ad4f347984da10d412bf357a7109b967982a4a229112",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10035eda"
+      }
+    },
+    {
+      "evidence_id": "ev_05f345d573ada6e7317b584bb735fa7fec4a68511a97c56f4eb3fe4d6ef2fd62",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1000a6d9"
+      }
+    }
+  ],
+  "m6_instrument16_notes": "Instrument 16/25 asm (0x100181d0..0x100186e3, 0x10018722..0x10018774), SimMain 0x1000927e..0x100092a5 and 0x10009785..0x1000981c, and the FUN_10036440 jump table (index bytes 0x10036e3c, targets 0x10036d08: 0x41..0x49 -> 0x1003691a..0x10036a6b) were read from /tmp/mw2.asm. Strings 0x101804b4 \"\", 0x101804b8 \"(dead)\", 0x101804c0..0x10180644 and the resolution table 0x1017d2a0 {319,199,639,479,1023,767} come from MW2.DLL .data; DAT_101791e4/e8 are .bss (initial 0). Shipped MW2DIF.CFG byte 10 = 0; MW2NET.CFG byte 8 = 1, byte 10 = 0.",
   "m6_queries": [
     {
       "evidence_id": "ev_01530fe62978950b316780804cdb7a5a3f4cb251d21bc83f38a7d76fbdcba4f2",
