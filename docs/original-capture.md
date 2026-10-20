@@ -51,3 +51,26 @@ provider. They must not be labeled pixel parity or used to close M6's exit item.
 The next capture task is to fix the shim's surface/color/viewport contracts,
 select matching chassis/resolution, capture before advancing the simulation, and
 compare named CPIT panes and combat state against the reconstruction.
+
+## Mission-start layout comparison (milestone 7 review, 2026-10-20)
+
+A manual side-by-side of original frame `shot001` (640x480 game area inside the
+1024x768 Wine desktop) and `mech2 play ... --ticks 0` at 640x480 (both images are
+local scratch files, not committed) shows the same instrument placement: radar ring
+position and radius, compass tape, the two weapon-row columns with the selection box
+on slot 0, the altitude tape x position, the target-view box at about (20,349)-(123,428),
+the heat and dH/dT bars at about x 220-410, y 428-436, the speed text near (550,459)
+and the paperdoll pane.
+
+Differences, none of which are resolved by this comparison:
+- the original starts with the mission's default chassis (LPLAS/MPLAS/LRM20), the
+  port run used `TBR00STD.MEK`;
+- the original view starts inside a dropship/corridor structure, ours on open terrain;
+- the altitude tape reads 35..20 in the original and 65..50 in ours;
+- the radar cone draws differently, the original `0kph` lacks the space ours has, and
+  the "Heat" label is not visible in the original (the shim's palette/colours are wrong).
+
+This is a layout check by eye, not pixel parity. Milestone 6 is recorded as complete
+in `MILESTONES.md` only because its hardware exit criterion was replaced by binary
+evidence plus headless rendering. Hardware pixel equivalence and synchronized combat
+comparison stay open, as the paragraph above says.

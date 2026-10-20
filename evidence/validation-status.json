@@ -282,5 +282,29 @@
   "milestone_acceptance": {
     "5": "complete reconstruction; synchronized original combat comparison unverified",
     "6": "complete reconstruction/integration; ATI hardware comparison unavailable and accepted as a validation limit"
+  },
+  "m7_input_default_build": {
+    "status": "passed",
+    "date": "2026-10-20",
+    "suite_results": "73/73 tests passed after a clean rebuild; zero compiler warnings",
+    "log": "scratch/m7-clean-tests.log",
+    "build_log": "scratch/m7-clean-build.log",
+    "log_sha256": "d5ea847f01ce1f23268dead59d14dac5168b133a8e296f80670ec3863c55a884",
+    "build_log_sha256": "1012032a52af26ab1def0b194c0bd6e5da6601a25bcc1b14e48fde97d24ef31b"
+  },
+  "m7_input_sanitizer_build": {
+    "status": "passed",
+    "date": "2026-10-20",
+    "suite_results": "73/73 tests passed after a clean rebuild; zero compiler warnings",
+    "log": "scratch/m7-sanitize-tests.log",
+    "build_log": "scratch/m7-sanitize-build.log",
+    "log_sha256": "8d1e04f98aa6b4cbaf19f1940fa0c73579bc42b5d8ef555ed0fe37edba23ae46",
+    "build_log_sha256": "64a47a7f92bb5b0e41c4d43d43f6371490abd7d9b3579a5fbd6499a4f42562ca",
+    "execution": "Inside the ptrace sandbox",
+    "environment": {
+      "ASAN_OPTIONS": "detect_leaks=0",
+      "UBSAN_OPTIONS": "halt_on_error=1"
+    },
+    "interactive_smoke": "mech2 play window loop ran 8 s under SDL_VIDEODRIVER=dummy with no sanitizer report (no input events injected)"
   }
 }

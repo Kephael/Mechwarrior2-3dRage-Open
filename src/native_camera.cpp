@@ -454,6 +454,7 @@ NativeCameraCommandResult native_camera_command(NativeCameraState& s, CommandId 
             // DAT_1008de32/35 (pilot tilt/pan reset) and DAT_1008de48 (zoom reset).
             s.look_pitch = s.look_yaw = 0.0f;
             s.zoom_factor = 1.0f;
+            r.reset_look = r.reset_zoom = true;
         }
         return r;
     case CommandId::OrdinanceView: // 0x100366b2: FUN_10044130 then FUN_1002d070(3).
@@ -463,6 +464,7 @@ NativeCameraCommandResult native_camera_command(NativeCameraState& s, CommandId 
     case CommandId::CockpitResetZoom: // 0x1003672c: DAT_1008de48.
         r.handled = true;
         s.zoom_factor = 1.0f;
+        r.reset_zoom = true;
         return r;
     // FUN_10035030 (only with DAT_10184838): 0x0a, 0x0c, 0x0d. TRACK_VIEW (0x0b) and
     // COCKPIT_ZOOM_IN/OUT (0x15/0x16) reach it too but it has no case for them.

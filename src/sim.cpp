@@ -715,7 +715,27 @@ void Simulation::update_native_camera(const NativeCameraPose& eye,std::int64_t e
         (void)native_camera_impulse(view,hit_camera_impulse_,eye,simulation_ticks_);
         hit_camera_impulse_={};
     }
-    native_camera_frame(view,native_camera_input(eye,elapsed));
+    auto in=native_camera_input(eye,elapsed);
+    if(control_record_) { // FUN_1002cde0 reads and writes the control record directly.
+        namespace c=native_control;
+        const auto& r=*control_record_;
+        view.look_pitch=r.f(c::kPilotTilt);
+        view.look_yaw=r.f(c::kPilotPan);
+        view.zoom_factor=r.f(c::kZoomFactor);
+        for(std::uint16_t g=0;g<4;++g) in.glance[g]=r.b(static_cast<std::uint16_t>(c::kGlanceLeft+g))!=0;
+        in.eyepoint_tilt=r.f(c::kEyepointTilt);
+        in.eyepoint_pan=r.f(c::kEyepointPan);
+        in.eyepoint_slide=r.f(c::kEyepointSlide);
+        in.track_distance=r.f(c::kTrackDistance);
+        in.track_height=r.f(c::kTrackHeight);
+    }
+    native_camera_frame(view,in);
+    if(control_record_) {
+        namespace c=native_control;
+        control_record_->set_f(c::kPilotTilt,view.look_pitch);
+        control_record_->set_f(c::kPilotPan,view.look_yaw);
+        control_record_->set_f(c::kZoomFactor,view.zoom_factor);
+    }
 }
 
 NativeMenuAction Simulation::apply_menu_action() {
@@ -864,6 +884,17 @@ void Simulation::dispatch_command(CommandId command) {
         };
         const auto r = native_camera_command(native_hud_.camera, command, context);
         if (r.leave_map) native_hud_command(native_hud_, CommandId::RadarMapToggle);
+        if (control_record_) { // DAT_1008de32/35 and DAT_1008de48 reset the analog positions.
+            namespace c = native_control;
+            if (r.reset_look) {
+                control_record_->set_b(c::kPilotTiltReset, 1);
+                control_record_->set_b(c::kPilotPanReset, 1);
+            }
+            if (r.reset_zoom) control_record_->set_b(c::kZoomFactorReset, 1);
+            control_record_->set_f(c::kPilotTilt, native_hud_.camera.look_pitch);
+            control_record_->set_f(c::kPilotPan, native_hud_.camera.look_yaw);
+            control_record_->set_f(c::kZoomFactor, native_hud_.camera.zoom_factor);
+        }
         if (r.handled) return;
     }
     if (native_hud_command(native_hud_, command)) return;
@@ -1295,10 +1326,11 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                 std::clamp(controls.rudder, -1.0f, 1.0f)));
         // Keyboard rate controls adapt to native absolute torso targets.
         const float limit = std::max(0.0f, static_cast<float>(physics_.torso_twist_limit_deg));
-        torso_yaw_target_ = std::clamp(torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta,
-                                     -limit, limit);
-        torso_pitch_target_ = std::clamp(torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta,
-                                       -30.0f, 30.0f);
+        // INPUT.MAP torso_pan/torso_tilt are absolute targets in degrees (FUN_10038c60).
+        torso_yaw_target_ = std::clamp(controls.torso_pan_deg ? *controls.torso_pan_deg :
+            torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta, -limit, limit);
+        torso_pitch_target_ = std::clamp(controls.torso_tilt_deg ? *controls.torso_tilt_deg :
+            torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta, -30.0f, 30.0f);
         if (leg_center_.active) {
             const auto centered=native_center_legs(leg_center_,state_.heading_deg,
                                                    torso_yaw_target_,state_.torso_twist_deg);

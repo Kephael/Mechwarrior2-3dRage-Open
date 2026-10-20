@@ -386,20 +386,122 @@ Each entry is 32 bytes (`8 x uint32_t`):
 
 ---
 
-### 2.6 Input Poller: `FUN_10038c60`
+### 2.6 Input Poller: `FUN_10038c60` (traced for milestone 7)
 
-The polling function is executed every simulation tick:
-1. **Clear Discrete States**: Loops over all 87 action entries at `0x1018a858`. For every non-zero action type (`type != 0`), it writes `*target_byte = 0`.
-2. **Device Polling**: Calls driver vtable method `+0x14` on active hardware devices (`keyboard`, `mouse`, `joystick`) to update low-level state buffers.
-3. **Discrete Evaluation**: Loops through active discrete bindings:
-   - Invokes `FUN_100382a0` to evaluate boolean conditions against device states.
-   - For conditions prefixed with `-`, verifies the control bit is **cleared**.
-   - For conditions prefixed with `+`, verifies the control bit is **set**.
-   - When all conditions match, writes `*target_byte |= 1`.
-4. **Analog Integration**: Integrates continuous axes (`torso_pan`, `torso_tilt`, `throttle`, `legs_pan_delta`):
-   - Computes delta steps using `FUN_10038aa0`.
-   - Incorporates relative mouse deltas multiplied by axis direction (`+1.0` or `-1.0`).
-   - Clamps values within their specified min/max bounds.
+The earlier summary of this function (mouse deltas, min/max clamping) was approximate. The
+decompiled poller (called once per SimMain pass at `0x1000982e`) does, in order:
+
+1. **Analog slots, pre-pass.** For each analog slot (`0x10185498`, 0x80 bytes, at most 50) take
+   its descriptor (slot `+0x14`). If the descriptor's `_reset` byte (`+0x2a`) is set: recentre the
+   slot's device axis (driver vtable `+0x10`, only for an enabled device), position = initial,
+   slot `+0x0c` (last axis value) = 0, velocity = 0. Otherwise, if its `_set` byte (`+0x2e`) is set,
+   convert the target float back into a position (below). Then clear the descriptor's active flag
+   `+0x15`. The bytes seen here are those left by the previous poll and by `FUN_10036440`.
+2. **Clear.** Every action of type 1 or 2 (`0x1018a858` loop) gets `*target = 0`.
+3. **Device poll.** Driver vtable `+0x14` with the device's 0x50-byte state at
+   `0x10072280 + device * 0x50` (16 axis ints, then a 128-bit button field at `+0x40`). The
+   keyboard is skipped while `DAT_10180388` (the network message prompt) is set.
+4. **Discrete bindings** (`0x10187760`, 0x6e bytes each: target `+0`, pulse `+4`, previous result
+   `+5`, count `+6`, `menu_` flag `+0xa`, conditions `+0xe`). They run when `DAT_1018548c` (input
+   enabled) is set or the action is a `menu_` action. `r = FUN_100382a0(conditions)`; a held binding
+   ORs `r` into its byte every poll, a pulse binding only when the previous result was 0 (rising
+   edge); then previous = `r`.
+5. **Analog slots.** With the same gate, `FUN_10038aa0(slot)` integrates key acceleration and
+   returns whether keys (or reset/set) drove the descriptor. If not, and the slot has an axis and
+   its conditions hold, `v = sign * axis`; the position becomes `v` when `v` differs from the last
+   value or the descriptor is a `_delta` one; last = `v`. The position is clamped to a copy in
+   `-0x10000..0x10000` and written as the target float:
+   `(float)(((range * (p + 0x10000)) / 2 + (min << 16)) >> output_shift) * 2^-16`.
+6. **Key word.** Keyboard vtable `+0x18` (`FUN_10036fc0`) pops one word from the 64-entry ring at
+   `0x1008ded0` into `DAT_1008de64`, which `FUN_100360a0` hands to the menu and to
+   `FUN_10038fa0` (`0x1018c1f8` lookup) -> `FUN_10036440`.
+
+**Analog descriptor** (`FUN_10037d00`, `0x10186d98`, 0x32 bytes, one per target, at most 50). From
+an action entry `{name, target, type, initial, min, max, accel_shift, output_shift}`:
+`+0x00` target; `+0x04` velocity pointer, which points at the position `+0x1a` when the name holds
+`_delta` (so a delta descriptor's velocity *is* its position) and at `+0x16` otherwise; `+0x08`
+range `max - min`; `+0x0c` `min << 16`; `+0x10` initial position
+`((initial << 16) - (min << 16)) * 2 / range - 0x10000`; `+0x14` output shift; `+0x1e` accel shift;
+`+0x22/+0x26/+0x2a/+0x2e` the targets of `<base>_plus`, `_minus`, `_reset`, `_set` (base = name
+without `_delta`), or 0.
+
+**Key acceleration** (`FUN_10038aa0`, skipped when the descriptor is already active this poll):
+`_plus` held: velocity := max(velocity, 0) + ((3 * DAT_1017ef9c) << accel_shift), capped at
+0x8000, position += velocity, capped at 0x10000; `_minus` mirrors it. With neither held the
+velocity is cleared, so a `_delta` descriptor (legs_pan_delta) self-centres on release. Because the
+velocity pointer aliases the position for `_delta` descriptors, each step there doubles the
+position after adding the step. Return value = active flag.
+
+**`_set` conversion** (`0x10038b02`): `t = ftol(target * 65536.0 + 0.5) << output_shift`;
+position = `ftol((t - (min << 16)) * 2.0 / range - 65536.0)` in x87 precision. `THROTTLE_STOP..FULL`
+write `throttle = (cmd - 0x1a) * 0.0017361111` and `throttle_set`, so the analog position follows.
+
+### 2.7 INPUT.MAP parsing: `FUN_100382f0`
+
+- Lines come from `FUN_10037c50`: the next line with a non-space character, cut at `#` or a
+  newline. `}` must be the first character of a line.
+- `"%s {"` names an action (`FUN_10037c10`, case-insensitive; unknown is an error).
+- Type 0 (analog): the next line is `" %1[+-] %s %s"` = sign, device, axis. An unknown axis or absent
+  device skips the block. Otherwise `FUN_10038000` reuses a slot with the same target that has no
+  axis yet, or creates one; sign is +1/-1; the remaining lines are its conditions (`FUN_10038150`).
+- Types 1/2: `FUN_10038150` reads up to 8 conditions `{state word pointer, 1 << (bit & 31), '-'}`.
+  An unknown control is skipped, but the block is dropped when the *last* control is unknown.
+  Held bindings are limited to 100. A held `<base>_plus` / `<base>_minus` also registers an analog
+  slot (no axis) for `<base>`, or `<base>_delta` when `<base>` is not an action.
+- Devices open on first reference (`FUN_100379a0` -> `FUN_100377c0`, drivers keyboard
+  `0x101853f0`, mouse `0x10184678`, joystick `0x1018d530`); an absent device stays registered as
+  disabled. A leading digit in a control name is a raw index.
+- `FUN_10038680` then loads `giddi\<device name without trailing digits>.std` for every opened
+  device: shipped `GIDDI\MOUSE.STD` adds `menu_item`/`menu_value` (mouse axes) and
+  `menu_enter`/`menu_abort` (Left/Right button); `JOYSTICK.STD` the same for `joystick1`.
+
+### 2.8 Device drivers
+
+- **Keyboard** (`FUN_10036f00`): 121 buttons named at `0x10184cb8` (`'*'`-prefixed names cannot be
+  matched by INPUT.MAP), no axes. `FUN_10037050` handles `WM_(SYS)KEYDOWN` by setting bit
+  `scancode - 1` in the live field `0x1008dec0` (`FUN_100371d0`), and `WM_(SYS)KEYUP` by queueing
+  the key word (`FUN_10037120`) and clearing the bit. **GAMEKEY commands therefore fire on key
+  release**, with the modifiers held at that moment. An extended scancode below 0x59 is remapped
+  through `0x10185288` (grey arrows/Home/End/Insert/Delete/PageUp/PageDown, KeypadEnter, GreySlash,
+  RightCtrl, right Alt). Left/right Control set bit 119 (`Control`), either Shift bit 118
+  (`Shift`), either Alt bit 120. The last (`0x1008decc & 0x1000000`) stops the poll (`FUN_10036f90`)
+  copying the live field, so key state freezes while Alt is held. Names follow scancodes, so
+  `UpArrow`/`LeftArrow`/`Home`/`End`/`PageUp`/`PageDown` are the *keypad* keys (NumLock off) and
+  the dedicated keys are `Grey*`.
+- **Key words** (`FUN_10037120`): `0x10185088[vk]` (Backspace 8, Tab 9, Enter 0x0d, Pause 0x1ff,
+  Esc 0x1b, Space 0x20, navigation 0xc0..0xc9, keypad 0xc0..0xcd, F1..F12 0xb1..0xbc, digits and
+  lowercase letters), else the lowercased `MapVirtualKey(vk, 2)` character; plus CTRL 0x100,
+  ALT 0x400, SHIFT 0x200 from `GetKeyState`.
+- **Mouse** (`FUN_10034c30`, poll `FUN_10034d50`): axes `Down/Up`, `Left/Right`; buttons `LeftBtn`,
+  `MiddleBtn`, `RightBtn` (bits 0..2 from `GetAsyncKeyState`). While the window is active the cursor
+  is clipped to it; the first active poll recentres both axes. A cursor inside the client area gives
+  `Down/Up = (2y - h) * 0x10000 / h` and `Left/Right = (2x - w) * 0x10000 / w`: an **absolute**
+  position, not a delta, so the shipped `torso_pan`/`torso_tilt` mouse bindings point the torso at
+  the cursor. Recentre (vtable `+0x10`, `FUN_10034cd0`) moves the cursor to the centre of that axis.
+  Inactive: buttons 0.
+- **Joystick** (`FUN_10039250`, poll `FUN_10039a40`): devices `joystick1..`; axes `Down/Up`,
+  `Left/Right`, then `Throttle` (or `HeadRoll` on a tracker), `Rudder`, `5thAxis`, `6thAxis` as the
+  caps allow; buttons `Button1..N`, then `HatUp`, `HatRight`, `HatDown`, `HatLeft` (an exact POV
+  cardinal only). Axes use `FUN_10039c10`: a calibrated centre and dead zone, `(v -+ dead) * scale`
+  clamped to `+-0x10000`. `FUN_10039dd0` names the device class (`tracker`, `sidewind`, `fltstick`,
+  `tmaster`, `joystick`) for the shell's `.CPC` configurations.
+
+### 2.9 GAMEKEY commands that write the control record (`FUN_10036440`)
+
+`RESET_INPUTS` sets the torso, pilot and eyepoint `_reset` bytes (`0x68, 0x6c, 0x32, 0x35, 0x3c,
+0x3f`); `COCKPIT_VIEW` (back to the cockpit) sets `0x32, 0x35, 0x48`; `COCKPIT_RESET_ZOOM` sets
+`0x48`; `INSPECT_TARGET` `0x8a`; throttle presets as above; `REVERSE_DIRECTION` toggles `0x7f`, which
+no action clears; target/nav/gamething/gamepiece commands set `0x80..0x91`; `TOGGLE_AUTOPILOT`
+`0x92`; `SELF_DESTRUCT` `0x93`; `TOGGLE_GROUP_FIRE` `0x7c`; `NEXT_WEAPON_GROUP` `0x7b`;
+`FIRE_WEAPON_GROUP` `0x77` and `_1.._3` `0x78..0x7a`; `ADD_WEAPON_TO_GROUP_n` call
+`FUN_10041ba0(n - 1)`. `DECREASE/INCREASE_THROTTLE` (0x18/0x19) only reach the debug handler.
+
+### 2.10 Sign conventions
+
+`torso_tilt_plus` is keypad 8 (`UpArrow`) and grey Up. NPC fire control writes the same record field
+as `-target_elevation` (`npc_combat.cpp`, factor `-3840 * 0.00026041668`), so a positive tilt
+lowers the torso: the arrow keys pitch like a flight stick, and `- mouse Down/Up` raises the torso
+when the cursor moves down. The port passes the record's degrees through unchanged.
 
 ---
 
@@ -422,7 +524,7 @@ Contains 61 configuration blocks:
   - `torso_pan`: `+ mouse Left/Right` (scale `+1.0`)
   - `torso_tilt`: `- mouse Down/Up` (scale `-1.0`, inverted vertical mouse look)
 - **59 Discrete Bindings**:
-  - Steering: `LeftArrow` / `RightArrow`, `GreyLeftArrow -Control` / `GreyRightArrow -Control`, `GreyDelete` / `GreyPageDown`.
+  - Steering: keypad `LeftArrow` / `RightArrow`, `GreyLeftArrow -Control` / `GreyRightArrow -Control`, `GreyDelete` / `GreyPageDown`.
   - Head / Eye look: `GreyLeftArrow +Control` / `GreyRightArrow +Control`, `GreyUpArrow +Control` / `GreyDownArrow +Control`.
   - Zoom factor: `Z -Shift` (Zoom In), `Z +Shift` (Zoom Out).
   - Jumpjets: `J`, `GreyHome` (forward), `GreyEnd` (backward), `GreyInsert` (left), `GreyPageUp` (right), `GreyDelete`, `GreyPageDown`.
@@ -432,24 +534,34 @@ Contains 61 configuration blocks:
 
 ## 4. Reconstructed Implementation
 
-The reconstruction is implemented in:
-- [`include/mech2/input.hpp`](file:///home/casey/research/mech2/include/mech2/input.hpp)
-- [`src/input.cpp`](file:///home/casey/research/mech2/src/input.cpp)
-- [`tests/input_test.cpp`](file:///home/casey/research/mech2/tests/input_test.cpp)
+The native path (milestone 7) is `include/mech2/native_input.hpp` / `src/native_input.cpp`:
 
-### Key Features
-1. **Complete Command Table**: All 161 command IDs from `0x1018bed0` enumerated with bidirectional string/enum conversion.
-2. **Key Combo & Modifier Engine**: `KeyCombo::parse` resolves single keys, function keys, keypad controls, and modifier combinations (`Ctrl`, `Alt`, `Shift`) into canonical strings and 16-bit keycodes matching the original 2048-entry table algorithm.
-3. **Dual Map Parser**:
-   - `InputMap::parse_gamekey_map`: Parses `GAMEKEY.MAP`, populating keycode and string tables.
-   - `InputMap::parse_input_map`: Parses `INPUT.MAP`, isolating analog axes (2) and discrete conditional bindings (59).
-4. **Input Dispatcher (`InputDispatcher`)**:
-   - Maintains physical device states (`keyboard`, `mouse`, `joystick`).
-   - Evaluates multi-condition chords with inhibitor logic (`+` and `-`).
-   - Updates `AnalogControlState` (`throttle`, `rudder`, `torso_yaw`, `torso_pitch`, `fire_primary`, `fire_group`, `jumpjets`).
-   - Dispatches rising-edge discrete commands and action callbacks.
+- `NativeInput::parse` / `load`: `FUN_100382f0` and `FUN_10038680` (INPUT.MAP, then the GIDDI
+  `.std` file of each opened device), building the native descriptors, slots and bindings.
+- `key_down` / `key_up` / `queue_key`, `mouse`, `joystick`: the driver state above.
+- `poll`: `FUN_10038c60` with `FUN_10038aa0` and `FUN_100382a0`, writing `NativeControlRecord`
+  (the 0x94-byte record at `0x1008de00`) and `key_word()` (`DAT_1008de64`).
+- `command`: the record writes of `FUN_10036440`; other commands still go to
+  `Simulation::dispatch_command`, and `record_commands()` turns INPUT.MAP target/nav bytes
+  (e.g. `target_reticle`, mouse MiddleBtn) into the commands that write them.
+- `controls()`: `AnalogControlState` from the record: throttle `= f(0x58) * 64` (negated while
+  `0x7f` reverse is set), rudder `= f(0x60) / 1024`, absolute torso degrees `f(0x54)`/`f(0x50)`,
+  weapon, jumpjet and inspect bytes.
+- `Simulation::set_control_record` shares the record with the camera: look pitch/yaw and zoom
+  (`0x10/0x14/0x2c`), glance bytes, eyepoint and track values, and the reset bytes of
+  `COCKPIT_VIEW`/`COCKPIT_RESET_ZOOM`.
+- `mech2 play` (`src/viewer.cpp`) translates SDL scancodes into PC set-1 scancodes plus extended
+  flag and Windows virtual keys, feeds the window-relative cursor and buttons, and maps each SDL
+  game controller to `joystickN` (left stick Down/Up and Left/Right, right stick Throttle and
+  Rudder, triggers 5th/6th axis, buttons 1..11, d-pad as hat). Per frame: poll, then the key word
+  goes to the message prompt, the menu and GAMEKEY, then the simulation steps.
+  `--input-map PATH` replaces INPUT.MAP; headless `--hold CONTROL` holds keyboard controls.
 
----
+**Adaptations / unverified:** joystick calibration (`FUN_10039c10` centre, dead zone and scale
+come from Windows calibration) is replaced by a 4096 dead zone on SDL's -32768..32767 range;
+the shipped INPUT.MAP binds no joystick controls, so a gamepad does nothing until a map names
+`joystick1` (as the original); cursor clipping uses `SDL_SetWindowGrab`. The older
+`InputDispatcher` remains for its tests but is no longer used by `mech2 play`.
 
 ## 5. Verification & Test Results
 
@@ -463,3 +575,13 @@ The test suite in [`tests/input_test.cpp`](file:///home/casey/research/mech2/tes
 All 19 test suites pass with 100% success rate:
 - Standard build: `ctest` passed with 0 failures.
 - Sanitizer build (`-fsanitize=address,undefined`): zero warnings, zero leaks, zero undefined behavior reports.
+
+`tests/native_input_test.cpp` (milestone 7) checks, with values derived by hand from the
+formulas above: the 87-entry table, scancode and key-word tables, `FUN_10039c10`; parsing
+(absent joystick, slot sharing, descriptor fields); throttle acceleration (positions -64384 and
+-62080, outputs 9 and 27), the `THROTTLE_5` preset (position -7296, output 455/65536) and reverse;
+legs_pan_delta aliasing (-72 then -216, self-centring); `-Shift` conditions, pulse edges, disabled
+input, the Alt freeze; absolute mouse pan/tilt (45 and 30 degrees), Keypad5 resets with recentres;
+the one-word-per-poll key ring; and the shipped INPUT.MAP + MOUSE.STD (61 bindings, 12 slots,
+zoom 1.0, keypad PageDown torso pan 12960/65536). No original runtime trace of the poller was
+captured; behaviour is from the decompiled code.

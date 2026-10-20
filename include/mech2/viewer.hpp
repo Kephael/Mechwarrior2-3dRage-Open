@@ -30,6 +30,11 @@ struct ViewerOptions {
     bool send{false};   // Headless play harness: Enter after `typed`.
     std::vector<std::int32_t> keys; // Headless play harness: native key codes for the menu, after the commands.
     bool debug{false};        // DAT_10184838 debug mode (FREEEYE_VIEW, TRACK_NEXT/PREV).
+    // INPUT.MAP to load instead of the game directory's (the GIDDI .std files still apply).
+    std::optional<std::filesystem::path> input_map;
+    // Headless play harness: keyboard controls (INPUT.MAP names such as "Equal") held for the
+    // whole run; with any held, the native input poller drives the controls.
+    std::vector<std::string> held;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

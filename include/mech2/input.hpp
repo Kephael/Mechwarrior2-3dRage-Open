@@ -258,6 +258,9 @@ struct AnalogControlState {
     float rudder{0.0f};      // -1.0 (turn left) to +1.0 (turn right)
     float torso_yaw{0.0f};   // -1.0 to +1.0
     float torso_pitch{0.0f}; // -1.0 to +1.0
+    // Native absolute torso commands in degrees (control record +0x04 torso_pan, +0x00
+    // torso_tilt); when set they replace the torso_yaw/torso_pitch rates.
+    std::optional<float> torso_pan_deg, torso_tilt_deg;
     bool fire_primary{false};       // +0x25 weapon_fire
     bool weapon_cycle{false};       // +0x26 weapon_cycle (pulse)
     bool fire_weapon_group{false};  // +0x27 weapon_fire_group, FIRE_WEAPON_GROUP

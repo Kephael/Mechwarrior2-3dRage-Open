@@ -379,6 +379,7 @@ void usage() {
               << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]\n"
               << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--night-vision]\n"
               << "             [--command NAME] [--network-loopback] [--type TEXT] [--send] [--key CODE] [--debug]\n"
+              << "             [--input-map INPUT.MAP] [--hold CONTROL]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -487,6 +488,12 @@ int main(int argc, char** argv) try {
                 options.keys.push_back(static_cast<std::int32_t>(number(argv[i])));
             } else if (opt == "--debug") {
                 options.debug = true;
+            } else if (opt == "--input-map") {
+                if (++i == argc) throw std::runtime_error("missing INPUT.MAP path");
+                options.input_map = argv[i];
+            } else if (opt == "--hold") {
+                if (++i == argc) throw std::runtime_error("missing keyboard control name");
+                options.held.emplace_back(argv[i]);
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }

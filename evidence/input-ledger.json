@@ -1,0 +1,166 @@
+{
+  "schema": "mech2-input-evidence-v1",
+  "target": {
+    "path": "extracted/MW2.DLL",
+    "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739"
+  },
+  "provider": {
+    "name": "Ghidra",
+    "version": "12.1.2"
+  },
+  "retained_export": null,
+  "queries": [
+    {
+      "evidence_id": "ev_81a6f48595aa772eb6658b6b206c1db59c5815142417382ae27822a42e2568d3",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10038c60",
+          "0x10038aa0",
+          "0x100382a0",
+          "0x10038c40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_ec9c9bab6e4792a192d7ee1c03b0a13f3b18091de68a62c604cefa368c3c2e25",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10038680",
+          "0x10038850"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_137febbc88acbbf977bb5f125b8859e11b559af40f8cc54e6192ed61d4da0c35",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100382f0"
+      }
+    },
+    {
+      "evidence_id": "ev_e6638d53919e863547c3f7b689a7a5116f8d7463c6f2db16ae4c797c4ef3716d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10038000",
+          "0x10038150",
+          "0x10037c10",
+          "0x100379a0",
+          "0x10037a30"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_dac9de9e0c206c0754c5f8db3b0dfefc24f492b89a095f3557580f2952390352",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10037d00",
+          "0x10037b20",
+          "0x100377c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_359f8e63e2ac846b2206198a3c5b5cd9dcb544f673f1341a11621992cbe43e70",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10036f00",
+          "0x10036f90",
+          "0x10036fc0",
+          "0x10034c30",
+          "0x10034cd0",
+          "0x10034d50",
+          "0x10039250",
+          "0x10039a40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_d53e303f8a16b4e454d9cd97fce8439ef67f1ba9498afd68d6e5b2c59a86a7ab",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x100372e0",
+        "length": 120
+      }
+    },
+    {
+      "evidence_id": "ev_4640c864aca261f8d1875b1f729c581bcc67e4ac21355d1a62329f7429f54935",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10185288",
+        "length": 356
+      }
+    },
+    {
+      "evidence_id": "ev_5936ee79234874938373dbc9fcb803d72f51ffebd3e423f6b4f38e3784285acb",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10185088",
+        "length": 512
+      }
+    },
+    {
+      "evidence_id": "ev_020395332ff858a9b3653800384af4c0aba4e59d57276335fb4e55e3d0a70696",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10039c10"
+      }
+    },
+    {
+      "evidence_id": "ev_c6cf4556de6e7e9fc25f06702e3ba84ba579e2b69396c789034dd5184bd2f764",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10039dd0"
+      }
+    },
+    {
+      "evidence_id": "ev_a6a7406d12921ba37befe067bc1ca8d078f5dfa3c58d784439ab396cc7ef1981",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10036440"
+      }
+    },
+    {
+      "evidence_id": "ev_bdafaa215642f5f329c7928af9256373c5a9df670422f2bb8925b48d6d38af7e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10037c50"
+      }
+    }
+  ],
+  "file_byte_reads": [
+    "0x1018a850..0x1018b330 action table (87 x 32 bytes), .data file offset VA-0x1010cc00",
+    "0x10184cb8 keyboard button-name pointers (121), 0x10184648/0x10184660 mouse axis/button names",
+    "0x1018d3e0..0x1018d57c joystick axis, button and hat strings",
+    "0x1017c3f8/0x1017c3fc floats 65536.0/0.5, 0x1017c400/0x1017c408 doubles 2.0/65536.0 (_set conversion)"
+  ],
+  "assembly_reads": [
+    "/tmp/mw2.asm 0x10037050..0x10037120 keyboard message switch (key word queued on WM_KEYUP)",
+    "0x10037120 FUN_10037120 GetKeyState modifiers and 64-entry ring",
+    "0x100371d0 FUN_100371d0 scancode bits and modifier bits 0x400000/0x800000/0x1000000",
+    "0x10038aa0..0x10038c3c FUN_10038aa0 return value and velocity aliasing",
+    "0x10038e2a..0x10038f05 FUN_10038c60 output formula and DAT_1008de64 store",
+    "0x10039c10 FUN_10039c10 joystick scaling",
+    "0x10038f80/0x10038f90 DAT_1018548c input disable/enable"
+  ],
+  "implementation": [
+    "include/mech2/native_input.hpp",
+    "src/native_input.cpp",
+    "src/viewer.cpp",
+    "src/sim.cpp"
+  ],
+  "open": [
+    "Windows joystick calibration (centre, dead zone and scale of FUN_10039c10) is replaced by an SDL dead zone.",
+    "No original runtime trace of the poller or of interactive play was captured.",
+    "GIDDI .CPC shell configurations (MW2SHELL) that generate INPUT.MAP are not decoded."
+  ],
+  "validation": {
+    "test": "tests/native_input_test.cpp",
+    "kind": "hand-derived expectations from the decompiled routines; no original runtime capture",
+    "full_original_game_parity": false
+  }
+}

@@ -178,6 +178,8 @@ struct NativeCameraCommandContext {
 struct NativeCameraCommandResult {
     bool handled{};
     bool leave_map{}; // FUN_10003c80 -> FUN_10003c90 (RADAR_MAP_TOGGLE from the map)
+    bool reset_look{}; // DAT_1008de32/DAT_1008de35 (pilot tilt/pan reset bytes)
+    bool reset_zoom{}; // DAT_1008de48 (zoom_factor_reset)
 };
 NativeCameraCommandResult native_camera_command(NativeCameraState& s, CommandId command,
     const NativeCameraCommandContext& context);

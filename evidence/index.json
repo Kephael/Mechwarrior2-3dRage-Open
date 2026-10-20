@@ -1684,5 +1684,11 @@
     "document": "docs/network-observations.md",
     "latest_export": null,
     "full_original_game_parity": false
+  },
+  "input_audit": {
+    "ledger": "evidence/input-ledger.json",
+    "document": "docs/input-observations.md",
+    "latest_export": null,
+    "full_original_game_parity": false
   }
 }

@@ -59,8 +59,9 @@ mission observations](docs/ai-mission-observations.md) and
 Carried forward, not M5 reconstruction gaps:
 - Milestone 6: per-joint gait clocks for the player's and NPCs' muzzle/aim joints and
   NPC skeletal animation in `mech2 play` — done.
-- Milestone 7: native voice/SFX/TSK emitters and CD-track playback are integrated;
-  full input bindings and original audio comparison remain.
+- Milestone 7: native voice/SFX/TSK emitters, CD-track playback and the native
+  INPUT.MAP/GAMEKEY.MAP poller are integrated; interactive/gamepad verification and
+  original audio comparison remain.
 - Outstanding: original-game combat comparison. The replacement ATI shim now runs
   the mission, with incomplete graphics and no synchronized combat recording.
   A 920-case controlled replay of selected original routines exists, but it is not a
@@ -186,12 +187,25 @@ Carried forward, not M5 reconstruction gaps:
 
 Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
-### 7. Input and audio runtime
-- Wire `GAMEKEY.MAP` chords and `INPUT.MAP` analog axes into the play loop (keyboard, mouse, gamepad).
+### 7. Input and audio runtime — in progress
+- [x] `GAMEKEY.MAP` and `INPUT.MAP` drive `mech2 play` through the native poller
+  (`NativeInput`, `FUN_10038c60`): INPUT.MAP plus the opened devices' `GIDDI\*.std`,
+  scancode key bits with the extended remap, held/pulse bindings with `+`/`-` chords,
+  analog descriptors with key acceleration, `_reset`/`_set`, absolute mouse axes,
+  joystick devices fed from SDL game controllers, and the 64-entry key-word ring
+  (commands fire on key release, one per poll) into the menu, the message prompt and
+  `FUN_10036440`. The control record feeds throttle/reverse, rudder, absolute torso
+  angles, weapons, jumpjets, inspect and the camera's look, zoom, glance, eyepoint and
+  track values. See [input observations](docs/input-observations.md) sections 2.6-2.10.
 - Native runtime audio is integrated through `NativeSoundRuntime`: SFX, queued
   voice and positional TSK type 4 emitters. MUSI/MUS chooses user-supplied CD track
   WAVs through `NativeCdAudio`; assets are never committed. Original WAIL sample
   output has not been compared.
+- Not yet verified: hands-on interactive play (only headless `--hold` runs and an
+  ASan/UBSan smoke run of the window loop under SDL's dummy driver), a real gamepad
+  (the shipped INPUT.MAP names no joystick, as in the original; use `--input-map`),
+  joystick calibration (`FUN_10039c10` centre/dead zone come from Windows; the port
+  uses a fixed SDL dead zone), and an original-game input trace.
 - Exit: full control scheme works in `mech2 play` with sound.
 
 ### 8. Mission flow

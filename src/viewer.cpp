@@ -7,6 +7,7 @@
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/native_net.hpp"
+#include "mech2/native_input.hpp"
 
 #include <SDL.h>
 #include <algorithm>
@@ -551,18 +552,141 @@ int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOpt
 
 namespace {
 
-// Native key word (DAT_1008de64) of an SDL key: the unshifted ASCII key, 8/0x0d/0x1b, F1..F12
-// as 0xb1..0xbc, and CTRL 0x100, SHIFT 0x200, ALT 0x400. Other keys yield 0.
-std::uint16_t native_key_word(const SDL_Keysym& keysym) {
-    std::uint16_t code = 0;
-    const auto sym = keysym.sym;
-    if (sym >= 0x08 && sym < 0x7f) code = static_cast<std::uint16_t>(sym);
-    else if (sym >= SDLK_F1 && sym <= SDLK_F12) code = static_cast<std::uint16_t>(0xb1 + (sym - SDLK_F1));
-    if (code == 0) return 0;
-    if (keysym.mod & KMOD_CTRL) code |= kNativeKeyCtrl;
-    if (keysym.mod & KMOD_SHIFT) code |= kNativeKeyShift;
-    if (keysym.mod & KMOD_ALT) code |= kNativeKeyAlt;
-    return code;
+// A PC keyboard key as Windows reports it: set-1 scancode with the extended flag (lParam bits
+// 16..24, FUN_100371d0), virtual key (wParam, FUN_10037120) and MapVirtualKey(vk, 2) character.
+struct PcKey {
+    std::uint8_t scancode{};
+    bool extended{};
+    std::uint8_t vk{};
+    char character{};
+};
+
+std::optional<PcKey> pc_key(SDL_Scancode code) {
+    if (code >= SDL_SCANCODE_A && code <= SDL_SCANCODE_Z) {
+        static constexpr std::uint8_t kLetters[26] = {0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17,
+            0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1f, 0x14, 0x16, 0x2f, 0x11, 0x2d, 0x15, 0x2c};
+        const auto i = static_cast<int>(code - SDL_SCANCODE_A);
+        return PcKey{kLetters[i], false, static_cast<std::uint8_t>('A' + i), static_cast<char>('A' + i)};
+    }
+    if (code >= SDL_SCANCODE_1 && code <= SDL_SCANCODE_0) {
+        const auto i = static_cast<int>(code - SDL_SCANCODE_1); // 1..9, 0
+        const char c = i == 9 ? '0' : static_cast<char>('1' + i);
+        return PcKey{static_cast<std::uint8_t>(0x02 + i), false, static_cast<std::uint8_t>(c), c};
+    }
+    if (code >= SDL_SCANCODE_F1 && code <= SDL_SCANCODE_F10) {
+        const auto i = static_cast<int>(code - SDL_SCANCODE_F1);
+        return PcKey{static_cast<std::uint8_t>(0x3b + i), false, static_cast<std::uint8_t>(0x70 + i), 0};
+    }
+    switch (code) {
+    case SDL_SCANCODE_ESCAPE: return PcKey{0x01, false, 0x1b, 0x1b};
+    case SDL_SCANCODE_MINUS: return PcKey{0x0c, false, 0xbd, '-'};
+    case SDL_SCANCODE_EQUALS: return PcKey{0x0d, false, 0xbb, '='};
+    case SDL_SCANCODE_BACKSPACE: return PcKey{0x0e, false, 0x08, 0x08};
+    case SDL_SCANCODE_TAB: return PcKey{0x0f, false, 0x09, 0x09};
+    case SDL_SCANCODE_LEFTBRACKET: return PcKey{0x1a, false, 0xdb, '['};
+    case SDL_SCANCODE_RIGHTBRACKET: return PcKey{0x1b, false, 0xdd, ']'};
+    case SDL_SCANCODE_RETURN: return PcKey{0x1c, false, 0x0d, 0x0d};
+    case SDL_SCANCODE_LCTRL: return PcKey{0x1d, false, 0x11, 0};
+    case SDL_SCANCODE_SEMICOLON: return PcKey{0x27, false, 0xba, ';'};
+    case SDL_SCANCODE_APOSTROPHE: return PcKey{0x28, false, 0xde, '\''};
+    case SDL_SCANCODE_GRAVE: return PcKey{0x29, false, 0xc0, '`'};
+    case SDL_SCANCODE_LSHIFT: return PcKey{0x2a, false, 0x10, 0};
+    case SDL_SCANCODE_BACKSLASH: return PcKey{0x2b, false, 0xdc, '\\'};
+    case SDL_SCANCODE_COMMA: return PcKey{0x33, false, 0xbc, ','};
+    case SDL_SCANCODE_PERIOD: return PcKey{0x34, false, 0xbe, '.'};
+    case SDL_SCANCODE_SLASH: return PcKey{0x35, false, 0xbf, '/'};
+    case SDL_SCANCODE_RSHIFT: return PcKey{0x36, false, 0x10, 0};
+    case SDL_SCANCODE_KP_MULTIPLY: return PcKey{0x37, false, 0x6a, '*'};
+    case SDL_SCANCODE_LALT: return PcKey{0x38, false, 0x12, 0};
+    case SDL_SCANCODE_SPACE: return PcKey{0x39, false, 0x20, ' '};
+    case SDL_SCANCODE_CAPSLOCK: return PcKey{0x3a, false, 0x14, 0};
+    case SDL_SCANCODE_NUMLOCKCLEAR: return PcKey{0x45, true, 0x90, 0};
+    case SDL_SCANCODE_PAUSE: return PcKey{0x45, false, 0x13, 0};
+    case SDL_SCANCODE_SCROLLLOCK: return PcKey{0x46, false, 0x91, 0};
+    case SDL_SCANCODE_KP_7: return PcKey{0x47, false, 0x67, 0};
+    case SDL_SCANCODE_KP_8: return PcKey{0x48, false, 0x68, 0};
+    case SDL_SCANCODE_KP_9: return PcKey{0x49, false, 0x69, 0};
+    case SDL_SCANCODE_KP_MINUS: return PcKey{0x4a, false, 0x6d, '-'};
+    case SDL_SCANCODE_KP_4: return PcKey{0x4b, false, 0x64, 0};
+    case SDL_SCANCODE_KP_5: return PcKey{0x4c, false, 0x65, 0};
+    case SDL_SCANCODE_KP_6: return PcKey{0x4d, false, 0x66, 0};
+    case SDL_SCANCODE_KP_PLUS: return PcKey{0x4e, false, 0x6b, '+'};
+    case SDL_SCANCODE_KP_1: return PcKey{0x4f, false, 0x61, 0};
+    case SDL_SCANCODE_KP_2: return PcKey{0x50, false, 0x62, 0};
+    case SDL_SCANCODE_KP_3: return PcKey{0x51, false, 0x63, 0};
+    case SDL_SCANCODE_KP_0: return PcKey{0x52, false, 0x60, 0};
+    case SDL_SCANCODE_KP_PERIOD: return PcKey{0x53, false, 0x6e, '.'};
+    case SDL_SCANCODE_NONUSBACKSLASH: return PcKey{0x56, false, 0xe2, '\\'};
+    case SDL_SCANCODE_F11: return PcKey{0x57, false, 0x7a, 0};
+    case SDL_SCANCODE_F12: return PcKey{0x58, false, 0x7b, 0};
+    case SDL_SCANCODE_KP_ENTER: return PcKey{0x1c, true, 0x0d, 0x0d};
+    case SDL_SCANCODE_RCTRL: return PcKey{0x1d, true, 0x11, 0};
+    case SDL_SCANCODE_KP_DIVIDE: return PcKey{0x35, true, 0x6f, '/'};
+    case SDL_SCANCODE_RALT: return PcKey{0x38, true, 0x12, 0};
+    case SDL_SCANCODE_HOME: return PcKey{0x47, true, 0x24, 0};
+    case SDL_SCANCODE_UP: return PcKey{0x48, true, 0x26, 0};
+    case SDL_SCANCODE_PAGEUP: return PcKey{0x49, true, 0x21, 0};
+    case SDL_SCANCODE_LEFT: return PcKey{0x4b, true, 0x25, 0};
+    case SDL_SCANCODE_RIGHT: return PcKey{0x4d, true, 0x27, 0};
+    case SDL_SCANCODE_END: return PcKey{0x4f, true, 0x23, 0};
+    case SDL_SCANCODE_DOWN: return PcKey{0x50, true, 0x28, 0};
+    case SDL_SCANCODE_PAGEDOWN: return PcKey{0x51, true, 0x22, 0};
+    case SDL_SCANCODE_INSERT: return PcKey{0x52, true, 0x2d, 0};
+    case SDL_SCANCODE_DELETE: return PcKey{0x53, true, 0x2e, 0};
+    default: return std::nullopt;
+    }
+}
+
+// FUN_10037120: the key word with CTRL 0x100, ALT 0x400 and SHIFT 0x200 from GetKeyState.
+std::uint16_t native_key_word(const PcKey& key, Uint16 mod) {
+    std::uint16_t word = native_virtual_key_word(key.vk, key.character);
+    if (word == 0) return 0;
+    if (mod & KMOD_CTRL) word |= kNativeKeyCtrl;
+    if (mod & KMOD_ALT) word |= 0x400;
+    if (mod & KMOD_SHIFT) word |= 0x200;
+    return word;
+}
+
+// GIDDI\<name>.std beside MW2.PRJ (Windows paths ignore case).
+std::optional<std::string> read_case_insensitive(const std::filesystem::path& directory,
+                                                 std::vector<std::string> parts) {
+    std::filesystem::path at = directory;
+    for (const auto& part : parts) {
+        std::error_code ec;
+        std::optional<std::filesystem::path> found;
+        for (const auto& entry : std::filesystem::directory_iterator(at, ec)) {
+            std::string a = entry.path().filename().string(), b = part;
+            std::transform(a.begin(), a.end(), a.begin(), [](unsigned char c) { return std::tolower(c); });
+            std::transform(b.begin(), b.end(), b.begin(), [](unsigned char c) { return std::tolower(c); });
+            if (a == b) { found = entry.path(); break; }
+        }
+        if (!found) return std::nullopt;
+        at = *found;
+    }
+    std::ifstream in(at, std::ios::binary);
+    if (!in) return std::nullopt;
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// FirstInputs (FUN_10038c40): INPUT.MAP, then the opened devices' GIDDI .std files.
+NativeInput load_native_input(const ViewerOptions& options, int joysticks) {
+    NativeInput input(joysticks);
+    std::optional<std::string> map;
+    if (options.input_map) {
+        std::ifstream in(*options.input_map, std::ios::binary);
+        if (!in) throw std::runtime_error("cannot read " + options.input_map->string());
+        map = std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    } else if (options.game_directory) {
+        map = read_case_insensitive(*options.game_directory, {"INPUT.MAP"});
+    }
+    if (!map) return input;
+    std::string error;
+    const auto standard = [&](std::string_view device) -> std::optional<std::string> {
+        if (!options.game_directory) return std::nullopt;
+        return read_case_insensitive(*options.game_directory, {"GIDDI", std::string(device) + ".std"});
+    };
+    if (!input.load(*map, standard, &error)) throw std::runtime_error(error);
+    return input;
 }
 
 // --network-loopback: the player (slot 0, DPID 1, master) and a scripted remote (slot 1,
@@ -633,8 +757,7 @@ struct LoopbackPlay {
     }
 };
 
-// The FUN_100360a0 commands routed while networked; the viewer keeps its own prototype
-// bindings for the rest until GAMEKEY.MAP is wired (milestone 7).
+// The FUN_100360a0 commands routed through the network frame while networked.
 bool network_command(CommandId command) {
     switch (command) {
     case CommandId::StarmateMenu: case CommandId::StarmateOneMenu: case CommandId::StarmateTwoMenu:
@@ -902,12 +1025,19 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
         if (!renderer) sdl_error("Create screenshot renderer");
         Texture texture(nullptr, SDL_DestroyTexture);
+        std::optional<NativeInput> input;
+        if (!options.held.empty()) {
+            input.emplace(load_native_input(options, 0));
+            sim.set_control_record(&input->record());
+            for (const auto& control : options.held)
+                if (!input->hold(control)) throw std::runtime_error("unknown keyboard control: " + control);
+        }
         if (options.night_vision) sim.dispatch_command(CommandId::Infrared);
         // Cockpit display state machines (FUN_100030b0) advance once per rendered frame:
         // render a frame before each command and after the ticks so requests take effect.
         for (const auto command : options.commands) {
             render_sim_frame(renderer.get(), options.width, options.height, texture);
-            sim.dispatch_command(command);
+            if (!input || !input->command(command)) sim.dispatch_command(command);
         }
         if (loopback) {
             for (const char c : options.typed) loopback->frame(sim, static_cast<std::uint8_t>(c));
@@ -921,6 +1051,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
+            if (input) { // FUN_10038c60 before the update, as in the interactive loop.
+                input->poll(sim.pending_elapsed_ticks(0.05f), sim.native_overlays().input_enabled);
+                for (const auto command : input->record_commands()) sim.dispatch_command(command);
+                controls = input->controls();
+            }
             sim.step(0.05f, controls);
             if (loopback) loopback->frame(sim);
             advance_palette();
@@ -1001,95 +1136,82 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (!renderer) sdl_error("Create play renderer");
 
     Texture texture(nullptr, SDL_DestroyTexture);
-    AnalogControlState controls;
-    controls.jumpjets = options.jumpjets;
+    // Gamepads stand in for the joystick driver (FUN_10039250): one per joystickN device.
+    std::vector<std::unique_ptr<SDL_GameController, decltype(&SDL_GameControllerClose)>> pads;
+    const bool pad_system = SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0;
+    struct PadCleanup { bool on; ~PadCleanup() { if (on) SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER); } } pad_cleanup{pad_system};
+    if (pad_system)
+        for (int i = 0; i < SDL_NumJoysticks(); ++i)
+            if (SDL_IsGameController(i))
+                if (auto* pad = SDL_GameControllerOpen(i)) pads.emplace_back(pad, SDL_GameControllerClose);
+    NativeInput input = load_native_input(options, static_cast<int>(pads.size()));
+    sim.set_control_record(&input.record());
     bool running = true;
     while (running) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
-            if (event.type == SDL_KEYDOWN && loopback) {
-                // FUN_100360a0: the open message prompt (FUN_10035ed0) owns the keyboard.
-                const auto word = native_key_word(event.key.keysym);
-                const bool typing = sim.native_hud().communication != 0;
-                if (word != 0) {
-                    const auto command = keymap.lookup_keycode(word);
-                    loopback->frame(sim, word, network_command(command) ? command : CommandId::Unknown);
-                    if (typing || sim.native_hud().communication != 0) continue;
-                }
-            }
-            if (event.type == SDL_KEYDOWN) {
-                const auto key = event.key.keysym.sym;
-                const bool shift = (event.key.keysym.mod & KMOD_SHIFT) != 0;
-                const bool ctrl = (event.key.keysym.mod & KMOD_CTRL) != 0;
-                // VK -> DAT_1008de64 codes (0x10185088); FUN_10063020 keeps the menu's keys.
-                std::int32_t code = 0;
-                if (key == SDLK_ESCAPE) code = 0x1b;
-                else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) code = 0xd;
-                else if (key == SDLK_TAB) code = shift ? 0x209 : 9;
-                else if (key == SDLK_SPACE) code = 0x20;
-                else if (key >= SDLK_0 && key <= SDLK_9) code = 0x30 + (key - SDLK_0);
-                else if (key == SDLK_UP) code = 0xc6;
-                else if (key == SDLK_DOWN) code = 0xc7;
-                else if (key == SDLK_RIGHT) code = 0xc8;
-                else if (key == SDLK_LEFT) code = 0xc9;
-                if (code != 0 && event.key.repeat == 0 && native_menu_key(sim.native_overlays(), code)) continue;
-                // GAMEKEY.MAP: Esc MAIN_MENU, u USER_MENU, c COCKPIT_VIEW, F10 ORDINANCE_VIEW, CTRL+z COCKPIT_RESET_ZOOM.
-                if (event.key.repeat == 0) {
-                    if (key == SDLK_ESCAPE) sim.dispatch_command(CommandId::MainMenu);
-                    if (key == SDLK_u) sim.dispatch_command(CommandId::UserMenu);
-                    if (key == SDLK_c) sim.dispatch_command(CommandId::CockpitView);
-                    if (key == SDLK_F10) sim.dispatch_command(CommandId::OrdinanceView);
-                    if (key == SDLK_z && ctrl) sim.dispatch_command(CommandId::CockpitResetZoom);
-                }
-                // DAT_1018548c: an open overlay with flag 1 stops the INPUT.MAP controls.
-                if (!sim.native_overlays().input_enabled) continue;
-                if (key == SDLK_F1) render_options.view_mode = CockpitViewMode::Cockpit;
-                if (key == SDLK_F2) render_options.view_mode = CockpitViewMode::FullScreen;
-                if (key == SDLK_w || key == SDLK_UP) controls.throttle = std::clamp(controls.throttle + 0.2f, -1.0f, 1.0f);
-                if (key == SDLK_s || key == SDLK_DOWN) controls.throttle = std::clamp(controls.throttle - 0.2f, -1.0f, 1.0f);
-                if (key == SDLK_a || key == SDLK_LEFT) controls.rudder = -1.0f;
-                if (key == SDLK_d || key == SDLK_RIGHT) controls.rudder = 1.0f;
-                if (key == SDLK_q) controls.torso_yaw = -1.0f;
-                if (key == SDLK_e) controls.torso_yaw = 1.0f;
-                // Original INPUT.MAP / GAMEKEY.MAP defaults for the weapon and inspect bytes.
-                if (key == SDLK_SPACE) controls.fire_primary = true;
-                if (key == SDLK_RETURN && event.key.repeat == 0) controls.weapon_cycle = true;
-                if (key == SDLK_NUMLOCKCLEAR) controls.fire_group[0] = true;
-                if (key == SDLK_KP_DIVIDE) controls.fire_group[1] = true;
-                if (key == SDLK_KP_MULTIPLY) controls.fire_group[2] = true;
-                if (key == SDLK_SEMICOLON) controls.fire_weapon_group = true;
-                if (key == SDLK_QUOTE && event.key.repeat == 0) controls.cycle_group = true;
-                if (key == SDLK_BACKSLASH && event.key.repeat == 0) controls.toggle_group_fire = true;
-                if (shift && key >= SDLK_1 && key <= SDLK_3)
-                    controls.add_to_group = static_cast<std::int8_t>(key - SDLK_1);
-                if (key == SDLK_i && event.key.repeat == 0) controls.designate = true;
-                if (key == SDLK_l && event.key.repeat == 0) sim.dispatch_command(CommandId::Infrared); // GAMEKEY l
-                if (key == SDLK_j) controls.jumpjets = true;
-                if (key == SDLK_INSERT) controls.jet_left = true;
-                if (key == SDLK_PAGEUP) controls.jet_right = true;
-                if (key == SDLK_HOME) controls.jet_forward = true;
-                if (key == SDLK_END) controls.jet_backward = true;
-            }
-            if (event.type == SDL_KEYUP) {
-                const auto key = event.key.keysym.sym;
-                if (key == SDLK_a || key == SDLK_d || key == SDLK_LEFT || key == SDLK_RIGHT) controls.rudder = 0.0f;
-                if (key == SDLK_q || key == SDLK_e) controls.torso_yaw = 0.0f;
-                if (key == SDLK_SPACE) controls.fire_primary = false;
-                if (key == SDLK_NUMLOCKCLEAR) controls.fire_group[0] = false;
-                if (key == SDLK_KP_DIVIDE) controls.fire_group[1] = false;
-                if (key == SDLK_KP_MULTIPLY) controls.fire_group[2] = false;
-                if (key == SDLK_SEMICOLON) controls.fire_weapon_group = false;
-                if (key == SDLK_j) controls.jumpjets = false;
-                if (key == SDLK_INSERT) controls.jet_left = false;
-                if (key == SDLK_PAGEUP) controls.jet_right = false;
-                if (key == SDLK_HOME) controls.jet_forward = false;
-                if (key == SDLK_END) controls.jet_backward = false;
+            // FUN_10037050: key down sets the scancode bit; key up clears it and queues the word.
+            if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.repeat == 0) {
+                const auto key = pc_key(event.key.keysym.scancode);
+                if (!key) continue;
+                if (event.type == SDL_KEYDOWN) input.key_down(key->scancode, key->extended);
+                else input.key_up(key->scancode, key->extended, native_key_word(*key, event.key.keysym.mod));
             }
         }
+        // Device polls (FUN_10034d50, FUN_10039a40) and FUN_10038c60.
+        const bool active = (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
+        SDL_SetWindowGrab(window.get(), active ? SDL_TRUE : SDL_FALSE); // ClipCursor
+        int window_w{}, window_h{}, mouse_x{}, mouse_y{};
+        SDL_GetWindowSize(window.get(), &window_w, &window_h);
+        const auto buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
+        input.mouse(mouse_x, mouse_y, window_w, window_h, (buttons & SDL_BUTTON_LMASK) != 0,
+                    (buttons & SDL_BUTTON_MMASK) != 0, (buttons & SDL_BUTTON_RMASK) != 0, active);
+        for (std::size_t p = 0; p < pads.size(); ++p) {
+            auto* pad = pads[p].get();
+            // SDL adaptation of the calibrated FUN_10039c10 (centre 0, dead zone 4096).
+            auto axis = [&](SDL_GameControllerAxis a) {
+                return native_joystick_axis(SDL_GameControllerGetAxis(pad, a), 4096, 0, 65536.0 / (32767 - 4096));
+            };
+            const std::array<std::int32_t, 6> axes{axis(SDL_CONTROLLER_AXIS_LEFTY), axis(SDL_CONTROLLER_AXIS_LEFTX),
+                axis(SDL_CONTROLLER_AXIS_RIGHTY), axis(SDL_CONTROLLER_AXIS_RIGHTX),
+                axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT), axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT)};
+            std::uint32_t mask = 0;
+            for (int b = 0; b < SDL_CONTROLLER_BUTTON_DPAD_UP; ++b)
+                if (SDL_GameControllerGetButton(pad, static_cast<SDL_GameControllerButton>(b))) mask |= 1u << b;
+            // dwPOV: only an exact cardinal direction sets a hat bit.
+            const bool up = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP);
+            const bool right = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+            const bool down = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+            const bool left = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+            const int hat = up + right + down + left != 1 ? -1 : up ? 0 : right ? 1 : down ? 2 : 3;
+            input.joystick(static_cast<int>(p), axes, active ? mask : 0u, active ? hat : -1);
+        }
+        const bool typing = sim.native_hud().communication != 0; // DAT_10180388
+        constexpr float kFrameSeconds = 1.0f / 30.0f;
+        input.poll(sim.pending_elapsed_ticks(kFrameSeconds), sim.native_overlays().input_enabled, typing);
+        for (const auto& [device, axis] : input.take_recentres()) { // FUN_10034cd0
+            if (input.devices()[static_cast<std::size_t>(device)].kind != NativeInputDeviceKind::Mouse) continue;
+            SDL_GetMouseState(&mouse_x, &mouse_y);
+            SDL_WarpMouseInWindow(window.get(), axis == 1 ? window_w / 2 : mouse_x, axis == 0 ? window_h / 2 : mouse_y);
+        }
+        // FUN_100360a0: the polled key word (DAT_1008de64) for the message prompt, the menu
+        // (FUN_10063020) and GAMEKEY.MAP (FUN_10038fa0 -> FUN_10036440).
+        if (const auto word = input.key_word(); word != 0) {
+            const auto command = keymap.lookup_keycode(word);
+            bool consumed = false;
+            if (loopback) {
+                loopback->frame(sim, word, network_command(command) ? command : CommandId::Unknown);
+                consumed = typing || sim.native_hud().communication != 0 || network_command(command);
+            }
+            if (!consumed) consumed = native_menu_key(sim.native_overlays(), word);
+            if (!consumed && command != CommandId::Unknown && !input.command(command)) sim.dispatch_command(command);
+        }
+        for (const auto command : input.record_commands()) sim.dispatch_command(command);
+        const AnalogControlState controls = input.controls();
         if (sim.exit_requested()) running = false; // FLEE TO WINDOWS (DAT_10195ae0).
         if (!sim.native_paused()) { // FUN_10009f10: the in-game menu pauses the timer.
-            sim.step(1.0f / 30.0f, controls);
+            sim.step(kFrameSeconds, controls);
             advance_palette();
         }
         if (loopback) {
@@ -1103,9 +1225,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));
-        // Type-2 actions and GAMEKEY commands are one-update pulses.
-        controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;
-        controls.add_to_group = -1;
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         render_sim_frame(renderer.get(), width, height, texture);

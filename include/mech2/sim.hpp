@@ -21,6 +21,8 @@
 #include "mech2/native_net.hpp"
 #include "mech2/native_sound.hpp"
 #include "mech2/native_menu.hpp"
+#include "mech2/native_input.hpp"
+#include "mech2/movement.hpp"
 #include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
@@ -206,6 +208,13 @@ public:
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
     [[nodiscard]] std::uint32_t simulation_ticks() const noexcept { return simulation_ticks_; }
     [[nodiscard]] std::int32_t last_elapsed_ticks() const noexcept { return last_elapsed_ticks_; }
+    // DAT_1017ef9c that step(delta_time) will use, for polling input before the step.
+    [[nodiscard]] std::int32_t pending_elapsed_ticks(float delta_time) const noexcept {
+        return static_cast<std::int32_t>(tick_remainder_ + static_cast<double>(delta_time) * kMovementTicksPerSecond);
+    }
+    // The player's control record (0x1008de00), shared with the camera (look, zoom, glance,
+    // eyepoint and track values) and camera command resets; nullptr keeps the camera's own.
+    void set_control_record(NativeControlRecord* record) noexcept { control_record_ = record; }
 
     // Builds a 2D HUD overlay state snapshot from current simulation telemetry
     HudOverlayState build_hud_state(
@@ -357,6 +366,7 @@ private:
     void process_native_notifications();
     void dispatch_native_sounds();
     std::int32_t last_elapsed_ticks_{};
+    NativeControlRecord* control_record_{};
     NativeCameraImpulse hit_camera_impulse_; // Latest FUN_1001c450 request from a player hit.
     NativeMessageQueue messages_;           // FUN_1002ff40 cockpit messages and lance radio.
     std::size_t reported_order_events_{};
