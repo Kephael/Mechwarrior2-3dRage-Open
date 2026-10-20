@@ -4,6 +4,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
 #include "mech2/shell_career.hpp"
+#include "mech2/shell_mechlab.hpp"
 #include "mech2/shell_params.hpp"
 #include "mech2/smacker.hpp"
 #include "mech2/winfont.hpp"
@@ -256,6 +257,58 @@ private:
     std::string entry_;
 };
 
+// The mech lab (0x40f, FUN_10015614 / FUN_10015fb7), browsing: the chassis (15, or in the
+// Trials 15..18 by the player's name) and their 200 variant slots, the turntable shape
+// (awomp/ajfmp/aiamp + code), and the view panel (0x10085a10): the callsign, the chassis,
+// the variant and the component masses of FUN_1001446c, and the weapons with their ammo.
+class ShellMechLab {
+public:
+    // `starmate` is DAT_1005bc08: arrived from star configuration's CHANGE MECH. `caller`
+    // is the wParam that ACCEPT MECH returns to (DAT_100866a0).
+    ShellMechLab(const MPackDatabase& database, const std::filesystem::path& directory,
+        const std::filesystem::path& user_directory, const Project& project, std::int32_t mode, ShellStars& stars,
+        bool starmate, std::uint32_t caller);
+    struct Result {
+        std::optional<std::uint32_t> message;  // Posted with wParam 0x40f
+        std::string notice;                    // A FUN_10002c19 box
+        bool confirm_delete{};                 // The notice is DELETE's question
+    };
+    Result click(int x, int y);
+    void advance(double ms, int mouse_x, int mouse_y, bool pressed);
+    // DELETE after Yes: mek\<variant>.mek goes, then the next variant (FUN_100152a5).
+    void delete_variant();
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    [[nodiscard]] const MechLabMech& mech() const noexcept { return mech_; }
+    [[nodiscard]] std::int32_t chassis() const noexcept { return chassis_; }
+    [[nodiscard]] std::int32_t variant() const noexcept { return variant_; }
+    [[nodiscard]] const std::string& variant_name() const noexcept { return variants_[static_cast<std::size_t>(variant_)]; }
+    [[nodiscard]] bool enabled(std::size_t hotspot) const noexcept { return hotspot < enabled_.size() && enabled_[hotspot]; }
+    // The view panel's text: {x, y, text, colour} after FUN_1000fe1d's layout.
+    struct Text { int x{}, y{}; std::string text; std::uint8_t colour{}; bool title_font{}; };
+    [[nodiscard]] std::vector<Text> panel() const;
+
+private:
+    void load();                                  // FUN_10014ffa
+    void step_variant(int direction);             // FUN_100152a5 / FUN_10015390
+    const Project& project_;
+    std::filesystem::path directory_, user_directory_;
+    std::int32_t mode_{};
+    ShellStars& stars_;
+    bool starmate_{};
+    std::uint32_t caller_{};
+    PcxImage background_;
+    VfxFont label_font_, text_font_, title_font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::vector<bool> enabled_;
+    std::array<std::unique_ptr<ShellSlot>, 17> slots_;
+    std::int32_t chassis_count_{15};              // DAT_10086648
+    std::int32_t chassis_{};                      // DAT_1008668c
+    std::int32_t variant_{};                      // DAT_1005ea68
+    std::array<std::string, 200> variants_;       // DAT_1005be38
+    MechLabMech mech_;
+    std::string callsign_;                        // DAT_1005ed70
+};
+
 // The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into
 // pages of a box, and the line renderer (FUN_10018c80). Escapes: \n line, \c centre the
 // next line, \s page break, \t tab (stops every 36 px to 612, then 640), \a## a
@@ -415,6 +468,7 @@ public:
     [[nodiscard]] const ShellBriefingScreen* briefing() const noexcept { return briefing_screen_.get(); }
     [[nodiscard]] const ShellDebriefScreen* debrief() const noexcept { return debrief_screen_.get(); }
     [[nodiscard]] const ShellStarConfig* star_config() const noexcept { return star_config_.get(); }
+    [[nodiscard]] const ShellMechLab* mech_lab() const noexcept { return mech_lab_.get(); }
     [[nodiscard]] bool editing_starmate() const noexcept { return starmate_; }
     // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
@@ -454,6 +508,7 @@ private:
     std::unique_ptr<ShellBriefingScreen> briefing_screen_;
     std::unique_ptr<ShellDebriefScreen> debrief_screen_;
     std::unique_ptr<ShellStarConfig> star_config_;
+    std::unique_ptr<ShellMechLab> mech_lab_;
     std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
     bool debrief_success_{};
     bool starmate_{};                                 // DAT_10086694

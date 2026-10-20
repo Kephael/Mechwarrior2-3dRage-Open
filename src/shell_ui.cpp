@@ -933,6 +933,273 @@ ShellCanvas ShellStarConfig::render(int mouse_x, int mouse_y) const {
     return canvas;
 }
 
+ShellMechLab::ShellMechLab(const MPackDatabase& database, const std::filesystem::path& directory,
+    const std::filesystem::path& user_directory, const Project& project, std::int32_t mode, ShellStars& stars,
+    bool starmate, std::uint32_t caller)
+    : project_(project), directory_(directory), user_directory_(user_directory), mode_(mode), stars_(stars),
+      starmate_(starmate), caller_(caller),
+      background_(decode_pcx(database.unpack(mode == 1 ? 22 : mode == 0 ? 15 : 10))), // 0x10078e78
+      label_font_(parse_vfx_font(database.raw(0x1c))), text_font_(parse_vfx_font(database.raw(0x20))),
+      title_font_(parse_vfx_font(database.raw(0x1b))) {
+    // 0x10076ff8 (Wolf, Trials) / 0x10077d38 (Jade Falcon): identical, eleven.
+    hotspots_ = {{50, 445, 149, 469, 100, 450, "<~EXIT LAB"}, {404, 414, 474, 474, 440, 460, "~STAR CONFIG"},
+        {303, 425, 330, 469, 300, 465, "NEXT CHASSIS"}, {200, 425, 236, 469, 240, 465, "PREV CHASSIS"},
+        {263, 425, 302, 469, 280, 465, "NEXT VARIANT"}, {237, 425, 262, 469, 260, 465, "PREV VARIANT"},
+        {50, 420, 149, 444, 100, 425, "<~CUSTOMIZE"}, {50, 395, 149, 419, 100, 400, "<~ACCEPT MECH"},
+        {50, 420, 149, 444, 100, 425, "<~SAVE"}, {50, 445, 149, 469, 100, 450, "<~ABORT"},
+        {490, 445, 589, 469, 540, 450, "<~DELETE"}};
+    enabled_.assign(hotspots_.size(), true);
+    const auto open = [&](std::size_t slot, const char* name, int x, int y, std::uint32_t flags) {
+        slots_[slot] = open_slot(directory_, name, x, y, flags);
+    };
+    const char* const prefix = mode == 1 ? "wjf" : mode == 0 ? "wwo" : "wia";
+    const auto named = [&](const char* tail) { return std::string(prefix) + tail; };
+    open(0, mode == 1 ? "ajfgrid" : mode == 0 ? "awogrid" : "aiagrid", mode == 0 ? 0x8c : 0x6c, mode == 0 ? 0x136 : 0x132, 0x4a);
+    open(1, named("mp1").c_str(), 0xc, 0x34, 0x42);
+    open(10, named("mp4ar").c_str(), 0xd8, 0x34, 100);
+    open(11, named("mp7cr").c_str(), 0x1b4, 0x34, 100);
+    open(12, named("mp4mp").c_str(), 0x4b, 0xab, 0x21);
+    open(13, mode == 1 ? "wjfmp5wa" : named("mp5wa").c_str(), 0xd8, 0x34, 100);
+    open(14, named("mp1es").c_str(), 0x1b4, 0x34, 0x42);
+    if (mode == 0) {
+        open(4, "wwobkg", 0xdb, 0x1ad, 2); open(5, "wwostar", 0x197, 0x19a, 0x4a);
+        open(6, "wwocn", 0x122, 0x1b1, 100); open(7, "wwocp", 0xf0, 0x1b3, 100);
+        open(8, "wwovn", 300, 0x1ad, 100); open(9, "wwovp", 0xdc, 0x1b0, 100);
+    } else if (mode == 1) {
+        open(4, "wjfbkg", 0xd8, 0x1b2, 2); open(5, "wjfstar", 0x171, 0x1a0, 8);
+        open(6, "wjfcn", 0x11e, 0x1b6, 100); open(7, "wjfcp", 0xf2, 0x1b6, 100);
+        open(8, "wjfvn", 0x128, 0x1b2, 100); open(9, "wjfvp", 0xdc, 0x1b5, 100);
+    } else {
+        open(4, "wiabkg1", 0xdb, 0x19e, 4); open(5, "wiastar", 0x19d, 0x1a1, 0x24);
+        open(6, "wiacn", 0x109, 0x1ae, 0x24); open(7, "wiacp", 0xee, 0x1b5, 0x24);
+        open(8, "wiavn", 0x12e, 0x1af, 0x24); open(9, "wiavp", 0xdf, 0x1b5, 0x24);
+    }
+    if (!starmate_) (void)stars_.member(0, nullptr, nullptr);          // The player's own 'Mech
+    if (mode == 2) { // FUN_10019c02: the Trials' extra chassis for three pilot names.
+        const auto& pilot = stars_.stars[0].members[0].pilot;
+        const std::string name(pilot.data(), strnlen(pilot.data(), pilot.size()));
+        chassis_count_ = name == "Enzo" ? 0x12 : name == "Hobbes" ? 0x11 : name == "Calvin" ? 0x10 : 0xf;
+    }
+    auto& star = stars_.active();
+    const auto member = star.field_04;
+    const bool present = member >= 0 && member < star.slots && member < star.count && member < 3;
+    chassis_ = present ? star.members[static_cast<std::size_t>(member)].chassis : -1;   // FUN_1000591c
+    if (chassis_ < 0) chassis_ = 0;
+    else {
+        const auto& mek = star.members[static_cast<std::size_t>(member)].mek;
+        variant_ = mechlab_variant_index(std::string(mek.data(), strnlen(mek.data(), mek.size())));
+    }
+    if (chassis_ >= chassis_count_) chassis_ = 0;
+    if (variant_ < 0 || variant_ > 199) variant_ = 0;
+    // "~CALLSIGN: %s (%d.00 T MAX)" (0x10086c64): the member's pilot and the slot tonnage.
+    char buffer[96];
+    const auto& pilot = star.members[static_cast<std::size_t>(std::clamp(member, 0, 2))].pilot;
+    std::snprintf(buffer, sizeof buffer, "~CALLSIGN: %s (%d.00 T MAX)",
+        std::string(pilot.data(), strnlen(pilot.data(), pilot.size())).c_str(), star.tons_per_slot);
+    callsign_ = buffer;
+    enabled_[8] = enabled_[9] = false;
+    if (!starmate_) {
+        if (chassis_ > 0xe) enabled_[6] = false;
+        if (variant_ < 100) enabled_[10] = false;
+    } else
+        enabled_[0] = enabled_[6] = enabled_[7] = enabled_[10] = false;
+    load();
+}
+
+void ShellMechLab::load() {
+    const auto* chassis = shell_chassis(chassis_);
+    if (!chassis) return;
+    // The turntable: awomp / ajfmp / aiamp + code at (0x146 or 0x136, 0x17f), 14 a second.
+    const std::string turntable = std::string(mode_ == 1 ? "ajfmp" : mode_ == 0 ? "awomp" : "aiamp") + chassis->code;
+    slots_[0x10] = open_slot(directory_, turntable, mode_ == 2 ? 0x136 : 0x146, 0x17f, 0x88, 0xe);
+    variants_ = mechlab_variants(project_, user_directory_, chassis->prefix);  // FUN_10014e62
+    if (const auto loaded = load_mechlab_mech(mechlab_mek_bytes(project_, user_directory_,
+            variants_[static_cast<std::size_t>(variant_)])))
+        mech_ = *loaded;                         // FUN_1001446c keeps the last 'Mech on a failure.
+}
+
+void ShellMechLab::step_variant(int direction) {
+    if (direction > 0) { // FUN_100152a5
+        do ++variant_; while (variant_ <= 199 && variants_[static_cast<std::size_t>(variant_)].empty());
+        if (variant_ > 199) variant_ = 0;
+    } else {             // FUN_10015390
+        if (variant_ == 0) variant_ = 200;
+        do --variant_; while (variant_ >= 0 && variants_[static_cast<std::size_t>(variant_)].empty());
+        if (variant_ < 0) variant_ = 0;
+    }
+    if (const auto loaded = load_mechlab_mech(mechlab_mek_bytes(project_, user_directory_,
+            variants_[static_cast<std::size_t>(variant_)])))
+        mech_ = *loaded;
+}
+
+ShellMechLab::Result ShellMechLab::click(int x, int y) {
+    Result out;
+    int hit = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
+    }
+    const auto assign = [&] { // FUN_10005687(-1, variant): 0 when the slot's KDMT refuses it.
+        return stars_.member(-1, variant_name().c_str(), nullptr) != 0;
+    };
+    static constexpr const char* kTooHeavy = "'Mech exceeds|Keshik Defined Maximum Tonnage (KDMT)|for mission.#Ok";
+    switch (hit) {
+    case 0: out.message = 0x411; break;
+    case 1: // STAR CONFIG: a starmate's 'Mech is taken first.
+        if (!starmate_) out.message = 0x413;
+        else if (!assign()) out.notice = kTooHeavy;      // 0x10086c80
+        else out.message = 0x413;
+        break;
+    case 2: case 3: // NEXT / PREV CHASSIS (FUN_10015225 / FUN_1001526a): variant 0 of the next.
+        chassis_ += hit == 2 ? 1 : -1;
+        if (chassis_ >= chassis_count_) chassis_ = 0;
+        if (chassis_ < 0) chassis_ = chassis_count_ - 1;
+        variant_ = 0;
+        load();
+        enabled_[6] = chassis_ < 0xf && !starmate_;
+        enabled_[10] = false;
+        break;
+    case 4: case 5: // NEXT / PREV VARIANT
+        step_variant(hit == 4 ? 1 : -1);
+        enabled_[10] = variant_ >= 100;
+        break;
+    case 6: break;  // CUSTOMIZE: the design panels (0x10085220) are not ported yet.
+    case 7: // ACCEPT MECH: back to the caller with the variant in the star.
+        if (!assign()) out.notice = kTooHeavy;           // 0x10086d40
+        else out.message = caller_;
+        break;
+    case 10: // DELETE (user variants only)
+        out.notice = "Delete this 'Mech?|Are you sure?#Yes|No"; // 0x10086cc4
+        out.confirm_delete = true;
+        break;
+    default: break;
+    }
+    return out;
+}
+
+void ShellMechLab::delete_variant() {
+    std::error_code error;
+    std::filesystem::remove(user_directory_ / "mek" / (variant_name() + ".mek"), error); // "mek\\%s.mek"
+    variants_[static_cast<std::size_t>(variant_)].clear();
+    step_variant(1);
+    enabled_[10] = variant_ >= 100;
+}
+
+void ShellMechLab::advance(double ms, int mouse_x, int mouse_y, bool pressed) {
+    int hovered = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && mouse_x >= h.x1 && mouse_x <= h.x2 && mouse_y >= h.y1 && mouse_y <= h.y2)
+            hovered = static_cast<int>(i);
+    }
+    if (slots_[5]) slots_[5]->set_flags(mode_ == 2 ? 0x20 : 1, mode_ == 2 ? 0x20 : 1);
+    for (std::size_t i = 6; i <= 9; ++i)
+        if (slots_[i]) slots_[i]->set_flags(0x20, 0x20);
+    if (hovered == 1 && slots_[5]) {
+        if (mode_ == 2) slots_[5]->show();
+        else slots_[5]->set_flags(1, 0);
+    }
+    // NEXT/PREV CHASSIS press slots 8/9, NEXT/PREV VARIANT 6/7.
+    static constexpr std::array<int, 4> kPressed{8, 9, 6, 7};
+    if (hovered >= 2 && hovered <= 5 && pressed && slots_[static_cast<std::size_t>(kPressed[static_cast<std::size_t>(hovered - 2)])])
+        slots_[static_cast<std::size_t>(kPressed[static_cast<std::size_t>(hovered - 2)])]->show();
+    for (auto& slot : slots_)
+        if (slot) slot->advance(ms);
+}
+
+std::vector<ShellMechLab::Text> ShellMechLab::panel() const {
+    // 0x10085a10: {x, y, ...}. A negative y is ((y & 0xff0) >> 4) rows of the previous
+    // height plus (y & 0xf) below the previous entry.
+    const std::uint8_t normal = 6, over = mode_ == 2 ? 0xca : 0x17;   // 0x1005ea70 / 0x1005ec70 [1]
+    const auto mass = [](std::int32_t hundredths) { // "%d.%d%d T"
+        char b[32];
+        std::snprintf(b, sizeof b, "%d.%d%d T", hundredths / 100, hundredths / 10 % 10, hundredths % 10);
+        return std::string(b);
+    };
+    const auto number = [](std::int32_t v) { return std::to_string(v); };
+    const auto* chassis = shell_chassis(chassis_);
+    struct Entry { int x; std::uint32_t y; std::string text; std::uint8_t colour; bool title; };
+    char b[96];
+    std::vector<Entry> entries{
+        {320, 4, callsign_, normal, true},
+        {320, 28, std::string("~") + (chassis ? chassis->name : ""), normal, true},
+        {20, 64, "Variant:", normal, false}, {65, 64, mech_.variant, normal, false},
+        {20, 0x80000022, "COMPONENT", normal, false}, {98, 0x80000000, "MASS", normal, false},
+        {147, 0x80000000, "NOTES", normal, false},
+        {20, 0x80000022, "Engine", normal, false}, {98, 0x80000000, mass(mech_.engine_mass), normal, false},
+        {147, 0x80000000, mech_.engine >= 10000 ? number(mech_.rating) + "XL" : number(mech_.rating), normal, false},
+        {20, 0x80000011, "Gyro", normal, false}, {98, 0x80000000, mass(mech_.gyro_mass), normal, false},
+        {20, 0x80000011, "Cockpit", normal, false}, {98, 0x80000000, mass(mech_.cockpit_mass), normal, false},
+        {20, 0x80000011, "Heat Sinks", normal, false}, {98, 0x80000000, mass(mech_.heat_sink_mass), normal, false},
+        {147, 0x80000000, mech_.heat_sink_kind == 1 ? number(mech_.heat_sinks())
+            : (std::snprintf(b, sizeof b, "%d (%d)", mech_.heat_sinks(), mech_.heat_sinks() * 2), std::string(b)), normal, false},
+        {20, 0x80000011, "Jump Jets", normal, false}, {98, 0x80000000, mass(mech_.jump_jet_mass), normal, false},
+        {147, 0x80000000, number(mech_.jump_jets), normal, false},
+        {20, 0x80000011, "Internal", normal, false}, {98, 0x80000000, mass(mech_.internal_mass), normal, false},
+        {147, 0x80000000, mech_.endo_steel ? "Endo-S" : "Std", normal, false},
+        {20, 0x80000011, "Armor", normal, false}, {98, 0x80000000, mass(mech_.armor_mass), normal, false},
+        {147, 0x80000000, mech_.ferro_fibrous ? "Ferro-F" : "Std", normal, false},
+        {20, 0x80000011, "Weapons", normal, false}, {98, 0x80000000, mass(mech_.weapons_mass), normal, false},
+        {20, 0x80000011, "Ammo", normal, false}, {98, 0x80000000, mass(mech_.ammo_mass), normal, false},
+        {20, 0x80000011, "Equipment", normal, false}, {98, 0x80000000, mass(mech_.equipment_mass), normal, false},
+        {20, 0x80000022, "Used Mass", normal, false},
+        {98, 0x80000000, mass(mech_.used_mass), mech_.used_mass > mech_.max_mass ? over : normal, false},
+        {20, 0x80000011, "Max Mass", normal, false}, {98, 0x80000000, mass(mech_.max_mass), normal, false},
+        {444, 64, "WEAPONS AND AMMO", normal, false},
+    };
+    for (std::size_t i = 0; i < 10; ++i) { // FUN_10011aa5
+        const auto id = mech_.weapons[i];
+        std::string text = "-";
+        if (id != -1)
+            if (const auto* weapon = mechlab_weapon(id / 100)) {
+                if (weapon->rounds_per_ton == 0) std::snprintf(b, sizeof b, "%s #%d", weapon->name, id % 100);
+                else {
+                    const auto tons = mech_.ammo_tons(id);
+                    std::snprintf(b, sizeof b, "%s #%d (ammo %dT/%d)", weapon->name, id % 100, tons,
+                        weapon->rounds_per_ton * tons);
+                }
+                text = b;
+            }
+        entries.push_back({444, i == 0 ? 0x80000022u : 0x80000011u, text, normal, false});
+    }
+    std::vector<Text> out;
+    int previous_y = 0, previous_h = 0;
+    for (const auto& e : entries) { // FUN_1000fe1d
+        int y = static_cast<int>(e.y);
+        if (e.y & 0x80000000u) y = static_cast<int>((e.y & 0xff0) >> 4) * previous_h + static_cast<int>(e.y & 0xf) + previous_y;
+        previous_y = y;
+        previous_h = static_cast<int>((e.title ? title_font_ : text_font_).point_height);
+        out.push_back({e.x, y, e.text, e.colour, e.title});
+    }
+    return out;
+}
+
+ShellCanvas ShellMechLab::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    for (const auto& slot : slots_)
+        if (slot) slot->draw(canvas);
+    for (const auto& t : panel()) {
+        auto remap = identity_remap();
+        remap[1] = t.colour;
+        draw_shell_text(canvas, t.title_font ? title_font_ : text_font_, t.x, t.y, t.text, remap);
+    }
+    const auto remap = shell_hotspot_remap();
+    int hovered = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (!enabled_[i]) continue;
+        if (h.label.front() == '<') draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label.substr(1), remap);
+        if (mouse_x >= h.x1 && mouse_x <= h.x2 && mouse_y >= h.y1 && mouse_y <= h.y2) hovered = static_cast<int>(i);
+    }
+    if (hovered >= 0 && hotspots_[static_cast<std::size_t>(hovered)].label.front() != '<') {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        draw_shell_text(canvas, label_font_, h.label_x, h.label_y, h.label, remap);
+    }
+    return canvas;
+}
+
 namespace {
 
 constexpr std::array<int, 19> kTabStops{0, 36, 72, 108, 144, 180, 216, 252, 288, 324, 360, 396, 432, 468, 504, 540, 576,
@@ -1710,6 +1977,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     briefing_screen_.reset();
     debrief_screen_.reset();
     star_config_.reset();
+    mech_lab_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -1821,6 +2089,16 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             ready_ = std::make_unique<ShellReadyRoom>(database_, directory_, mode_, wparam, cheat, chassis);
             break;
         }
+        if (message == 0x40f) { // FUN_10015614
+            if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
+                project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
+            if (!project_) { stopped_ = true; break; }
+            const bool starmate = starmate_ && wparam == 0x413;
+            starmate_ = false;
+            mech_lab_ = std::make_unique<ShellMechLab>(database_, directory_, save_directory_, *project_, mode_, stars_,
+                starmate, wparam);
+            break;
+        }
         if (message == 0x413) { // FUN_100065da on the active star
             const auto campaign = shell_campaign(mode_);
             auto* pilot = current_pilot();
@@ -1873,6 +2151,18 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (mech_lab_) {
+        if (click) {
+            const auto result = mech_lab_->click(mouse_x, mouse_y);
+            if (!result.notice.empty()) {
+                if (result.confirm_delete)
+                    message_box(result.notice, [this](int answer) {
+                        if (answer != 1 && mech_lab_) mech_lab_->delete_variant(); // Not "No"
+                    });
+                else message_box(result.notice);
+            }
+            if (result.message) post(*result.message, 0x40f);
+        }
     } else if (star_config_) {
         if (click) {
             const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
@@ -1956,6 +2246,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     if (ready_)
         if (const auto result = ready_->advance(ms); result.message) post(*result.message, 0x411);
     if (star_config_) star_config_->advance(ms, mouse_x, mouse_y, click);
+    if (mech_lab_) mech_lab_->advance(ms, mouse_x, mouse_y, click);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -1992,6 +2283,7 @@ ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (briefing_screen_) return briefing_screen_->render(mouse_x, mouse_y);
     if (debrief_screen_) return debrief_screen_->render(mouse_x, mouse_y);
     if (star_config_) return star_config_->render(mouse_x, mouse_y);
+    if (mech_lab_) return mech_lab_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

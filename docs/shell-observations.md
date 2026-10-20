@@ -607,3 +607,107 @@ six formations × three positions of {member, x, y, place}.
   held buttons.
 - The formation's second string (`echelonl`, …) is not used here.
 
+## Mech lab (`0x40f`, `FUN_10015614` / `FUN_10015fb7`): browsing
+
+**Entry.**
+- `DAT_1005bc08` (editing a starmate) is set when star configuration's CHANGE MECH sent us
+  here (`DAT_10086694` and wParam 0x413). Otherwise `FUN_10005687(0, 0, 0)` makes the
+  player's member current.
+- Backgrounds are at 0x10078e78: 15, 22, 10.
+- The chassis count is 15. In the Trials it comes from `FUN_10019c02`, which reads the
+  player's pilot name: "Enzo" 18, "Hobbes" 17, "Calvin" 16.
+- The current member's chassis is `FUN_1000591c`, and its variant comes from the MEK name:
+  `(name[3]-'0')*10 + name[4]-'0'`, plus 100 unless the suffix is `std`.
+- The header is `~CALLSIGN: %s (%d.00 T MAX)`, from the member's pilot and the star's
+  tons per slot.
+- Return messages are posted with wParam 0x40f; ACCEPT MECH returns to the entry wParam
+  (`DAT_100866a0`).
+
+**Slots:**
+
+| Slot | Clip |
+| --- | --- |
+| 0 | grid |
+| 1 | `mp1` |
+| 4 | bkg |
+| 5 | star light |
+| 6–9 | buttons |
+| 10–14 | the design views `mp4ar`, `mp7cr`, `mp4mp`, `mp5wa`, `mp1es` |
+| 0x10 | the turntable, a shape: `awomp`/`ajfmp`/`aiamp` + chassis code at (0x146 or 0x136 in the Trials, 0x17f), anchored, 14 a second |
+
+The chassis table's sixth column (0x10086494) is a sound ID that `FUN_1001512d` plays on
+each chassis change (not ported).
+
+**Hotspots** (0x10076ff8 / 0x10077d38):
+
+| # | Hotspot | Action |
+| --- | --- | --- |
+| 0 | EXIT LAB | 0x411 |
+| 1 | STAR CONFIG | 0x413; a starmate's variant is assigned first, and refused over KDMT |
+| 2 / 3 | NEXT / PREV CHASSIS | Variant 0; CUSTOMIZE only for chassis < 15 |
+| 4 / 5 | NEXT / PREV VARIANT | Skip empty slots, wrapping 199 → 0 |
+| 6 | CUSTOMIZE | Design mode |
+| 7 | ACCEPT MECH | `FUN_10005687(-1, variant)`, refused over the KDMT |
+| 8 / 9 | SAVE / ABORT | Design only |
+| 10 | DELETE | User variants only: "Delete this 'Mech?" then `mek\%s.mek` removed |
+
+At entry, SAVE and ABORT are disabled. A starmate disables EXIT, CUSTOMIZE, ACCEPT and
+DELETE.
+
+**Variants (`FUN_10014e62`, 200 × 13 bytes at 0x1005be38).**
+- Slot 0 is always `%s00std` with the MEK prefix.
+- Slots 1–99 are the `%s%02dstd` names present in MW2.PRJ's MEK category.
+- Slots 100–199 come from `mek\<prefix>??usr.mek`.
+
+**Loading.** `FUN_10014253` reads a `std` variant from MW2.PRJ (`FUN_100016df`, category 6)
+and any other from `mek\<name>.mek` (0x800 bytes).
+
+**MEK image (`FUN_1001446c`):**
+- Header `0x1005ea18`: tons, walk, jump jets, heat sinks, weapons, items.
+- Eight sections at `0x1005bc10`, 0x28 bytes each: front and rear armor, internal, 12
+  critical IDs (u16), and the count (s16).
+- Weapons `{id, -1}` at `0x1005e9c8`, then items `{ammo id, weapon id}` at `0x1005bd50`,
+  then a 0x32-byte name (copied with its newline).
+
+**Derived state (masses in hundredths of a ton):**
+- **Engine:** rating = clamp(walk × tons, 10, 400); index (rating − 10) / 5 into
+  0x10081930 {rating, mass}, + 10000 with a 5850 critical in the centre torso (XL, mass
+  halved).
+- **Walk and run:** walk = rating × 100 / max mass; run = (walk × 3 + 2) / 2.
+- **Jump jets:** at most walk, 0.5 / 1 / 2 tons each below 55 / 85 tons / above.
+- **Gyro and cockpit:** the gyro is the rating rounded up to a whole ton; the cockpit is
+  3 tons.
+- **Internal structure:** a tenth of the tonnage, halved with an 8001 critical
+  (endo steel).
+- **Armor:** front + rear points / 16, or / 19.2 with a 9001 critical (ferro-fibrous),
+  × 100, truncated, then to the nearest half ton.
+- **Heat sinks:** `(count × 4 − 40) × 25` past the ten free. They are double with a 6001
+  critical, or when the design is otherwise overweight with an even half (mass / 2 − 500).
+- **Ammo:** a ton per item, numbered per weapon (`FUN_100106ef`: 10000 + weapon id × 100
+  + n).
+- **Equipment:** with a 5001 critical, `(max / 25 + 50) / 100` tons.
+- **Weapons** from 0x10081ea8 {mass, criticals, rounds per ton, name}.
+
+**View panel (0x10085a10, 11-dword entries).**
+- **Entries:** {x, y, w, h, -, remap, sprite, builder, click, data, data}.
+- **Positions:** a negative y is `((y & 0xff0) >> 4)` rows of the previous height plus
+  `(y & 0xf)` below the previous entry.
+- **Fonts:** 0x1b for the callsign and chassis, 0x20 for the rest.
+- **Colour:** index 1 of 0x1005ea70 is palette 6; Used Mass turns to 0x1005ec70's (0x17,
+  Trials 0xca) when over.
+- **Masses:** `%d.%d%d T`.
+- **Notes column:**
+  - Engine `%dXL` or `%d`.
+  - Heat sinks `%d` or `%d (%d)`.
+  - Jump jets `%d`.
+  - Internal `Endo-S` / `Std`; armor `Ferro-F` / `Std`.
+- **Weapons:** `%s #%d` or `%s #%d (ammo %dT/%d)`, or `-`.
+
+**Port:**
+- `shell_mechlab.{hpp,cpp}` holds `load_mechlab_mech`, `mechlab_variants` and
+  `mechlab_mek_bytes`.
+- The `ShellMechLab` screen uses user variants from `mek\` in the save directory.
+- Not yet: CUSTOMIZE's design panels (0x10085220, 0x10082478..), criticals assignment, the
+  arm actuators of `FUN_100143e8`, SAVE (`FUN_1001548c`, `FUN_10013cdf`) and the chassis
+  sounds.
+

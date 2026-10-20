@@ -414,6 +414,60 @@ int main(int argc, char** argv) {
         check(std::count(frame.pixels.begin(), frame.pixels.end(), frame.pixels[0]) < 640 * 480, "it draws");
         std::cout << "[PASS] Shell star configuration\n";
     }
+    // The mech lab (0x40f) over the stock Mad Dog.
+    {
+        const auto project = Project::load(directory / "MW2.PRJ");
+        const auto bytes = mechlab_mek_bytes(project, save, "mdg00std");
+        const auto mad_dog = load_mechlab_mech(bytes);
+        check(mad_dog && mad_dog->variant == "Primary Config\n" && mad_dog->rating == 300 && mad_dog->engine >= 10000 &&
+            mad_dog->engine_mass == 950 && mad_dog->gyro_mass == 300 && mad_dog->ferro_fibrous && mad_dog->armor_mass == 850 &&
+            mad_dog->heat_sink_kind == 2 && mad_dog->heat_sinks() == 12 && mad_dog->weapons_mass == 2600 &&
+            mad_dog->ammo_mass == 200 && mad_dog->internal_mass == 600 && mad_dog->used_mass == 6000 && mad_dog->walk == 5 &&
+            mad_dog->run == 8, "FUN_1001446c's Mad Dog: XL 300, ferro armor, double heat sinks, 60 tons");
+        check(mad_dog->ammo_tons(1) == 1 && mad_dog->weapons[4] == 1, "an LRM 20 and its ton of ammo");
+        check(mechlab_variant_index("mdg03std") == 3 && mechlab_variant_index("mdg07usr") == 107, "variant slots");
+        // A user variant to browse and delete.
+        std::filesystem::create_directories(save / "mek");
+        std::ofstream(save / "mek" / "mdg05usr.mek", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        const auto variants = mechlab_variants(project, save, "mdg");
+        check(variants[0] == "mdg00std" && variants[1] == "mdg01std" && variants[105] == "mdg05usr", "FUN_10014e62's list");
+        const MPackDatabase database(read(directory / "DATABASE.MW2"));
+        ShellStars stars;
+        stars.stars[0].count = 1;
+        stars.stars[0].slots = 1;
+        stars.stars[0].tons_per_slot = 60;
+        stars.stars[0].members[0].chassis = 5;
+        std::snprintf(stars.stars[0].members[0].mek.data(), 16, "mdg05usr");
+        ShellMechLab lab(database, directory, save, project, 0, stars, false, 0x411);
+        check(lab.chassis() == 5 && lab.variant() == 105 && lab.enabled(10) && !lab.enabled(8), "the lab opens on the member's variant");
+        const auto text = lab.panel();
+        check(text[0].text == "~CALLSIGN: TBR00STD (60.00 T MAX)" || text[0].text.starts_with("~CALLSIGN: "), "the callsign");
+        check(text[1].text == "~Mad Dog" && text[8].text == "9.50 T" && text[9].text == "300XL" && text[16].text == "12 (24)" &&
+            text[24].text == "8.50 T" && text[25].text == "Ferro-F", "the view panel");
+        bool found = false;
+        for (const auto& t : text) found |= t.text == "LRM 20 #1 (ammo 1T/6)";
+        check(found, "FUN_10011aa5's weapon line");
+        (void)lab.click(280, 440);                      // NEXT VARIANT wraps past 199 to 0
+        check(lab.variant() == 0 && !lab.enabled(10), "NEXT VARIANT");
+        (void)lab.click(250, 440);                      // PREV VARIANT back to the user variant
+        check(lab.variant() == 105 && lab.enabled(10), "PREV VARIANT");
+        const auto question = lab.click(540, 455);       // DELETE
+        check(question.confirm_delete, "DELETE asks first");
+        lab.delete_variant();
+        check(!std::filesystem::exists(save / "mek" / "mdg05usr.mek") && lab.variant() == 0, "the user variant is deleted");
+        (void)lab.click(310, 440);                      // NEXT CHASSIS
+        check(lab.chassis() == 6 && lab.variant() == 0 && lab.panel()[1].text == "~Hellbringer", "NEXT CHASSIS");
+        (void)lab.click(220, 440);
+        (void)lab.click(220, 440);                      // PREV CHASSIS twice
+        check(lab.chassis() == 4, "PREV CHASSIS");
+        const auto accept = lab.click(100, 405);         // ACCEPT MECH: a 55-ton Stormcrow fits 60
+        check(accept.message == 0x411 && std::string(stars.stars[0].members[0].mek.data()) == "stm00std" &&
+            stars.stars[0].members[0].chassis == 4, "ACCEPT MECH puts the variant in the star");
+        for (int i = 0; i < 10; ++i) (void)lab.click(310, 440); // On to the 100-ton Dire Wolf
+        check(lab.chassis() == 14 && lab.click(100, 405).notice.starts_with("'Mech exceeds"), "the KDMT refuses a heavier 'Mech");
+        std::cout << "[PASS] Shell mech lab\n";
+    }
     std::filesystem::remove_all(save);
     std::cout << "[PASS] Shell registry, halls and ready room\n";
 

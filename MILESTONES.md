@@ -303,9 +303,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Star configuration (`0x413`): formations, adding and removing starmates, renaming
   them, the 'Mech pictures (shape slots, now supported by `ShellSlot`), the header lines,
   and CHANGE MECH / MECH LAB hand-offs to `0x40f`.
-- Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
-  (`FUN_100190fd`), trials setup (`0x40d`), training (`0x414`), archive (`0x40b`),
-  mech lab (`0x40f`) and the shell's cursor.
+- [x] Mech lab browsing (`0x40f`): chassis and variant stepping, stock and user variants,
+  the MEK-derived masses (engine, gyro, heat sinks, armor, ammo, ...), the view panel and
+  weapons list, ACCEPT MECH / STAR CONFIG with the KDMT check, and DELETE.
+- Not yet: the mech lab's CUSTOMIZE design mode and SAVE, the SITUATION/AFTERMATH pager
+  (`FUN_1002326d`), the type-out animation (`FUN_100190fd`), trials setup (`0x40d`),
+  training (`0x414`), archive (`0x40b`) and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
