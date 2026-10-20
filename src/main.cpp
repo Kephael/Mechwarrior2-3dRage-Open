@@ -2,6 +2,8 @@
 #include "mech2/assets.hpp"
 #include "mech2/core.hpp"
 #include "mech2/debrief.hpp"
+#include "mech2/hud2d.hpp"
+#include "mech2/smacker.hpp"
 #include "mech2/shell_career.hpp"
 #include "mech2/shell_params.hpp"
 #include "mech2/bwd.hpp"
@@ -391,6 +393,8 @@ void usage() {
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
+              << "  mech2 smk <file.SMK> <frame> <output.ppm> [--wav out.wav]\n"
+              << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -429,6 +433,76 @@ int main(int argc, char** argv) try {
         mech2::LegacyRandom random(number(argv[2]));
         const auto count=number(argv[3]);
         for (std::uint32_t i=0;i<count;++i) std::cout << random.next() << '\n';
+        return 0;
+    }
+    if (command == "smk") {
+        // A Smacker video frame as PPM, and optionally every frame's audio track 0 as WAV.
+        if (argc < 5) throw std::runtime_error("smk needs <file.SMK> <frame> <output.ppm> [--wav out.wav]");
+        std::ifstream in(argv[2], std::ios::binary);
+        if (!in) throw std::runtime_error(std::string("cannot read ") + argv[2]);
+        mech2::SmackerVideo video(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        const auto wanted = number(argv[3]);
+        std::optional<std::string> wav;
+        if (argc > 6 && std::string_view(argv[5]) == "--wav") wav = argv[6];
+        mech2::SmackerFrame frame, shown;
+        std::vector<std::uint8_t> audio;
+        std::uint32_t index = 0;
+        bool found = false;
+        while (video.next(frame)) {
+            audio.insert(audio.end(), frame.audio[0].begin(), frame.audio[0].end());
+            if (index++ == wanted) { shown = frame; found = true; if (!wav) break; }
+        }
+        if (!found) throw std::runtime_error("frame index out of range");
+        std::ofstream out(argv[4], std::ios::binary);
+        out << "P6\n" << video.width() << ' ' << video.height() << "\n255\n";
+        for (const auto p : shown.pixels) {
+            const auto c = shown.palette.colors[p];
+            out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+        }
+        const auto& track = video.audio_tracks()[0];
+        std::cout << video.width() << 'x' << video.height() << ", " << video.frame_count() << " frames at "
+                  << video.frame_ms() << " ms";
+        if (track.present)
+            std::cout << ", audio " << track.rate << " Hz " << (track.sixteen_bit ? 16 : 8) << "-bit "
+                      << (track.stereo ? "stereo" : "mono");
+        std::cout << '\n';
+        if (wav && track.present) {
+            std::ofstream w(*wav, std::ios::binary);
+            const auto u32 = [&](std::uint32_t v) { for (int b = 0; b < 4; ++b) w.put(static_cast<char>(v >> (8 * b))); };
+            const auto u16 = [&](std::uint16_t v) { w.put(static_cast<char>(v)); w.put(static_cast<char>(v >> 8)); };
+            const std::uint16_t channels = track.stereo ? 2 : 1, bits = track.sixteen_bit ? 16 : 8;
+            w.write("RIFF", 4); u32(36 + static_cast<std::uint32_t>(audio.size())); w.write("WAVEfmt ", 8); u32(16);
+            u16(1); u16(channels); u32(track.rate); u32(track.rate * channels * bits / 8);
+            u16(static_cast<std::uint16_t>(channels * bits / 8)); u16(bits);
+            w.write("data", 4); u32(static_cast<std::uint32_t>(audio.size()));
+            w.write(reinterpret_cast<const char*>(audio.data()), static_cast<std::streamsize>(audio.size()));
+        }
+        return 0;
+    }
+    if (command == "shp") {
+        // A loose VFX shape table (the shell's LAUNCH\\ and SMK\\ pictures) as PPM, coloured
+        // by its own VFX_shape_colors over black (or an optional PAL file).
+        if (argc < 5) throw std::runtime_error("shp needs <file.SHP> <shape> <output.ppm> [palette.PAL]");
+        const auto read = [](const char* path) {
+            std::ifstream in(path, std::ios::binary);
+            if (!in) throw std::runtime_error(std::string("cannot read ") + path);
+            return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
+        };
+        const auto table = mech2::parse_vfx_shape_table(read(argv[2]), argv[2]);
+        const auto index = number(argv[3]);
+        if (index >= table.shapes.size()) throw std::runtime_error("shape index out of range");
+        const auto& shape = table.shapes[index];
+        mech2::Palette palette{};
+        if (argc > 5) palette = mech2::decode_pal(read(argv[5]));
+        mech2::apply_vfx_shape_colors(palette, shape);
+        std::ofstream out(argv[4], std::ios::binary);
+        out << "P6\n" << shape.width << ' ' << shape.height << "\n255\n";
+        for (std::size_t i = 0; i < shape.pixels.size(); ++i) {
+            const auto c = shape.opaque_mask[i] ? palette.colors[shape.pixels[i]] : mech2::RgbColor{};
+            out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+        }
+        std::cout << table.shape_count << " shapes; shape " << index << ": " << shape.width << 'x' << shape.height
+                  << ", " << shape.colors.size() << " colours\n";
         return 0;
     }
     if (command == "debrief") {

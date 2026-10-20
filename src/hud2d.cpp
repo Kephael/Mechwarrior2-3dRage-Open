@@ -271,6 +271,12 @@ std::uint8_t native_paperdoll_palette(const NativeDamageZone& zone, float armor_
 // 1. VFX "1.10" Shape Tables (SHP)
 // ============================================================================
 
+void apply_vfx_shape_colors(Palette& palette, const VfxShape& shape) noexcept {
+    for (const auto& c : shape.colors)
+        palette.colors[c.index] = {static_cast<std::uint8_t>((c.r & 0x3f) << 2),
+            static_cast<std::uint8_t>((c.g & 0x3f) << 2), static_cast<std::uint8_t>((c.b & 0x3f) << 2)};
+}
+
 VfxShapeTable parse_vfx_shape_table(std::span<const std::byte> data, std::string name) {
     return parse_vfx_shape_table(as_u8(data), std::move(name));
 }
@@ -315,6 +321,15 @@ VfxShapeTable parse_vfx_shape_table(std::span<const std::uint8_t> data, std::str
         shape.ymin = s32(data, shape_off + 0x0C);
         shape.xmax = s32(data, shape_off + 0x10);
         shape.ymax = s32(data, shape_off + 0x14);
+        if (colors_off != 0) {
+            if (colors_off > data.size() || data.size() - colors_off < 4u) invalid("VFX shape colors outside the table");
+            const std::uint32_t entries = u32(data, colors_off);
+            if (entries > (data.size() - colors_off - 4u) / 4u) invalid("VFX shape colors exceed the table");
+            for (std::uint32_t c = 0; c < entries; ++c) {
+                const std::size_t at = colors_off + 4u + c * 4u;
+                shape.colors.push_back({data[at], data[at + 1], data[at + 2], data[at + 3]});
+            }
+        }
 
         if (shape.xmax < shape.xmin || shape.ymax < shape.ymin) {
             shape.width = 0;

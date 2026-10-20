@@ -272,8 +272,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   both stars, pilot, command line) and SimMain's command-line parser (`FUN_100373e0`).
   `mech2 sim-main` launches a mission from a shell parameter file as MECH2.EXE does, and
   the scripted test plays Amy that way through to the debrief.
-- Not yet: the shell's screens (menus, briefing, debrief rendering, Smacker video) and the
-  mech lab, which produce these files interactively.
+- [x] Shell media: a clean-room Smacker decoder for the 140 `SMK\*.SMK` videos (video,
+  delta palettes, DPCM audio) and the shapes' `VFX_shape_colors`
+  ([HUD observations](docs/hud2d-observations.md#shell-pictures-and-video-mw2shelldll)).
+- Not yet: the shell's screens (menus, briefing, debrief rendering) and the mech lab,
+  which produce these files interactively.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

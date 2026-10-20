@@ -44,7 +44,13 @@ struct VfxShape {
     std::vector<std::uint8_t> pixels;
     // Opaque pixel mask (width * height: 1 = opaque pixel drawn, 0 = transparent skip)
     std::vector<std::uint8_t> opaque_mask;
+    // VFX_shape_colors at colors_offset: a U32 count, then {U8 index, 6-bit r, g, b}
+    // entries. The shell's full-screen pictures carry one; most shapes do not.
+    struct ColorEntry { std::uint8_t index{}, r{}, g{}, b{}; };
+    std::vector<ColorEntry> colors;
 };
+// Overlays a shape's VFX_shape_colors onto `palette` (6-bit channels scaled by << 2).
+void apply_vfx_shape_colors(Palette& palette, const VfxShape& shape) noexcept;
 
 struct VfxShapeTable {
     std::string name;

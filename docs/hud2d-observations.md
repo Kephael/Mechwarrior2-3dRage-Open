@@ -126,3 +126,53 @@ The `FONT` directory in `MW2.PRJ` contains 3 proportional bitmap fonts:
 
 ### 3.7 `DISP` — Embedded Win32 PE Display/Dialog Modules (2 Files)
 - `BWCC32.DLL` (218,144 bytes, `e_lfanew = 0x100`, `"PE\0\0"`) and `3DM.DLL` (92,160 bytes, `e_lfanew = 0x80`, `"PE\0\0"`).
+
+## Shell pictures and video (`MW2SHELL.DLL`)
+
+**`LAUNCH\` and `SMK\` shape tables.** These loose files (184 of them) are the same VFX
+"1.10" tables. All of them parse.
+- **Colours.** A shape's directory `colors_offset`, when nonzero, points at Miles VFX's
+  `VFX_shape_colors` block: a U32 count, then `{U8 index, U8 r, U8 g, U8 b}` entries with
+  6-bit channels. The port scales them `<< 2`, as `FUN_10063d50` does for the
+  simulation's palettes; the shell's DirectDraw path is not traced.
+- **Launch pictures.** `LAUNCH\LIA*6.SHP` / `LJF*6.SHP` / `LWO*6.SHP` are single 640 x 480
+  mission launch pictures with 250 colours each. The versions without the `6` are
+  320 x 200.
+- **Shapes without colours.** The `SMK\` shapes (for example `AJFMP*.SHP`, mech pictures)
+  have none and are drawn over a video's palette.
+- **Port.** `VfxShape::colors` and `apply_vfx_shape_colors`; `mech2 shp <file.SHP> <shape>
+  <out.ppm> [palette.PAL]`.
+
+**Smacker videos (`SMK\*.SMK`, played through `SMACKW32.DLL`).** There are 140 files, all
+"SMK2" with no header flags.
+- **Frame times.** Most run at 67 ms per frame (header rate -6700, in 10 µs units, or
+  67 ms); some at 100 ms.
+- **Audio.** 24 files carry audio track 0:
+  - 8-bit mono at 22050 Hz (`0xc0005622`): the briefing, holo projector, table and
+    trainer clips;
+  - 16-bit stereo at 11025 Hz (`0xf0002b11`): `MEND`, `MEND2`, `MJFLAND` and `MWOLAND`;
+  - 8-bit mono at 11025 Hz: `MINTRO`.
+
+`smacker.{hpp,cpp}` is a clean-room decoder of the published format:
+- **Header and frame tables.** The 104-byte header, then per-frame sizes (bit 0 marks a
+  keyframe) and types (bit 0 palette, bits 1..7 audio tracks).
+- **Trees.** The four 16-bit Huffman trees (mono map, mono colours, full, type). Each is
+  built from two 8-bit trees and three escape values, which become a three-entry recent-value
+  cache that is reset every frame.
+- **Palettes.** Delta records: keep, copy from the old palette, or a new 6-bit colour.
+  Colours expand as `(c * 255 + 31) / 63`.
+- **Blocks.** 4 x 4 blocks of four kinds: two-colour mono, full, unchanged and solid. Run
+  lengths are 1..59, 128, 256, 512, 1024 and 2048. SMK4's doubled "full" modes are
+  implemented but unexercised.
+- **Audio.** DPCM through per-channel byte trees.
+
+`mech2 smk <file.SMK> <frame> <out.ppm> [--wav out.wav]` exports a frame and the audio.
+`smacker_test` decodes every video; the five full-screen movies are sampled to their first
+120 frames. Checks:
+- every frame decodes;
+- no video is a single colour;
+- the audio is a waveform, not noise: its mean sample step is below its RMS. A wrong DPCM
+  decode gives noise, whose mean step exceeds its RMS.
+
+Frames inspected by eye were correct (briefing hologram, mech-lab table, armour diagram).
+No comparison against `SMACKW32.DLL` output was made.
