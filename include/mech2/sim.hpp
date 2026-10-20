@@ -310,6 +310,7 @@ private:
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
     std::int32_t collision_self_id_{};
+    std::int32_t player_scene_root_{-1}; // The player GPS subtree of the bound world scene.
     std::vector<NativeMoverCollisionPeer> collision_peers_;
     Scene* bound_scene_{nullptr};
     ThermalDifficulty thermal_difficulty_{ThermalDifficulty::Normal};

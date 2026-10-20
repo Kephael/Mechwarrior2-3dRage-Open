@@ -270,6 +270,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
                 state_.heading_deg=gps.spawn_yaw_deg;
                 placed_player=true;
+                player_scene_root_=gps.root_object_id;
             }
             continue;
         }
@@ -2201,6 +2202,20 @@ void Simulation::sync_npc_scene_transforms() {
                 gait_track_deltas(animation, npc_models_[i].gait), unit.torso_twist_deg, pitch);
             moved = true;
         }
+    }
+    // The player's own GPS subtree follows the player mover too; it is drawn whenever the camera
+    // is not in cockpit mode 0 (FUN_10026490).
+    if (player_scene_root_ >= 0) {
+        for (auto& object : bound_scene_->objects) {
+            if (object.id != player_scene_root_) continue;
+            object.local = math::make_transform({0.0f, state_.heading_deg, 0.0f},
+                {state_.pos_x, state_.pos_y - static_cast<float>(physics_.ground_clearance), state_.pos_z});
+            moved = true;
+            break;
+        }
+        if (player_animation_ && gait_.bound())
+            apply_subtree_track_deltas(*bound_scene_, player_scene_root_, *player_animation_,
+                gait_track_deltas(*player_animation_, gait_), state_.torso_twist_deg, state_.torso_pitch_deg);
     }
     if (moved) recompute_scene_world_transforms(*bound_scene_);
 }
