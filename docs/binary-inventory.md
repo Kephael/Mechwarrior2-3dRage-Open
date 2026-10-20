@@ -153,3 +153,11 @@ rejects i386 syscalls. The cause was not bypassed or conclusively diagnosed.
 `evidence/rng-oracle.json` records source/code/harness hashes and the blocker.
 **No original output sequence was obtained and no binary-vs-port differential
 validation was completed here.** A compatible host can rerun the optional tool.
+
+
+## Replacement-provider runtime continuation
+
+The original ATI library is still absent. The original AMY mission now executes
+under Wine with the locally built clean-room ATI shim and native `-s` option.
+Frames and original/shim hashes are retained; this is not original ATI hardware
+output. See [capture evidence and reproduction](original-capture.md).

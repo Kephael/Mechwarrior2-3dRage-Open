@@ -124,7 +124,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     masc_toggle_requested_=false;
     cooling_damage_delta_=0;
     damage_events_.clear();
-    notified_damage_events_ = 0;
+    notified_damage_events_ = notified_hud_events_ = 0;
     pending_sounds_.clear();
     sound_requests_.clear();
     sound_emitters_.clear();
@@ -153,6 +153,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     messages_ = {};
     reported_order_events_ = 0;
     combat_projectiles_.clear();
+    next_projectile_identity_=1; last_projectile_identity_=tracked_projectile_identity_=0;
     hit_effects_.clear();
     player_model_ = {};
     player_animation_.reset();
@@ -497,7 +498,7 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
         single.volley_count = 1;
         auto salvo = spawn_weapon_salvo(single, hp, -1, muzzle, yaw,
             state_.torso_pitch_deg, weapon_targets_[index], random_);
-        combat_projectiles_.push_back(std::move(salvo.front()));
+        register_projectile(std::move(salvo.front()));
     }
     // 0x10041362: catalog +0x24 for the player (FUN_1001bfc0 in the cockpit view), skipped
     // when FUN_10041510 depleted the ammunition.
@@ -559,11 +560,17 @@ NativeNetFrameResult Simulation::native_frame(std::uint16_t key, CommandId comma
     in.mechs = std::span<const NativeHudInput::Mech>(net_mechs_.data(), static_cast<std::size_t>(net_mech_count_));
     in.key = key;
     in.command = command;
+    in.paused = native_paused();
     auto out = native_net_frame(net_flow_, native_hud_, in);
     for (const auto& notice : out.notices)
         hud_text_.show(notice.text, 1, notice.ticks, notice.priority, simulation_ticks_);
     if (out.chat) hud_text_.show(out.chat->echo, 1, 0x2d4, 0x32, simulation_ticks_); // FUN_10035ed0 echo.
     if (out.respawn) respawn_player();
+    if (out.main_menu) native_overlay_open(native_overlays_,4);
+    if (in.player_destroyed && net_flow_.advance) {
+        native_hud_.camera.tracked=net_flow_.tracked;
+        native_hud_.camera.subject=net_flow_.tracked;
+    }
     if (out.command) dispatch_command(*out.command);
     return out;
 }
@@ -622,11 +629,28 @@ NativeNetMechState Simulation::network_state() const {
     return s;
 }
 
+void Simulation::register_projectile(CombatProjectile projectile) {
+    projectile.identity=next_projectile_identity_++;
+    last_projectile_identity_=projectile.identity;
+    combat_projectiles_.push_back(std::move(projectile));
+}
+
+std::optional<NativeCameraRecord> Simulation::native_ordnance_camera() const {
+    if(!tracked_projectile_identity_) return std::nullopt;
+    for(const auto& shot:combat_projectiles_)
+        if(shot.identity==tracked_projectile_identity_ && shot.active)
+            // FUN_100427b0 writes position, velocity bearing, zero pitch/roll, focal 1.
+            return NativeCameraRecord{shot.position,native_heading_degrees(shot.velocity.x,shot.velocity.z),0,0,1};
+    return std::nullopt; // FUN_100440e0: the tracked slot has ended.
+}
+
 NativeCameraInput Simulation::native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const {
     NativeCameraInput in;
     in.now = simulation_ticks_;
     in.elapsed = static_cast<std::int32_t>(elapsed);
     in.destroyed = native_hud_.death_view;
+    in.net_tracking = net_flow_.advance;
+    in.ordnance = native_ordnance_camera();
     in.clearance = static_cast<float>(physics_.ground_clearance);
     const bool bound = native_ai_bound_ && native_ai_.player >= 0 &&
         static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size();
@@ -679,6 +703,15 @@ void Simulation::dispatch_command(CommandId command) {
         context.map_active = native_hud_.radar_layout == 4;
         context.debug = native_debug_;
         context.destroyed = native_hud_.death_view;
+        if(command==CommandId::OrdinanceView) {
+            // FUN_10044130 tests the latest allocation, rather than searching
+            // backwards for an older player shot when an NPC fired last.
+            const auto shot=std::find_if(combat_projectiles_.begin(),combat_projectiles_.end(),
+                [this](const auto& p){return p.identity==last_projectile_identity_;});
+            tracked_projectile_identity_=shot!=combat_projectiles_.end() && shot->active && shot->shooter_id<0
+                ?shot->identity:0;
+        }
+        context.ordnance_available=native_ordnance_camera().has_value();
         context.player_slot = bound ? native_ai_.player : 0;
         context.mech_count = bound ? static_cast<std::int32_t>(native_ai_.movers.size()) : 1;
         context.blocked = [this](std::int32_t slot) { // Object +0x15 & 0x48.
@@ -1370,7 +1403,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         cp.life_remaining = np.life_remaining;
         cp.active = true;
         cp.shooter_id = 1;
-        combat_projectiles_.push_back(cp);
+        register_projectile(cp);
     }
     ai_.npc_projectiles().clear();
     if (!terrain_collider_.empty()) {
@@ -1432,6 +1465,26 @@ void Simulation::attach_sound(NativeSoundRuntime* runtime) {
     pending_sounds_.clear();
     sound_requests_.clear();
     sound_emitters_.clear();
+}
+
+void Simulation::present_native_audio() {
+    const auto& camera=native_hud_.camera;
+    sound_listener_={camera.camera.position,camera.camera.yaw,camera.cockpit_view};
+    for(const auto& event:native_hud_.camera.events) {
+        if(event.kind==NativeCameraEvent::Kind::Voice)
+            (void)messages_.push_message(event.id,-1,simulation_ticks_);
+        else {NativeSoundRequest request;request.sound=event.id;queue_sound(request);}
+    }
+    native_hud_.camera.events.clear();
+    for(const auto& event:native_overlays_.events) {
+        NativeSoundRequest request;request.sound=event.id;
+        request.kind=NativeSoundRequest::Kind::Positional;
+        request.position=sound_listener_.eye;
+        queue_sound(request);
+    }
+    native_overlays_.events.clear();
+    process_native_notifications();
+    dispatch_native_sounds();
 }
 
 void Simulation::report_night_vision() {
@@ -2163,7 +2216,7 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     auto salvo = spawn_weapon_salvo(single, unit.loadout.weapons[slot_index],
         static_cast<std::int32_t>(unit_index), npc_weapon_muzzle(unit_index, slot_index),
         unit.heading_deg + unit.torso_twist_deg, state.torso_elevation, target, random_);
-    combat_projectiles_.push_back(std::move(salvo.front()));
+    register_projectile(std::move(salvo.front()));
 }
 
 bool Simulation::native_pool_free(std::size_t kind) const {
@@ -2204,7 +2257,7 @@ bool Simulation::emit_native_projectile(const WeaponDef& def, const WeaponHardpo
     const float range = static_cast<float>(convergence);
     const math::Vec3 aim_point{aim_origin.x + aim_direction.x * range, aim_origin.y + aim_direction.y * range,
         aim_origin.z + aim_direction.z * range};
-    combat_projectiles_.push_back(spawn_native_projectile(def, hp, shooter, mount, aim_point,
+    register_projectile(spawn_native_projectile(def, hp, shooter, mount, aim_point,
         projectile_radius_[kind], age_ticks, target, random_));
     return true;
 }
@@ -2464,6 +2517,20 @@ void Simulation::sync_npc_scene_transforms() {
                 gait_track_deltas(animation, npc_models_[i].gait), unit.torso_twist_deg, pitch);
             moved = true;
         }
+    }
+    // The external view draws the player's GPS subtree, so it follows the mover
+    // and the same gait/torso transforms used by the cockpit aim joints.
+    if (player_scene_root_ >= 0) {
+        for (auto& object : bound_scene_->objects) {
+            if (object.id != player_scene_root_) continue;
+            object.local = math::make_transform({0.0f, state_.heading_deg, 0.0f},
+                {state_.pos_x, state_.pos_y - static_cast<float>(physics_.ground_clearance), state_.pos_z});
+            moved = true;
+            break;
+        }
+        if (player_animation_ && gait_.bound())
+            apply_subtree_track_deltas(*bound_scene_, player_scene_root_, *player_animation_,
+                gait_track_deltas(*player_animation_, gait_), state_.torso_twist_deg, state_.torso_pitch_deg);
     }
     if (moved) recompute_scene_world_transforms(*bound_scene_);
 }

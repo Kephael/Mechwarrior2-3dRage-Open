@@ -1055,16 +1055,93 @@
       "original_hud2d",
       "original_terrain"
     ],
-    "portable_test_status": "4/4 passed in default build; sanitizer status reported in task handoff"
+    "portable_test_status": "4/4 passed in default build; sanitizer status reported in task handoff",
+    "original_game_capture": {
+      "path": "scratch/m6-recovery/original-capture-manifest.json",
+      "sha256": "16387fe589d5232b8da34b8b76e95fc5440ebded769109010be5be7e11f8cb9c",
+      "authority": "controlled-original-game-with-replacement-graphics-provider",
+      "mission": "AMY_SCN1",
+      "arguments": [
+        "AMY_SCN1",
+        "-s"
+      ],
+      "duration_seconds": 20,
+      "artifacts": {
+        "extracted/MW2.DLL": {
+          "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739",
+          "bytes": 638976
+        },
+        "extracted/MECH2.EX_": {
+          "sha256": "064a9f1f45cfd18f0bef1dea9711b7fd582755cfbb8a8e9694f8cef2e5c3690c",
+          "bytes": 53248
+        },
+        "scratch/original-runtime/wineprefix/drive_c/MW2/MW2.DLL": {
+          "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739",
+          "bytes": 638976
+        },
+        "scratch/original-runtime/wineprefix/drive_c/MW2/MECH2.EXE": {
+          "sha256": "064a9f1f45cfd18f0bef1dea9711b7fd582755cfbb8a8e9694f8cef2e5c3690c",
+          "bytes": 53248
+        },
+        "scratch/original-runtime/shim-build/ATI3DCIF.DLL": {
+          "sha256": "f3a20f60d67ec8ffa98be60c3abb0f802bcc87f7dd7ac22e287eca46db5666f1",
+          "bytes": 18944
+        },
+        "scratch/m6-recovery/original-mission-cif.log": {
+          "sha256": "f31ec8b94cadcfe99a3a28afe3d8c5f1b2aa68f5ee6a6f5e4e42825de1d6b938",
+          "bytes": 12840
+        },
+        "scratch/m6-recovery/original-mission/shot001.png": {
+          "sha256": "719b8cf1b2e2d24ef9476e842ba08dab9c74b16c1b698fd23fb8920981dda724",
+          "bytes": 13341
+        },
+        "scratch/m6-recovery/original-mission/shot002.png": {
+          "sha256": "f68916c64818389695bebe5efcbc5fc2579c1506f4b79ae8052e35863b1bbe4d",
+          "bytes": 32495
+        },
+        "scratch/m6-recovery/original-mission/shot003.png": {
+          "sha256": "5921c411e3c1dacce88ad045d521568c760fa67c55e8edb8202f07131f5820d0",
+          "bytes": 36023
+        },
+        "scratch/m6-recovery/original-mission/shot004.png": {
+          "sha256": "0e7db80524645f382a4ae01e7d02055118dc0e1714baac946e57a135a25db3ec",
+          "bytes": 36043
+        },
+        "scratch/m6-recovery/original-mission/shot005.png": {
+          "sha256": "00e82a1e942ce4f77bfee6ed2fa4bd027688cc3d2130e146b8b50fd243f1c934",
+          "bytes": 36047
+        },
+        "scratch/m6-recovery/original-mission/shot006.png": {
+          "sha256": "0057638aad4085e260b0ab23832e4d214024c7703bbcd183cd307c962144bd46",
+          "bytes": 31726
+        },
+        "scratch/m6-recovery/original-mission/shot007.png": {
+          "sha256": "e070766dfa869462d4e930064da038cff4d1cedecc890cca405145700fc0e48c",
+          "bytes": 36044
+        }
+      },
+      "limitations": [
+        "Software ATI3DCIF replacement, not original ATI hardware output",
+        "Audio disabled with original -s option; no original audio comparison",
+        "No recorded combat inputs or exact mission-start synchronization",
+        "Capture includes Xvfb desktop; replacement rasterizer is visually incomplete"
+      ],
+      "status": "mission-executed-through-replacement-provider; comparison-outstanding"
+    },
+    "integration": {
+      "default": "71/71 passed, clean build, zero warnings",
+      "sanitizer": "71/71 passed, clean ASan/UBSan build, leak detection enabled outside ptrace sandbox",
+      "manifest": "evidence/validation-status.json"
+    }
   },
   "unresolved": [
-    "No original game frame capture or screenshot parity",
-    "Original ATI3DCIF dependency absent; full original renderer execution not observed",
-    "Native fog and weather algorithms not recovered",
-    "HRZM gouraud band (FUN_10064930) not reproduced",
-    "Night vision command and palette slots 12/16/17 not wired",
-    "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting",
-    "Map 0x3000 sprite path (FUN_1002a530), geometry node +0 sort-key variants (FUN_1002b370) and FUN_10026490 LOD are adapters; the overlay manager behind FUN_10063960(4) and the external camera command are not ported"
+    "Matching original mission-start frame/input synchronization and hardware-renderer pixel parity remain outstanding; original AMY executes through the replacement ATI provider.",
+    "Replacement ATI shim has visibly incomplete color/texture/viewport behavior; audio-disabled capture does not validate WAIL.",
+    "Runtime geometry relinks and exact main-view draw ordering/LOD remain adapters.",
+    "Main-view keyed texture modes retain prior perspective behavior by request; recovered affine correction is scoped to radar/map.",
+    "Overlay 4 is ported; other overlay descriptors, scripted camera keys, remaining menu graphics settings and complete input axes remain open.",
+    "Host SDL sound mixing is not sample-exact WAIL/MCI replay; original audio comparison is outstanding.",
+    "Player case-4 presentation, network remote rendering/effect delivery and real DirectPlay remain open."
   ],
   "additional_exports": [
     {
@@ -1082,6 +1159,14 @@
       "records": 223,
       "tracked": false,
       "scope": "Milestone 6: NPC controller timing (FUN_1001a530 zero-tick frames, case-4 +0x8c/+0x10d & 2 stop, FUN_1001c1d0), GP mover classes (0x101806b0 rows) and the FUN_1000bb10 class-4 branch, ASND fallback FUN_10025c20 (TABL 11), wreck parts FUN_100260a0/FUN_10026160/FUN_10025ef0."
+    },
+    {
+      "path": "scratch/rea-m6-integration-session.json",
+      "sha256": "3c0dceb239056dadbdfef40d89de77c3a21bc6b66da10cac603badaae49456f7",
+      "bytes": 755537,
+      "records": 42,
+      "tracked": false,
+      "scope": "Recovered sound/camera/menu integration; independently checked sound allocation/attenuation, camera and overlay dispatch, ordnance selection/expiry, native launch parser and ATI initialization"
     }
   ],
   "m6_queries": [
@@ -2545,5 +2630,106 @@
       }
     }
   ],
-  "m6_draw_order_notes": "Instruction-level reads from /tmp/mw2.asm: FUN_10029c20 (0x10029c20..0x10029ca5, fcomp masks 0x41/0x01), FUN_10029da0 (0x10029da0..0x10029ea1, the 0x10029e61 multi-limit test after every copied entry), FUN_1002b370 key block 0x1002b701..0x1002b86d (float sum, min init 0x7f7fc99e, max init 0, fadd 0x1017b6e0), FUN_10001220 0x10001220..0x10001391 (x87 order), LAB_100013a0 0x100013a0..0x100014a7 (writes +0xc/+0x10/+0x1c/+0x1d only, 21st vertex clears DAT_100e4ea8), FUN_10025bb0/FUN_10025be0 0x10025bb0..0x10025c1a, FUN_10025af0 0x10025af0..0x10025b7b and its call 0x1000468a..0x10004699 (320, 3000; DAT_1018271c = 0xaf0), FUN_1002e640 0x1002e640..0x1002e7c5 (rows), FUN_1000e3e0/FUN_1000e420 0x1000e3e0..0x1000e45d, 0x10003d40..0x10003d89, 0x10026353..0x1002637c, DAT_10182534 writers 0x10011f90/0x10026d0e/0x10026e4a/0x1002a477 and 0x10062a00..0x10062a1e, FUN_1006003a 0x1006003a..0x10060392. MW2.DLL .rdata 0x1017b6e0 (file 0x6f2e0) = 268435456.0f. DAT_10182710/DAT_1017f6a0 are zero in the image (DAT_1017f6a0 is set to 0x100712c8 at 0x1000e253). OBJ +0x32 histogram over all MW2.PRJ BWDs (0:13331, 1:199, 2:365, 3:4, 4:436) from a scratch scan with tools/inspect_world.py, not retained. 0x10003d40 and 0x10004920 have no Ghidra procedure (batch items failed); objdump supplied them."
+  "m6_draw_order_notes": "Instruction-level reads from /tmp/mw2.asm: FUN_10029c20 (0x10029c20..0x10029ca5, fcomp masks 0x41/0x01), FUN_10029da0 (0x10029da0..0x10029ea1, the 0x10029e61 multi-limit test after every copied entry), FUN_1002b370 key block 0x1002b701..0x1002b86d (float sum, min init 0x7f7fc99e, max init 0, fadd 0x1017b6e0), FUN_10001220 0x10001220..0x10001391 (x87 order), LAB_100013a0 0x100013a0..0x100014a7 (writes +0xc/+0x10/+0x1c/+0x1d only, 21st vertex clears DAT_100e4ea8), FUN_10025bb0/FUN_10025be0 0x10025bb0..0x10025c1a, FUN_10025af0 0x10025af0..0x10025b7b and its call 0x1000468a..0x10004699 (320, 3000; DAT_1018271c = 0xaf0), FUN_1002e640 0x1002e640..0x1002e7c5 (rows), FUN_1000e3e0/FUN_1000e420 0x1000e3e0..0x1000e45d, 0x10003d40..0x10003d89, 0x10026353..0x1002637c, DAT_10182534 writers 0x10011f90/0x10026d0e/0x10026e4a/0x1002a477 and 0x10062a00..0x10062a1e, FUN_1006003a 0x1006003a..0x10060392. MW2.DLL .rdata 0x1017b6e0 (file 0x6f2e0) = 268435456.0f. DAT_10182710/DAT_1017f6a0 are zero in the image (DAT_1017f6a0 is set to 0x100712c8 at 0x1000e253). OBJ +0x32 histogram over all MW2.PRJ BWDs (0:13331, 1:199, 2:365, 3:4, 4:436) from a scratch scan with tools/inspect_world.py, not retained. 0x10003d40 and 0x10004920 have no Ghidra procedure (batch items failed); objdump supplied them.",
+  "m6_integration_queries": [
+    {
+      "id": "ev_489930f63ad154852b4eb09f4701b0fe2942060ff9e494befb9dad0bae014007",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10031d60"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_4c37205e5a6a670f5851b65de2168c8b4b4e37fe138632d7b391b89289fd556e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10044130"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_638e5421ac972697e6378ee75993565d6621094997c5f315c6711bb5b49e76d0",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003aae0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_b588019fc28b2b57472b340bf5e7bdc4f9908e61301d5d6849a79a9055cfcf18",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100316e0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_be3c225b568632800a35a18bd888d4d5f460298ebfa58870d5274b28cf685fc6",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100440e0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_cd01beca96281777a5bee038ed3f7ae1c81709dfbc96b75815ba27788beb21bb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002d360"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_df0e06f317c1a6a626776a46c856c3445c6cf4d47253d9788c3ee44c8a4d696c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10063af0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_e04d26c29add80346ffcc23a986dd1e01175271920f14dcab3a40ef2aa77a187",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100427b0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_e967fd3b7589ed047b32f10b9b4ad1906f7e7325d5d1414aa1bf2b53ecefd163",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002cde0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_f88ad840a11cea33b379b047238221ad0cb4f1665f41ac1f365eb2d1d59ee61a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10037500"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    },
+    {
+      "id": "ev_fe850f6a9c0213332aa401857151ca4bd8231d4256422ec65f755475e7e952fb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100631d0"
+      },
+      "confidence": "observed",
+      "authority": "shipped-artifact"
+    }
+  ]
 }

@@ -729,7 +729,8 @@ as on.
 
 `render_ortho` passes the integer pane points with each vertex's depth to
 `SoftwareFramebuffer::rasterize_screen_polygon`, which applies the `FUN_1002bd20`
-rules. The shared dispatcher now treats classes 6 and 0xa as affine in every view.
+rules. The radar/map dispatcher treats classes 6 and 0xa as affine. The main view
+retains its prior perspective behavior by request; its fidelity correction is deferred.
 
 **Range ring (`FUN_10007800` -> `FUN_1006003a`).** `FUN_1006003a(pane, cx, cy, a, b,
 color)` with a or b zero draws the `FUN_1005ee13` line (cx - a, cy - b)..(cx + a,
@@ -894,3 +895,9 @@ original-game reference. Whole-frame visual parity, full sky/backdrop texturing,
 native fog and weather and the damaged-instrument effects listed above require
 further original runtime or call-site evidence. They
 must not be marked complete from camera and framebuffer tests alone.
+
+
+The later camera/menu/sound recovery and original mission execution supersede the
+missing-provider and unported-overlay notes above. See
+[runtime integration](runtime-integration-observations.md) and
+[original capture](original-capture.md) for the current tested scope and limitations.

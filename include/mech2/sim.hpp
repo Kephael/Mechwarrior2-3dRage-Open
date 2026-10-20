@@ -186,6 +186,8 @@ public:
     // In-game overlays (FUN_100631d0); overlay 4 is the MAIN_MENU in-game menu.
     NativeOverlayState& native_overlays() noexcept { return native_overlays_; }
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
+    // Service camera/menu sounds even while a single-player overlay pauses physics.
+    void present_native_audio();
     // FUN_10009f10: single player pauses the timer while overlay 4 is open.
     [[nodiscard]] bool native_paused() const noexcept { return !network() && native_overlay_status(native_overlays_, 4) != 0; }
     // Apply the menu's ABORT MISSION / FLEE TO WINDOWS result (0x10061930 / 0x10061990).
@@ -195,6 +197,7 @@ public:
     void set_native_debug(bool enabled) noexcept { native_debug_ = enabled; }
     // FUN_1002cde0 inputs for the player's subject pose (`eye`, FUN_1002d240) and this frame's clock.
     [[nodiscard]] NativeCameraInput native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const;
+    [[nodiscard]] std::optional<NativeCameraRecord> native_ordnance_camera() const;
     // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
     NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
@@ -269,6 +272,8 @@ private:
     BuildingCollider building_collider_;
     TargetingSystem targeting_system_;
     std::vector<CombatProjectile> combat_projectiles_;
+    std::uint64_t next_projectile_identity_{1}, last_projectile_identity_{}, tracked_projectile_identity_{};
+    void register_projectile(CombatProjectile projectile);
     std::vector<CombatHitEffect> hit_effects_;
     std::vector<NativeWeaponCycle> weapon_cycles_;
     std::vector<TargetLockState> weapon_targets_;

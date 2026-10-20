@@ -827,6 +827,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)] = 1;
         engine[static_cast<std::size_t>(NativeMenuSetting::ObjectTextmaps)] = 1;
         engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)] = 1;
+        engine[static_cast<std::size_t>(NativeMenuSetting::Effects)] = kNativeSoundMaster;
+        engine[static_cast<std::size_t>(NativeMenuSetting::Voice)] = kNativeSoundMaster;
+        engine[static_cast<std::size_t>(NativeMenuSetting::Music)] = kNativeSoundMaster;
     }
     std::int64_t camera_clock = sim.simulation_ticks();
     std::optional<SoftwareFramebuffer> framebuffer;
@@ -859,6 +862,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
         sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
         (void)sim.apply_menu_action();
+        auto settings=sound.settings();
+        settings.sfx=engine[static_cast<std::size_t>(NativeMenuSetting::Effects)];
+        settings.voice=engine[static_cast<std::size_t>(NativeMenuSetting::Voice)];
+        sound.set_settings(settings);
+        sim.present_native_audio();
         sdl_check(SDL_UpdateTexture(texture.get(), nullptr, framebuffer->rgb().data(), width * 3), "Update cockpit framebuffer");
         sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr), "Present cockpit framebuffer");
         SDL_RenderPresent(renderer);
@@ -1075,6 +1083,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (text != hud_title) SDL_SetWindowTitle(window.get(), (hud_title = text).c_str());
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
+        cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));
         // Type-2 actions and GAMEKEY commands are one-update pulses.
         controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;
         controls.add_to_group = -1;

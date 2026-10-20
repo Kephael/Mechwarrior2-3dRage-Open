@@ -7,7 +7,7 @@
 # Expects the prefix prepared by setup_prefix.sh (scratch/wineprefix with the
 # game copied to C:\MW2 and D: mapped to the scratch CD-root copy). The shim
 # ATI3DCIF.DLL is copied next to MECH2.EXE when it has been built.
-set -uo pipefail
+set -euo pipefail
 SHIM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SHIM_DIR/../.." && pwd)"
 SCRATCH="${MW2_SCRATCH:-$REPO_ROOT/scratch}"
@@ -47,23 +47,28 @@ export WINEDEBUG="$DEBUG"
 [[ -n "$SHOTS" ]] && mkdir -p "$SHOTS"
 cd "$GAME"
 start=$(date +%s)
-if [[ -n "$DESKTOP" && "$DESKTOP" != none ]]; then
-    # A Wine virtual desktop lets DirectDraw change display modes on Xvfb.
-    timeout "$SECONDS_TO_RUN" wine explorer "/desktop=mw2,$DESKTOP" "C:\\MW2\\MECH2.EXE" "$@" >"$LOG" 2>&1 &
-else
-    timeout "$SECONDS_TO_RUN" wine MECH2.EXE "$@" >"$LOG" 2>&1 &
-fi
+# explorer may exit while the game keeps running. Wait for this prefix's Wine
+# server as well, and bound the whole run, rather than just the launcher process.
+(
+    if [[ -n "$DESKTOP" && "$DESKTOP" != none ]]; then
+        wine explorer "/desktop=mw2,$DESKTOP" 'C:\MW2\MECH2.EXE' "$@"
+    else
+        wine MECH2.EXE "$@"
+    fi
+    wineserver -w
+) >"$LOG" 2>&1 &
 pid=$!
 n=0
 while kill -0 "$pid" 2>/dev/null; do
+    if (( $(date +%s) - start >= SECONDS_TO_RUN )); then break; fi
     sleep "$INTERVAL"
     if [[ -n "$SHOTS" ]] && kill -0 "$pid" 2>/dev/null; then
         n=$((n + 1))
-        import -display "$DISPLAY_NUM" -window root "$SHOTS/$(printf 'shot%03d' "$n").png" 2>/dev/null
+        import -display "$DISPLAY_NUM" -window root "$SHOTS/$(printf 'shot%03d' "$n").png" 2>/dev/null || true
     fi
 done
-wait "$pid"
-rc=$?
-echo "exit=$rc elapsed=$(( $(date +%s) - start ))s log=$LOG"
 wineserver -k 2>/dev/null || true
-exit 0
+rc=0
+wait "$pid" || rc=$?
+echo "exit=$rc elapsed=$(( $(date +%s) - start ))s log=$LOG"
+exit "$rc"

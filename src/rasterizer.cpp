@@ -682,7 +682,9 @@ void SoftwareFramebuffer::rasterize_polygon(
     screen.reserve(cam_clipped.size());
     for (const auto& cv : cam_clipped)
         screen.push_back({half_w + focal_length * (cv.cam_x / cv.cam_z), half_h - focal_length * (cv.cam_y / cv.cam_z)});
-    rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting);
+    // Preserve the main view's existing texture behavior. The recovered
+    // affine keyed-mode correction is scoped to the radar/map port.
+    rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting, false);
 }
 
 void SoftwareFramebuffer::rasterize_screen_polygon(
@@ -690,7 +692,7 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     std::span<const RasterVertex3D> cam_clipped,
     std::span<const std::array<float, 2>> screen,
     const SceneMaterialContext& materials,
-    bool enable_lighting) {
+    bool enable_lighting, bool native_affine_keyed_modes) {
     if (cam_clipped.size() != screen.size() || cam_clipped.size() < 2) return;
     const std::uint16_t mode = face_attr >> 12;
     const std::uint8_t low_byte = static_cast<std::uint8_t>(face_attr & 0xffu);
@@ -788,7 +790,8 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     // DAT_10182534 (color_key_black): 1 for Modes 6, 10
     // param_8 (bilinear_filter): 1 for Modes 3, 8, 9, 10, 11; 0 for Modes 5, 6, 7
     const bool color_key_black = (mode == 6 || mode == 10);
-    const bool perspective_uv = (mode == 5 || mode == 9 || mode == 11);
+    const bool perspective_uv = (mode == 5 || mode == 9 || mode == 11 ||
+        (!native_affine_keyed_modes && color_key_black));
     const bool bilinear_filter = (mode == 3 || mode == 8 || mode == 9 || mode == 10 || mode == 11);
     const bool is_canopy_mode7 = (mode == 7);
     const bool unlit_mode = (!enable_lighting || mode == 8 || mode == 11 ||

@@ -39,6 +39,14 @@ def main():
                            check=True, env=env, timeout=30)
             frames.append(bitmap(output))
         assert frames[0] != frames[1], "Simulation steps did not update the rendered world/HUD"
+        # Camera/menu ports must alter the rendered frame through the play loop.
+        for name, commands in (("external", ["--command", "COCKPIT_VIEW"]),
+                               ("menu", ["--command", "MAIN_MENU"])):
+            output = Path(directory) / f"{name}.bmp"
+            subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "TBR00STD.MEK",
+                            "--ticks", "4", *commands, "--screenshot", str(output)],
+                           check=True, env=env, timeout=30)
+            assert bitmap(output) != frames[0], f"{name} did not affect the rendered frame"
         # Network loopback: the open message prompt (instrument 16) against the sent message.
         prompts = []
         for extra in ([], ["--send"]):

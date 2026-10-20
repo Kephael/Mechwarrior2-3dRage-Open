@@ -54,3 +54,7 @@ Status: the Milestone 5 reconstruction is complete. Carried forward, as listed i
 (milestone 6); voice and effect sound playback (milestone 7). The original-game combat comparison remains blocked by the absent
 ATI3DCIF runtime, so no parity claim is made. Mission NPCs use the reconstructed native
 interpreter; prototype fallback logic remains only for synthetic units without mission data.
+
+The recovered M6/M7 camera, menu and sound ports are now integrated. The original
+AMY mission runs through the replacement ATI shim; see [capture status](docs/original-capture.md).
+This supersedes the earlier missing-library launch blocker without claiming combat parity.

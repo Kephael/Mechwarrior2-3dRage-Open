@@ -100,6 +100,7 @@ void advance_native_lock(NativeLockState& state, const NativeLockInput& input) n
 // ============================================================================
 
 struct CombatProjectile {
+    std::uint64_t identity{}; // Host handle survives removal of other pooled projectiles.
     std::size_t weapon_id{0};
     std::int32_t shooter_id{-1}; // -1 = player, >= 0 = NPC unit ID
     TargetCategory target_category{TargetCategory::None};

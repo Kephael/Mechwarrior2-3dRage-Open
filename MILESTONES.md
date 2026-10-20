@@ -6,8 +6,8 @@ Verified binary findings, evidence locations and per-component validation live i
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
 **Status:** Milestone 5's reconstruction is complete (see below); the original-game
-combat comparison stays blocked by the missing ATI3DCIF runtime, so no parity claim is
-made. Milestone 6's native cockpit pass (instruments, radar, sky, palette fade, joint
+combat comparison remains outstanding. The original mission now runs through a
+replacement ATI shim; no hardware or combat parity claim is made. Milestone 6's native cockpit pass (instruments, radar, sky, palette fade, joint
 clocks) is in; its open items are listed below. Validation and remaining acceptance work are
 recorded in [the current handoff](milestone-handoff.md); prototype adapters are not
 original-game parity.
@@ -59,8 +59,10 @@ mission observations](docs/ai-mission-observations.md) and
 Carried forward, not M5 reconstruction gaps:
 - Milestone 6: per-joint gait clocks for the player's and NPCs' muzzle/aim joints and
   NPC skeletal animation in `mech2 play` — done.
-- Milestone 7: voice/sound asset mapping and playback for messages and effects.
-- Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
+- Milestone 7: native voice/SFX/TSK emitters and CD-track playback are integrated;
+  full input bindings and original audio comparison remain.
+- Outstanding: original-game combat comparison. The replacement ATI shim now runs
+  the mission, with incomplete graphics and no synchronized combat recording.
   A 920-case controlled replay of selected original routines exists, but it is not a
   combat capture.
 
@@ -94,7 +96,7 @@ Carried forward, not M5 reconstruction gaps:
   random-elapsed reverse transition into layout 4's 543-tick rects (`FUN_10002ee0`,
   `FUN_100069f0`/`FUN_10006bc0`). The HUD is off for the glitch frame until
   `FUN_10004a20`, and `FUN_10063960(4)` (in-game menu overlay) suppresses the glitch.
-  The overlay manager itself is not ported, and the partial present is recorded but
+  Overlay 4 is now ported and gates this path; the partial present is recorded but
   the host presents whole frames.
 - [x] Exact radar geometry: the `FUN_10001000`/`LAB_100013a0` orthographic render for
   layouts 1/2 and the map. It has no clear and no depth test (painter's order), near/far
@@ -102,7 +104,7 @@ Carried forward, not M5 reconstruction gaps:
   integer edge and cone points (`FUN_100073e0`/`FUN_100075a0`, `FUN_100078f0`/
   `FUN_10007b20`, `FUN_100079f0`, `FUN_10007490`) with the `FUN_1002f090` table sine,
   the forward-HUD off-screen clamp, `DAT_101808e8` from `FUN_1001b1a0` and the
-  `DAT_10182970 == 1` leave-voice gate. The external camera command remains unported.
+  `DAT_10182970 == 1` leave-voice gate. The external camera command is integrated with the native mode machine.
 - [x] Radar/map draw queue. Geometry node words come from OBJ `+0x32`
   (`FUN_1003fcd0`/`FUN_100295f0`) into `SceneObject::node_word`, and the
   `FUN_1002b370` keys (deepest, average, minimum, +2^28) apply. Other ported pieces:
@@ -113,7 +115,8 @@ Carried forward, not M5 reconstruction gaps:
   - the unstable `FUN_10029c20` quicksort.
 
   Textures under the orthographic camera follow `FUN_1002bd20`: w = +0x8c / depth for
-  classes 5/9/0xb, and affine 6/0xa in all views. The range ring is the pixel-exact
+  classes 5/9/0xb, and affine 6/0xa on radar/map calls. The main view keeps its previous
+  texture behavior by request; its keyed-mode fidelity correction is deferred. The range ring is the pixel-exact
   `FUN_1006003a` midpoint ellipse. Remaining approximations: list order (reversed
   scene order, no run-time relinks), LOD selection (`FUN_10029b30`, camera `+0xa0`
   untraced) and the main view's z-buffer. The main view uses the same queue natively;
@@ -158,18 +161,27 @@ Carried forward, not M5 reconstruction gaps:
   - Destroyed movers' world and collision parts swap to the variant-1 wreck
     (`FUN_100260a0`/`FUN_10026160`) on their variant-0 objects.
   The player's case 4 and AI thinking outside power state 2 remain open.
-  Sound playback is milestone 7.
+  Sound playback is now integrated through the native runtime (M7).
+- [x] Recovered camera modes, overlay-4 in-game menu and native sound runtime are
+  merged with network/NPC work. See [runtime integration](docs/runtime-integration-observations.md)
+  for scope, adapters and remaining graphics/menu/input limitations.
+- [x] Execute the original AMY mission through the replacement ATI3DCIF provider
+  and retain frames plus target/shim identities; see [capture status](docs/original-capture.md).
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
-- Validation: 875 controlled original-routine cases cover matrix/projection and
-  selected physics; portable and asset tests cover the integrated renderer.
+- Validation: current clean normal and ASan/UBSan suites pass 71/71 with zero
+  warnings and leak checking enabled. The historical 875-case replay covers
+  matrix/projection and selected physics; it is not full-game parity.
 - Evidence: [rendering audit](docs/cockpit-rendering-observations.md),
-  [query ledger](evidence/rendering-ledger.json). Full-game capture currently lacks
-  the original ATI3DCIF dependency; see [binary inventory](docs/binary-inventory.md).
+  [query ledger](evidence/rendering-ledger.json). The original mission runs with the
+  replacement ATI shim; synchronized comparison and faithful rendering remain open.
 
 ### 7. Input and audio runtime
 - Wire `GAMEKEY.MAP` chords and `INPUT.MAP` analog axes into the play loop (keyboard, mouse, gamepad).
-- Runtime audio: SFX through `SoundManager`, positional `TSK` type 4 emitters, music from the 26 CD-DA tracks (user-supplied audio, never committed).
+- Native runtime audio is integrated through `NativeSoundRuntime`: SFX, queued
+  voice and positional TSK type 4 emitters. MUSI/MUS chooses user-supplied CD track
+  WAVs through `NativeCdAudio`; assets are never committed. Original WAIL sample
+  output has not been compared.
 - Exit: full control scheme works in `mech2 play` with sound.
 
 ### 8. Mission flow

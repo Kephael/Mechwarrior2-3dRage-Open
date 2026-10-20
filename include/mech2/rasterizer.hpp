@@ -187,7 +187,8 @@ public:
         std::span<const RasterVertex3D> vertices,
         std::span<const std::array<float, 2>> screen,
         const SceneMaterialContext& materials,
-        bool enable_lighting = true);
+        bool enable_lighting = true,
+        bool native_affine_keyed_modes = true);
 
 private:
     int width_{0};
