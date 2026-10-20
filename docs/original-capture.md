@@ -69,7 +69,8 @@ Differences, none of which are resolved by this comparison:
   and the altitude tape reads 35..20 in the original, 65..50 in ours. Resolved: the port
   had a non-native AABB push-out ejecting the spawn from `S_1WCRNA`; without it the mech
   lands on `S_1PLTFR` and after 60 ticks matches `shot004`'s heading, altitude tape and
-  view (see `physics-terrain-contact-observations.md`), apart from the undrawn interior;
+  view (see `physics-terrain-contact-observations.md`); an overhead band and two
+  diagonal frame stripes in the original remain unattributed;
 - the radar cone draws differently, the original `0kph` lacks the space ours has, and
   the "Heat" label is not visible in the original (the shim's palette/colours are wrong).
 
