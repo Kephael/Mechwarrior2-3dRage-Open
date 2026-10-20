@@ -447,7 +447,8 @@ void Simulation::trigger_native_weapons(const AnalogControlState& controls) {
     for (std::size_t g = 0; g < 3; ++g) bytes.fire_group_n[g] = controls.fire_group[g];
     bytes.cycle_group = controls.cycle_group;
     bytes.toggle_group_fire = controls.toggle_group_fire;
-    bytes.add_to_group = controls.add_to_group;
+    bytes.add_to_group = controls.add_to_group >= 0 ? controls.add_to_group : pending_add_to_group_;
+    pending_add_to_group_ = -1;
     player_weapon_controls_ = bytes;
     sync_native_damage_input();
     std::vector<NativeNpcWeaponSlot> slots(kNativeWeaponSlots);
@@ -581,7 +582,14 @@ NativeNetFrameResult Simulation::native_frame(std::uint16_t key, CommandId comma
     for (const auto& notice : out.notices)
         hud_text_.show(notice.text, 1, notice.ticks, notice.priority, simulation_ticks_);
     if (out.chat) hud_text_.show(out.chat->echo, 1, 0x2d4, 0x32, simulation_ticks_); // FUN_10035ed0 echo.
-    if (out.respawn) respawn_player();
+    if (out.respawn) {
+        respawn_player();
+        if (control_record_) { // DAT_1008de32/35/48: pilot tilt/pan and zoom resets.
+            control_record_->set_b(native_control::kPilotTiltReset, 1);
+            control_record_->set_b(native_control::kPilotPanReset, 1);
+            control_record_->set_b(native_control::kZoomFactorReset, 1);
+        }
+    }
     if (out.main_menu) native_overlay_open(native_overlays_,4);
     if (in.player_destroyed && net_flow_.advance) {
         native_hud_.camera.tracked=net_flow_.tracked;
@@ -827,6 +835,14 @@ void Simulation::update_render_representations(math::Vec3 eye,float camera_scale
 }
 
 void Simulation::dispatch_command(CommandId command) {
+    if (control_record_) { // FUN_10036440 writes the player's control record directly.
+        const auto id = static_cast<int>(command);
+        if (id >= 0x97 && id <= 0x99) {
+            pending_add_to_group_ = static_cast<std::int8_t>(id - 0x97);
+            return;
+        }
+        if (native_control_command(*control_record_, command)) return;
+    }
     switch (command) {
     case CommandId::MainMenu: native_overlay_open(native_overlays_, 4); return;   // 0x100367f4: FUN_10062ab0(4)
     case CommandId::UserMenu: native_overlay_toggle(native_overlays_, 5); return; // 0x10036803: FUN_10062ae0(5)
@@ -2081,8 +2097,18 @@ void Simulation::sync_native_ai() {
         const float dx = from.x - to.x, dy = from.y - to.y, dz = from.z - to.z;
         return dx * dx + dy * dy + dz * dz <= radius * radius;
     };
+    const auto* player_team = native_orders_.team(native_orders_.player_team());
+    const bool player_team_ended = player_team && player_team->mission_status != 0;
     for (const auto team : native_orders_.update(static_cast<std::int32_t>(simulation_ticks_ / 181), queries))
         native_ai_activate_team(native_ai_, team);
+    // 0x1000b310: an update after the player team's result, outside debug mode and once
+    // no message is playing (DAT_101839cc), ends the mission (DAT_10184848 = 1) and
+    // clears DAT_10184834/DAT_1018481c so FUN_100360a0 takes the CTRL-Q path.
+    if (player_team_ended && !native_debug_ && !messages_.current() && !net_flow_.mission_over) {
+        net_flow_.deadline = 0;
+        net_flow_.exit_prompt = false;
+        net_flow_.mission_over = true;
+    }
     const auto& events=native_orders_.events();
     for (;reported_order_events_<events.size();++reported_order_events_) {
         const auto& event=events[reported_order_events_];

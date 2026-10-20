@@ -214,7 +214,15 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   uses a fixed SDL dead zone), and an original-game input trace.
 - Exit: full control scheme works in `mech2 play` with sound.
 
-### 8. Mission flow
+### 8. Mission flow — in progress
+- [x] Mission end inside the simulation: `FUN_1000b1e0` raises `DAT_10184848` on the
+  update after the player team's result (outside debug mode, once no message plays),
+  and `FUN_100360a0` now runs every frame in single-player `mech2 play` and the headless
+  harness: "Press CTRL-Q to exit..." after death or a mission result, CTRL-Q, and the
+  0x71c-tick exit timer end the run. GAMEKEY commands reach the control record through
+  `Simulation::dispatch_command` (`FUN_10036440`). AMY_SCN1 succeeds and exits once both
+  stars are destroyed (`native_ai_test`); a stationary player's death exits headless
+  (`play_runtime_test.py`).
 - Complete briefing, spawning, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
 - Navpoint progression and mission scripting hooks in `BWD` chunks not yet interpreted.
 - Exit: Amy and Proving Grounds missions playable start to finish.

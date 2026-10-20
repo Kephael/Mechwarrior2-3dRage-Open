@@ -757,18 +757,6 @@ struct LoopbackPlay {
     }
 };
 
-// The FUN_100360a0 commands routed through the network frame while networked.
-bool network_command(CommandId command) {
-    switch (command) {
-    case CommandId::StarmateMenu: case CommandId::StarmateOneMenu: case CommandId::StarmateTwoMenu:
-    case CommandId::StarmateThreeMenu: case CommandId::StarmateFourMenu: case CommandId::StarmateFiveMenu:
-    case CommandId::StarmateSixMenu: case CommandId::StarmateSevenMenu: case CommandId::DisplayObjectives:
-    case CommandId::Spacebar: case CommandId::ExitSim: case CommandId::MainMenu:
-        return true;
-    default:
-        return false;
-    }
-}
 } // namespace
 
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
@@ -1037,7 +1025,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // render a frame before each command and after the ticks so requests take effect.
         for (const auto command : options.commands) {
             render_sim_frame(renderer.get(), options.width, options.height, texture);
-            if (!input || !input->command(command)) sim.dispatch_command(command);
+            sim.dispatch_command(command);
         }
         if (loopback) {
             for (const char c : options.typed) loopback->frame(sim, static_cast<std::uint8_t>(c));
@@ -1081,9 +1069,14 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
             sim.step(0.05f, controls);
             if (loopback) loopback->frame(sim);
+            else (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();
             controls.fire_primary = false;
             if (options.audio_wav) record_audio(t);
+            if (sim.net_flow().exit || sim.exit_requested()) {
+                std::cout << "exit at tick " << t << (sim.net_flow().mission_over ? " (mission over)" : "") << '\n';
+                break;
+            }
             // SimMain draws a frame per update; the camera filters (FUN_1002cde0) advance per
             // frame, so command runs render each tick for the views to settle.
             if (!options.commands.empty() || !options.keys.empty())
@@ -1234,21 +1227,19 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             SDL_GetMouseState(&mouse_x, &mouse_y);
             SDL_WarpMouseInWindow(window.get(), axis == 1 ? window_w / 2 : mouse_x, axis == 0 ? window_h / 2 : mouse_y);
         }
-        // FUN_100360a0: the polled key word (DAT_1008de64) for the message prompt, the menu
-        // (FUN_10063020) and GAMEKEY.MAP (FUN_10038fa0 -> FUN_10036440).
-        if (const auto word = input.key_word(); word != 0) {
-            const auto command = keymap.lookup_keycode(word);
-            bool consumed = false;
-            if (loopback) {
-                loopback->frame(sim, word, network_command(command) ? command : CommandId::Unknown);
-                consumed = typing || sim.native_hud().communication != 0 || network_command(command);
-            }
-            if (!consumed) consumed = native_menu_key(sim.native_overlays(), word);
-            if (!consumed && command != CommandId::Unknown && !input.command(command)) sim.dispatch_command(command);
-        }
+        // The polled key word (DAT_1008de64) goes to the menu (FUN_10063020, which clears it
+        // when consumed) unless the message prompt owns the keyboard, then every frame to
+        // FUN_100360a0: death and mission-over prompts, the exit timer and GAMEKEY.MAP
+        // (FUN_10038fa0 -> FUN_10036440, which writes the control record).
+        std::uint16_t word = input.key_word();
+        if (word != 0 && !typing && native_menu_key(sim.native_overlays(), word)) word = 0;
+        const auto command = word != 0 ? keymap.lookup_keycode(word) : CommandId::Unknown;
+        if (loopback) loopback->frame(sim, word, command);
+        else (void)sim.native_frame(word, command);
         for (const auto command : input.record_commands()) sim.dispatch_command(command);
         const AnalogControlState controls = input.controls();
         if (sim.exit_requested()) running = false; // FLEE TO WINDOWS (DAT_10195ae0).
+        if (sim.net_flow().exit) running = false;  // DAT_1017f098: CTRL-Q or the exit timer.
         if (!sim.native_paused()) { // FUN_10009f10: the in-game menu pauses the timer.
             sim.step(kFrameSeconds, controls);
             advance_palette();

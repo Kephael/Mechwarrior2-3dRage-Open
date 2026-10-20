@@ -193,6 +193,20 @@ When control `+0x3a` is set (and cleared here), a mech within its `+0xe8` radius
 radius + 20000 gets the same marks. The HUD code `DAT_10180c2c` is 1 designated,
 2 too far, 3 already. `FUN_1000a2e0` tests these bits for designate orders.
 
+## Mission end
+
+After the per-team result branch, `FUN_1000b1e0` (`0x1000b2f5..0x1000b338`) handles a team
+whose `+0x38` is already nonzero: for the player team (`DAT_101807f8`), with debug mode
+`DAT_10184838` clear, no message playing (`DAT_101839cc`) and `DAT_10184848` still clear,
+it clears `DAT_10184834` and `DAT_1018481c` and sets `DAT_10184848`. `FUN_100360a0` then
+shows "Press CTRL-Q to exit..." and exits (`DAT_1017f098`) 0x71c ticks later or on
+CTRL-Q (`ev_f937e69d8709462e98ec713f7d4f807ccefe5344d10e0f87215dcc8c51ef4337`). The
+`DAT_1017f5ac` success override is only set by the cheat matcher `FUN_10035940`
+(`0x10035bf6`), which is not ported. `Simulation` applies this after
+`NativeOrderSystem::update`, and `mech2 play` runs `Simulation::native_frame` every
+frame, so missions now end in the port. What follows the exit (debrief and the shell)
+belongs to `MECH2.EXE`/`MW2SHELL.DLL`.
+
 ## Adapters and remaining work
 
 - **World rays.** The nonzero-ray path follows `FUN_10010940`: nearest accepted

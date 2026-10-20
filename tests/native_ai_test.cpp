@@ -611,6 +611,27 @@ void original_amy(const std::filesystem::path& prj) {
         }
         std::cout<<"[PASS] FUN_1001a530 zero-tick frame, case 4 stop and FUN_100260a0 wreck parts\n";
     }
+    {
+        // Destroy the second star: the mandatory orders then resolve (the type-0x200 hold
+        // succeeds on its time limit), "Mission successful" queues, and once no message
+        // plays FUN_1000b1e0 sets DAT_10184848; FUN_100360a0 exits 0x71c ticks later.
+        for (std::size_t i=0;i<sim.ai_manager().units().size();++i)
+            (void)sim.ai_manager().units()[i].health.apply_damage(ArmorZone::CenterTorso,1000000.0f);
+        const auto& orders=sim.native_orders();
+        int frames=0;
+        for (;frames<30*600 && !sim.net_flow().exit;++frames) {
+            sim.step(1.0f/30.0f,controls);
+            (void)sim.native_frame(0,CommandId::Unknown);
+        }
+        check(orders.team(orders.player_team())->mission_status==2,"destroying both stars succeeds AMY_SCN1");
+        const auto& history=sim.cockpit_messages().history();
+        check(std::find(history.begin(),history.end(),"Mission successful.")!=history.end(),
+              "FUN_1000a780 reports the mission result");
+        check(sim.net_flow().mission_over && sim.net_flow().exit,
+              "DAT_10184848 takes FUN_100360a0's exit path");
+        check(frames*181>=0x71c*30,"the exit waits FUN_100360a0's 0x71c-tick timer");
+        std::cout << "[PASS] FUN_1000b1e0 mission result, DAT_10184848 and the FUN_100360a0 exit\n";
+    }
     sim.init_mech(decode_mek(project.data(*mek)),chassis.physics);
     check(sim.cockpit_messages().history().empty() && !sim.cockpit_messages().displayed(),
           "new mech initialization clears old mission messages");

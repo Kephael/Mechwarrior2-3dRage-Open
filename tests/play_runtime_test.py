@@ -47,11 +47,22 @@ def check_input(executable, project, directory):
     raise AssertionError("an unknown keyboard control was accepted")
 
 
+def check_exit(executable, project, directory):
+    # A stationary player is destroyed by the first star; FUN_100360a0's single-player
+    # path then exits 0x71c native ticks (about 10 s) later and the run stops early.
+    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y")
+    match = re.search(r"exit at tick (\d+)", out)
+    assert match, "the single-player death exit never fired"
+    assert "(mission over)" not in out, "a death exit is not a mission result"
+    assert 200 < int(match.group(1)) < 3000, f"unexpected exit tick {match.group(1)}"
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-runtime-") as directory:
         check_audio(executable, project, directory)
         check_input(executable, project, directory)
+        check_exit(executable, project, directory)
     print("play runtime test passed")
 
 

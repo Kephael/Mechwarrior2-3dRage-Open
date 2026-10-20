@@ -183,8 +183,10 @@ The flow is ported in `native_net_frame`, which returns requests the caller appl
   - Config `+8` set: `DAT_1018484c` = 2. SPACEBAR (command 0x4f) then:
     - runs `FUN_100238a0(player, 0)` and `FUN_1002d070(0)`;
     - clears the flow state;
-    - sets `DAT_101839d4` = 0 and `DAT_1008de32/35/48` = 1. Those flags are unidentified
-      and not ported.
+    - sets `DAT_101839d4` = 0 and `DAT_1008de32/35/48` = 1. The latter are the control
+      record's `pilot_tilt_reset`, `pilot_pan_reset` and `zoom_factor_reset` bytes
+      (INPUT.MAP table `0x1018a850`) and are applied to the bound record;
+      `DAT_101839d4` remains unidentified.
   - Otherwise: `DAT_1018484c` = 1, `DAT_10182990` = 1, `DAT_1018481c` = -1 and
     "Press SPACEBAR to advance viewpoint, or CTRL-Q to exit." (0x58610 ticks).
     SPACEBAR then runs `FUN_1002d1c0(1, 0)`.

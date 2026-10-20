@@ -635,7 +635,7 @@ void NativeInput::poll(std::int32_t elapsed, bool enabled, bool keyboard_blocked
     }
 }
 
-bool NativeInput::command(CommandId command) {
+bool native_control_command(NativeControlRecord& record, CommandId command) {
     // FUN_10036440's control-record writes.
     namespace c = native_control;
     const auto id = static_cast<int>(command);
@@ -643,31 +643,36 @@ bool NativeInput::command(CommandId command) {
     case CommandId::ResetInputs:
         for (const auto o : {c::kTorsoTiltReset, c::kTorsoPanReset, c::kPilotTiltReset, c::kPilotPanReset,
                              c::kEyepointTiltReset, c::kEyepointPanReset})
-            record_.set_b(o, 1);
+            record.set_b(o, 1);
         return true;
-    case CommandId::InspectTarget: record_.set_b(c::kInspectTarget, 1); return true;
-    case CommandId::ReverseDirection: record_.set_b(c::kReverse, record_.b(c::kReverse) == 0); return true;
-    case CommandId::ToggleAutopilot: record_.set_b(0x92, 1); return true;
-    case CommandId::ToggleGroupFire: record_.set_b(c::kToggleGroupFire, 1); return true;
-    case CommandId::SelfDestruct: record_.set_b(c::kSelfDestruct, 1); return true;
-    case CommandId::NextWeaponGroup: record_.set_b(c::kCycleGroup, 1); return true;
-    case CommandId::FireWeaponGroup: record_.set_b(c::kFireGroup, 1); return true;
+    case CommandId::InspectTarget: record.set_b(c::kInspectTarget, 1); return true;
+    case CommandId::ReverseDirection: record.set_b(c::kReverse, record.b(c::kReverse) == 0); return true;
+    case CommandId::ToggleAutopilot: record.set_b(0x92, 1); return true;
+    case CommandId::ToggleGroupFire: record.set_b(c::kToggleGroupFire, 1); return true;
+    case CommandId::SelfDestruct: record.set_b(c::kSelfDestruct, 1); return true;
+    case CommandId::NextWeaponGroup: record.set_b(c::kCycleGroup, 1); return true;
+    case CommandId::FireWeaponGroup: record.set_b(c::kFireGroup, 1); return true;
     default: break;
     }
     if (id >= 0x1a && id <= 0x23) { // THROTTLE_STOP..THROTTLE_FULL
-        record_.set_b(c::kThrottleSet, 1);
-        record_.set_f(c::kThrottle, static_cast<float>(id - 0x1a) * 0.0017361111f);
+        record.set_b(c::kThrottleSet, 1);
+        record.set_f(c::kThrottle, static_cast<float>(id - 0x1a) * 0.0017361111f);
         return true;
     }
+    if (id >= 0x9c && id <= 0x9e) { // FIRE_WEAPON_GROUP_1..3
+        record.set_b(static_cast<std::uint16_t>(c::kFireGroup1 + (id - 0x9c)), 1);
+        return true;
+    }
+    return false;
+}
+
+bool NativeInput::command(CommandId command) {
+    const auto id = static_cast<int>(command);
     if (id >= 0x97 && id <= 0x99) { // ADD_WEAPON_TO_GROUP_1..3 -> FUN_10041ba0
         add_to_group_ = static_cast<std::int8_t>(id - 0x97);
         return true;
     }
-    if (id >= 0x9c && id <= 0x9e) { // FIRE_WEAPON_GROUP_1..3
-        record_.set_b(static_cast<std::uint16_t>(c::kFireGroup1 + (id - 0x9c)), 1);
-        return true;
-    }
-    return false;
+    return native_control_command(record_, command);
 }
 
 AnalogControlState NativeInput::controls() {

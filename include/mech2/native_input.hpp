@@ -39,6 +39,11 @@ inline constexpr std::uint16_t kCycleGroup = 0x7b, kToggleGroupFire = 0x7c, kRev
 inline constexpr std::uint16_t kAdvanceNav = 0x80, kInspectTarget = 0x8a, kSelfDestruct = 0x93;
 } // namespace native_control
 
+// FUN_10036440's writes to the control record (throttle presets, reverse, weapon, inspect,
+// autopilot, self-destruct bytes and RESET_INPUTS). Returns true when that is the whole
+// effect; ADD_WEAPON_TO_GROUP_n (FUN_10041ba0) and the rest are not record writes.
+bool native_control_command(NativeControlRecord& record, CommandId command);
+
 // INPUT.MAP action table 0x1018a850 (87 entries of 32 bytes): {name, target, type (0 analog,
 // 1 held, 2 pulse), default, min, max, key acceleration shift, output shift}.
 struct NativeInputAction {
