@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <string>
 #include <vector>
 
 namespace mech2 {
@@ -13,10 +14,9 @@ namespace mech2 {
 // In-game overlays (FUN_10062a50..FUN_100633a0). SimMain registers overlay records in the order
 // 4, 5, 1, 7, 8, 3 (0x10009533..0x1000956a); each is {id, active +4, requested +8, descriptor
 // +0x0c, next +0x14}. Descriptors come from DAT_101996e8[id]: 4 MAIN MENU (0x10198e00), 5 SYSTEMS
-// STATUS, 1 COMMAND COMPUTER, 7/8 command point pages and 3 the programmers' page. Only overlay 4's
-// descriptor is ported; the others never open.
+// STATUS, 1 COMMAND COMPUTER, 7/8 command point pages and 3 the programmers' page.
 enum class NativeMenuKind : std::int32_t { Submenu = 0, Value = 1, Accept = 2, Label = 3, Toggle = 4, Action = 5, Exit = 6 };
-// Item value records and their getter/setter targets (overlay 4).
+// Item value records and their getter/setter targets (overlays 4 and 5).
 enum class NativeMenuSetting : std::int32_t {
     TexturedSky,      // 0x101997c0: DAT_10182508 ("Off"/"On")
     TexturedGround,   // 0x101997e8: DAT_1018250c
@@ -29,24 +29,39 @@ enum class NativeMenuSetting : std::int32_t {
     Music,            // 0x10199560: channel 2, slider 0..0x10000
     Effects,          // 0x10199510: channel 0
     Voice,            // 0x10199538: channel 1
+    LightAmplification, ImageEnhancement, Hud, AutoEject, // Overlay 5 GAMEKEY getters/setters.
     Count
 };
 inline constexpr std::size_t kNativeMenuSettings = static_cast<std::size_t>(NativeMenuSetting::Count);
-enum class NativeMenuCallback : std::int32_t { None, Choice, Slider, Abort, Flee }; // FUN_10062400, FUN_10061df0, 0x10061930, 0x10061990
+enum class NativeMenuCallback : std::int32_t { None, Choice, Slider, Abort, Flee,
+    FormationStatus, CommandStatus, Formation, Order, TextBlock };
 struct NativeMenuItem {
     NativeMenuKind kind{};
     std::string_view label;
     NativeMenuCallback callback{};
     NativeMenuSetting setting{NativeMenuSetting::Count};
     std::int32_t submenu{-1}; // Page index.
+    std::int32_t argument{};
+    std::string_view body; // FUN_10062610 formatted text, programmers' pages.
 };
 struct NativeMenuPage {
     std::string_view title;
     std::span<const NativeMenuItem> items;
+    std::int32_t command_point{}; // Page +8, 0 all, otherwise formation slot.
 };
 // Overlay 4's pages: 0 MAIN MENU (0x10198c78), 1 ABORT MISSION, 2 GRAPHICS, 3 SET AUDIO VOLUME,
 // 4 COMBAT VARIABLES, 5 FLEE TO WINDOWS.
 [[nodiscard]] std::span<const NativeMenuPage> native_main_menu_pages() noexcept;
+[[nodiscard]] std::span<const NativeMenuPage> native_menu_pages() noexcept;
+struct NativeOverlayDescriptor {
+    std::int32_t id{}, root{}, rows{};
+    std::uint32_t flags{};
+    NativeHudRect pane{}; // 16.16 fractions.
+    std::int32_t frame_shape{-1};
+    std::uint8_t text_color{}, selected_color{};
+    std::int32_t title_x{}, number_x{}, value_x{};
+};
+[[nodiscard]] const NativeOverlayDescriptor* native_overlay_descriptor(std::int32_t id) noexcept;
 inline constexpr std::uint32_t kNativeMainMenuFlags = 0x11; // Descriptor +0x04.
 
 struct NativeOverlay {
@@ -60,6 +75,11 @@ struct NativeMenuPageState {
     std::int32_t selected{}; // Page +0x10
 };
 enum class NativeMenuAction { None, AbortMission, FleeToWindows };
+struct NativeMenuCommand {
+    bool formation{};
+    std::int32_t value{}; // Formation 0..5, or FUN_10014820 order 2/3/5/7/11.
+    std::int32_t point{}; // 0 all; 1..4 command point 2..5.
+};
 
 struct NativeOverlayState {
     std::vector<NativeOverlay> overlays{{4}, {5}, {1}, {7}, {8}, {3}};
@@ -68,13 +88,19 @@ struct NativeOverlayState {
     std::int32_t key{};            // DAT_100874e0: this frame's menu key
     std::vector<std::int32_t> keys; // Consumed DAT_1008de64 codes still to be read, one per frame.
     std::vector<std::int32_t> stack; // Descriptor +0x08/+0x0c page stack (at most 8).
-    std::array<NativeMenuPageState, 6> pages{};
+    std::array<NativeMenuPageState, 29> pages{};
     std::array<std::int32_t, kNativeMenuSettings> values{}; // Value record +0x04
     // The engine variables the getters read and setters write (DAT_10182508 and so on). The host
     // seeds and reads back the ones it models.
     std::array<std::int32_t, kNativeMenuSettings> engine{};
     std::vector<NativeHudEvent> events;   // FUN_100319f0 sounds (0xdb move, 0xe1 select).
     NativeMenuAction action{};            // Set by the ABORT/FLEE accept callbacks.
+    std::vector<NativeMenuCommand> commands;
+    std::string formation_status;
+    std::array<std::string, 5> command_status{};
+    bool command_context_bound{};
+    std::int32_t lance_members{5};
+    std::array<bool,5> command_available{true,true,true,true,true};
 };
 
 // FUN_10063890 / FUN_10063960: the record for an id, and its active value (0 when absent).
@@ -107,6 +133,6 @@ struct NativeMenuGeometry {
     std::int32_t row_height{};                                        // +0x44
 };
 [[nodiscard]] NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height,
-    std::uint32_t frame_bounds);
+    std::uint32_t frame_bounds, std::int32_t overlay = 4);
 
 } // namespace mech2

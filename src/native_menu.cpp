@@ -12,47 +12,10 @@ using S = NativeMenuSetting;
 constexpr auto kNone = S::Count;
 constexpr std::string_view kAccept = "Accept (Esc to cancel)";
 
-// .data 0x10198c78 and the pages it links (item stride 0x14 from page +0x18).
-constexpr std::array<NativeMenuItem, 6> kMain{{
-    {K::Submenu, "Abort Mission", C::None, kNone, 1},
-    {K::Submenu, "Graphics", C::None, kNone, 2},
-    {K::Submenu, "Audio Ctrl", C::None, kNone, 3},
-    {K::Submenu, "Combat Variables", C::None, kNone, 4},
-    {K::Submenu, "Flee to Windows", C::None, kNone, 5},
-    {K::Accept, kAccept, C::None, kNone, -1}}};
-constexpr std::array<NativeMenuItem, 2> kAbort{{
-    {K::Label, "Confirmation requested", C::None, kNone, -1},
-    {K::Value, kAccept, C::Abort, kNone, -1}}};
-constexpr std::array<NativeMenuItem, 4> kGraphics{{
-    {K::Value, "Textured Sky", C::Choice, S::TexturedSky, -1},
-    {K::Value, "Textured Ground", C::Choice, S::TexturedGround, -1},
-    {K::Value, "Filter Textures", C::Choice, S::FilterTextures, -1},
-    {K::Accept, kAccept, C::None, kNone, -1}}};
-constexpr std::array<NativeMenuItem, 4> kAudio{{
-    {K::Value, "Music", C::Slider, S::Music, -1},
-    {K::Value, "Sound Effects", C::Slider, S::Effects, -1},
-    {K::Value, "Voice", C::Slider, S::Voice, -1},
-    {K::Accept, kAccept, C::None, kNone, -1}}};
-constexpr std::array<NativeMenuItem, 6> kCombat{{
-    {K::Value, "Object textmaps", C::Choice, S::ObjectTextmaps, -1},
-    {K::Value, "Terrain textmaps", C::Choice, S::TerrainTextmaps, -1},
-    {K::Value, "Display detail", C::Choice, S::DisplayDetail, -1},
-    {K::Value, "Object density", C::Choice, S::ObjectDensity, -1},
-    {K::Value, "Explosion chunks", C::Choice, S::ExplosionChunks, -1},
-    {K::Accept, kAccept, C::None, kNone, -1}}};
-constexpr std::array<NativeMenuItem, 2> kFlee{{
-    {K::Label, "Confirm your cowardice", C::None, kNone, -1},
-    {K::Value, kAccept, C::Flee, kNone, -1}}};
-constexpr std::array<NativeMenuPage, 6> kPages{{
-    {"MAIN MENU", kMain}, {"ABORT MISSION", kAbort}, {"GRAPHICS", kGraphics},
-    {"SET AUDIO VOLUME", kAudio}, {"COMBAT VARIABLES", kCombat}, {"FLEE TO WINDOWS", kFlee}}};
+#include "native_menu_data.inc"
 
-// Descriptor 0x10198e00: text pane 0x10198dd0, sounds +0x24 (select) / +0x28 (move), frame SHP
-// +0x10, font +0x2c, colors +0x34/+0x38 and six rows (+0x3c).
 constexpr std::int32_t kSelectSound = 0xe1, kMoveSound = 0xdb;
-constexpr std::int32_t kFrameShape = 0x118;   // WESCSIM (+ DAT_101791e8)
-constexpr std::uint8_t kTextColor = 0xfa, kSelectedColor = 0x0a;
-constexpr std::int32_t kRows = 6;
+
 // Slider shapes (0x10198980): MENDL, MBAR, MENDR, MSLIDE.
 constexpr std::array<std::int32_t, 4> kSliderShapes{0x46, 0x43, 0x49, 0x55};
 constexpr std::int32_t kSliderStep = 0x199a;
@@ -104,7 +67,7 @@ void value_item(NativeOverlayState& s, const NativeMenuItem& item, std::int32_t 
     if (slot >= kNativeMenuSettings) return;
     const bool slider = item.callback == C::Slider;
     const bool digit_hit = s.key - index == 0x31;
-    std::int32_t value = s.values[slot];
+    std::int32_t value = item.kind == K::Toggle ? s.engine[slot] : s.values[slot];
     std::int32_t delta = 0;
     switch (state) {
     case 1: value = s.engine[slot]; break; // Getter (+0x14).
@@ -136,15 +99,40 @@ void value_item(NativeOverlayState& s, const NativeMenuItem& item, std::int32_t 
         d.text(x, y, choice_text(item.setting, value), color);
     }
     s.values[slot] = value;
+    // Overlay 5's kind-4 items commit each toggle immediately, with fresh getters each frame.
+    if (item.kind == K::Toggle && delta != 0) s.engine[slot] = value;
 }
 
 // FUN_100633a0: input, the page, its items and the stack transition for one frame.
-void run_page(NativeOverlayState& s, const Draw& d) {
+void run_page(NativeOverlayState& s, const Draw& d, const NativeOverlayDescriptor& descriptor) {
     if (s.stack.empty()) return;
     const auto index = static_cast<std::size_t>(s.stack.back());
-    const auto& page = kPages[index];
+    auto page = kPages[index];
+    std::vector<NativeMenuItem> dynamic_items;
+    if(s.command_context_bound && index==7) { // FUN_10061a00.
+        bool available=false;
+        for(int point=1;point<std::min(5,s.lance_members);++point)
+            available=available||s.command_available[static_cast<std::size_t>(point)];
+        if(available) {
+            dynamic_items.push_back(kItems7[0]);
+            for(int point=1;point<std::min(5,s.lance_members);++point) {
+                auto item=kItems7[static_cast<std::size_t>(point)];
+                if(!s.command_available[static_cast<std::size_t>(point)])item.kind=K::Label;
+                dynamic_items.push_back(item);
+            }
+            dynamic_items.push_back(kItems7[5]);dynamic_items.push_back(kItems7[6]);
+        } else {dynamic_items.push_back(kItems7[7]);dynamic_items.push_back(kItems7[6]);}
+        page.items=dynamic_items;
+    } else if(s.command_context_bound && index>=9 && index<=13) { // FUN_10061af0.
+        const auto point=static_cast<std::size_t>(page.command_point);
+        if(point>=s.command_available.size() || !s.command_available[point]) {
+            dynamic_items.push_back({K::Label,"NOT AVAILABLE",C::None,S::Count,-1,0,{}});
+            dynamic_items.push_back(page.items.back());page.items=dynamic_items;
+        }
+    }
     auto& ps = s.pages[index];
     const auto count = static_cast<std::int32_t>(page.items.size());
+    ps.selected=std::clamp(ps.selected,0,count-1);
     std::int32_t accept = -1, label = 0x10, has_label = 0;
     for (std::int32_t i = 0; i < count; ++i) {
         const auto kind = page.items[static_cast<std::size_t>(i)].kind;
@@ -184,8 +172,8 @@ void run_page(NativeOverlayState& s, const Draw& d) {
     }
     ps.selected = selected;
     // Title in +0x34 with a FUN_10006ea0 underline in color 1 (descriptor flag 4 clear).
-    d.text(d.g.title[0], d.g.title[1], page.title, kTextColor);
-    if (d.canvas) {
+    d.text(d.g.title[0], d.g.title[1], page.title, descriptor.text_color);
+    if (d.canvas && (descriptor.flags & 4) == 0) {
         std::int32_t w = 0;
         for (const char ch : page.title) w += d.canvas->char_width(ch);
         const auto y = d.g.text.y0 + d.g.title[1] + d.canvas->font_height();
@@ -195,8 +183,8 @@ void run_page(NativeOverlayState& s, const Draw& d) {
     std::int32_t y_number = d.g.number[1], y_value = d.g.value[1], advance = 0, number = 0;
     for (std::int32_t i = 0; i < count; ++i) {
         const auto& item = page.items[static_cast<std::size_t>(i)];
-        const auto color = selected == i ? kSelectedColor : kTextColor;
-        if ((kNativeMainMenuFlags & 8) == 0 && accept == i) advance += (kRows - i - 1) * d.g.row_height;
+        const auto color = selected == i ? descriptor.selected_color : descriptor.text_color;
+        if ((descriptor.flags & 8) == 0 && accept == i) advance += (descriptor.rows - i - 1) * d.g.row_height;
         y_number += advance;
         y_value += advance;
         advance = d.g.row_height;
@@ -216,6 +204,45 @@ void run_page(NativeOverlayState& s, const Draw& d) {
                 return;
             }
             break;
+        case C::FormationStatus:
+            d.text(d.g.value[0], y_value, s.formation_status, color);
+            break;
+        case C::CommandStatus:
+            if (item.argument >= 0 && item.argument < static_cast<std::int32_t>(s.command_status.size()))
+                d.text(d.g.value[0], y_value, s.command_status[static_cast<std::size_t>(item.argument)], color);
+            break;
+        case C::Formation: case C::Order:
+            // FUN_100621d0 invokes the kind-5 setter on its numbered key.
+            if (selected == i && s.key - i == 0x31) {
+                s.commands.push_back({item.callback == C::Formation, item.argument, page.command_point});
+                native_overlay_close(s, 1); // The callbacks always close overlay 1.
+            }
+            break;
+        case C::TextBlock:
+            if (d.canvas) {
+                // FUN_10007040 wraps the programmer text inside its pane.
+                // Shared pane 0x10196fe0: (0, 0x2666, 0x10000, 0x10000)
+                // relative to the descriptor text pane.
+                auto clip = d.g.text;
+                clip.y0 += native_pane_fraction(d.g.text, 0, 0x2666)[1];
+                const auto left = clip.x0, right = clip.x1;
+                auto x = left, y = clip.y0;
+                std::size_t at = 0;
+                while (at < item.body.size() && y <= clip.y1) {
+                    if (item.body[at] == '\n') { x = left; y += d.canvas->font_height(); ++at; continue; }
+                    auto end = item.body.find_first_of(" \n", at);
+                    if (end == std::string_view::npos) end = item.body.size();
+                    if (end == at) ++end;
+                    const auto word = item.body.substr(at, end - at);
+                    std::int32_t width = 0;
+                    for (const char ch : word) width += d.canvas->char_width(ch);
+                    if (x > left && x + width > right) { x = left; y += d.canvas->font_height(); }
+                    d.canvas->text(x, y, word, color, clip);
+                    x += width;
+                    at = end;
+                }
+            }
+            break;
         default: break;
         }
     }
@@ -223,6 +250,7 @@ void run_page(NativeOverlayState& s, const Draw& d) {
         ps.state = 2;
         const auto sub = page.items[static_cast<std::size_t>(selected)].submenu;
         if (sub >= 0 && s.stack.size() < 8) {
+            s.pages[static_cast<std::size_t>(sub)] = {};
             s.stack.push_back(sub);
             s.events.push_back({NativeHudEvent::Kind::Sound, kSelectSound, -1});
         }
@@ -235,7 +263,12 @@ void run_page(NativeOverlayState& s, const Draw& d) {
 
 } // namespace
 
-std::span<const NativeMenuPage> native_main_menu_pages() noexcept { return kPages; }
+std::span<const NativeMenuPage> native_main_menu_pages() noexcept { return {kPages.data(), 6}; }
+std::span<const NativeMenuPage> native_menu_pages() noexcept { return kPages; }
+const NativeOverlayDescriptor* native_overlay_descriptor(std::int32_t id) noexcept {
+    for (const auto& descriptor : kDescriptors) if (descriptor.id == id) return &descriptor;
+    return nullptr;
+}
 
 NativeOverlay* native_overlay_find(NativeOverlayState& s, std::int32_t id) noexcept {
     for (auto& o : s.overlays) if (o.id == id) return &o;
@@ -271,7 +304,8 @@ void native_overlay_close(NativeOverlayState& s, std::int32_t id) noexcept {
 
 void native_overlay_clear(NativeOverlayState& s) noexcept {
     for (const auto& o : s.overlays) { // FUN_10062ec0 on every record, open or not.
-        if (o.loaded && o.id == 4 && (kNativeMainMenuFlags & 1) != 0) s.input_enabled = true;
+        const auto* d = native_overlay_descriptor(o.id);
+        if (o.loaded && d && (d->flags & 1) != 0) s.input_enabled = true;
         --s.open_count;
     }
     s.overlays.clear();
@@ -282,7 +316,8 @@ bool native_menu_key(NativeOverlayState& s, std::int32_t key) {
     // FUN_10063930: the first record whose +0x04 is 1.
     const auto it = std::find_if(s.overlays.begin(), s.overlays.end(), [](const auto& o) { return o.active == 1; });
     if (it == s.overlays.end() || !it->loaded || key == 0) return false;
-    const bool flag1 = (kNativeMainMenuFlags & 1) != 0;
+    const auto* descriptor = native_overlay_descriptor(it->id);
+    const bool flag1 = descriptor && (descriptor->flags & 1) != 0;
     const bool taken = key == 0x1b || digit(key) ||
         (flag1 && (key == 9 || key == 0xd || key == 0x20 || (key >= 0xc6 && key <= 0xc9) || key == 0x209));
     if (taken) s.keys.push_back(key);
@@ -298,33 +333,36 @@ void native_overlay_frame(NativeOverlayState& s, bool view_shrunk, NativeHudCanv
     }
     for (std::size_t i = 0; i < s.overlays.size(); ++i) {
         auto& o = s.overlays[i];
+        const auto* descriptor = native_overlay_descriptor(o.id);
         auto active = o.active;
         const auto requested = o.requested;
         if (requested != active) {
-            if (requested == 1) { // FUN_10062e30: only overlay 4's descriptor is ported.
-                if (o.id == 4) {
+            if (requested == 1) { // FUN_10062e30: DAT_101996e8 lookup.
+                if (descriptor) {
                     o.loaded = true;
-                    s.stack.assign(1, 0); // FUN_10063910 + FUN_100638f0(descriptor +0x68).
+                    s.stack.assign(1, descriptor->root);
+                    s.pages[static_cast<std::size_t>(descriptor->root)] = {};
                     ++s.open_count;
-                    if ((kNativeMainMenuFlags & 1) != 0) s.input_enabled = false;
+                    if ((descriptor->flags & 1) != 0) s.input_enabled = false;
                     active = 1;
                 }
             } else if (requested == 0) { // FUN_10062ec0
                 active = 0;
-                if (o.loaded && (kNativeMainMenuFlags & 1) != 0) s.input_enabled = true;
+                if (o.loaded && descriptor && (descriptor->flags & 1) != 0) s.input_enabled = true;
                 --s.open_count;
                 o.loaded = false;
             }
         }
         o.active = active;
         o.requested = requested;
-        if (active != 1) continue;
+        if (active != 1 || !descriptor) continue;
         // FUN_10063260 unless flag 2 is set while DAT_10178af0 moved the view (overlay 4 lacks it).
-        if ((kNativeMainMenuFlags & 2) == 0 || !view_shrunk) {
-            const std::uint32_t bounds = canvas ? canvas->shape_bounds(kFrameShape + variant).value_or(0) : 0;
-            const auto g = native_menu_geometry(width, height, bounds);
-            if (canvas && bounds != 0) canvas->shape(kFrameShape + variant, g.frame.x0, g.frame.y0, g.frame);
-            run_page(s, Draw{canvas, g, variant});
+        if ((descriptor->flags & 2) == 0 || !view_shrunk) {
+            const auto shape = descriptor->frame_shape;
+            const std::uint32_t bounds = canvas && shape >= 0 ? canvas->shape_bounds(shape + variant).value_or(0) : 0;
+            const auto g = native_menu_geometry(width, height, bounds, descriptor->id);
+            if (canvas && bounds != 0) canvas->shape(shape + variant, g.frame.x0, g.frame.y0, g.frame);
+            run_page(s, Draw{canvas, g, variant}, *descriptor);
             if (s.overlays.empty()) break; // FUN_10062b20 freed the list.
             if (s.stack.empty()) s.overlays[i].requested = 0;
         }
@@ -332,10 +370,14 @@ void native_overlay_frame(NativeOverlayState& s, bool view_shrunk, NativeHudCanv
     }
 }
 
-NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height, std::uint32_t frame_bounds) {
+NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height, std::uint32_t frame_bounds,
+    std::int32_t overlay) {
     NativeMenuGeometry g;
+    const auto* descriptor = native_overlay_descriptor(overlay);
+    if (!descriptor) return g;
     const std::int64_t ex = width - 1, ey = height - 1; // FUN_10006790: the window extent.
-    g.text = {round16(ex * 0x4000), round16(ey * 0x3333), round16(ex * 0x10000), round16(ey * 0xcccd)};
+    const auto& pane = descriptor->pane;
+    g.text = {round16(ex * pane.x0), round16(ey * pane.y0), round16(ex * pane.x1), round16(ey * pane.y1)};
     // FUN_10062b60: the frame pane shrinks about its centre to the shape's share of the window.
     NativeHudRect frame{0, 0, 0x10000, 0x10000};
     if (frame_bounds != 0 && width > 0 && height > 0) {
@@ -348,14 +390,13 @@ NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height,
     }
     g.frame = {round16(ex * frame.x0), round16(ey * frame.y0), round16(ex * frame.x1), round16(ey * frame.y1)};
     const auto dx = g.frame.x0 - g.text.x0; // Descriptor flag 0x10: align the frame with the text pane.
-    g.frame.x0 -= dx;
-    g.frame.x1 -= dx;
-    const std::int32_t row = 0x10000 / (kRows + 2);
+    if ((descriptor->flags & 0x10) != 0) { g.frame.x0 -= dx; g.frame.x1 -= dx; }
+    const std::int32_t row = 0x10000 / (descriptor->rows + 2);
     const auto at = [&](std::int32_t fx, std::int32_t fy) { return native_pane_fraction(g.text, fx, fy); };
-    g.title = at(0xa3d, static_cast<std::int32_t>((static_cast<std::int64_t>(row) << 16) / 0x20000));
-    g.cursor = at(0xa3d, row * 2);
-    g.number = at(0xa3d, row * 2);
-    g.value = at(0x7852, row * 2);
+    g.title = at(descriptor->title_x, static_cast<std::int32_t>((static_cast<std::int64_t>(row) << 16) / 0x20000));
+    g.cursor = at(descriptor->number_x, row * 2);
+    g.number = g.cursor;
+    g.value = at(descriptor->value_x, row * 2);
     g.row_height = at(0, row)[1];
     return g;
 }

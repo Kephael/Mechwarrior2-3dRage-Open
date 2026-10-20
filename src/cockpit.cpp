@@ -14,6 +14,7 @@ namespace mech2 {
 namespace {
 constexpr float pi = 3.14159265358979323846f;
 float dot(math::Vec3 a, math::Vec3 b) noexcept { return a.x*b.x+a.y*b.y+a.z*b.z; }
+math::Vec3 difference(math::Vec3 a, math::Vec3 b) noexcept {return {a.x-b.x,a.y-b.y,a.z-b.z};}
 float length(math::Vec3 v) noexcept { return std::sqrt(dot(v,v)); }
 math::Vec3 vector_transform(const math::Transform& t, math::Vec3 v) noexcept {
     const auto& r=t.rotation;
@@ -203,104 +204,199 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
 }
 
 void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Scene& scene,const SceneMaterialContext& materials,const SunLight& sun,const PlanetEnvironment&,const CockpitRenderOptions& options) {
-    struct Deferred {std::uint16_t attr;std::vector<RasterVertex3D> vertices;float depth;};
-    std::vector<Deferred> translucent;
+    struct Polygon {std::uint16_t attr;std::vector<RasterVertex3D> vertices;};
+    struct Node {const SceneObject* object;math::Vec3 center;float radius;bool skip;std::uint16_t code;};
+    std::vector<Polygon> polygons;
+    std::vector<Node> nodes;
+    std::vector<std::uint16_t> words;
     CockpitCamera culling=camera;culling.set_viewport(fb.width(),fb.height());
-    const float focal=camera.focal_length(static_cast<float>(fb.width()));
+    const float focal=culling.focal_length(static_cast<float>(fb.width()));
     const float near_z=std::max(culling.near_clip(),options.near_z);
+    const float lod_scale=focal/(std::max(1.0f,options.display_detail)*160.0f);
     std::unordered_map<std::int32_t,const SceneObject*> object_by_id;
     for(const auto& object:scene.objects)object_by_id.emplace(object.id,&object);
-    for(const auto& object:scene.objects){
-        if(object.hidden)continue;
-        bool ignored=false;
+    for(const auto* ptr:native_scene_draw_list(scene)) {
+        const auto& object=*ptr;
+        if(object.meshes.empty())continue;
+        bool skip=object.hidden||(options.hide_detail_objects&&(object.flags&0xf0u)==0xa0u)||
+            (!options.object_density&&(object.flags&0xf0u)==0xc0u);
+        bool inside=options.only_scene_root<0;
+        auto code=static_cast<std::uint16_t>(object.flags);
         const SceneObject* ancestor=&object;
-        // Bound traversal also protects against malformed parent cycles.
-        for(std::size_t n=0;n<=scene.objects.size();++n){
-            if(options.ignored_scene_root>=0&&ancestor->id==options.ignored_scene_root){ignored=true;break;}
+        for(std::size_t n=0;n<=scene.objects.size();++n) {
+            for(const auto& unit:scene.gps_units)if(unit.root_object_id==ancestor->id)
+                code=native_mover_part_code(static_cast<std::uint16_t>(object.flags));
+            if(options.ignored_scene_root>=0&&ancestor->id==options.ignored_scene_root)skip=true;
+            if(ancestor->id==options.only_scene_root)inside=true;
+            if(ancestor->hidden)skip=true;
             const auto parent=object_by_id.find(ancestor->parent_id);
             if(parent==object_by_id.end()||parent->second==ancestor)break;
             ancestor=parent->second;
-            if(ancestor->hidden){ignored=true;break;}
         }
-        if(ignored)continue;
-        if(options.only_scene_root>=0){
-            bool inside=false;
-            const SceneObject* node=&object;
-            for(std::size_t n=0;n<=scene.objects.size()&&node;++n){
-                if(node->id==options.only_scene_root){inside=true;break;}
-                const auto parent=object_by_id.find(node->parent_id);
-                if(parent==object_by_id.end()||parent->second==node)break;
-                node=parent->second;
-            }
-            if(!inside)continue;
+        math::Vec3 lo{std::numeric_limits<float>::max(),std::numeric_limits<float>::max(),std::numeric_limits<float>::max()};
+        math::Vec3 hi{std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest()};
+        std::vector<math::Vec3> local;
+        const auto levels=native_mesh_levels(object);
+        const auto head=levels.front();
+        for(auto i=head.begin;i<head.end;++i)for(const auto& v:object.meshes[i].vertices) {
+            const math::Vec3 p{static_cast<float>(v.x)*object.scale.x,static_cast<float>(v.y)*object.scale.y,static_cast<float>(v.z)*object.scale.z};
+            lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+            hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+            local.push_back(p);
         }
-        for(const auto& mesh:object.meshes){
-            if(mesh.vertices.empty())continue;
-            // Transform each vertex once. Reuse the projected vertices across all
-            // faces, and reject the whole mesh before polygon assembly.
+        if(local.empty())continue;
+        const math::Vec3 center{(lo.x+hi.x)*0.5f,(lo.y+hi.y)*0.5f,(lo.z+hi.z)*0.5f};
+        float radius2=0;
+        for(const auto& p:local)radius2=std::max(radius2,dot(difference(p,center),difference(p,center)));
+        nodes.push_back({ptr,object.world.apply(center),std::sqrt(radius2),skip||!inside,code});
+        words.push_back(object.node_word);
+    }
+    const auto cull=[&](std::size_t i,float& depth) {
+        const auto& n=nodes[i];depth=camera.world_to_camera(n.center).z;
+        const auto delta=difference(n.center,camera.eye_position());
+        const float far=camera.far_clip()+n.radius;
+        return n.skip||dot(delta,delta)>far*far||!culling.is_sphere_visible(n.center,n.radius);
+    };
+    const auto walk=[&](std::size_t i,float depth,NativeDrawQueue& queue) {
+        const auto& object=*nodes[i].object;
+        const auto level=native_mesh_level(object,depth,lod_scale);
+        for(auto m=level.begin;m<level.end;++m) {
+            const auto& mesh=object.meshes[m];
             std::vector<RasterVertex3D> vertices;vertices.reserve(mesh.vertices.size());
             std::vector<math::Vec3> world_positions,world_normals;
-            world_positions.reserve(mesh.vertices.size());world_normals.reserve(mesh.vertices.size());
-            Aabb3d bounds{{std::numeric_limits<float>::max(),std::numeric_limits<float>::max(),std::numeric_limits<float>::max()},
-                          {std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest()}};
-            for(const auto& v:mesh.vertices){
+            for(const auto& v:mesh.vertices) {
                 const auto p=object.world.apply({static_cast<float>(v.x)*object.scale.x,static_cast<float>(v.y)*object.scale.y,static_cast<float>(v.z)*object.scale.z});
-                bounds.min.x=std::min(bounds.min.x,p.x);bounds.min.y=std::min(bounds.min.y,p.y);bounds.min.z=std::min(bounds.min.z,p.z);
-                bounds.max.x=std::max(bounds.max.x,p.x);bounds.max.y=std::max(bounds.max.y,p.y);bounds.max.z=std::max(bounds.max.z,p.z);
                 const auto cp=camera.world_to_camera(p);
-                auto normal=vector_transform(object.world,{static_cast<float>(v.normal_x),static_cast<float>(v.normal_y),static_cast<float>(v.normal_z)});
+                const auto normal=vector_transform(object.world,{static_cast<float>(v.normal_x),static_cast<float>(v.normal_y),static_cast<float>(v.normal_z)});
                 world_positions.push_back(p);world_normals.push_back(normal);
                 const float shade=options.enable_lighting&&sun.light_flags!=0?native_vertex_light(sun,normal,p):1.0f;
                 vertices.push_back({cp.x,cp.y*culling.vertical_scale(),cp.z,static_cast<float>(v.u),static_cast<float>(v.v),shade});
             }
-            if(!culling.is_aabb_visible(bounds))continue;
-            for(const auto& face:mesh.faces){
+            std::vector<bool> held(vertices.size(),false);
+            const auto use=[&](std::size_t k){if(!held[k]){held[k]=true;queue.vertex();}};
+            for(const auto& face:mesh.faces) {
                 if(face.indices.size()<(face.render_mode()==2?2u:3u))continue;
-                if(face.indices.front()>=mesh.vertices.size())throw std::runtime_error("Cockpit mesh face references absent vertex");
-                if(face.indices.size()>=3){
-                    // 1002b370 accepts a polygon only when the sign bit of
-                    // dot(vertex0-eye, transformed face normal) is set.
-                    const auto p=world_positions[face.indices.front()];
+                for(const auto k:face.indices)if(k>=vertices.size())throw std::runtime_error("Cockpit mesh face references absent vertex");
+                const auto p0=world_positions[face.indices.front()];
+                if(face.indices.size()>=3) {
                     const auto n=vector_transform(object.world,{static_cast<float>(face.normal_x),static_cast<float>(face.normal_y),static_cast<float>(face.normal_z)});
-                    const auto eye=camera.eye_position();
-                    const float facing=(p.y-eye.y)*n.y+(p.x-eye.x)*n.x+(p.z-eye.z)*n.z;
-                    if(!std::signbit(facing))continue;
+                    const auto delta=difference(p0,camera.eye_position());
+                    if(!std::signbit(delta.y*n.y+delta.x*n.x+delta.z*n.z))continue;
                 }
-                std::vector<RasterVertex3D> polygon;polygon.reserve(face.indices.size());
-                float depth=0;
-                for(const auto idx:face.indices){
-                    if(idx>=vertices.size())throw std::runtime_error("Cockpit mesh face references absent vertex");
-                    auto vertex=vertices[idx];
-                    // Positional 1002b370 light uses polygon vertex 0 for the
-                    // shared light vector, with each current vertex's normal.
-                    if(options.enable_lighting&&sun.light_flags==0)
-                        vertex.shade=native_vertex_light(sun,world_normals[idx],world_positions[face.indices.front()]);
-                    polygon.push_back(vertex);depth+=vertex.cam_z;
+                std::vector<RasterVertex3D> in;in.reserve(face.indices.size());
+                std::uint32_t all=3;
+                for(const auto k:face.indices) {
+                    auto v=vertices[k];
+                    if(options.enable_lighting&&sun.light_flags==0)v.shade=native_vertex_light(sun,world_normals[k],p0);
+                    all&=v.cam_z<near_z?1u:v.cam_z>camera.far_clip()?2u:0u;
+                    in.push_back(v);
                 }
-                // Native rejects an entirely far polygon; crossing far edges
-                // are retained. Only the near plane generates intersections.
-                if(std::all_of(polygon.begin(),polygon.end(),[&](const auto& v){return v.cam_z>camera.far_clip();}))continue;
-                // Per-vertex normals can be absent in flat-shaded meshes.
-                // The material dispatcher retains the original face light level.
-                if(face.render_mode()==7)translucent.push_back({face.attr,std::move(polygon),depth/static_cast<float>(face.indices.size())});
-                else fb.rasterize_polygon(face.attr,polygon,focal,materials,options.enable_lighting,near_z);
+                if(all==1||all==2)continue;
+                std::vector<RasterVertex3D> out;out.reserve(in.size()+2);
+                std::uint32_t outside=15;
+                const auto emit=[&](const RasterVertex3D& v) {
+                    const float x=static_cast<float>(fb.width()/2)+focal*v.cam_x/v.cam_z;
+                    const float y=static_cast<float>(fb.height()/2)-focal*v.cam_y/v.cam_z;
+                    outside&=(x<0?1u:0u)|(x>fb.width()-1?2u:0u)|(y<0?4u:0u)|(y>fb.height()-1?8u:0u);
+                    if(out.size()<20)out.push_back(v);else queue.go=false;
+                };
+                const auto cross=[&](std::size_t a,std::size_t b) {
+                    use(face.indices[a]);use(face.indices[b]);queue.vertex();
+                    const auto& lo=in[a].cam_z<in[b].cam_z?in[a]:in[b];
+                    const auto& hi=in[a].cam_z<in[b].cam_z?in[b]:in[a];
+                    const double t=(static_cast<double>(near_z)-lo.cam_z)/(static_cast<double>(hi.cam_z)-lo.cam_z);
+                    const auto mix=[&](float x,float y){return static_cast<float>(x+(static_cast<double>(y)-x)*t);};
+                    emit({mix(lo.cam_x,hi.cam_x),mix(lo.cam_y,hi.cam_y),near_z,mix(lo.u,hi.u),mix(lo.v,hi.v),mix(lo.shade,hi.shade)});
+                };
+                const auto near=[&](std::size_t k){return in[k].cam_z<near_z;};
+                if(!near(0)){use(face.indices[0]);emit(in[0]);}
+                for(std::size_t k=1;k<in.size();++k) {
+                    if(near(k-1)!=near(k))cross(k-1,k);
+                    if(!near(k)){use(face.indices[k]);emit(in[k]);}
+                }
+                if(near(in.size()-1)!=near(0))cross(in.size()-1,0);
+                if(outside==0&&(out.size()>2||face.indices.size()<3)) {
+                    std::vector<float> depths;depths.reserve(out.size());
+                    for(const auto& v:out)depths.push_back(v.cam_z);
+                    if(queue.polygon(static_cast<std::int32_t>(polygons.size()),depths)) {
+                        auto attr=native_texture_face_attr(nodes[i].code,face.attr,materials.texture_disable_mask);
+                        if(materials.image_enhancement) {
+                            // Default enhancement hook, LAB_1002a210..1002a27b.
+                            const auto code=nodes[i].code;
+                            const auto subtype=(code&0xf0u)>>4;
+                            const unsigned color=(code&0x200u)?7u:(code&0x400u)?11u:
+                                (code&0x100u)?(subtype<1?7u:subtype<12?3u:11u):8u;
+                            attr=static_cast<std::uint16_t>(0x2000u|color);
+                        }
+                        polygons.push_back({attr,std::move(out)});
+                    }
+                }
+                if(!queue.go)return;
             }
         }
+    };
+    const auto order=native_draw_order(words,cull,walk);
+    const bool previous_depth=fb.depth_test_enabled();
+    fb.set_depth_test(false); // ATI3DCIF receives no Z state; all materials follow the same queue.
+    const SceneMaterialContext black;
+    for(const auto& entry:order) {
+        const auto& polygon=polygons[static_cast<std::size_t>(entry.item)];
+        if(materials.image_enhancement) {
+            fb.rasterize_polygon(0,polygon.vertices,focal,black, false,near_z,options.force_affine_textures);
+        }
+        fb.rasterize_polygon(polygon.attr,polygon.vertices,focal,materials,options.enable_lighting,near_z,options.force_affine_textures);
     }
-    std::stable_sort(translucent.begin(),translucent.end(),[](const auto& a,const auto& b){return a.depth>b.depth;});
-    for(const auto& p:translucent)fb.rasterize_polygon(p.attr,p.vertices,focal,materials,options.enable_lighting,near_z);
+    fb.set_depth_test(previous_depth);
 }
 void render_world_npc_mechs(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Simulation&,const SceneMaterialContext& materials,const SunLight& sun,const Scene* scene) {
     if(scene)render_world_scene_geometry(fb,camera,*scene,materials,sun,{},{});
 }
-void render_combat_projectiles_and_effects(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Simulation& sim,const ClimateEnvironment&,float) noexcept {
-    // Visibility adapters only. Lifetimes and movement remain owned by combat;
-    // these small marks are a host visualization, not recovered native sprites.
-    for(const auto& projectile:sim.combat_projectiles()){
-        if(!projectile.active)continue;
-        const auto screen=camera.world_to_screen(projectile.position,static_cast<float>(fb.width()),static_cast<float>(fb.height()));
-        if(screen)fb.set_pixel(static_cast<int>(screen->x),static_cast<int>(screen->y),255,220,120);
-    }
+Scene native_combat_scene(const Scene& source,std::span<const CombatProjectile> projectiles,const NativeEffectPool& effects) {
+    Scene result;
+    std::unordered_map<std::int32_t,const SceneObject*> templates;
+    for(const auto& object:source.effect_templates)templates.emplace(object.id,&object);
+    std::int32_t next_id=-2;
+    for(const auto& object:source.objects)next_id=std::min(next_id,object.id-1);
+    const auto append=[&](std::int32_t model,const math::Transform& pose,std::uint64_t relink) {
+        const auto root=templates.find(model);
+        if(root==templates.end())return;
+        math::Transform inverse;
+        const auto& base=root->second->world;
+        for(std::size_t r=0;r<3;++r)for(std::size_t c=0;c<3;++c)inverse.rotation[r*3+c]=base.rotation[c*3+r];
+        inverse.translation=inverse.apply({-base.translation.x,-base.translation.y,-base.translation.z});
+        std::unordered_map<std::int32_t,std::int32_t> ids;
+        const auto begin=result.objects.size();
+        for(const auto& object:source.effect_templates) {
+            const SceneObject* cursor=&object;
+            for(std::size_t guard=0;guard<=source.effect_templates.size()&&cursor->id!=model;++guard) {
+                const auto parent=templates.find(cursor->parent_id);
+                if(parent==templates.end()||parent->second==cursor){cursor=nullptr;break;}
+                cursor=parent->second;
+            }
+            if(!cursor||cursor->id!=model)continue;
+            auto copy=object;
+            ids.emplace(object.id,next_id--);
+            copy.id=ids.at(object.id);copy.hidden=false;
+            copy.render_relink=relink?relink+(result.objects.size()-begin):0;
+            copy.world=math::compose(pose,math::compose(inverse,object.world));
+            result.objects.push_back(std::move(copy));
+        }
+        for(auto i=begin;i<result.objects.size();++i) {
+            auto& object=result.objects[i];
+            const auto parent=ids.find(object.parent_id);
+            object.parent_id=parent==ids.end()?-1:parent->second;
+        }
+    };
+    for(const auto& projectile:projectiles)if(projectile.active&&projectile.model_object_id>=0)
+        append(projectile.model_object_id,math::make_transform(projectile.model_angles,projectile.position),projectile.render_relink);
+    for(const auto& effect:effects.active)append(effect.model_object_id,effect.pose,effect.render_relink);
+    return result;
+}
+void render_combat_projectiles_and_effects(SoftwareFramebuffer& fb,const CockpitCamera& camera,
+    const Simulation& sim,const Scene& source,const SceneMaterialContext& materials,const SunLight& sun,
+    const CockpitRenderOptions& options) {
+    const auto scene=native_combat_scene(source,sim.combat_projectiles(),sim.native_effect_pool());
+    render_world_scene_geometry(fb,camera,scene,materials,sun,{},options);
 }
 void render_cockpit_canopy_frame(SoftwareFramebuffer& fb,const CockpitResources& res,const SceneMaterialContext& materials,CockpitViewMode mode) noexcept {
     // MW2.DLL never addresses the XYC category (0x1018d9b8 has no code references):
@@ -313,9 +409,9 @@ public:
     FramebufferHudCanvas(SoftwareFramebuffer& fb,const CockpitResources& res,const Palette& palette,
                          const CockpitCamera& camera,int resolution,const Simulation& sim,const Scene* world,
                          const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet,
-                         std::int32_t player_root,bool hide_player)
+                         std::int32_t player_root,bool hide_player,const CockpitRenderOptions& render_options)
         :fb_(fb),res_(res),palette_(palette),camera_(camera),sim_(sim),world_(world),materials_(materials),
-         sun_(sun),planet_(planet),player_root_(player_root),hide_player_(hide_player) {
+         sun_(sun),planet_(planet),player_root_(player_root),hide_player_(hide_player),render_options_(render_options) {
         const auto index=static_cast<std::size_t>(std::clamp(resolution,0,2));
         font_=res.hud_fonts[index]?&*res.hud_fonts[index]:res.hud_fonts[0]?&*res.hud_fonts[0]:res.font?&*res.font:nullptr;
         camera_.set_viewport(fb.width(),fb.height());
@@ -410,7 +506,10 @@ public:
         if(v.ortho){render_ortho(v,*v.ortho,pane);return true;}
         const int w=pane.width(),h=pane.height();
         if(w<2||h<2)return false;
-        CockpitRenderOptions options;
+        CockpitRenderOptions options=render_options_;
+        options.only_scene_root=-1;
+        options.ignored_scene_root=-1;
+        options.force_affine_textures=true;
         if(v.kind==NativeHudView::Kind::Target){
             const auto index=static_cast<std::int32_t>(v.target&0xffu);
             for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
@@ -450,6 +549,15 @@ private:
         const bool map=v.kind==NativeHudView::Kind::Map;
         const int w=pane.width(),h=pane.height();
         if(w<1||h<1)return;
+        struct RestoreWorld {const Scene*& target;const Scene* original;~RestoreWorld(){target=original;}} restore{world_,world_};
+        Scene map_world;
+        if(map && !world_->mover_representations.empty()) {
+            map_world=*world_;
+            apply_mover_representations(map_world,cam.eye,
+                camera_.focal_length(static_cast<float>(fb_.width()))/
+                    (std::max(1.0f,render_options_.display_detail)*160.0f),player_root_,false);
+            world_=&map_world;
+        }
         const auto range=static_cast<std::int32_t>(v.range);
         const auto ramp=native_map_ramp(static_cast<std::int32_t>(planet_->max_clip_distance),
                                         static_cast<std::int32_t>(planet_->min_clip_distance));
@@ -476,10 +584,11 @@ private:
         struct Node {const SceneObject* o;std::uint16_t code;Mech owner;bool skip;math::Vec3 center;float radius;};
         std::vector<Node> nodes;
         std::vector<std::uint16_t> words;
-        for(auto it=world_->objects.rbegin();it!=world_->objects.rend();++it){
-            const auto& object=*it;
+        for(const auto* ptr:native_scene_draw_list(*world_)){
+            const auto& object=*ptr;
             if(object.meshes.empty())continue;
-            Node n{&object,static_cast<std::uint16_t>(object.flags&0xffffu),{2,0},object.hidden,{},0.0f};
+            Node n{&object,static_cast<std::uint16_t>(object.flags&0xffffu),{2,0},object.hidden||
+                (!render_options_.object_density&&(object.flags&0xf0u)==0xc0u),{},0.0f};
             bool part=false;
             const SceneObject* node=&object;
             for(std::size_t k=0;k<=world_->objects.size()&&node&&!n.skip;++k){
@@ -499,8 +608,8 @@ private:
             math::Vec3 lo{std::numeric_limits<float>::max(),std::numeric_limits<float>::max(),std::numeric_limits<float>::max()};
             math::Vec3 hi{std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest()};
             std::vector<math::Vec3> local;
-            for(std::size_t m=0;m<object.meshes.size();++m){
-                if(m>0&&(object.meshes[m].flags&0x1000u)!=0)break;
+            const auto head=native_mesh_levels(object).front();
+            for(std::size_t m=head.begin;m<head.end;++m){
                 for(const auto& vtx:object.meshes[m].vertices){
                     const math::Vec3 p{static_cast<float>(vtx.x)*object.scale.x,static_cast<float>(vtx.y)*object.scale.y,static_cast<float>(vtx.z)*object.scale.z};
                     lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
@@ -528,11 +637,15 @@ private:
             if(n.skip||(map&&native_map_culled(n.code,n.owner.flags)))return true; // 0x10003d40
             return cam.cull_sphere(n.center,n.radius,depth)!=0;
         };
-        // FUN_10029b30. The port has no LOD selection: every WTBO of the node is walked.
-        const auto walk=[&](std::size_t i,float,NativeDrawQueue& q){
+        const auto walk=[&](std::size_t i,float depth,NativeDrawQueue& q){
             const auto& object=*nodes[i].o;
             const auto code=nodes[i].code;
-            for(const auto& mesh:object.meshes){
+            // FUN_10001000 retains the main camera's +0xa0 LOD threshold scale.
+            const float lod_scale=camera_.focal_length(static_cast<float>(fb_.width()))/
+                (std::max(1.0f,render_options_.display_detail)*160.0f);
+            const auto level=native_mesh_level(object,depth,lod_scale);
+            for(auto m=level.begin;m<level.end;++m){
+                const auto& mesh=object.meshes[m];
                 std::vector<math::Vec3> world;world.reserve(mesh.vertices.size());
                 std::vector<Vtx> verts;verts.reserve(mesh.vertices.size());
                 for(const auto& vtx:mesh.vertices){
@@ -557,7 +670,8 @@ private:
                         const auto n=vector_transform(object.world,{static_cast<float>(face.normal_x),static_cast<float>(face.normal_y),static_cast<float>(face.normal_z)});
                         if(!std::signbit((p0.y-cam.eye.y)*n.y+(p0.x-cam.eye.x)*n.x+(p0.z-cam.eye.z)*n.z))continue;
                     }
-                    const auto attr=map?native_map_face_attr(code,face.attr,nodes[i].owner.alliance):face.attr;
+                    const auto attr=map?native_map_face_attr(code,face.attr,nodes[i].owner.alliance):
+                        native_texture_face_attr(code,face.attr,materials_->texture_disable_mask);
                     std::vector<Vtx> in;in.reserve(face.indices.size());
                     std::uint32_t all=3;
                     for(const auto idx:face.indices){
@@ -692,6 +806,7 @@ private:
     const PlanetEnvironment* planet_;
     std::int32_t player_root_;
     bool hide_player_{true}; // FUN_10026490 drops the player model only in camera mode 0.
+    const CockpitRenderOptions& render_options_;
     const VfxFont* font_{};
 };
 } // namespace
@@ -712,16 +827,26 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     }
     const auto player=options.player_scene_root>=0?options.player_scene_root:options.ignored_scene_root;
     FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,
-                                player,options.ignored_scene_root>=0);
+                                player,options.ignored_scene_root>=0,options);
     if(options.enable_hud)draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
     // FUN_100631d0 runs after the main view and FUN_10018c70; DAT_10178af0 is this frame's glitch shrink.
     if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,fb.width(),fb.height(),layout.variant);
 }
-void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment& climate,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
+void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());
     render_sky_and_horizon(fb,view,planet,materials,options.sky);
+    Scene combined;
+    if(world&&(!sim.combat_projectiles().empty()||!sim.native_effects().empty())) {
+        auto combat=native_combat_scene(*world,sim.combat_projectiles(),sim.native_effect_pool());
+        if(!combat.objects.empty()) {
+            combined=*world;
+            for(auto& object:combat.objects) {
+                combined.objects.push_back(std::move(object));
+            }
+            world=&combined;
+        }
+    }
     if(world)render_world_scene_geometry(fb,view,*world,materials,sun,planet,options);
-    render_combat_projectiles_and_effects(fb,view,sim,climate);
     if(options.enable_cockpit_frame)render_cockpit_canopy_frame(fb,resources,materials,options.view_mode);
     render_cockpit_hud_and_mfds(fb,view,resources,sim,options,&materials.palette,world,&materials,&sun,&planet);
 }

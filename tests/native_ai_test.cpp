@@ -333,6 +333,34 @@ void original_amy(const std::filesystem::path& prj) {
     sim.bind_world_scene(&scene, project);
     check(chassis.model != nullptr, "TBR00STD names its model");
     sim.bind_player_model(project, *chassis.model);
+    {
+        Simulation controller;controller.init_mech(decode_mek(project.data(*mek)),chassis.physics);
+        controller.init_environment(planet,climate);
+        controller.ai_manager().set_ait_tables(load_all_ait_tables(project));
+        auto control_scene=load_world_scene(project,*world_entry,0);
+        controller.bind_world_scene(&control_scene,project);
+        std::size_t index=0;
+        for(;index<controller.ai_manager().units().size();++index)
+            if(controller.native_ai().movers[static_cast<std::size_t>(controller.npc_mover_id(index))].team==1)break;
+        check(index<controller.ai_manager().units().size(),"controller test enemy star exists");
+        auto& unit=controller.ai_manager().units()[index];
+        const auto mover=static_cast<std::size_t>(controller.npc_mover_id(index));
+        controller.step(1.0f/181.0f,{});
+        unit.damage.power_state=3;
+        unit.position.z+=100000;
+        const auto before=controller.native_ai().movers[mover].distance;
+        controller.step(1e-7f,{});
+        const auto& thought=controller.native_ai().movers[mover];
+        check(thought.distance!=before,"shutdown NPC still runs AI target validation on a zero-tick frame");
+        check(!thought.controls.trigger && !thought.controls.jump && unit.target_speed==0 && unit.target_yaw_rate==0,
+            "nonpowered controller clears movement, jets and trigger after AI think");
+        unit.damage.power_state=0;
+        controller.step(1e-7f,{});
+        check(unit.damage.power_state==1 && unit.damage.transition_tick>=controller.simulation_ticks()+1086 &&
+            unit.damage.transition_tick<controller.simulation_ticks()+1448,"NPC startup arms native base delay and RNG jitter");
+        controller.step(1.0f,{});
+        check(unit.damage.power_state==1,"NPC remains starting before its native deadline");
+    }
     check(sim.native_ai_bound(), "Amy binds the native AI");
     check(static_cast<bool>(sim.native_ai().radio), "native lance radio is connected to the simulation queue");
     sim.native_ai().radio(10,1); // Same callback used by FUN_10013b10 on task completion.
@@ -650,7 +678,35 @@ void player_targeting() {
     std::cout << "[PASS] FUN_1001cfd0 player targeting, sensor flags and affiliation\n";
 }
 
+void player_orders() {
+    const auto ait=tables();auto world=world_with(ait);
+    world.movers[1].team=world.movers[2].team=0;
+    world.movers[0].formation_slot=0;world.movers[1].formation_slot=1;world.movers[2].formation_slot=2;
+    world.teams[0].members={0,1,2};world.teams[1].members={};
+    std::array<std::uint16_t,8> words{};
+    for(auto& mover:world.movers) {native_ai_initialize(world,mover,words);mover.state=0;}
+    std::vector<std::pair<int,int>> radios;
+    world.radio=[&](int message,int speaker){radios.emplace_back(message,speaker);};
+    world.movers[0].current=kAiNoTarget;
+    check(!native_ai_player_order(world,1,2)&&radios.empty(),"attack needs a selected target");
+    world.movers[0].current=0x101;
+    check(!native_ai_player_order(world,1,2),"attack rejects a navpoint target");
+    world.movers[0].current=0x400;
+    check(native_ai_player_order(world,1,2),"attack accepts a ground target");
+    check(world.movers[1].state==2 && world.movers[1].flags152==0x11 && world.movers[2].state==0,
+        "point command changes only its native recipient");
+    check(radios.back()==std::pair<int,int>{1,1},"attack radio retains command point");
+    check(native_ai_player_order(world,0,5),"join formation accepts the all-points set");
+    check(world.movers[1].state==5 && world.movers[2].state==5 && world.movers[1].flags152==0x12,
+        "all-points set dispatches to both AI members");
+    const auto hostile=world.movers[1].hostile_to_player;
+    check(native_ai_player_order(world,1,3) && world.movers[1].hostile_to_player==!hostile,
+        "engage toggles the native allegiance word without a state transition");
+    check(!native_ai_player_order(world,7,5),"absent point rejects the command");
+}
+
 int main(int argc, char** argv) {
+    player_orders();
     rules_and_transitions();
     radio_completion();
     lance_and_navs();

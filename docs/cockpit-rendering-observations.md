@@ -803,25 +803,19 @@ map runs a state machine in `DAT_1017d740`:
   from `DAT_10070010` and `DAT_101814a0` from `DAT_1017d74c`. So the instruments
   disappear only for the glitch frames.
 
-Approximations and gaps:
-- The orthographic draw order follows the native node words, keys, whole-node entries,
-  limits, arena and quicksort above. Its remaining inputs are approximate:
-  - The node list is `Scene::objects` reversed. Native order is node creation order
-    reversed, and `FUN_1000e420` (unhide, e.g. GT rubble) and `FUN_10026160` (GPS
-    part registration) relink at the head at run time. Those relinks are not tracked.
-  - `FUN_10029b30`'s LOD choice is not ported. Its threshold scale is camera `+0xa0`,
-    which is 0 in `.data` and has no traced writer. Every WTBO of a node is walked,
-    so concatenated LOD levels are queued together and use more arena and queue.
-  - The node sphere centre goes through the port's world transform rather than
-    `FUN_10029840`'s float order. The sphere tests and keys use `long double` for the
-    x87 intermediates, as elsewhere.
-  - Mover-level hiding by `FUN_100260a0` (model root only, when `+0x14 & 2` and no
-    variant) is not modeled for layouts 1/2. The map's own 0x16 test covers mechs there.
-- Textures under the orthographic projection follow `FUN_1002bd20` (w = 1/depth for
-  classes 5/9/0xb, affine for 6/0xa/7/8) with the texture-perspective option taken as on.
-  `FUN_10011f50` (called at `0x10021764` and by the instrument code at `0x10011d84`,
-  `0x10011e30`, `0x10011eec`) sets `DAT_10182534` = 1. Their texturing is therefore
-  affine, but the port's target view still uses the perspective rule.
+Completion update (2026-10-20): the shared queue now also renders the main
+view without depth rejection. Runtime activation stamps retain GT/mover/effect
+relinks. `FUN_1002e820` writes camera `+0xa0`; `FUN_10029b30` selects a WTBO level,
+and `FUN_10026490` selects mover REPR 0..4. Auxiliary instrument views use native
+affine texture projection. Main modes 6/10 retain prior perspective behavior at
+the user's request. Details, sources and validation limits are recorded in
+[M6 completion](m6-completion-observations.md).
+
+Remaining validation limits:
+- Sphere centres use host world transforms rather than reproducing every x87
+  intermediate; side-plane rejection remains conservative.
+- Hardware texture sampling, rasterization and synchronized original frames are
+  unverified. Controlled component tests do not establish hardware pixel parity.
 - Layouts 1/2 hide the player's own GPS subtree, as the main view's LOD does.
   `FUN_10026490`'s per-object LOD has no port counterpart.
 - x87 80-bit intermediates are reproduced with `long double` and float stores.
@@ -891,10 +885,10 @@ lighting. The software rasterizer does the same through
 
 Asset dimensions and decoded placement validate layout contracts and prevent
 regressions. A reconstruction screenshot is useful for review but is not an
-original-game reference. Whole-frame visual parity, full sky/backdrop texturing,
-native fog and weather and the damaged-instrument effects listed above require
-further original runtime or call-site evidence. They
-must not be marked complete from camera and framebuffer tests alone.
+original-game reference. Whole-frame hardware visual equivalence remains unverified. Sky/backdrop and
+damaged-instrument paths are grounded by the static evidence above; host tests
+validate the reconstruction without establishing hardware equivalence. No new
+fog/weather behavior is inferred from the old mislabeled clock fields.
 
 
 The later camera/menu/sound recovery and original mission execution supersede the

@@ -244,6 +244,8 @@ CombatProjectile spawn_native_projectile(const WeaponDef& def, const WeaponHardp
     math::Vec3 direction{aim_point.x - mount.x, aim_point.y - mount.y, aim_point.z - mount.z};
     const float length = native_approximate_length(direction); // FUN_1002f560
     if (length > 0.0f) direction = {direction.x / length, direction.y / length, direction.z / length};
+    proj.model_angles = {-std::asin(std::clamp(direction.y, -1.0f, 1.0f)) / kDegToRad,
+        std::atan2(direction.x, direction.z) / kDegToRad, 0.0f};
     math::Vec3 spawn = mount;
     if (def.projectile_kind == 3 || def.projectile_kind == 4) {
         // FUN_10042310 correlated spread with one RNG(200) - 100 draw.

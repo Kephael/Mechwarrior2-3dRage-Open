@@ -8,6 +8,16 @@
 #include <stdexcept>
 
 namespace mech2 {
+std::uint16_t native_texture_face_attr(std::uint16_t code,std::uint16_t attr,std::uint16_t mask) noexcept {
+    const auto mode=attr>>12;
+    if(mode==3) {
+        if((mask&code)!=0)return static_cast<std::uint16_t>(0xf000|((attr&0xff0)>>4));
+    } else if(mode>=5&&mode<=11) {
+        if(((mask&0x100)!=0&&((code&0x100)!=0||(code&0xf0)==0x50))||(mask&code)!=0)
+            return static_cast<std::uint16_t>(0xf000|(attr&0xff));
+    }
+    return attr;
+}
 namespace {
 
 std::string uppercase_str(std::string value) {
@@ -635,7 +645,7 @@ void SoftwareFramebuffer::rasterize_polygon(
     float focal_length,
     const SceneMaterialContext& materials,
     bool enable_lighting,
-    float near_z) {
+    float near_z, bool force_affine_textures) {
     if (poly_verts.size() < 2) return;
 
     const std::uint16_t mode = face_attr >> 12;
@@ -684,7 +694,7 @@ void SoftwareFramebuffer::rasterize_polygon(
         screen.push_back({half_w + focal_length * (cv.cam_x / cv.cam_z), half_h - focal_length * (cv.cam_y / cv.cam_z)});
     // Preserve the main view's existing texture behavior. The recovered
     // affine keyed-mode correction is scoped to the radar/map port.
-    rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting, false);
+    rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting, false, force_affine_textures);
 }
 
 void SoftwareFramebuffer::rasterize_screen_polygon(
@@ -692,7 +702,7 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     std::span<const RasterVertex3D> cam_clipped,
     std::span<const std::array<float, 2>> screen,
     const SceneMaterialContext& materials,
-    bool enable_lighting, bool native_affine_keyed_modes) {
+    bool enable_lighting, bool native_affine_keyed_modes, bool force_affine_textures) {
     if (cam_clipped.size() != screen.size() || cam_clipped.size() < 2) return;
     const std::uint16_t mode = face_attr >> 12;
     const std::uint8_t low_byte = static_cast<std::uint8_t>(face_attr & 0xffu);
@@ -739,10 +749,6 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
         RgbColor base_col = (mode == 15)
             ? materials.resolve_mode15_color(static_cast<int>(low_byte) + 256)
             : materials.palette_floats.lookup(pal_idx, 1.0f);
-        // If palette slot is near-black in Mode 0/1/4, provide structural alloy visibility
-        if (base_col.r < 12 && base_col.g < 12 && base_col.b < 12) {
-            base_col = {135, 140, 145};
-        }
 
         std::vector<C3dVertex> screen_verts;
         screen_verts.reserve(cam_clipped.size());
@@ -790,9 +796,9 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     // DAT_10182534 (color_key_black): 1 for Modes 6, 10
     // param_8 (bilinear_filter): 1 for Modes 3, 8, 9, 10, 11; 0 for Modes 5, 6, 7
     const bool color_key_black = (mode == 6 || mode == 10);
-    const bool perspective_uv = (mode == 5 || mode == 9 || mode == 11 ||
+    const bool perspective_uv = !force_affine_textures && materials.texture_perspective && (mode == 5 || mode == 9 || mode == 11 ||
         (!native_affine_keyed_modes && color_key_black));
-    const bool bilinear_filter = (mode == 3 || mode == 8 || mode == 9 || mode == 10 || mode == 11);
+    const bool bilinear_filter = materials.texture_filter && (mode == 3 || mode == 8 || mode == 9 || mode == 10 || mode == 11);
     const bool is_canopy_mode7 = (mode == 7);
     const bool unlit_mode = (!enable_lighting || mode == 8 || mode == 11 ||
                              (mode == 7 && light_nib > 0x0e));

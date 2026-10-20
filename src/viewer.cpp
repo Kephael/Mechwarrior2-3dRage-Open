@@ -848,7 +848,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         auto& view = sim.native_hud().camera;
         const NativeCameraPose eye{pose.apply(eye_offset), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
         const std::int64_t now = sim.simulation_ticks();
-        native_camera_frame(view, sim.native_camera_input(eye, now - camera_clock));
+        sim.update_native_camera(eye, now - camera_clock);
         camera_clock = now;
         CockpitCamera camera;
         camera.set_record(view.camera);
@@ -857,10 +857,29 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         auto& engine = sim.native_overlays().engine;
         engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] = sky_ground.textured_sky;
         engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] = sky_ground.textured_ground;
+        engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)] = day_clock.night_vision;
+        render_options.display_detail=engine[static_cast<std::size_t>(NativeMenuSetting::DisplayDetail)]?1.0f:2.0f;
+        render_options.object_density=engine[static_cast<std::size_t>(NativeMenuSetting::ObjectDensity)]!=0;
+        render_options.enable_hud=engine[static_cast<std::size_t>(NativeMenuSetting::Hud)]!=0;
+        materials.texture_filter=engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)]!=0;
+        materials.texture_perspective=engine[static_cast<std::size_t>(NativeMenuSetting::DisplayDetail)]!=0;
+        materials.texture_disable_mask=static_cast<std::uint16_t>(
+            (engine[static_cast<std::size_t>(NativeMenuSetting::ObjectTextmaps)]?0:0x300)|
+            (engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)]?0:0x800));
+        materials.image_enhancement=engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)]!=0;
+        sim.refresh_native_menu();
+        sim.update_render_representations(view.camera.position,
+            camera.focal_length(static_cast<float>(width))/(render_options.display_detail*160.0f),view.mode==0);
         render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
                                    materials, planet, climate, sun, nullptr, render_options);
         sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
         sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
+        const bool amplification=engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)]!=0;
+        if(amplification!=day_clock.night_vision) {
+            if(const auto fade=day_clock.set_night_vision(amplification,
+                sim.native_hud().instrument_damage[kInstrumentPanel]>0)) begin_fade(*fade);
+            if(day_clock.night_vision) sim.report_night_vision();
+        }
         (void)sim.apply_menu_action();
         auto settings=sound.settings();
         settings.sfx=engine[static_cast<std::size_t>(NativeMenuSetting::Effects)];

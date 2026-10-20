@@ -1,0 +1,1740 @@
+{
+  "schema": "mech2-m6-completion-v1",
+  "date": "2026-10-20",
+  "target": {
+    "path": "extracted/MW2.DLL",
+    "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739",
+    "project_sha256": "3487f669d46de6d4949e85147e1e035c76fc511e24339c7817689a2ae26f198e"
+  },
+  "scope": "M6 integration closure: main queue, mesh/mover LOD, runtime relinks, original effect/projectile geometry, camera scripts, overlays/menu callbacks, player destruction and nonpowered NPC controllers.",
+  "authority": "shipped-artifact static observations; port regression tests separately recorded in validation-status.json",
+  "retained_exports": [
+    {
+      "path": "scratch/rea-m6-completion-session.json",
+      "sha256": "36f3984878e8c5f3dc8fef2fd60809ad367b4596c15033271a1481aa0207cf10",
+      "bytes": 470150,
+      "records": 61,
+      "tracked": false
+    },
+    {
+      "path": "scratch/rea-m6-render-completion.json",
+      "sha256": "46570f9433a81e1c94fd36906849694125d0ef29351138cee76226e1618c5844",
+      "bytes": 201971,
+      "records": 23,
+      "tracked": false
+    },
+    {
+      "path": "scratch/rea-npc-timing-wreck.json",
+      "sha256": "ec5da0e302a7ab2d1c834557892bbf51fa4de81b3b6294235e2c39297e1d8d0c",
+      "bytes": 2695446,
+      "records": 223,
+      "tracked": false
+    }
+  ],
+  "records": [
+    {
+      "id": "ev_017f73a5771e2204fa6d761837b78b4e607c66023be3d44a1e5719dd77dbc258",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10061a00"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_0dbfcfa26a7bb72973b12832f596f6d77be13a264e1ee616ebed3fb1284c25c3",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10029120"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_12a0513b585b5d0e74e83c1f4a59ff706950bdd69b2685bbb0a852901e43c2b7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10062510"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_17e32ff1f949832f7e152a7069345e249df8536cb9f0843996a5da766e8d2fd4",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101948b0",
+        "length": 20240
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_17f67da309bcf8563a2f3226e39b98e5f41d12b099f9638bdb1627629b9986b2",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1002a0c0",
+        "length": 804
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_18264e45acfcfabb78ecdd22520b8162c9a7aca32522a2c039a591be1aa6fbe1",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10195a70",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_1b2e10257580c0b12b6ab05519c95e5ba2310ad51f5229a667cd7fc98ffec465",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10015610"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_209de6e2f51ecd3b8de7255fc45ac34a3a8da4e4572e8c56fb6922db3ee38979",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1018033c"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L10",
+        "L9",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_23d698ada59dd26b73099749855aa0e496a4d4c6e96b83fb3fff89f13447fd1f",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10194b80",
+        "length": 344
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_24b1273c484eab8a9b75b01f0c7fe53224912568fc14d4e070129711668d78c9",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002ec00"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_2924e6802fecdfbdf7afbaf4b96b1092301855156e7cc861709e3f882bf63453",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10041510"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_2afc5d9e11382965687759b40983bce20ede32c80b89547e5fc8a563ef4dc55e",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10182538"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L10",
+        "L9",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_2c4194724b45a8a5b2d25eb9b9bb77b29be29784014e153e681a1d6990ac8d86",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101952e8",
+        "length": 200
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_2fb1dc4507c7781fe2085e0ea5df99b87dab6fa2bea0d49d4cdef334f6fd2401",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x100626a0",
+        "length": 540
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_3294efc07d8c963fd3479da0bb6819085264ba6e3b1ad9309a2858b99de3d942",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000cb30"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_354cf77faafb823bb74c57ea1fd03e7a0e8f04c0dfaaa96ec4ef64cfd00f4550",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10183050",
+        "length": 84
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_3763c9caa22a37ceefc09fdc42e9cdf21feb4b080b90bb88b6c14a524acf41c1",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001c3d0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_3c9bd46851c4cc2377c9374c53fd81f4a1a9d5464579817411a19c1012c0143f",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000e540"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_3e832e63c5396e98da932c975cccbbb3e7a73183eba1177e7f1a62667bace0da",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10061b00"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_40acd302e0ecc930688c601bb072465e50e9ad3e88fde21708b87cc4669fc816",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1002a0fd"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L1",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_42f9c056d0c45c37eb7eadc1fd621d92bcb4ff67f9059cca3a5c8b78d1a5555d",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001dc40"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_48ee62b606ff9c103712a30e76d5f7275fc139b61858bcee37860f77458a1dda",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10028d20"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_4937943df9fd030653311d0f97e04fe4d6dadf5934c9c68da92020bb065f684b",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100629b0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_4a17c938dedef6fe70f999758d231b1b24c916eec77dd6474546be6c25be32ee",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10042310"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_4b7f2264326b8dfd4daed0af6275ba5167c5ec08115d4ce6b5f9e6763db1b887",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10042130"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_4c48d9b376cd9f8a3ec8ebf339faf50b42a9a1b8d4919e1fbaba5e9e580b5c97",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10019110"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_4ee82480a2b0aa2a528bedbde7635a702deaf3695cb8044aac84dd3f7a5a8279",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10029b30"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_5064ccda828fa6e9215adb28e95dba25520df5c76c306b5fa21de3b0ece26794",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002e820"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_50d58dfb2bcce572952ec16f63a889083296230512fac5bb93ff61a3c3d378c8",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002b370"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_51dd615019bce50d9e95e1255c2fcfdf4cb42228972b34f25827481f108c7302",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10018f70"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_541fe0b331d24ae67d14a3a27bedcb0c5fb74af6b54381431e45b9d8e37650a1",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10025ef0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_59b8fbb585633eab01a050d70fa35c4a40182d740e9a62a132268de90ccde24c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10014720"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_5e1250ef49655db584b880b89a04f4b90d87ecd2e589f71bc16649079ff9bec8",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10062610"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_5e650d5d46090f004ea38d6a5e95a8b1886c51ad29d0f49aff8b5616bcc5d631",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10061b80",
+        "length": 496
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_5ed83deab9ab288228c66dec5f0ca32d3678542ec02288b399d2c0e9a4f1b89b",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10025640"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_6180afdcb98d2410ba0754b2fe0f4e21b65beb5d06a3fc8f654ef314faf59a3a",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1002a378"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L1",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_67742efd197e0d8d0d3a4aa8eaa2481e11e099fc53c2e06c026c6f9cbd1895e2",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10182fec",
+        "length": 96
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_67d169157925892c7e759f748efd4c7b713e83474f9ff683edbcc3cca9600f8c",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10062500"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L10",
+        "L9",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_6b75ffeeaf22e0377fc70a83286314b3df393d9399b620888b782274f0da900a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100146b0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_6c23df61088e9e89b66a43618284a13ff6c7cc13b248a66115c9ff4deb7f70a3",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10199138",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_6d1cccd47e78f12d75af36eca9a853f7b188189a1bfa1ba3b898fa35b53f1f53",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101996e8",
+        "length": 40
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_70144c383ffc2273bf56895a469ed9e0a853c3751cdb6fac3b9c5dfdd81ccd20",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000c8d0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_77212884c0012d998772d6d70e9d460ff93d73d4d4bf38fc13907893a52ccfbb",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1018033c",
+        "length": 4
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_79640bb658ca70cd5d54a1279d4ef0e018067a43105899deef6df0e3a43175f4",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002cb40"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_7c791dc301c727e1c03cd97bc81b39d264bd003a340116a1aa656c376a33b195",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002a440"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_83782a35d099990e6baf2f546e2afd0d15f478e9175177ceccdbae2114495f1f",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017b644",
+        "length": 12
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_84e16ea32aa75434ff334a3e70ddddb2a9627ce7facc8a0e5ce4ca01061cfb12",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1018251c",
+        "length": 12
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_86355ac5c961cba5344384814e97e215145e46e996c92b2a40223d867f13bc5f",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10028a10"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_8846d09fdd8e9d3f4b814d314c16fd6ae281da82e9e404439bcfd735e2f9efce",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10017000"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_88cbfb26f77c58658aca2d023ee49eafc73d410f082965c8fa482de9b459642e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1003fce0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_8935d6cdebd2c384c2ba2cff5b9a95f1e5ad51b591fa493ce291e45700a175b0",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101814a0",
+        "length": 4
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_90ee687afaebf9a728b6066a5c1641b7cc4abd850507d7a46e304a6e8f0b99f2",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10030640",
+        "length": 32
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_9b0045afe5ebc5d49c3ae91db4ca272334a9555c7112e5caddf7cfa52bddda6a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10029240"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_9ba1864e8a24bdcb6be18f9c19f042c37eba59101ab467e9439345699dfc6127",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10019030",
+        "length": 96
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_9e7a39e61a96ab0a0388c1a4a92147b528ecee8e5c16d694f0d9ca96edcccd83",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10025ac0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a03be066204498ea64d1d9db8eb48ef9deaa7823d4d51057d5a02b952443e6d3",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10026490"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a17cbb11306e87eeea345c7dd1452a756194dd71211a10ccebaa23522fed95c2",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10009533",
+        "length": 56
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a1ae7870eee917eed0957d47a2491dcbe49580407396f7e2cffcabcae125d928",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002cbd0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a594f2a6699991753570fbc7a9358a395871c8aff94ad7daadc792e0a55058d8",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10025620"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a5a33375ed748fd989ca7f16965febee0c95d1eaf83f21caa27f1c1b72503887",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10198b00",
+        "length": 3616
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a6a7406d12921ba37befe067bc1ca8d078f5dfa3c58d784439ab396cc7ef1981",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10036440"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a8f7a228ed7f54d6ab21e5a8a5b08dcfca7042a16e8b50319f65ba99836478c1",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1018251c"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L10",
+        "L9",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a9409bc2e445dc2062c9e9168231072a6b72bebc6d7caf87eeb2f38cfc697aab",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1002a0c0",
+        "length": 800
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a97482fe8563bf74c9af326aee2d1666079b2e199deec80757e5ca5cd83b3b7e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100178f0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_a9c6db9678489ee238101059a52d42844b449e984efd1e6cb2b6d76d30a8d19d",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002ca60"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L7",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_ab154b41066e10e1c5657dc3108b3ad227d949dbce9a26831fa4f638d89c2cd8",
+      "operation": "procedure_assembly",
+      "parameters": {
+        "procedure": "0x10026490"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L2",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_ade2eb73ef89b772705199efff8ae6827059f7c0bb130fc8c01cd436ced7f2f5",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10198e00",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_b6a38bf09cf2d3a6b70dfa6a79b64268b9da27c2955108809f3771e1cbe69dec",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10062410"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_b7732766c0fb0bba576c8309fdeaf30abb685867e395abeb37179833fcb3eddb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10062960"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_b7f4ba844842f2f1b45dc4c4eeb93ad1ea7b596fbcc550788f4952aa6479df7b",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101987b0",
+        "length": 80
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_b92c9285e06dcc7e0dbed6a9b71836613e1e5a2eb0c31fabbfbd7a4a95dcdfe3",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101948b0",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_bd00d885efce12d838c384c13c9c8f0cf228b3450f34494c824fbfdedb12f9ab",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001a530"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_c017d741df8e315a66f5a60a23a3c00890ece052fb35aa5cc5b5e1cfb592ad47",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101986f0",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_c103b53c71bb291098da47f6cdcdd5b3bb336fe557ab27389b21e641f0ae0168",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10014820"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_cce426e85883f18c6e7e9fadcf4a695dc95d06801d30cefe0aa29b7a2017a8a0",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100153e0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_d177f424f07c33a6c6f8d54ab60413b6c90a0c5b2a5a7f2d40840964338cf2d7",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002a030"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_d6e9c50e9b3d844d54441888889c584093912e0f7f9962caecb08e09251a078c",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101959d0",
+        "length": 108
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L3",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_db8e087f7aefa6b5b127a84a25b071f1dec8088e13a70400967cea63be7ff688",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002c910"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_df82c6922d43669ca1870f010de63b7b2efc6d09c839a2f64145755bf68b04cb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100260a0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_e02705449f83311123e5e37660b4c5f8c48065e0bf8474445283a35ebff20e93",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10016690"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_e04d26c29add80346ffcc23a986dd1e01175271920f14dcab3a40ef2aa77a187",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100427b0"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_f083952a9fc8636028862d0aa8317c2d999aaf8f4e15168429c3e9607e3037f4",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10181e9c"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L10",
+        "L9",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_f13010d5f71132de208227e0016c5fceb109808a008423ff3c12d1602eba20eb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10026160"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    },
+    {
+      "id": "ev_f136c85f6674c2a8fc15447297d165139c9b137aadf9b42cfafd6328af81429e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000e420"
+      },
+      "authority": "shipped-artifact",
+      "confidence": "observed",
+      "profile_digest": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed",
+      "locations": [],
+      "limitation_ids": [
+        "L12",
+        "L11",
+        "L4",
+        "L5",
+        "L8",
+        "L6",
+        "L13"
+      ]
+    }
+  ],
+  "limitations": [
+    "Static analysis does not observe original execution.",
+    "No ATI hardware pixel-equivalence or synchronized original combat comparison.",
+    "Main-view modes 6/10 preserve prior texture projection by user request.",
+    "Host float transforms, conservative side culling and graphics cache/part registry adapters are not complete x87/native cache equivalence."
+  ],
+  "query_limitation_catalog": {
+    "L1": "An exact external entry resolves to its observed function identity even when its body is empty. This does not establish mapped executable bytes or containment of nearby external addresses.",
+    "L2": "Assembly is Ghidra Listing text and does not claim textual equivalence with Hopper output.",
+    "L3": "Bytes reflect Ghidra's initialized memory, including loader fixups. Reads stop at an unmapped or uninitialized byte and report completeness explicitly.",
+    "L4": "Cancelling an active Ghidra request terminates its ephemeral database and discards session annotations. The selected target remains open; the next provider query imports the original artifact again.",
+    "L5": "Default-space addresses use lowercase 0x-prefixed hexadecimal; other address spaces use <percent-encoded-space>:0x<hex>.",
+    "L6": "External functions and functions without an analyzable body return null; other decompiler failures remain explicit.",
+    "L7": "Ghidra Listing reports a terminal call at 0x1002ca61 to 0x1002ca70 FUN_1002ca70 (external=false, thunk=false, hasNoReturn=false); fallthrough is excluded by Ghidra's flow model. The reason for the terminal flow is not established by this observation.",
+    "L8": "Pseudocode is Ghidra decompiler output, not original source and not text-equivalent to Hopper output.",
+    "L9": "Synthetic Ghidra entry-point references without actionable memory sources are omitted.",
+    "L10": "The direct address list projects exact Ghidra references to one address but does not expose their kinds; procedure_references and analyze_function preserve available kind metadata.",
+    "L11": "The imported Program and temporary project are ephemeral and deleted on close. Annotation operations edit session database metadata; original executable bytes are never written.",
+    "L12": "The session serves operations only after Ghidra reports default auto-analysis complete; incomplete analysis does not expose partial results.",
+    "L13": "This session uses Ghidra 12.1.2. The bridge is verified against 12.1.4; other 12.1.x builds are accepted and the observed version is reported."
+  },
+  "provider": {
+    "id": "ghidra",
+    "name": "Ghidra",
+    "version": "12.1.2"
+  }
+}

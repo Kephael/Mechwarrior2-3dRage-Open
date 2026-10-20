@@ -1,13 +1,30 @@
 #include "mech2/native_camera.hpp"
 #include "mech2/native_menu.hpp"
 #include "mech2/sim.hpp"
+#include "mech2/physics_effects.hpp"
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <algorithm>
 using namespace mech2;
 namespace {
 void check(bool yes,const char* text){if(!yes)throw std::runtime_error(text);}
 void frame(NativeOverlayState& menu){native_overlay_frame(menu,false,nullptr,640,480,0);}
+void key(NativeOverlayState& menu,int code){check(native_menu_key(menu,code),"menu key captured");frame(menu);}
+struct MenuCanvas final:NativeHudCanvas {
+    std::vector<std::string> texts;
+    void shape(int,int,int,const NativeHudRect&,int) override{}
+    void text(int,int,std::string_view text,std::uint8_t,const NativeHudRect&) override{texts.emplace_back(text);}
+    void line(int,int,int,int,std::uint8_t,const NativeHudRect&) override{}
+    int font_height()const override{return 8;}
+    int char_width(char)const override{return 6;}
+    std::optional<std::array<int,2>> shape_size(int)const override{return std::nullopt;}
+    int shape_origin_y(int)const override{return 0;}
+    NativeHudProjection project(const math::Vec3&)const override{return {};}
+    float focal_length()const override{return 1;}
+    int viewport_width()const override{return 640;}
+    void fill(const NativeHudRect&,std::uint8_t)override{}
+};
 void camera(){
     NativeCameraState state;native_camera_reset(state,0,0,true,false);
     NativeCameraInput in;in.radius=500;in.clearance=550;
@@ -31,6 +48,37 @@ void camera(){
     NativeCameraFilter filter;native_camera_filter_init(filter,10,0,1,0);
     check(std::abs(native_camera_filter_step(filter,181)-10)<.001f,"camera filter duration");
 }
+void script(){
+    NativeCameraState state;native_camera_reset(state,0,0,true,false);
+    NativeCameraPose eye{{100,1000,200},5,30,2};
+    NativeCameraInput in;in.pose=[&](int)->std::optional<NativeCameraPose>{return eye;};
+    native_camera_frame(state,in);
+    const auto impulse=native_physics_camera_impulse({0,1,0});
+    check(native_camera_impulse(state,impulse,eye,0),"player impulse starts recovered sequence");
+    check(!native_camera_impulse(state,impulse,eye,0),"active impulse suppresses replacement");
+    in.now=18;in.elapsed=18;native_camera_frame(state,in);
+    check(std::abs(state.camera.position.y-987.5f)<.001f && std::abs(state.camera.pitch-20)<.001f,
+        "script adds linearly filtered translation and pitch to cockpit eye");
+    eye.position.x+=50;eye.yaw+=10;
+    in.now=36;in.elapsed=18;native_camera_frame(state,in);
+    check(state.script.index==1 && state.script.elapsed==0 && state.camera.position.x==150,
+        "segment boundary advances before filter sampling while following moving subject");
+    in.now=126;in.elapsed=90;native_camera_frame(state,in);
+    check(state.script.index==2,"counter impulse advances to final settling key");
+    in.now=162;in.elapsed=36;native_camera_frame(state,in);
+    check(state.script.active && state.script.index==3,"last segment completes with native one-frame active latch");
+    in.now=163;in.elapsed=1;native_camera_frame(state,in);
+    check(!state.script.active && state.camera.position.y==1000,"completed script restores plain cockpit pose");
+    check(native_camera_impulse(state,impulse,eye,163),"later hit can start another impulse");
+    native_camera_request(state,1,false);in.radius=100;in.now=164;native_camera_frame(state,in);
+    native_camera_request(state,0,false);in.now=165;native_camera_frame(state,in);
+    check(!state.script.active && state.script.count==0,"cockpit re-entry clears keyframes");
+    std::array<NativeCameraKeyframe,11> keys{};
+    for(auto& k:keys) k.duration_ticks=10;
+    check(native_camera_script_start(state,keys,eye,165) && state.script.count==10,"native ten-key capacity");
+    in.now=265;in.elapsed=100;native_camera_frame(state,in);
+    check(state.script.index==1 && state.script.elapsed==0,"large frame advances only one segment and discards excess ticks");
+}
 void menu(){
     Simulation sim;sim.dispatch_command(CommandId::MainMenu);frame(sim.native_overlays());
     check(sim.native_paused() && !sim.native_overlays().input_enabled,"single-player menu pauses and captures controls");
@@ -46,5 +94,42 @@ void menu(){
     sim.dispatch_command(CommandId::MainMenu);frame(overlay);
     check(!sim.native_paused(),"network menu keeps simulation running");
 }
+void descriptors(){
+    check(native_menu_pages().size()==29,"all recovered menu pages present");
+    for(int id:{4,5,1,7,8,3}){
+        NativeOverlayState state;check(native_overlay_open(state,id),"registered overlay requested");frame(state);
+        check(native_overlay_status(state,id)==1 && state.open_count==1,"every recovered descriptor opens");
+        const bool capture=id==4 || id==3;
+        check(state.input_enabled!=capture,"descriptor input flag applied");
+        check(native_menu_key(state,9)==capture,"only capturing descriptors intercept Tab");
+        MenuCanvas canvas;native_overlay_frame(state,false,&canvas,640,480,0);
+        const auto* descriptor=native_overlay_descriptor(id);
+        check(std::find(canvas.texts.begin(),canvas.texts.end(),native_menu_pages()[static_cast<std::size_t>(descriptor->root)].title)!=canvas.texts.end(),
+            "every descriptor draws its recovered page title");
+        canvas.texts.clear();native_overlay_frame(state,true,&canvas,640,480,0);
+        check(canvas.texts.empty()==((descriptor->flags&2)!=0),"shrunk-view gate uses descriptor flag 2");
+        native_overlay_close(state,id);frame(state);
+        check(state.open_count==0 && state.input_enabled,"overlay close balances open count and input capture");
+    }
+    NativeOverlayState systems;native_overlay_open(systems,5);frame(systems);frame(systems);
+    key(systems,'1');
+    check(systems.engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)]==1,"systems choice commits immediately");
+    key(systems,'1');
+    check(systems.engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)]==0,"systems choice reads fresh engine state");
+    key(systems,'3');check(systems.engine[static_cast<std::size_t>(NativeMenuSetting::Hud)]==1,"systems HUD toggle uses numbered key");
+    key(systems,0x1b);frame(systems);check(systems.open_count==0,"systems exit closes overlay");
+    NativeOverlayState command;native_overlay_open(command,1);frame(command);frame(command);
+    key(command,'1');frame(command);key(command,'2');
+    check(command.commands.size()==1 && command.commands[0].formation && command.commands[0].value==1,
+        "formation page emits evidenced formation index");
+    frame(command);check(native_overlay_status(command,1)==0,"formation callback closes command computer");
+    NativeOverlayState point;native_overlay_open(point,8);frame(point);frame(point);key(point,'1');
+    check(point.commands.size()==1 && !point.commands[0].formation && point.commands[0].value==2 && point.commands[0].point==2,
+        "command point 3 emits attack order for formation slot 2");
+    NativeOverlayState credits;native_overlay_open(credits,3);frame(credits);frame(credits);key(credits,'1');frame(credits);
+    check(native_menu_pages()[static_cast<std::size_t>(credits.stack.back())].title=="About Dorcs","programmer submenu navigation");
+    check(!native_menu_pages()[static_cast<std::size_t>(credits.stack.back())].items[0].body.empty(),"programmer text block recovered");
+    key(credits,0x1b);check(credits.stack.size()==1,"programmer page returns to index");
 }
-int main(){try{camera();menu();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+}
+int main(){try{camera();script();menu();descriptors();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

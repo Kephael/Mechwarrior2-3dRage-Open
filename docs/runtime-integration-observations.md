@@ -6,14 +6,18 @@ one tree: NPC timing/wrecks, network game logic, radar draw order, camera/menu,
 sound playback and original-game capture tooling.
 
 `native_camera` reconstructs the cockpit/external/free-eye/ordnance/rising mode
-handlers, angular/linear filters, tracking, zoom state and destruction override.
-`native_menu` reconstructs overlay 4's main, abort, graphics, audio, combat and
-flee pages, input consumption, page stack, pending/active overlay state and draw
-geometry. Single-player menus pause physics; network menus keep it running.
-Menu graphics choices currently wire sky/ground; audio sliders wire effects,
-voice and CD volume. Other graphics choices retain values without changing the
-host renderer. Other overlay descriptors and scripted camera keyframes remain
-unimplemented; complete input-axis binding belongs to M7.
+handlers, angular/linear filters, tracking, zoom and destruction override, plus
+the ten-key scripted camera consumer. Player hit and landing impulses feed that
+consumer. `native_menu` covers all six registered overlays (4, 5, 1, 7, 8, 3),
+29 pages, live getters/setters, command-point availability and status, lance orders
+and formation changes. Single-player pausing follows descriptor flags; network
+menus keep physics running. Systems toggles reach HUD, night vision, image
+enhancement and automatic ejection; graphics choices reach filtering, texture
+masks, detail/LOD, object density and the chunk descriptor load gate. Audio sliders
+reach effects, voice and CD volume. Full input-axis binding belongs to M7.
+
+See [M6 completion](m6-completion-observations.md) for the DLL addresses,
+implementation boundaries and additional evidence exports.
 
 The merged integration connects network tracking to the camera, renders the
 player in external views, uses the rendered camera for the audio listener, and

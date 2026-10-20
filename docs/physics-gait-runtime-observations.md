@@ -374,24 +374,20 @@ twist/elevation pivots to the bindings below its GPS root. `sync_npc_scene_trans
 calls it after placing the root. The root itself is owned by the mover transform.
 No geometry is created; only existing OBJ nodes move.
 
-Approximations and open items:
-- Case 4 runs only for NPCs whose native damage state reached power state 4. An NPC
-  destroyed only through `MechHealth`, as the older tests do, keeps power state 2 and
-  skips the timer.
-- The player's case 4 is not ported, for two reasons. `sync_native_damage_input`
-  overwrites the player's `transition_tick` from the thermal state, and the death flow
-  outside the controller is not traced. As a result, the player has no explosion 0x0d,
-  smoke or controller stop.
-- `FUN_100121b0` (the AI think) runs before the power-state test in every power state.
-  It does nothing for AI state 0xc. The port runs it only in power state 2, so movers
-  in power states 1 and 3 do not think.
-- Outside power state 2, the port clears only `+0x2f` (`hold`) of the control bytes
-  that `0x1001ae98` clears.
-- The wreck swap ignores the `+0x42` and subtype-0x50 skips in `FUN_10026160`, because
-  no port path sets them. Debris (`FUN_10015820`) does not replace world parts.
-  Hidden nodes are modelled by removing the part's meshes; its children stay visible,
-  as in native.
-- Sound IDs are exposed, but their playback and SNDS mapping are not.
+Completion update (2026-10-20): player case 4 now uses the same native wreck
+controller as NPCs. Its shared `+0x8c` deadline is mirrored into thermal power state,
+so synchronization no longer resets the 1810-tick timer. Zero-tick frames arm it;
+the stop bit suppresses later requests, footsteps and wreck effects. NPC AI thinks
+before the power gate in nonpowered phases, then controls are neutralized. NPC
+startup and arrival/self-destruction deadlines are connected. Subtype-0x50 parts
+retain their native skip, and representation selection preserves runtime relinks.
+Sounds now play through the native sound runtime. Regression tests cover player
+stop timing, abort bookkeeping, NPC shutdown AI and startup, and the AMY wreck path.
+
+The older prototype `MechHealth`-only destruction path is not the native controller
+entry; mission combat uses `NativeDamageState`. Native detached-part `+0x42`
+registry mutation and graphics cache eviction remain outside these controller
+checks. See [M6 completion](m6-completion-observations.md) for evidence and limits.
 
 ## MASC binding and ordering
 

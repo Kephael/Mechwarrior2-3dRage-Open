@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace mech2 {
@@ -55,6 +56,19 @@ struct NativeCameraEvent {
     std::int32_t id{};
 };
 
+// FUN_1002cc40: six eye-relative offsets followed by a duration in native ticks.
+struct NativeCameraKeyframe {
+    math::Vec3 translation{};
+    float yaw{}, pitch{}, roll{};
+    std::int32_t duration_ticks{};
+};
+struct NativeCameraScript {
+    std::array<NativeCameraKeyframe, 10> keys{};
+    std::int32_t count{}, index{}, elapsed{};
+    bool active{}; // DAT_10182950; completion is checked on the following frame.
+    std::array<NativeCameraFilter, 6> filters{}; // x, y, z, yaw, pitch, roll (linear).
+};
+
 // The external/cockpit camera (FUN_1002cde0 and its mode handlers).
 struct NativeCameraState {
     std::int32_t mode{};            // DAT_1018297c: requested mode (FUN_1002d070/FUN_1002d0a0)
@@ -90,8 +104,20 @@ struct NativeCameraState {
     NativeCameraRecord saved{};              // 0x10093030 (valid flag +0x18)
     bool saved_valid{};
     bool focal_changed{};                    // DAT_1017d798
+    NativeCameraScript script;
     std::vector<NativeCameraEvent> events;   // Requested sounds/voices, oldest first.
 };
+
+// FUN_1002cc10 / FUN_1002ca40 / FUN_1002ca70. The first segment starts at the
+// rendered camera minus the current cockpit eye; later segments start at the last
+// filtered offsets. Native sequences hold at most ten keys and discard tick overshoot.
+void native_camera_script_clear(NativeCameraState& s) noexcept;
+bool native_camera_script_start(NativeCameraState& s, std::span<const NativeCameraKeyframe> keys,
+    const NativeCameraPose& eye, std::int64_t now) noexcept;
+struct NativeCameraImpulse;
+// FUN_1001c450's three-key sequence; an active script suppresses replacement.
+bool native_camera_impulse(NativeCameraState& s, const NativeCameraImpulse& impulse,
+    const NativeCameraPose& eye, std::int64_t now) noexcept;
 
 // FUN_1002d070: request a camera mode; while `destroyed` (DAT_101808e8) the request becomes
 // DAT_1018298c, which is first set to 1.

@@ -95,6 +95,10 @@ PaletteFloatTable build_palette_float_table(const Palette& pal) noexcept;
 // ============================================================================
 
 struct SceneMaterialContext {
+    bool image_enhancement{}; // DAT_1018251c == 1: black fill followed by colored edges.
+    bool texture_filter{true}; // FUN_100628c0 global ATI filter permission.
+    bool texture_perspective{true}; // Inverse DAT_10182534, FUN_10062a00.
+    std::uint16_t texture_disable_mask{}; // DAT_10182538, object 0x300 / terrain 0x800.
     TextureTable texture_table;
     std::unordered_map<std::uint16_t, Image> cel_images;
     std::unordered_map<std::uint16_t, RgbColor> cel_average_colors; // For Mode 0xf (FUN_1002c5e0)
@@ -114,6 +118,9 @@ struct SceneMaterialContext {
     // Resolves Mode 15 (0xf) average color from a texture binding (FUN_1002c5e0).
     RgbColor resolve_mode15_color(int binding) const noexcept;
 };
+// Normal material hook, LAB_1002a358/1002a378 (entry 1002a0c0).
+std::uint16_t native_texture_face_attr(std::uint16_t code, std::uint16_t attr,
+                                     std::uint16_t disable_mask) noexcept;
 
 // Loads the TextureTable, referenced .555 CEL textures, .COL palette, and STANDARD.TBL LUMA
 // for a BWD scene (or fallback TIMBRWLF.BWD texture bindings for standalone WTB inspection).
@@ -150,6 +157,7 @@ public:
     // ATI3DCIF sets no Z state (no C3D_ERS_Z_* in any ContextSetState call): with the test
     // off, triangles draw in submission order (painter's order) and still record depth.
     void set_depth_test(bool enabled) noexcept { depth_test_ = enabled; }
+    bool depth_test_enabled() const noexcept { return depth_test_; }
 
     void set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept;
     RgbColor get_pixel(int x, int y) const noexcept;
@@ -178,7 +186,8 @@ public:
         float focal_length,
         const SceneMaterialContext& materials,
         bool enable_lighting = true,
-        float near_z = 0.05f);
+        float near_z = 0.05f,
+        bool force_affine_textures = false);
     // The same dispatch for vertices already projected (the orthographic LAB_100013a0 path):
     // `screen` holds each vertex's pixel position, and cam_z its depth (+8), from which
     // FUN_1002bd20 still takes w = camera +0x8c / depth.
@@ -188,7 +197,8 @@ public:
         std::span<const std::array<float, 2>> screen,
         const SceneMaterialContext& materials,
         bool enable_lighting = true,
-        bool native_affine_keyed_modes = true);
+        bool native_affine_keyed_modes = true,
+        bool force_affine_textures = false);
 
 private:
     int width_{0};

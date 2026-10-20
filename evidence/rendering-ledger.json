@@ -2731,5 +2731,13 @@
       "confidence": "observed",
       "authority": "shipped-artifact"
     }
-  ]
+  ],
+  "m6_completion": {
+    "status": "complete within reconstruction scope",
+    "date": "2026-10-20",
+    "ledger": "evidence/m6-completion-ledger.json",
+    "observations": "docs/m6-completion-observations.md",
+    "hardware_comparison": "unverified; unavailable hardware is an accepted validation limit",
+    "main_texture_modes_6_10": "prior main-view projection retained by user request"
+  }
 }

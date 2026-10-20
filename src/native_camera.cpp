@@ -1,7 +1,9 @@
 #include "mech2/native_camera.hpp"
 #include "mech2/native_hud.hpp"
 #include "mech2/native_metric.hpp"
+#include "mech2/physics_effects.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -28,6 +30,43 @@ std::optional<NativeCameraPose> subject_pose(const NativeCameraState& s, const N
     return in.pose(s.subject);
 }
 
+void script_segment(NativeCameraState& s, const NativeCameraPose& eye, std::int64_t now) {
+    auto& script = s.script;
+    const auto& key = script.keys[static_cast<std::size_t>(script.index)];
+    const std::array<float, 6> target{key.translation.x, key.translation.y, key.translation.z,
+        key.yaw, key.pitch, key.roll};
+    const std::array<float, 6> initial{s.camera.position.x - eye.position.x,
+        s.camera.position.y - eye.position.y, s.camera.position.z - eye.position.z,
+        s.camera.yaw - eye.yaw, s.camera.pitch - eye.pitch, s.camera.roll - eye.roll};
+    for (std::size_t i = 0; i < script.filters.size(); ++i) {
+        auto& filter = script.filters[i];
+        native_camera_filter_init(filter, target[i], script.index == 0 ? initial[i] : filter.value,
+            static_cast<double>(key.duration_ticks) / 181.0, now);
+    }
+}
+
+// FUN_1002c910. Advance at most one segment per frame before sampling the filters.
+void script_frame(NativeCameraState& s, const NativeCameraInput& in) {
+    auto& script = s.script;
+    if (script.index < 0 || script.index >= script.count) script.active = false;
+    if (!script.active) return;
+    script.elapsed += in.elapsed;
+    if (script.elapsed >= script.keys[static_cast<std::size_t>(script.index)].duration_ticks) {
+        script.elapsed = 0;
+        ++script.index;
+        if (script.index < script.count) script_segment(s, {}, in.now);
+    }
+    std::array<float, 6> offset{};
+    for (std::size_t i = 0; i < offset.size(); ++i)
+        offset[i] = native_camera_filter_step(script.filters[i], in.now);
+    s.camera.position.x += offset[0];
+    s.camera.position.y += offset[1];
+    s.camera.position.z += offset[2];
+    s.camera.yaw += offset[3];
+    s.camera.pitch += offset[4];
+    s.camera.roll += offset[5];
+}
+
 // FUN_1002d790 / FUN_1002d8a0: the cockpit eye plus the filtered glance offsets.
 void cockpit(NativeCameraState& s, const NativeCameraInput& in) {
     if (s.frame_mode != 0) {
@@ -35,6 +74,7 @@ void cockpit(NativeCameraState& s, const NativeCameraInput& in) {
         s.look_yaw_filter.start = in.now;
         s.look_pitch_filter.value = 0.0f;
         s.look_pitch_filter.start = in.now;
+        native_camera_script_clear(s);
         native_camera_apply_focal(s, false);
     }
     s.cockpit_view = true;
@@ -46,7 +86,6 @@ void cockpit(NativeCameraState& s, const NativeCameraInput& in) {
     else if (g[3]) s.look_pitch = 40.0f;  // 0x1017b7a8
     else if (!s.glance_idle) s.look_yaw = s.look_pitch = 0.0f;
     s.glance_idle = !(g[0] || g[1] || g[2] || g[3]);
-    // FUN_1002c910 (scripted camera keyframes, DAT_10182950) is never armed by the port.
     const auto pose = subject_pose(s, in);
     auto& c = s.camera;
     c.position = pose ? pose->position : math::Vec3{};
@@ -62,6 +101,7 @@ void cockpit(NativeCameraState& s, const NativeCameraInput& in) {
         c.yaw = c.yaw + yaw;
     }
     s.cockpit = true;
+    script_frame(s, in);
 }
 
 // FUN_1002d3d0: the external camera trailing the subject at DAT_10182954 and DAT_10182960.
@@ -198,6 +238,32 @@ void rising(NativeCameraState& s, const NativeCameraInput& in) {
 }
 
 } // namespace
+
+void native_camera_script_clear(NativeCameraState& s) noexcept { s.script = {}; }
+
+bool native_camera_script_start(NativeCameraState& s, std::span<const NativeCameraKeyframe> keys,
+    const NativeCameraPose& eye, std::int64_t now) noexcept {
+    native_camera_script_clear(s);
+    auto& script = s.script;
+    script.count = static_cast<std::int32_t>(std::min(keys.size(), script.keys.size()));
+    if (script.count == 0) return false;
+    std::copy_n(keys.begin(), script.count, script.keys.begin());
+    script.active = true;
+    script_segment(s, eye, now);
+    return true;
+}
+
+bool native_camera_impulse(NativeCameraState& s, const NativeCameraImpulse& impulse,
+    const NativeCameraPose& eye, std::int64_t now) noexcept {
+    if (!impulse.requested || s.script.active) return false;
+    std::array<NativeCameraKeyframe, 3> keys{};
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        keys[i].translation = impulse.keys[i].translation;
+        keys[i].pitch = impulse.keys[i].pitch;
+        keys[i].duration_ticks = impulse.keys[i].duration_ticks;
+    }
+    return native_camera_script_start(s, keys, eye, now);
+}
 
 void native_camera_filter_init(NativeCameraFilter& f, float target, float value, double seconds,
     std::int64_t now, float period) noexcept {

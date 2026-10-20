@@ -7,6 +7,7 @@
 #include "mech2/native_metric.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <cmath>
 #include <numbers>
@@ -103,7 +104,13 @@ inline float dot(const math::Vec3& a, const math::Vec3& b) noexcept {
 } // namespace
 
 Simulation::Simulation()
-    : input_(InputMap{}) {}
+    : input_(InputMap{}) {
+    for(const auto setting:{NativeMenuSetting::TexturedSky,NativeMenuSetting::TexturedGround,
+            NativeMenuSetting::FilterTextures,NativeMenuSetting::ObjectTextmaps,
+            NativeMenuSetting::TerrainTextmaps,NativeMenuSetting::DisplayDetail,
+            NativeMenuSetting::ObjectDensity,NativeMenuSetting::ExplosionChunks,NativeMenuSetting::Hud})
+        native_overlays_.engine[static_cast<std::size_t>(setting)]=1;
+}
 
 void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     loadout_ = std::move(loadout);
@@ -170,6 +177,11 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     native_hud_.camera = {};
     native_camera_reset(native_hud_.camera, simulation_ticks_, 0, true, false); // FUN_1002ccc0 (0x100094fd)
     native_overlays_ = {}; // SimMain registers overlays 4, 5, 1, 7, 8, 3 (0x10009533).
+    for(const auto setting:{NativeMenuSetting::TexturedSky,NativeMenuSetting::TexturedGround,
+            NativeMenuSetting::FilterTextures,NativeMenuSetting::ObjectTextmaps,
+            NativeMenuSetting::TerrainTextmaps,NativeMenuSetting::DisplayDetail,
+            NativeMenuSetting::ObjectDensity,NativeMenuSetting::ExplosionChunks,NativeMenuSetting::Hud})
+        native_overlays_.engine[static_cast<std::size_t>(setting)]=1;
     exit_requested_ = false;
     // FUN_1001e3c0 -> FUN_1001df90 after FUN_1003efc0 built the records.
     {
@@ -258,6 +270,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     player_scene_root_=-1;
     player_wreck_shown_=false;
     native_ai_bound_=false;
+    scene->mover_representations.clear();
     ai_.set_navpoints(scene->navpoints);
     const auto reference=[&](const char* category,std::int16_t id,const std::string& name) -> const Entry& {
         const Entry* selected=nullptr;
@@ -281,6 +294,8 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
                 state_.heading_deg=gps.spawn_yaw_deg;
                 player_scene_root_=gps.root_object_id;
+                bind_mover_representations(*scene,gps.root_object_id,project,
+                    reference("BWD",gps.bwd_id,gps.bwd_name));
                 spawn_pose_={state_.pos_x,state_.pos_y,state_.pos_z,state_.heading_deg};
                 placed_player=true;
             }
@@ -313,6 +328,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
             npc_model.scene.representation_count>1?load_scene(project,model,1):npc_model.scene);
         npc_models_.resize(index);
         npc_models_.push_back(std::move(npc_model));
+        bind_mover_representations(*scene,gps.root_object_id,project,model);
     }
     reset_npc_combat();
     bind_native_ai(*scene,player_gps);
@@ -630,7 +646,28 @@ NativeNetMechState Simulation::network_state() const {
 }
 
 void Simulation::register_projectile(CombatProjectile projectile) {
+    if(bound_scene_ && native_projectile_pool_) {
+        const auto* weapon=find_weapon_by_id(projectile.weapon_id);
+        for(std::size_t slot=0;weapon && slot<bound_scene_->projectile_slots.size();++slot) {
+            const auto& candidate=bound_scene_->projectile_slots[slot];
+            if(candidate.kind!=weapon->projectile_kind || candidate.object_id<0) continue;
+            const SceneObject* model=nullptr;
+            for(const auto* list:{&bound_scene_->objects,&bound_scene_->effect_templates})
+                for(const auto& object:*list) if(object.id==candidate.object_id) model=&object;
+            if(!model || model->meshes.empty() || model->meshes.front().vertices.empty()) continue;
+            const auto used=std::any_of(combat_projectiles_.begin(),combat_projectiles_.end(),
+                [slot](const auto& shot){return shot.active && shot.native_model_slot==slot;});
+            if(used) continue;
+            projectile.native_model_slot=slot;
+            projectile.model_object_id=candidate.object_id;
+            break;
+        }
+    }
     projectile.identity=next_projectile_identity_++;
+    if(bound_scene_) {
+        projectile.render_relink=bound_scene_->render_relink_clock+1;
+        bound_scene_->render_relink_clock+=bound_scene_->effect_templates.size()+1;
+    }
     last_projectile_identity_=projectile.identity;
     combat_projectiles_.push_back(std::move(projectile));
 }
@@ -672,15 +709,61 @@ NativeCameraInput Simulation::native_camera_input(const NativeCameraPose& eye, s
     return in;
 }
 
+void Simulation::update_native_camera(const NativeCameraPose& eye,std::int64_t elapsed) {
+    auto& view=native_hud_.camera;
+    if(hit_camera_impulse_.requested && view.frame_mode==0 && view.mode==0) {
+        (void)native_camera_impulse(view,hit_camera_impulse_,eye,simulation_ticks_);
+        hit_camera_impulse_={};
+    }
+    native_camera_frame(view,native_camera_input(eye,elapsed));
+}
+
 NativeMenuAction Simulation::apply_menu_action() {
+    native_effects_.allow_three_nearby=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::DisplayDetail)]!=0;
+    if(bound_scene_) {
+        bound_scene_->explosion_chunks=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::ExplosionChunks)]!=0;
+        bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
+            [](const auto& entry){return !entry.active;});
+    }
+    damage_context_.ammo_explosion_is_fatal=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::AutoEject)]!=0;
+    const bool enhanced=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)]!=0;
+    if(enhanced && !image_enhancement_) (void)messages_.push_message(0x1b,1,simulation_ticks_);
+    image_enhancement_=enhanced;
+    for(const auto& command:native_overlays_.commands) {
+        if(!native_ai_bound_) continue;
+        if(!command.formation) {
+            (void)native_ai_player_order(native_ai_,command.point,static_cast<std::int16_t>(command.value));
+        } else if(bound_scene_ && command.value>=0 && command.value<32 &&
+            static_cast<std::size_t>(command.value)<bound_scene_->formations.size()) {
+            auto& player=native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+            auto& team=native_ai_.teams[static_cast<std::size_t>(player.team)];
+            const auto& form=bound_scene_->formations[static_cast<std::size_t>(command.value)];
+            team.formation=command.value;
+            team.formation_x={};team.formation_z={};team.formation_angle={};
+            for(std::size_t k=0;k<form.slots.size() && k<8;++k) {
+                team.formation_x[k]=form.slots[k].offset_x;
+                team.formation_z[k]=form.slots[k].offset_z;
+                team.formation_angle[k]=form.slots[k].angle_deg;
+            }
+            // FUN_10030640 records at DAT_10183050 (prefix) and +0x0c.
+            static constexpr std::array<NativeMessageRecord,6> formations{{
+                {79,"echelon left"},{81,"echelon right"},{82,"line abreast"},
+                {83,"line astern"},{86,"vee form"},{87,"wedge"}}};
+            if(command.value<6) (void)messages_.push(NativeMessageRecord{11,"Formation change to"},
+                formations[static_cast<std::size_t>(command.value)],simulation_ticks_);
+        }
+    }
+    native_overlays_.commands.clear();
     const auto action = std::exchange(native_overlays_.action, NativeMenuAction::None);
     if (action == NativeMenuAction::AbortMission) {
-        // 0x10061930: EJECT (0x3b) with DAT_1017ee04 = 0 -> FUN_100178f0(player, 1): power state 5
-        // and sound 0xc5 unless already 4/5. FUN_10016690 (destruction bookkeeping) is not ported.
+        // FUN_10061930 clears DAT_1017ee04, then FUN_100178f0(player,1)
+        // enters phase 5 and still calls FUN_10016690 for destruction bookkeeping.
         if (thermal_power_.terminal_state != 4 && thermal_power_.terminal_state != 5) {
-            thermal_power_.terminal_state = 5;
-            thermal_power_.transition_tick = simulation_ticks_;
-            state_.power_phase = native_power_phase(thermal_power_);
+            sync_native_damage_input();
+            native_damage_.power_state=5;
+            auto context=damage_context_;context.player=true;context.cockpit_critical_is_fatal=false;
+            context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            apply_native_damage_result(native_destroy_mech(native_damage_,context));
             NativeSoundRequest request; request.sound=0xc5; queue_sound(request);
         }
     } else if (action == NativeMenuAction::FleeToWindows) {
@@ -689,10 +772,71 @@ NativeMenuAction Simulation::apply_menu_action() {
     return action;
 }
 
+void Simulation::refresh_native_menu() {
+    native_overlays_.command_context_bound=true;
+    native_overlays_.command_available.fill(false);
+    native_overlays_.lance_members=0;
+    native_overlays_.command_status.fill("None ");
+    native_overlays_.formation_status.clear();
+    if(!native_ai_bound_ || !bound_scene_) return;
+    const auto& player=native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    const auto& team=native_ai_.teams[static_cast<std::size_t>(player.team)];
+    native_overlays_.lance_members=static_cast<std::int32_t>(team.members.size());
+    if(team.formation>=0 && static_cast<std::size_t>(team.formation)<bound_scene_->formations.size())
+        native_overlays_.formation_status=bound_scene_->formations[static_cast<std::size_t>(team.formation)].name;
+    // FUN_10061be0 returns state+1; DAT_10194cd8 supplies these labels.
+    static constexpr std::array<std::string_view,14> states{"None ","Idle ","Avoiding ","Targeting ",
+        "Engaging ","Disengaging ","In Formation ","Reconning ","Defending ","En Route ",
+        "Disengaging ","Silent ","Shutdown ","Destroyed "};
+    for(std::size_t point=0;point<native_overlays_.command_status.size();++point) {
+        const auto id=native_ai_command_point(native_ai_,static_cast<int>(point));
+        native_overlays_.command_available[point]=id>=0 &&
+            native_ai_.movers[static_cast<std::size_t>(id)].state!=kAiInactiveState;
+        if(id>=0) native_overlays_.command_status[point]=states[std::min<std::size_t>(
+            native_ai_.movers[static_cast<std::size_t>(id)].state+1,states.size()-1)];
+    }
+}
+
+void Simulation::update_render_representations(math::Vec3 eye,float camera_scale,bool internal_camera) {
+    if(!bound_scene_)return;
+    for(auto& mover:bound_scene_->mover_representations) {
+        mover.destroyed=mover.root==player_scene_root_?player_health_.is_destroyed():false;
+        for(const auto& unit:ai_.units())if(unit.scene_root_id==mover.root)mover.destroyed=!unit.is_alive();
+    }
+    apply_mover_representations(*bound_scene_,eye,camera_scale,player_scene_root_,internal_camera);
+}
+
 void Simulation::dispatch_command(CommandId command) {
     switch (command) {
     case CommandId::MainMenu: native_overlay_open(native_overlays_, 4); return;   // 0x100367f4: FUN_10062ab0(4)
     case CommandId::UserMenu: native_overlay_toggle(native_overlays_, 5); return; // 0x10036803: FUN_10062ae0(5)
+    case CommandId::StarmateMenu:
+    case CommandId::StarmateOneMenu:
+    case CommandId::StarmateTwoMenu:
+        if(!native_hud_.network) {
+            native_overlay_toggle(native_overlays_,command==CommandId::StarmateMenu?1:
+                command==CommandId::StarmateOneMenu?7:8);return;
+        }
+        break;
+    case CommandId::Eject:
+        if(thermal_power_.terminal_state!=4 && thermal_power_.terminal_state!=5) {
+            sync_native_damage_input();
+            if(!damage_context_.cockpit_critical_is_fatal) {
+                native_damage_.power_state=5;
+                NativeSoundRequest request;request.sound=0xc5;queue_sound(request);
+            } else (void)messages_.push_message(0x20,-1,simulation_ticks_);
+            auto context=damage_context_;context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            apply_native_damage_result(native_destroy_mech(native_damage_,context));
+        }
+        return;
+    case CommandId::ToggleHud:
+    case CommandId::ToggleAutoeject:
+    case CommandId::EnhancedVision: {
+        const auto setting=command==CommandId::ToggleHud?NativeMenuSetting::Hud:
+            command==CommandId::ToggleAutoeject?NativeMenuSetting::AutoEject:NativeMenuSetting::ImageEnhancement;
+        auto& value=native_overlays_.engine[static_cast<std::size_t>(setting)];value=value==0;
+        (void)apply_menu_action();return;
+    }
     default: break;
     }
     {
@@ -903,11 +1047,13 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (delta_time <= 0.0f) return;
     designate_requested_ = designate_requested_ || controls.designate;
     mover_sound_requests_.clear();
+    native_effect_sounds_.clear();
 
     // Retain fractional ticks across frames instead of rounding each frame's
     // cooling independently. FUN_1003a240 establishes the 181 Hz time scale.
     tick_remainder_ += static_cast<double>(delta_time) * kMovementTicksPerSecond;
     const int elapsed_ticks = static_cast<int>(tick_remainder_);
+    last_elapsed_ticks_=elapsed_ticks;
     tick_remainder_ -= elapsed_ticks;
     simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
     if (sound_runtime_) sound_runtime_->set_clock(simulation_ticks_, elapsed_ticks);
@@ -1048,13 +1194,27 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             state_.ground_normal = sample.normal;
         }
     }
+    const float landing_velocity=state_.vertical_velocity/kMovementTicksPerSecond;
     const auto contact = native_ground_contact(state_.pos_y,
-        state_.vertical_velocity / kMovementTicksPerSecond, ground_y,
+        landing_velocity, ground_y,
         static_cast<float>(physics_.ground_clearance), falling_damage_enabled_);
     state_.pos_y = contact.position_y;
     state_.vertical_velocity = contact.velocity * kMovementTicksPerSecond;
     state_.grounded = contact.grounded;
     state_.airborne = contact.airborne;
+    if(contact.grounded && landing_velocity < std::bit_cast<float>(0xc0ac4ec0u)) {
+        // FUN_100196a0 -> FUN_1001c3d0. This tests pre-contact velocity,
+        // including zero-tick frames; contact has already placed the mover.
+        const math::Vec3 position{state_.pos_x,state_.pos_y,state_.pos_z};
+        const auto effect=native_landing_effects(landing_velocity,position,
+            sound_listener_.eye,static_cast<float>(physics_.ground_clearance),true,
+            hit_camera_impulse_.requested || native_hud_.camera.script.active);
+        if(effect.camera.requested) hit_camera_impulse_=effect.camera;
+        NativeSoundRequest sound;sound.kind=NativeSoundRequest::Kind::Positional;
+        sound.sound=effect.sound.id;sound.half=sound_listener_.cockpit?1:0;
+        sound.position={position.x,position.y-static_cast<float>(physics_.ground_clearance),position.z};
+        queue_sound(sound);
+    }
     if (contact.airborne) gait_.pause(); // 0x1001a1a2 clears object +0x80 bit 0.
     if (contact.damage_per_leg > 0.0f) {
         // Native locations 8 then 7 are the one-based MEK right and left legs.
@@ -1074,7 +1234,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (override_requested_) request_shutdown_override(thermal_power_);
     override_requested_ = false;
     state_.shutdown = thermal_power_.shutdown;
-    const bool controller_powered = native_power_is_active(thermal_power_);
+    const bool controller_powered = !native_damage_.controller_stopped && native_power_is_active(thermal_power_);
     const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
                                            elapsed_ticks, controls.rudder);
     if (jump.thrusting) { // 0x1001aa29: the controller clears object +0x80 bits 2 and 0.
@@ -1098,9 +1258,10 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // throttle and control +0x2f, plays a pending footstep (+0x90 is the ASND word)
     // and, for the player, FUN_1000bc50's transition sound. Outside power state 2
     // FUN_1000bac0 then replaces the request with neutral (0x1001ae9a).
-    gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
+    if (!native_damage_.controller_stopped)
+        gait_.request(native_requested_gait(throttle_, controls.throttle < 0));
     if (player_model_.mover_class == 4 && gait_.requested_gait() != -1) gait_.adopt_request(); // 0x1000bbd2
-    if (gait_.bound()) {
+    if (gait_.bound() && !native_damage_.controller_stopped) {
         const math::Vec3 position{state_.pos_x, state_.pos_y, state_.pos_z};
         auto play = [&](std::int32_t sound, bool footstep) {
             mover_sound_requests_.push_back({-1, sound, position, footstep});
@@ -1115,7 +1276,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             gait_.current_gait(), gait_.requested_gait());
         if (sound != -1) play(sound, false);
     }
-    if (!controller_powered) gait_.request({});
+    if (!controller_powered && !native_damage_.controller_stopped) gait_.request({});
     if (controller_powered) {
         throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
             controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
@@ -1166,6 +1327,17 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     advance_power_startup(thermal_power_,simulation_ticks_,jitter);
     state_.shutdown = thermal_power_.shutdown;
     state_.power_phase=native_power_phase(thermal_power_);
+    if (state_.power_phase==NativePowerPhase::Dying && !native_damage_.controller_stopped) {
+        // FUN_1001a530 case 4 applies to the player as well as NPCs. +0x8c
+        // is the same word used by startup and the destruction controller.
+        sync_native_damage_input();
+        last_elapsed_ticks_=elapsed_ticks;
+        for(const auto& effect:native_wreck_controller(native_damage_,simulation_ticks_,
+                state_.pos_x,state_.pos_y,state_.pos_z,random_))
+            spawn_native_hit_effects(effect.type,{effect.x,effect.y,effect.z},
+                {effect.x,effect.y,effect.z},native_damage_.last_attacker);
+        thermal_power_.transition_tick=native_damage_.transition_tick;
+    }
     // FUN_1001b1a0 power states 4/5: DAT_101808e8 (forced map exit) and the camera mode.
     native_hud_player_power(native_hud_, static_cast<std::int32_t>(state_.power_phase), simulation_ticks_);
     hud_text_.update(simulation_ticks_); // FUN_10002cf0 expiry.
@@ -1207,8 +1379,9 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     // 4. Projectile integration with missile guidance, ballistic drop, and collision
     if (native_ai_bound_) rebuild_native_mover_parts();
     last_elapsed_ticks_ = elapsed_ticks;
-    native_effect_sounds_.clear();
     advance_native_effects(native_effects_, elapsed_ticks,random_,&terrain_collider_);
+    if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
+        [](const auto& entry){return !entry.active;});
     apply_native_effect_areas();
     for (auto& proj : combat_projectiles_) {
         if (!proj.active) continue;
@@ -1677,6 +1850,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
             for (std::size_t c = off + 8; c < off + 24 && event.payload[c] != 0; ++c) name += static_cast<char>(event.payload[c]);
             for (const auto& formation : scene.formations) { // FUN_10018f70
                 if (upper(formation.name) != upper(name)) continue;
+                team.formation=static_cast<std::int32_t>(&formation-scene.formations.data());
                 for (std::size_t k = 0; k < formation.slots.size() && k < 8; ++k) {
                     team.formation_x[k] = formation.slots[k].offset_x;
                     team.formation_z[k] = formation.slots[k].offset_z;
@@ -2041,7 +2215,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         // FUN_1001c450 with the projectile's integrated velocity (native units per tick).
         const auto impulse = native_physics_camera_impulse({proj.velocity.x / kMovementTicksPerSecond,
             proj.velocity.y / kMovementTicksPerSecond, proj.velocity.z / kMovementTicksPerSecond},
-            hit_camera_impulse_.requested);
+            hit_camera_impulse_.requested || native_hud_.camera.script.active);
         if (impulse.requested) hit_camera_impulse_ = impulse;
         if (location >= 1 && location <= 8) {
             sync_native_damage_input();
@@ -2080,6 +2254,11 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
 void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, math::Vec3 back, std::int32_t shooter) {
     for (const auto& spawn : native_spawn_effect(native_effects_, flags, at, back, shooter,
                                                  last_elapsed_ticks_, random_)) {
+        if(bound_scene_) for(auto& effect:native_effects_.active)
+            if(effect.slot==spawn.slot && effect.render_relink==0) {
+                effect.render_relink=bound_scene_->render_relink_clock+1;
+                bound_scene_->render_relink_clock+=bound_scene_->effect_templates.size()+1;
+            }
         if (spawn.sound < 0) continue;
         // 0x10043b95: eye minus the hit point, with the effect's own FUN_100319f0 flag.
         NativeSoundRequest request;
@@ -2090,6 +2269,8 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
         native_effect_sounds_.push_back(request);
         queue_sound(request);
     }
+    if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
+        [](const auto& entry){return !entry.active;});
 }
 
 void Simulation::apply_native_effect_areas() {
@@ -2350,14 +2531,54 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             // 0x1001ae98 sets +0x48 = 1/64, a neutral request and clears +0x2f.
             NativeAiMover* mover = native_ai_bound_
                 ? &native_ai_.movers[static_cast<std::size_t>(unit_mover_[i])] : nullptr;
+            // FUN_100121b0 precedes the power-state-2 gate in FUN_1001a530.
+            // Its state machine still runs while shut down or starting.
+            if(mover) native_ai_think(native_ai_,*mover);
             unit.throttle_target = 0.0f;
             npc_gait_controller(i, mover && mover->controls.hold, false);
-            if (mover) mover->controls.hold = false;
-            if (unit.damage.power_state == 4) // Switch case 4: FUN_1001c1d0 and the stop timer.
+            unit.target_speed=unit.target_yaw_rate=unit.rudder_raw=0.0f;
+            unit.jump_held=unit.jet_left=unit.jet_right=unit.jet_forward=unit.jet_backward=false;
+            auto& combat=npc_combat_states_[i];
+            combat.trigger=false;
+            float incoming=0;
+            if(i<npc_victim_heat_.size()) std::swap(incoming,npc_victim_heat_[i]);
+            combat.heat=cool_heat(combat.heat,incoming,
+                heat_sink_cooling_per_tick(unit.loadout.heat_sinks,planet_.ambient_temperature,
+                    thermal_difficulty_,false),elapsed_ticks,false);
+            if (mover) {mover->controls={};mover->heat=combat.heat;}
+            if(unit.damage.power_state==0) {
+                unit.damage.transition_tick=simulation_ticks_ + 0x43e + random_.next(0x16a);
+                unit.damage.power_state=1;
+                if(mover) {
+                    mover->sensor_flags&=static_cast<std::uint16_t>(~0x2000u);
+                    const auto alliance=native_ai_alliance(native_ai_,static_cast<std::uint16_t>(mover->id|0x200));
+                    if(alliance!=1 || native_power_is_active(thermal_power_)) {
+                        NativeSoundRequest sound;sound.kind=NativeSoundRequest::Kind::Positional;
+                        sound.sound=alliance==1?0x104:0xf7;sound.position=unit.position;
+                        sound.half=alliance==1?static_cast<int>(sound_listener_.cockpit):static_cast<int>(!sound_listener_.cockpit);queue_sound(sound);
+                    }
+                }
+            } else if(unit.damage.power_state==1 &&
+                std::bit_cast<std::int32_t>(unit.damage.transition_tick)<std::bit_cast<std::int32_t>(simulation_ticks_)) {
+                unit.damage.power_state=2;
+                if(mover) mover->sensor_flags|=0x2000u;
+            } else if(unit.damage.power_state==3 && mover) mover->flag10=true;
+            else if(unit.damage.power_state==7 &&
+                std::bit_cast<std::int32_t>(unit.damage.transition_tick)<std::bit_cast<std::int32_t>(simulation_ticks_)) {
+                NativeDamageContext context;context.player=false;
+                context.victim_id=part_owner_npc(i);context.attacker_id=context.victim_id;
+                const auto result=native_destroy_mech(unit.damage,context);
+                damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+                unit.health.read_native_health(unit.damage);
+                if(result.destroyed) report_npc_destroyed(i);
+            }
+            if (unit.damage.power_state == 4) { // Switch case 4: FUN_1001c1d0 and the stop timer.
+                if(mover) mover->sensor_flags&=static_cast<std::uint16_t>(~0x2000u);
                 for (const auto& effect : native_wreck_controller(unit.damage, simulation_ticks_,
                          unit.position.x, unit.position.y, unit.position.z, random_))
                     spawn_native_hit_effects(effect.type, {effect.x, effect.y, effect.z},
                         {effect.x, effect.y, effect.z}, unit.damage.last_attacker);
+            }
             continue;
         }
         auto& state = npc_combat_states_[i];
@@ -2407,6 +2628,11 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             // FUN_100121b0: AIT rules or the state handler, then validate +0x14e.
             mover->heat = state.heat;
             native_ai_think(native_ai_, *mover);
+            if(mover->controls.arrived) {
+                unit.damage.power_state=7;
+                unit.damage.transition_tick=simulation_ticks_+362;
+                mover->controls.arrived=false;
+            }
             // FUN_1001a530 power state 2, after the think: clear +0x14 & 0x10 (set by AI
             // states 10/11 or power state 3) and report an enemy power-up (message 0x1a).
             if (mover->flag10) {
@@ -2415,8 +2641,15 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                     native_power_is_active(thermal_power_))
                     (void)messages_.push_message(0x1a, -1, simulation_ticks_);
             }
+            mover->sensor_flags|=0x2000u;
             state.trigger = mover->controls.trigger;
             apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);
+            if(unit.damage.power_state==7) {
+                unit.throttle_target=unit.target_speed=unit.target_yaw_rate=0;
+                unit.jump_held=unit.jet_left=unit.jet_right=unit.jet_forward=unit.jet_backward=false;
+                state.trigger=false;mover->controls={};
+                if(i<npc_models_.size())npc_models_[i].gait.request({});
+            }
             lock.target_lockable = (mover->current & 0x1000) == 0 &&
                 ((mover->current & 0xf00) == 0x200 || (mover->current & 0xf00) == 0x400);
             lock.target_bearing_deg = mover->bearing;

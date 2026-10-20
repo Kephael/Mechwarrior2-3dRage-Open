@@ -185,6 +185,8 @@ public:
     [[nodiscard]] const NativeHudText& hud_text() const noexcept { return hud_text_; }
     // In-game overlays (FUN_100631d0); overlay 4 is the MAIN_MENU in-game menu.
     NativeOverlayState& native_overlays() noexcept { return native_overlays_; }
+    void refresh_native_menu();
+    void update_render_representations(math::Vec3 eye,float camera_scale,bool internal_camera);
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
     // Service camera/menu sounds even while a single-player overlay pauses physics.
     void present_native_audio();
@@ -197,6 +199,7 @@ public:
     void set_native_debug(bool enabled) noexcept { native_debug_ = enabled; }
     // FUN_1002cde0 inputs for the player's subject pose (`eye`, FUN_1002d240) and this frame's clock.
     [[nodiscard]] NativeCameraInput native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const;
+    void update_native_camera(const NativeCameraPose& eye, std::int64_t elapsed);
     [[nodiscard]] std::optional<NativeCameraRecord> native_ordnance_camera() const;
     // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
     NativeRandomSequence& native_random() noexcept { return random_; }
@@ -388,6 +391,7 @@ private:
     NativeMascState masc_;
     NativeDamageState native_damage_;
     NativeDamageContext damage_context_;
+    bool image_enhancement_{};
     std::vector<NativeDamageEvent> damage_events_;
     float cooling_damage_delta_{};
     float speed_response_seconds_{0.2f};

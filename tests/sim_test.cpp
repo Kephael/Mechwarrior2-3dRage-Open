@@ -15,6 +15,37 @@
 
 namespace {
 
+void test_player_terminal_controller() {
+    mech2::Simulation sim;
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    sim.init_mech(loadout,{});
+    sim.apply_player_damage(mech2::ArmorZone::Head,1000000.0f,7);
+    assert(sim.power_state().terminal_state==4 && sim.damage_state().transition_tick==0);
+    const auto start=sim.simulation_ticks();
+    sim.step(1e-7f,{}); // A controller update even though no native tick elapsed.
+    assert(sim.simulation_ticks()==start && sim.damage_state().transition_tick==start+1810);
+    assert(sim.power_state().transition_tick==sim.damage_state().transition_tick);
+    while(sim.simulation_ticks()<start+1810) {
+        assert(!sim.damage_state().controller_stopped);
+        sim.step(1.0f/181.0f,{});
+        assert(sim.damage_state().transition_tick==start+1810);
+    }
+    assert(sim.damage_state().controller_stopped);
+    // The abort callback performs destruction bookkeeping before the rising view.
+    mech2::Simulation abort;
+    abort.init_mech(loadout,{});
+    abort.native_overlays().action=mech2::NativeMenuAction::AbortMission;
+    assert(abort.apply_menu_action()==mech2::NativeMenuAction::AbortMission);
+    assert(abort.damage_state().power_state==5 && (abort.damage_state().object_flags&6)==6);
+    assert(abort.player_health().is_destroyed());
+    abort.native_overlays().action=mech2::NativeMenuAction::AbortMission;
+    const auto count=abort.damage_events().size();
+    (void)abort.apply_menu_action();
+    assert(abort.damage_events().size()==count);
+}
+
 mech2::Face mkface(std::vector<std::uint16_t> idx) {
     mech2::Face f;
     f.indices = std::move(idx);
@@ -502,6 +533,7 @@ void test_simulation_archive(const std::string& prj_path) {
 } // namespace
 
 int main(int argc, char** argv) {
+    test_player_terminal_controller();
     test_simulation_synthetic();
 
     if (argc >= 2) {

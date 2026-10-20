@@ -1,4 +1,6 @@
 #include "mech2/scene.hpp"
+#include "mech2/native_hud.hpp"
+#include "mech2/native_metric.hpp"
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -262,7 +264,49 @@ Scene native_wreck_scene(const Scene& intact,const Scene& variant1) {
     return result;
 }
 
+std::vector<NativeMeshRange> native_mesh_levels(const SceneObject& object) {
+    std::vector<NativeMeshRange> levels;
+    bool lod=false;
+    for(std::size_t i=0;i<object.meshes.size();++i) {
+        const auto& mesh=object.meshes[i];
+        lod=lod||(mesh.flags&0x1000u)!=0;
+        float threshold=0.0f;
+        if(lod) {
+            const auto underscore=mesh.name.find('_');
+            if(underscore!=std::string::npos) {
+                const auto suffix=std::string_view(mesh.name).substr(underscore+1);
+                std::from_chars(suffix.data(),suffix.data()+suffix.size(),threshold);
+            }
+        }
+        if(levels.empty()||lod)levels.push_back({i,i+1,threshold});
+        else levels.back().end=i+1;
+    }
+    // FUN_10029120 inserts equal thresholds after existing entries.
+    std::stable_sort(levels.begin(),levels.end(),[](const auto& a,const auto& b){return a.threshold<b.threshold;});
+    return levels;
+}
+NativeMeshRange native_mesh_level(const SceneObject& object,float depth,float camera_scale) {
+    const auto levels=native_mesh_levels(object);
+    if(levels.empty())return {};
+    if(levels.front().threshold==0.0f)return levels.front();
+    for(const auto& level:levels)if(level.threshold*camera_scale>depth)return level;
+    return levels.back();
+}
+std::vector<const SceneObject*> native_scene_draw_list(const Scene& scene) {
+    std::vector<const SceneObject*> result;
+    result.reserve(scene.objects.size());
+    for(auto it=scene.objects.rbegin();it!=scene.objects.rend();++it)result.push_back(&*it);
+    std::stable_sort(result.begin(),result.end(),[](const auto* a,const auto* b){return a->render_relink>b->render_relink;});
+    return result;
+}
+void native_scene_relink(Scene& scene,SceneObject& object) noexcept {
+    object.render_relink=++scene.render_relink_clock;
+}
+
 void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck) {
+    // Destruction/respawn changes the nodes outside FUN_10026490. Invalidate its
+    // cached selection even when the next camera requests the previous index.
+    for(auto& mover:world.mover_representations)if(mover.root==root_id)mover.current=-1;
     std::unordered_map<std::int32_t,std::size_t> index;
     for(std::size_t i=0;i<world.objects.size();++i)index.emplace(world.objects[i].id,i);
     for(auto& object:world.objects) {
@@ -276,10 +320,74 @@ void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck) {
         const auto part=std::find_if(wreck.objects.begin(),wreck.objects.end(),
             [&](const SceneObject& o) {return o.raw_id==object.raw_id;});
         if(part==wreck.objects.end())continue;
+        const auto location=std::find_if(wreck.object_locations.begin(),wreck.object_locations.end(),
+            [&](const auto& pair){return pair.first==part->id;});
+        const bool unlocated=!wreck.object_locations.empty() &&
+            (location==wreck.object_locations.end() || location->second==0);
+        // FUN_100260a0 hides unlocated wreck parts without calling FUN_10026160.
+        if((object.flags&0xf0u)==0x50u && !unlocated)continue;
         object.mesh_id=part->mesh_id;
         object.mesh_name=part->mesh_name;
         object.meshes=part->meshes;
         object.flags=(object.flags&~0xf0u)|(part->flags&0xf0u);
+        if(!object.meshes.empty())native_scene_relink(world,object);
+    }
+}
+
+void bind_mover_representations(Scene& world,std::int32_t root,const Project& project,const Entry& entry) {
+    SceneMoverRepresentations representations;representations.root=root;
+    const auto base=load_scene(project,entry);
+    for(const auto& part:base.objects) {
+        const auto location=std::find_if(base.object_locations.begin(),base.object_locations.end(),
+            [&](const auto& pair){return pair.first==part.id;});
+        if(location==base.object_locations.end() || location->second==0)
+            representations.unlocated_parts.push_back(part.raw_id);
+    }
+    for(std::size_t r=0;r<5;++r) {
+        representations.parts[r]=base.objects;
+        if(r==0 || r>=base.representation_count) continue;
+        const auto variant=load_scene(project,entry,r);
+        for(auto& part:representations.parts[r]) {
+            const auto replacement=std::find_if(variant.objects.begin(),variant.objects.end(),
+                [&](const auto& object){return object.raw_id==part.raw_id;});
+            if(replacement!=variant.objects.end()) {
+                part.mesh_id=replacement->mesh_id;part.mesh_name=replacement->mesh_name;
+                part.meshes=replacement->meshes;part.flags=replacement->flags;
+            }
+        }
+    }
+    world.mover_representations.push_back(std::move(representations));
+}
+
+void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
+    std::int32_t player_root,bool internal_camera) {
+    for(auto& mover:world.mover_representations) {
+        const auto root=std::find_if(world.objects.begin(),world.objects.end(),
+            [&](const auto& object){return object.id==mover.root;});
+        if(root==world.objects.end()) continue;
+        const auto delta=math::Vec3{root->world.translation.x-eye.x,root->world.translation.y-eye.y,
+            root->world.translation.z-eye.z};
+        // FUN_1001dc40's quantized bearing and table sine, then __ftol.
+        const float yaw=native_heading_degrees(delta.x,delta.z);
+        const bool use_x=std::abs(delta.x)>std::abs(delta.z);
+        const float divisor=native_table_sin(yaw+(use_x?0.0f:90.0f));
+        const float horizontal=std::abs(divisor)<1e-7f?0.0f:(use_x?delta.x:delta.z)/divisor;
+        const float cosine=native_table_sin(native_heading_degrees(delta.y,horizontal)+90.0f);
+        const auto depth=static_cast<std::int32_t>(std::abs(cosine)<1e-7f?0.0f:horizontal/cosine);
+        std::size_t representation=depth<static_cast<std::int32_t>(3600.0f*camera_scale)?0:
+            depth<static_cast<std::int32_t>(8500.0f*camera_scale)?1:
+            depth<static_cast<std::int32_t>(22500.0f*camera_scale)?2:3;
+        if(mover.destroyed) representation=mover.root==player_root?0:1;
+        if(mover.root==player_root && internal_camera) representation=4;
+        if(mover.current==static_cast<std::int32_t>(representation))continue;
+        Scene variant;variant.objects=mover.parts[representation];
+        for(auto& part:variant.objects) {
+            const bool unlocated=std::find(mover.unlocated_parts.begin(),mover.unlocated_parts.end(),part.raw_id)!=mover.unlocated_parts.end();
+            if(mover.destroyed)variant.object_locations.emplace_back(part.id,unlocated?0:1);
+            if((part.flags&0xf0u)==0x70u || (mover.destroyed && unlocated))part.meshes.clear();
+        }
+        apply_wreck_subtree(world,mover.root,variant);
+        mover.current=static_cast<std::int32_t>(representation);
     }
 }
 
@@ -1445,12 +1553,20 @@ bool BuildingCollider::damage_ground_target(std::int32_t object_id, float damage
     hit_obs->destroyed = true;
     // FUN_100441c0 / FUN_100252e0 destruction swap: hide intact object, unhide rubble.
     if (scene) {
+        bool load_rubble=true;
         for (auto& gt : scene->ground_targets)
-            if (gt.intact_object_id == hit_obs->object_id) gt.destroyed = true;
+            if (gt.intact_object_id == hit_obs->object_id) {
+                gt.destroyed = true;
+                load_rubble=native_gt_descriptor_enabled(gt.flags,scene->explosion_chunks,scene->physical_slot_available);
+            }
         for (auto& obj : scene->objects) {
             if (obj.id == hit_obs->object_id) obj.hidden = true;
-            else if (hit_obs->destroyed_object_id != -1 && obj.id == hit_obs->destroyed_object_id)
+            else if (hit_obs->destroyed_object_id != -1 && obj.id == hit_obs->destroyed_object_id) {
+                if(!load_rubble)continue;
+                const bool was_hidden=obj.hidden;
                 obj.hidden = false;
+                if(was_hidden&&(obj.flags&0xf0u)!=0x70u)native_scene_relink(*scene,obj);
+            }
         }
     }
     return true;

@@ -44,6 +44,7 @@ struct NativeAiObject {              // DAT_10113f40, stride 0x40 (GT records).
 
 struct NativeAiTeam {                // DAT_10113ab0, stride 0x38.
     std::int32_t leader{-1};
+    std::int32_t formation{-1};       // +0x14, FTBL index.
     std::int32_t alliance{};         // +0x10, from STAR record +4.
     std::vector<std::int32_t> members;
     std::array<float, 8> formation_x{};     // DAT_101125c0 (FTBL, leader-relative).
@@ -191,6 +192,10 @@ void native_ai_transition(NativeAiWorld& world, NativeAiMover& mover, std::int16
 void native_ai_activate_team(NativeAiWorld& world, std::int32_t team);
 // FUN_10012520 at mission start: FUN_10019370 slot renumbering, then activation.
 void native_ai_start_mission(NativeAiWorld& world);
+// FUN_100146b0 / FUN_10014820 / FUN_10014720: point is a formation slot,
+// zero selects the player-led lance. Radio is issued after an accepted command.
+[[nodiscard]] std::int32_t native_ai_command_point(const NativeAiWorld& world, std::int32_t point);
+bool native_ai_player_order(NativeAiWorld& world, std::int32_t point, std::int16_t order);
 // FUN_10019280: formation position and angle for a mover.
 bool native_ai_formation_point(const NativeAiWorld& world, std::int32_t mover, math::Vec3& position, float& angle);
 // One FUN_100121b0 think.

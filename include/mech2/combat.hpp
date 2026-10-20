@@ -100,6 +100,10 @@ void advance_native_lock(NativeLockState& state, const NativeLockInput& input) n
 // ============================================================================
 
 struct CombatProjectile {
+    std::uint64_t render_relink{};
+    std::size_t native_model_slot{static_cast<std::size_t>(-1)};
+    std::int32_t model_object_id{-1};
+    math::Vec3 model_angles{}; // FUN_10042310: pitch, heading, zero roll.
     std::uint64_t identity{}; // Host handle survives removal of other pooled projectiles.
     std::size_t weapon_id{0};
     std::int32_t shooter_id{-1}; // -1 = player, >= 0 = NPC unit ID
@@ -146,6 +150,7 @@ struct NativeEffect {
     std::int32_t shooter{-1};
     std::size_t slot{};
     math::Transform pose{};
+    std::uint64_t render_relink{};
     std::int32_t model_object_id{-1};
     std::int32_t light_id{-1};
     float model_radius{};

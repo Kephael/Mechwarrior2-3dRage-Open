@@ -5,12 +5,12 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** Milestone 5's reconstruction is complete (see below); the original-game
-combat comparison remains outstanding. The original mission now runs through a
-replacement ATI shim; no hardware or combat parity claim is made. Milestone 6's native cockpit pass (instruments, radar, sky, palette fade, joint
-clocks) is in; its open items are listed below. Validation and remaining acceptance work are
-recorded in [the current handoff](milestone-handoff.md); prototype adapters are not
-original-game parity.
+**Status:** Milestones 5 and 6 are complete within their reconstruction scope.
+M6 includes the native world queue, LOD/model selection, cockpit/MFD integration,
+projectile/effect geometry, cameras, overlays and live menu callbacks. Validation is
+recorded in [the current handoff](milestone-handoff.md). Original ATI hardware is
+unavailable; hardware pixel equivalence and synchronized original combat comparison
+remain unverified and are not milestone completion gates.
 
 **Ground rules (apply to every milestone)**
 - Strict C++20, `-Wall -Wextra -Wpedantic`, zero warnings, sanitizer-clean.
@@ -32,12 +32,12 @@ original-game parity.
 | 2 | Terrain and buildings | Quadtree terrain height clamp and raycast (`type == 5`), `GT` destructible structures with rubble swap, building push-out, `PTBL`/`FTBL` decoding |
 | 3 | Scene tasks and path following | Driven `TSK` types 0-5 in live scene, `PTBL` path follower (`oneshot`/`loop`/`repeat`, `rotate`/`norotate`), live scene object world transform propagation |
 | 4 | Fidelity pass on mech physics | MEK-derived speed, 181 Hz timing, grounded/slope motion, jump jets/fuel/heat, terrain/stair dispatch, polygon collision kinds (0, 1, 2, 3, 5, 6, 7), non-AABB footprints, 3DI gait master tracks, 8-zone critical damage runtime, equipment degradation, ammo explosions, NPC mover peer collision snapshots, collision damage scaling, camera impulses, landing effects (51/51 tests pass). |
+| 5 | Combat fidelity | Complete native combat, AIT/maneuvers, mission orders, targeting, weapons and damage reconstruction; original combat comparison unverified. |
+| 6 | Cockpit and rendering integration | Complete native world queue, model/mesh LOD, cockpit/MFDs, effects, camera/menu integration and sound delivery; ATI hardware pixel equivalence unverified. |
 
-## Remaining
+## Completed milestone details
 
-Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
-
-### 5. Combat fidelity — reconstruction complete; original-runtime comparison blocked
+### 5. Combat fidelity — complete
 Every combat routine identified for this milestone is reconstructed from the original DLL
 and recorded in [combat observations](docs/combat-fidelity-observations.md), [AI and
 mission observations](docs/ai-mission-observations.md) and
@@ -66,7 +66,7 @@ Carried forward, not M5 reconstruction gaps:
   A 920-case controlled replay of selected original routines exists, but it is not a
   combat capture.
 
-### 6. Cockpit and rendering integration — native cockpit pass done; listed gaps and original comparison remain
+### 6. Cockpit and rendering integration — complete
 - [x] First-person world view from the selected chassis `EYEO`, actual GPS spawn,
   original world/NPC geometry, original-unit positions and recursive mission materials.
 - [x] Native Euler sign/order, viewport focal/aspect/near plane, face culling,
@@ -87,8 +87,7 @@ Carried forward, not M5 reconstruction gaps:
   the layout state machine, map camera, `0x10003d40`/`0x10003d90`/`0x10003f70` hooks with
   the `FUN_100040d0` height ramp, and range/bearing labels. Power-state panel transitions
   (`FUN_10001700`/`FUN_100017e0`/`FUN_10001620`) for the radar and instruments 2/13.
-  Mech node codes are assigned per GPS subtree (runtime site untraced), and the sounds
-  are recorded but not played.
+  Mech node codes follow `FUN_10026160`; radar sounds use the native sound runtime.
 - [x] Instrument damage levels (`FUN_1001e940`/`FUN_1001e5a0`) with flicker and static
   (`FUN_10011c80`, `FUN_100215d0`, `FUN_10002240`, MW2PIT `ANM2`). The shipped radar
   layouts disable the radar's static (animation index -1).
@@ -117,15 +116,16 @@ Carried forward, not M5 reconstruction gaps:
   Textures under the orthographic camera follow `FUN_1002bd20`: w = +0x8c / depth for
   classes 5/9/0xb, and affine 6/0xa on radar/map calls. The main view keeps its previous
   texture behavior by request; its keyed-mode fidelity correction is deferred. The range ring is the pixel-exact
-  `FUN_1006003a` midpoint ellipse. Remaining approximations: list order (reversed
-  scene order, no run-time relinks), LOD selection (`FUN_10029b30`, camera `+0xa0`
-  untraced) and the main view's z-buffer. The main view uses the same queue natively;
-  see the audit.
+  `FUN_1006003a` midpoint ellipse. The main view now shares the native queue and
+  painter ordering, including whole-node entries, unstable ties and allocation limits.
+  Runtime GT, mover and effect activations retain list order. WTBO LOD follows
+  `FUN_10029b30` and camera `+0xa0` (`FUN_1002e820`); mover REPR 0..4 follows
+  `FUN_10026490` with native distance thresholds and destruction/cockpit overrides.
 - [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
   PALG slots 12/16/17, polygon light color). The band is gated off by
   `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is
   reproduced. Night vision is wired as INFRARED → day clock → palette fade and
-  textured-polygon tint. The sound/queue side effects remain open.
+  textured-polygon tint. The sound/queue side effects use the native runtime.
 - [x] Mission objectives (instrument 15, `LAB_10017f40`, DISPLAY_OBJECTIVES) and target
   MFD strings (GPS/NAVP/GT names and designation contents, `FUN_10021110`).
 - [x] Instrument 16 network text (`FUN_100181d0`), kills (`FUN_100186f0`), config `+10`
@@ -160,21 +160,31 @@ Carried forward, not M5 reconstruction gaps:
   - ASND -1 words resolve through SNDTABLE (`FUN_10025c20`).
   - Destroyed movers' world and collision parts swap to the variant-1 wreck
     (`FUN_100260a0`/`FUN_10026160`) on their variant-0 objects.
-  The player's case 4 and AI thinking outside power state 2 remain open.
+  Player case 4 shares the native explosion/smoke/deadline controller, including
+  zero-tick frames. NPC AI also runs outside power state 2 before controls are
+  neutralized; startup and arrival/self-destruction deadlines are connected.
   Sound playback is now integrated through the native runtime (M7).
-- [x] Recovered camera modes, overlay-4 in-game menu and native sound runtime are
-  merged with network/NPC work. See [runtime integration](docs/runtime-integration-observations.md)
-  for scope, adapters and remaining graphics/menu/input limitations.
+- [x] Scripted camera keyframes and hit/landing impulses; all six registered overlays
+  and 29 pages, lance formation/order callbacks, live systems and graphics settings,
+  native abort/eject bookkeeping and native sound runtime. See
+  [runtime integration](docs/runtime-integration-observations.md) and the
+  [completion evidence](docs/m6-completion-observations.md).
 - [x] Execute the original AMY mission through the replacement ATI3DCIF provider
   and retain frames plus target/shim identities; see [capture status](docs/original-capture.md).
-- [ ] Capture a matching mission-start frame from the original ATI game and compare
-  its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
+- Hardware comparison: the requested ATI hardware is unavailable. Acceptance uses
+  binary evidence, controlled component tests and the actual mission assets with
+  headless rendering. This replaces the hardware-only exit criterion; hardware
+  pixel equivalence and synchronized combat comparison are explicitly unverified.
 - Validation: current clean normal and ASan/UBSan suites pass 71/71 with zero
   warnings and leak checking enabled. The historical 875-case replay covers
   matrix/projection and selected physics; it is not full-game parity.
 - Evidence: [rendering audit](docs/cockpit-rendering-observations.md),
   [query ledger](evidence/rendering-ledger.json). The original mission runs with the
   replacement ATI shim; synchronized comparison and faithful rendering remain open.
+
+## Remaining
+
+Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
 ### 7. Input and audio runtime
 - Wire `GAMEKEY.MAP` chords and `INPUT.MAP` analog axes into the play loop (keyboard, mouse, gamepad).

@@ -1550,6 +1550,52 @@ void native_ai_target_picked(NativeAiWorld& world, std::uint16_t picked) {
     world.reticle_target = true;
 }
 
+std::int32_t native_ai_command_point(const NativeAiWorld& world,std::int32_t point) {
+    const auto* player=mover_at(world,world.player);
+    if(player) for(const auto& mover:world.movers)
+        if(mover.team==player->team && mover.formation_slot==point) return mover.id;
+    return -1;
+}
+
+bool native_ai_player_order(NativeAiWorld& world,std::int32_t point,std::int16_t order) {
+    auto* player=mover_at(world,world.player);
+    const auto recipient=native_ai_command_point(world,point);
+    if(!player || recipient<0) return false;
+    std::uint16_t target=kAiNoTarget;
+    int radio=-1;
+    switch(order) {
+    case 2: target=player->current?static_cast<std::uint16_t>(player->current):kAiNoTarget;
+        if(target&0x100) target=0xffff;
+        radio=1;break;
+    case 3: target=0;break;
+    case 5: target=0x2201;radio=2;break;
+    case 7: target=player->current?static_cast<std::uint16_t>(player->current):kAiNoTarget;radio=3;break;
+    case 8: target=0x2100;radio=4;break;
+    case 11: target=0;radio=9;break;
+    default: break;
+    }
+    if(target&0x1000) return false;
+    const auto set=recipient==world.player?static_cast<std::uint16_t>(0x4200):
+        static_cast<std::uint16_t>(point|0x200);
+    std::uint16_t previous=0xffff;
+    for(;;) {
+        previous=iterate(world,*player,set,previous);
+        if(previous==0xffff) break;
+        if((previous&0x200)==0 || previous==target) continue;
+        auto* mover=mover_at(world,previous&0xff);
+        if(!mover || mover->id==world.player || mover->state==kAiInactiveState || !state_listed(world,*mover,order)) continue;
+        if(order==3) {mover->flags152&=0xfffc;mover->hostile_to_player=mover->hostile_to_player==0;}
+        else {
+            mover->flags152=0;
+            native_ai_transition(world,*mover,order,target,order!=7);
+            if(order==2) mover->flags152|=0x11;
+            else {if(order==5) mover->hostile_to_player=0;mover->flags152|=0x12;}
+        }
+    }
+    if(radio!=-1 && world.radio) world.radio(radio,point);
+    return true;
+}
+
 std::int32_t native_ai_alliance(const NativeAiWorld& world, std::uint16_t target) noexcept {
     const int index = target & 0xff;
     if ((target & 0xf00) == 0x200) return alliance_of(world, index);

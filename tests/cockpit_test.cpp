@@ -67,6 +67,13 @@ void render_tests(){
     mech2::CockpitRenderOptions options;options.enable_lighting=false;
     mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
     check(std::isfinite(fb.zbuffer()[100*320+160]),"world triangle reaches framebuffer depth");
+    fb.clear(255,255,255);material.image_enhancement=true;
+    material.palette.colors[8]={0,255,0};material.palette_floats=mech2::build_palette_float_table(material.palette);
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(fb.get_pixel(160,100).r==0 && fb.get_pixel(160,100).g==0,"image enhancement fills the face black");
+    bool edge=false;for(int y=0;y<200;++y)for(int x=0;x<320;++x){const auto c=fb.get_pixel(x,y);edge=edge||(c.r==0&&c.g==252&&c.b==0);}
+    check(edge,"image enhancement draws original category-colored edges");
+    material.image_enhancement=false;
     mech2::render_sky_and_horizon(fb,camera,planet,material);
     check(!std::isfinite(fb.zbuffer()[100*320+160]),"next frame resets previous geometry depth");
     scene.objects[0].meshes[0].faces[0].normal_z=1;
@@ -104,6 +111,104 @@ void node_word_tests(){
           mech2::native_node_word(4)==0x8004,"shipped selectors 0/1/2/4 keep their key bits");
     check(mech2::native_node_word(0x0130)==0x8100&&mech2::native_node_word(-1)==static_cast<std::uint16_t>(0x810f),
           "only bits 0x10f reach the node word");
+}
+void native_render_runtime_tests(){
+    check(mech2::native_gt_descriptor_enabled(0,false,false),"ordinary GT descriptors ignore explosion chunks");
+    check(mech2::native_gt_descriptor_enabled(0x8000,true,true),"chunk GT descriptor needs setting and free physical slot");
+    check(!mech2::native_gt_descriptor_enabled(0x8000,false,true)&&
+        !mech2::native_gt_descriptor_enabled(0x8000,true,false),"disabled chunks or full registry skip chunk descriptors");
+    { // FUN_10026490, independently of concatenated WTBO levels.
+        mech2::Scene world;mech2::SceneObject root;root.id=10;root.raw_id=1;root.parent_id=-1;
+        root.meshes.push_back({});world.objects.push_back(root);
+        mech2::SceneMoverRepresentations mover;mover.root=10;
+        for(std::size_t r=0;r<5;++r){auto part=root;part.mesh_id=static_cast<std::uint16_t>(20+r);mover.parts[r].push_back(part);}
+        world.mover_representations.push_back(mover);
+        const auto select=[&](float distance,float scale,bool internal,bool destroyed,int player) {
+            world.mover_representations[0].destroyed=destroyed;
+            mech2::apply_mover_representations(world,{0,0,-distance},scale,player,internal);
+            return world.mover_representations[0].current;
+        };
+        check(select(3599,1,false,false,-1)==0,"mover near representation below 3600");
+        check(select(3600,1,false,false,-1)==1 && world.objects[0].mesh_id==21,"mover threshold selects representation 1");
+        check(select(8500,1,false,false,-1)==2 && select(22500,1,false,false,-1)==3,"remaining strict representation thresholds");
+        check(select(7000,2,false,false,-1)==0,"camera detail scales mover representation thresholds");
+        check(select(25000,1,true,false,10)==4,"player cockpit selects representation 4");
+        check(select(25000,1,false,true,-1)==1,"destroyed NPC selects representation 1");
+        check(select(25000,1,false,true,10)==0,"destroyed external player selects representation 0");
+        const auto clock=world.render_relink_clock;
+        (void)select(25000,1,false,true,10);
+        check(world.render_relink_clock==clock,"unchanged representation preserves render-list order");
+        mech2::Scene replacement;replacement.objects=mover.parts[1];
+        mech2::apply_wreck_subtree(world,10,replacement);
+        check(world.mover_representations[0].current==-1,"destruction or respawn invalidates the camera selection cache");
+        (void)select(25000,1,false,true,10);
+        check(world.objects[0].mesh_id==20,"external player death reapplies variant 0 after a variant-1 wreck swap");
+        // FUN_100260a0 hides location-zero parts before the type-0x50 skip.
+        world.mover_representations[0].current=-1;
+        world.mover_representations[0].unlocated_parts={1};
+        world.objects[0].flags=0x50;
+        (void)select(25000,1,false,true,10);
+        check(world.objects[0].meshes.empty(),"unlocated wreck parts hide even when the previous node subtype was 0x50");
+    }
+    check(mech2::native_texture_face_attr(0x100,0x5a15,0x300)==0xf015,"object texture off selects average binding color");
+    check(mech2::native_texture_face_attr(0x50,0x6f15,0x100)==0xf015,"object texture mask also covers debris subtype50");
+    check(mech2::native_texture_face_attr(0x800,0x9a15,0x300)==0x9a15,"object texture off leaves terrain textured");
+    check(mech2::native_texture_face_attr(0x800,0x9a15,0x800)==0xf015,"terrain texture off uses same binding average");
+    check(mech2::native_texture_face_attr(0x400,0x3120,0x400)==0xf012,"sprite fallback extracts packed binding");
+
+    mech2::SceneObject object;
+    mech2::Mesh near;near.flags=0x1000;near.name="LOD_100";
+    mech2::Mesh far=near;far.name="LOD_500";
+    object.meshes={far,near};
+    check(mech2::native_mesh_level(object,99,1).begin==1,"LOD levels sorted by numeric suffix");
+    check(mech2::native_mesh_level(object,100,1).begin==0,"LOD equality advances to next level");
+    check(mech2::native_mesh_level(object,10000,1).begin==0,"past final LOD retains final level");
+    check(mech2::native_mesh_level(object,75,.5f).begin==0,"display detail scales LOD thresholds");
+    near.name="LOD_0";object.meshes={near,far};
+    check(mech2::native_mesh_level(object,10000,1).begin==0,"zero head threshold bypasses LOD traversal");
+    near.flags=0;far.flags=0;object.meshes={near,far};
+    check(mech2::native_mesh_level(object,100,1).end==2,"ordinary concatenated WTBOs merge into head geometry");
+    mech2::Scene scene;
+    object.id=1;scene.objects.push_back(object);object.id=2;scene.objects.push_back(object);
+    check(mech2::native_scene_draw_list(scene).front()->id==2,"native creation list is newest first");
+    mech2::native_scene_relink(scene,scene.objects.front());
+    check(mech2::native_scene_draw_list(scene).front()->id==1,"runtime activation moves node to list head");
+
+    mech2::SceneMaterialContext material;
+    material.palette.colors[5]={255,0,0};material.palette.colors[6]={0,255,0};
+    material.palette_floats=mech2::build_palette_float_table(material.palette);
+    mech2::Mesh tri;tri.vertices={{-30,-30,100},{30,-30,100},{0,30,100}};
+    mech2::Face face;face.attr=5;face.normal_z=-1;face.indices={0,1,2};tri.faces={face};
+    mech2::SceneObject first;first.id=1;first.parent_id=-1;first.meshes={tri};
+    auto second=first;second.id=2;second.world.translation.z=100;second.meshes[0].faces[0].attr=6;
+    // The +2^28 key deliberately submits the physically near polygon first.
+    first.node_word=0x8001;scene.objects={first,second};
+    mech2::SoftwareFramebuffer fb(320,200);mech2::CockpitCamera camera;
+    mech2::CockpitRenderOptions options;options.enable_lighting=false;
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},{},options);
+    check(fb.get_pixel(160,100).g>240&&fb.get_pixel(160,100).r==0,"main view obeys biased painter queue instead of depth occlusion");
+    check(fb.depth_test_enabled(),"native scene renderer restores caller depth state");
+    // True distance cull removes diagonal objects whose Z alone is inside far.
+    camera.set_clip_planes(1,200);second.world.translation={160,0,70};
+    second.meshes[0].vertices={{-5,-5,100},{5,-5,100},{0,5,100}};scene.objects={second};
+    fb.clear(0,0,0);mech2::render_world_scene_geometry(fb,camera,scene,material,{},{},options);
+    check(fb.get_pixel(310,100).g==0,"sphere culler uses camera-distance far bound");
+
+    mech2::Scene source;first.id=20;first.world.translation={1000,0,0};
+    second=first;second.id=21;second.parent_id=20;second.world.translation={1005,0,0};
+    source.effect_templates={first,second};
+    mech2::CombatProjectile projectile;projectile.model_object_id=20;projectile.position={10,20,300};
+    mech2::NativeEffectPool pool;mech2::NativeEffect effect;effect.model_object_id=20;
+    effect.pose.translation={40,50,600};pool.active.push_back(effect);
+    const auto combat=mech2::native_combat_scene(source,std::span(&projectile,1),pool);
+    check(combat.objects.size()==4,"BTHG and XPLO instantiate original root and child geometry");
+    check(close(combat.objects[0].world.translation.x,10)&&close(combat.objects[1].world.translation.x,15)&&
+        close(combat.objects[2].world.translation.x,40)&&close(combat.objects[3].world.translation.x,45),
+        "pool poses replace template root while preserving child offsets");
+    check(combat.objects[0].id!=combat.objects[2].id&&combat.objects[1].parent_id==combat.objects[0].id&&
+        combat.objects[3].parent_id==combat.objects[2].id,"instances have isolated child parent IDs");
+    projectile.active=false;pool.active.clear();
+    check(mech2::native_combat_scene(source,std::span(&projectile,1),pool).objects.empty(),"expired pool models disappear");
 }
 void asset_tests(const char* path){
     const auto project=mech2::Project::load(path);
@@ -148,4 +253,4 @@ void asset_tests(const char* path){
     check(nonzero>100,"decoded artwork and native font produce headless cockpit frame");
 }
 }
-int main(int argc,char** argv){try{camera_tests();render_tests();node_word_tests();if(argc>1)asset_tests(argv[1]);std::cout<<"cockpit camera, culling, resource layout, and headless rendering passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(int argc,char** argv){try{camera_tests();render_tests();node_word_tests();native_render_runtime_tests();if(argc>1)asset_tests(argv[1]);std::cout<<"cockpit camera, culling, resource layout, and headless rendering passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

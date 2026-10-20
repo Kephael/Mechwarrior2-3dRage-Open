@@ -80,6 +80,7 @@ struct SceneObject {
     // (hidden, FUN_1000e3e0) is `hidden` here; 0x800 and 0x200 have no draw effect.
     std::uint16_t node_word{0x8000};
     bool hidden{false}; // GT rubble object until its intact structure is destroyed
+    std::uint64_t render_relink{}; // A later FUN_1000e420/10026160 head insertion.
     std::uint16_t mesh_id{};
     std::string mesh_name;
     math::Vec3 scale{1,1,1};
@@ -98,12 +99,23 @@ struct SceneProjectileSlot {
     std::int32_t object_id{-1};
     std::int16_t kind{-1};
 };
+struct SceneMoverRepresentations {
+    std::int32_t root{-1};
+    bool destroyed{};
+    std::int32_t current{};
+    std::array<std::vector<SceneObject>,5> parts;
+    std::vector<std::int16_t> unlocated_parts;
+};
 struct Scene {
+    std::uint64_t render_relink_clock{};
+    bool explosion_chunks{true}; // DAT_10181e9c, applies to future GT descriptor loads.
+    bool physical_slot_available{true}; // FUN_10015610's shared 128-slot registry.
     std::vector<SceneObject> objects;
     std::vector<SceneEffectSlot> effect_slots;
     std::vector<SceneProjectileSlot> projectile_slots; // At most 0xaf (DAT_1018df78).
     // Hidden BTHG/XPLO models and their children remain available for spawning.
     std::vector<SceneObject> effect_templates;
+    std::vector<SceneMoverRepresentations> mover_representations;
     // At least one: resources with no REPR markers have one implicit view.
     std::size_t representation_count{1};
     std::vector<std::string> limitations;
@@ -130,6 +142,15 @@ struct Scene {
     std::vector<FtblFormation> formations;
     std::vector<SceneOrderEvent> order_events;
 };
+
+// FUN_1003fce0 / FUN_10029120 / FUN_10029b30: WTBOs without 0x1000 append
+// to the current level; 0x1000 starts a level with a numeric name suffix.
+struct NativeMeshRange { std::size_t begin{}, end{}; float threshold{}; };
+std::vector<NativeMeshRange> native_mesh_levels(const SceneObject& object);
+NativeMeshRange native_mesh_level(const SceneObject& object, float depth, float camera_scale);
+// Active native node list: newest creation first, with later relinks at the head.
+std::vector<const SceneObject*> native_scene_draw_list(const Scene& scene);
+void native_scene_relink(Scene& scene, SceneObject& object) noexcept;
 
 // World-space terrain polygon face extracted from object.type == 5 (FUN_1000ccc0)
 struct TerrainFace {
@@ -271,6 +292,14 @@ Scene native_wreck_scene(const Scene& intact,const Scene& variant1);
 // Swaps the parts below `root_id` in a world scene for the wreck's parts with the same
 // raw OBJ IDs: geometry and the subtype bits (the FUN_10029490 code), not transforms.
 void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck);
+// FUN_10025ef0 variant-0 fallback and FUN_10026490 distance/camera selection.
+void bind_mover_representations(Scene& world,std::int32_t root,const Project&,const Entry&);
+void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
+    std::int32_t player_root,bool internal_camera);
+// FUN_10025620 load gate for GT flag 0x8000; unrelated to XPLO effect selection.
+[[nodiscard]] constexpr bool native_gt_descriptor_enabled(std::uint16_t flags,bool chunks,bool physical_free) noexcept {
+    return (flags&0x8000u)==0 || (chunks && physical_free);
+}
 
 // Evaluates cumulative .3DI keyframe deltas from frame 0 to frame_cursor
 // and applies torso yaw/pitch pivots (0x1000e5b0, 0x1000fef0, 0x10010020).

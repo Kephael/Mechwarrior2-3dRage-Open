@@ -95,6 +95,10 @@ struct NativeSkyGround {
 [[nodiscard]] NativeSkyGround parse_skygnd_par(std::string_view text, std::string_view mission);
 
 struct CockpitRenderOptions {
+    float display_detail{1.0f}; // DAT_101829b4, FUN_1002e820 denominator.
+    bool hide_detail_objects{false}; // DAT_10182988: FUN_1002ec00 rejects subtype 0xa0.
+    bool object_density{true}; // FUN_1000e540: subtype 0xc0 visibility.
+    bool force_affine_textures{false}; // FUN_10011f50 auxiliary instrument views.
     CockpitViewMode view_mode{CockpitViewMode::Cockpit};
     bool enable_lighting{true};
     bool enable_cockpit_frame{true};
@@ -129,9 +133,10 @@ void render_world_scene_geometry(SoftwareFramebuffer&, const CockpitCamera&, con
 // chassis or guessed boxes for missing NPC geometry.
 void render_world_npc_mechs(SoftwareFramebuffer&, const CockpitCamera&, const Simulation&,
                             const SceneMaterialContext&, const SunLight&, const Scene* = nullptr);
+Scene native_combat_scene(const Scene&, std::span<const CombatProjectile>, const NativeEffectPool&);
 void render_combat_projectiles_and_effects(SoftwareFramebuffer&, const CockpitCamera&,
-                                          const Simulation&, const ClimateEnvironment&,
-                                          float anim_time = 0.0f) noexcept;
+    const Simulation&, const Scene&, const SceneMaterialContext&, const SunLight&,
+    const CockpitRenderOptions& = {});
 // Composites decoded XYC artwork at its own resource coordinates. No synthetic
 // canopy geometry is inferred from these 2D HUD resources.
 void render_cockpit_canopy_frame(SoftwareFramebuffer&, const CockpitResources&,
