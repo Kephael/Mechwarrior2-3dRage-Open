@@ -40,7 +40,7 @@ void test_weapon_catalog() {
     assert(ppc != nullptr);
     assert(ppc->damage == 17.0f);
     assert(ppc->heat == 12.50f);
-    assert(ppc->recycle_time == 3.5f);
+    assert(ppc->recycle_time == 452.0f / 181.0f);
     assert(ppc->long_range == 1200);
     assert(ppc->type == mech2::WeaponType::Energy);
 

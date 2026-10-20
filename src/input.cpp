@@ -39,20 +39,14 @@ std::string trim(std::string_view s) {
 }
 
 /// Map action name to corresponding CommandId if applicable.
+// Adapter for actions with no control byte here. Weapon, jet and inspect actions
+// write control-record bytes directly (0x1018a850), never GAMEKEY commands.
 CommandId action_to_command(std::string_view action) {
     static const std::unordered_map<std::string, CommandId> act_map = {
-        {"weapon_fire", CommandId::FireWeaponGroup},
-        {"weapon_cycle", CommandId::NextWeaponGroup},
-        {"weapon_fire_group_1", CommandId::AddWeaponToGroup1},
-        {"weapon_fire_group_2", CommandId::AddWeaponToGroup2},
-        {"weapon_fire_group_3", CommandId::AddWeaponToGroup3},
-        {"weapon_cycle_group", CommandId::NextWeaponGroup},
-        {"toggle_group_fire", CommandId::ToggleGroupFire},
         {"target_reticle", CommandId::TargetAtReticle},
         {"target_friendly", CommandId::TargetFriendly},
         {"nearest_enemy", CommandId::TargetNearestEnemy},
         {"target_last_shot", CommandId::TargetLastShot},
-        {"inspect_target", CommandId::InspectTarget},
         {"advance_nav", CommandId::NextNavpoint},
         {"previous_nav", CommandId::PrevNavpoint},
         {"reset_nav", CommandId::ResetNavpoint},
@@ -63,7 +57,6 @@ CommandId action_to_command(std::string_view action) {
         {"throttle_minus", CommandId::DecreaseThrottle},
         {"autopilot", CommandId::ToggleAutopilot},
         {"self_destruct", CommandId::SelfDestruct},
-        {"jumpjet_enabled", CommandId::HackJets},
         {"glance_left", CommandId::FreeeyeView},
         {"glance_right", CommandId::CockpitView},
         {"zoom_factor_plus", CommandId::CockpitZoomIn},
@@ -829,16 +822,21 @@ void InputDispatcher::dispatch_command(CommandId cmd) {
 
     // Apply immediate command effects on AnalogControlState
     switch (cmd) {
-        case CommandId::ThrottleStop: state_.throttle = 0.0f; break;
-        case CommandId::Throttle2: state_.throttle = 0.2f; break;
-        case CommandId::Throttle3: state_.throttle = 0.33f; break;
-        case CommandId::Throttle4: state_.throttle = 0.44f; break;
-        case CommandId::Throttle5: state_.throttle = 0.55f; break;
-        case CommandId::Throttle6: state_.throttle = 0.66f; break;
-        case CommandId::Throttle7: state_.throttle = 0.77f; break;
-        case CommandId::Throttle8: state_.throttle = 0.88f; break;
-        case CommandId::Throttle9: state_.throttle = 0.99f; break;
-        case CommandId::ThrottleFull: state_.throttle = 1.0f; break;
+        // FUN_10036440: commands 0x1a..0x23 set throttle_set with (cmd - 0x1a) / 576,
+        // where 1/64 is full, so THROTTLE_STOP..THROTTLE_FULL are 0/9..9/9.
+        case CommandId::ThrottleStop: case CommandId::Throttle2: case CommandId::Throttle3:
+        case CommandId::Throttle4: case CommandId::Throttle5: case CommandId::Throttle6:
+        case CommandId::Throttle7: case CommandId::Throttle8: case CommandId::Throttle9:
+        case CommandId::ThrottleFull:
+            state_.throttle = static_cast<float>(static_cast<int>(cmd) - 0x1a) / 9.0f;
+            break;
+        case CommandId::InspectTarget: pending_.designate = true; break;          // 0x12 -> +0x3a
+        case CommandId::ToggleGroupFire: pending_.toggle_group_fire = true; break; // 0x4b -> +0x2c
+        case CommandId::AddWeaponToGroup1: pending_.add_to_group = 0; break;       // 0x97
+        case CommandId::AddWeaponToGroup2: pending_.add_to_group = 1; break;       // 0x98
+        case CommandId::AddWeaponToGroup3: pending_.add_to_group = 2; break;       // 0x99
+        case CommandId::NextWeaponGroup: pending_.cycle_group = true; break;       // 0x9a -> +0x2b
+        case CommandId::FireWeaponGroup: pending_.fire_weapon_group = true; break; // 0x9b -> +0x27
         case CommandId::ReverseDirection: state_.throttle = -state_.throttle; break;
         case CommandId::ResetInputs:
             state_.throttle = 0.0f;
@@ -951,10 +949,23 @@ void InputDispatcher::update(float dt) {
         }
     }
 
+    // Action table 0x1018a850: type-1 actions are held bytes, type-2 actions pulse on
+    // their rising edge. GAMEKEY pulses dispatched since the last update are merged.
+    const auto pressed = [&](std::string_view action) {
+        const std::string name(action);
+        return current_active_actions_.contains(name) && !previous_active_actions_.contains(name);
+    };
     state_.fire_primary = is_action_active("weapon_fire");
-    state_.fire_group[0] = is_action_active("weapon_fire_group_1") || is_action_active("weapon_fire_group");
+    state_.fire_weapon_group = is_action_active("weapon_fire_group") || pending_.fire_weapon_group;
+    state_.fire_group[0] = is_action_active("weapon_fire_group_1");
     state_.fire_group[1] = is_action_active("weapon_fire_group_2");
     state_.fire_group[2] = is_action_active("weapon_fire_group_3");
+    state_.weapon_cycle = pressed("weapon_cycle");
+    state_.cycle_group = pressed("weapon_cycle_group") || pending_.cycle_group;
+    state_.toggle_group_fire = pressed("toggle_group_fire") || pending_.toggle_group_fire;
+    state_.designate = pressed("inspect_target") || pending_.designate;
+    state_.add_to_group = pending_.add_to_group;
+    pending_ = {};
 
     state_.jet_forward = is_action_active("jumpjet_fire_forward");
     state_.jet_backward = is_action_active("jumpjet_fire_backward");

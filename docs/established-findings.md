@@ -1,3 +1,10 @@
+> Current status (2026-10-19): use [MILESTONES.md](../MILESTONES.md) and
+> [milestone-handoff.md](../milestone-handoff.md). Milestone 4's current scope is
+> integrated; the milestone 5/6 audit corrected false native claims and reopened
+> combat acceptance. Historical progress notes below are not current milestone
+> status. See [combat](combat-fidelity-observations.md) and
+> [rendering](cockpit-rendering-observations.md) for the audited implementation.
+
 # Established findings and validation status
 
 > Formerly `HANDOFF.md`. Superseded by [MILESTONES.md](../MILESTONES.md) for status and

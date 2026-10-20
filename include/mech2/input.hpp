@@ -248,15 +248,23 @@ struct AxisBinding {
     float scale{1.0f};   // +1.0f for '+', -1.0f for '-'
 };
 
+// Control record (+0x4c) bytes. INPUT.MAP type-1 actions are held; type-2 actions and
+// GAMEKEY commands (FUN_10036440) are one-update pulses.
 struct AnalogControlState {
     float throttle{0.0f};    // -1.0 (full reverse) to +1.0 (full forward)
     float rudder{0.0f};      // -1.0 (turn left) to +1.0 (turn right)
     float torso_yaw{0.0f};   // -1.0 to +1.0
     float torso_pitch{0.0f}; // -1.0 to +1.0
-    bool fire_primary{false};
-    bool fire_group[5]{false, false, false, false, false};
+    bool fire_primary{false};       // +0x25 weapon_fire
+    bool weapon_cycle{false};       // +0x26 weapon_cycle (pulse)
+    bool fire_weapon_group{false};  // +0x27 weapon_fire_group, FIRE_WEAPON_GROUP
+    bool fire_group[3]{false, false, false}; // +0x28..+0x2a weapon_fire_group_1..3
+    bool cycle_group{false};        // +0x2b weapon_cycle_group, NEXT_WEAPON_GROUP (pulse)
+    bool toggle_group_fire{false};  // +0x2c toggle_group_fire, TOGGLE_GROUP_FIRE (pulse)
+    std::int8_t add_to_group{-1};   // ADD_WEAPON_TO_GROUP_1..3 -> FUN_10041ba0(0..2) (pulse)
     bool jumpjets{false};
     bool jet_left{false}, jet_right{false}, jet_forward{false}, jet_backward{false};
+    bool designate{false}; // +0x3a inspect_target, INSPECT_TARGET (pulse; FUN_1001d840).
 };
 
 class InputMap {
@@ -390,6 +398,7 @@ private:
 
     std::vector<CommandId> triggered_commands_;
     std::vector<std::string> triggered_actions_;
+    AnalogControlState pending_; // Pulses dispatched since the last update.
 
     std::vector<CommandCallback> command_callbacks_;
     std::vector<ActionCallback> action_callbacks_;

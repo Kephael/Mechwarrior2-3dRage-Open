@@ -53,3 +53,24 @@ or requiring an active X11/Wayland display server.
 ![Timber Wolf static wireframe](images/timberwolf-static.png)
 
 ![Aircraft static wireframe](images/aircraft-static.png)
+
+## First-person mission view
+
+`mech2 play` now loads the mission's included environment and PALG palette, binds
+actual GPS placements and NPC chassis, and renders world coordinates from the
+selected chassis `EYEO` node. The inspection camera's normalization/orbit is not
+used in this path. The player's scene subtree is excluded from the world pass.
+The default 960x600 framebuffer scales the 320x200 HUD coordinates by three.
+
+```sh
+./build/mech2 play extracted/MW2.PRJ AMY_SCN1.BWD TBR00STD.MEK --ticks 0 --screenshot scratch/cockpit-start.bmp
+```
+
+`--ticks 0` captures the initial placement without movement or firing. Screenshot
+mode needs no display or audio device. Interactive F1 selects the cockpit border;
+F2 selects the unobstructed HUD. These are frontend bindings pending milestone 7.
+The framebuffer and SDL streaming texture are reused between frames.
+
+Recovered camera, lighting and HUD details and remaining fidelity gaps are in
+[cockpit observations](cockpit-rendering-observations.md). A headless screenshot of
+the reconstruction is not an original-game reference capture.

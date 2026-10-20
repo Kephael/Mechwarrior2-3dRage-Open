@@ -3,8 +3,11 @@
 #include "mech2/vertical.hpp"
 #include "mech2/airborne.hpp"
 #include "mech2/chassis.hpp"
+#include "mech2/npc_physics.hpp"
+#include "mech2/native_metric.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <numbers>
 #include <limits>
@@ -13,40 +16,51 @@
 namespace mech2 {
 
 namespace {
+// FUN_100422a0: a weapon fires from its location's POFO joint in the posed model;
+// without one it uses the mover origin, with no invented offsets.
+math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, std::int32_t location,
+    math::Vec3 origin, float heading_deg, float twist_deg, float pitch_deg) {
+    if (location < 0 || location >= 8) return origin;
+    if (animation) apply_walk_cycle_pose(model, *animation, 0.0f, twist_deg, pitch_deg);
+    constexpr std::array<std::size_t, 8> mount_zone{0, 2, 1, 3, 4, 5, 6, 7};
+    const auto joint = model.pofo_object_ids[mount_zone[static_cast<std::size_t>(location)]];
+    const auto found = std::find_if(model.objects.begin(), model.objects.end(),
+        [joint](const auto& object) { return object.id == joint; });
+    if (found == model.objects.end()) return origin;
+    return math::make_transform({0, heading_deg, 0}, origin).apply(found->world.translation);
+}
+
+// FUN_100421a0 origin: the aim node (object +0x44, the THNG torso joint) after posing.
+math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin,
+    float heading_deg, float twist_deg, float pitch_deg) {
+    if (model.thng_object_ids.empty()) return origin;
+    if (animation) apply_walk_cycle_pose(model, *animation, 0.0f, twist_deg, pitch_deg);
+    const auto joint = model.thng_object_ids.front();
+    const auto found = std::find_if(model.objects.begin(), model.objects.end(),
+        [joint](const auto& object) { return object.id == joint; });
+    if (found == model.objects.end()) return origin;
+    return math::make_transform({0, heading_deg, 0}, origin).apply(found->world.translation);
+}
+
+// Index in the 0x1018e9b8 catalog; definitions outside it are never catalog entry 0x15.
+std::size_t catalog_index(const WeaponDef& weapon) {
+    const auto& catalog = get_standard_weapon_catalog();
+    if (catalog.empty() || &weapon < catalog.data() || &weapon >= catalog.data() + catalog.size())
+        return catalog.size();
+    return static_cast<std::size_t>(&weapon - catalog.data());
+}
+} // namespace
+
+
+namespace {
 
 constexpr float kDegToRad = static_cast<float>(std::numbers::pi / 180.0);
+constexpr float kRadToDeg = static_cast<float>(180.0 / std::numbers::pi);
 
 inline float dot(const math::Vec3& a, const math::Vec3& b) noexcept {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-// Hardpoint local offsets by zone (Head=0, CT=1, LT=2, RT=3, LA=4, RA=5, LL=6, RL=7)
-// Derived from 3DI hardpoint mount geometry and FUN_10042130
-math::Vec3 compute_hardpoint_muzzle_pos(
-    const math::Vec3& mech_pos,
-    float total_yaw_deg,
-    std::uint8_t location) noexcept {
-    math::Vec3 local{0.0f, 10.0f, 0.0f};
-    switch (location) {
-        case 0: local = {0.0f, 10.0f, 0.0f}; break; // Head / Cockpit
-        case 1: local = {0.0f, 7.5f, 0.5f}; break;  // Center Torso
-        case 2: local = {-1.5f, 8.5f, 0.5f}; break; // Left Torso
-        case 3: local = {1.5f, 8.5f, 0.5f}; break;  // Right Torso
-        case 4: local = {-2.8f, 6.5f, 1.0f}; break; // Left Arm
-        case 5: local = {2.8f, 6.5f, 1.0f}; break;  // Right Arm
-        case 6: local = {-1.0f, 3.5f, 0.0f}; break; // Left Leg
-        case 7: local = {1.0f, 3.5f, 0.0f}; break;  // Right Leg
-        default: local = {0.0f, 10.0f, 0.0f}; break;
-    }
-    const float yaw_rad = total_yaw_deg * kDegToRad;
-    const float cos_y = std::cos(yaw_rad);
-    const float sin_y = std::sin(yaw_rad);
-    return {
-        mech_pos.x + local.x * cos_y + local.z * sin_y,
-        mech_pos.y + local.y,
-        mech_pos.z - local.x * sin_y + local.z * cos_y
-    };
-}
 
 } // namespace
 
@@ -83,6 +97,21 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     torso_yaw_target_ = 0.0f;
     torso_pitch_target_ = 0.0f;
     state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
+    weapon_cycles_.assign(loadout_.weapons.size(), {});
+    weapon_targets_.assign(loadout_.weapons.size(), {});
+    player_weapons_ = {};
+    player_weapon_groups_.assign(loadout_.weapons.size(), 0);
+    player_weapon_controls_ = {};
+    pending_victim_heat_ = 0.0f;
+    player_convergence_ = {};
+    player_convergence_.range.last = player_convergence_.hit.last = simulation_ticks_;
+    reticle_pick_ = 0;
+    messages_ = {};
+    reported_order_events_ = 0;
+    combat_projectiles_.clear();
+    hit_effects_.clear();
+    player_model_ = {};
+    player_animation_.reset();
     player_health_.init_from_loadout(loadout_);
     native_damage_=initialize_native_damage(loadout_);
     player_health_.write_native_health(native_damage_);
@@ -91,11 +120,40 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
 void Simulation::init_environment(PlanetEnvironment planet, ClimateEnvironment climate) {
     planet_ = planet;
     climate_ = climate;
+    native_effects_.gravity=planet.gravity;
 }
 
 void Simulation::bind_world_scene(Scene* scene) {
     bound_scene_ = scene;
     if (scene) {
+        bind_native_effect_pool(native_effects_,*scene);
+        projectile_slots_.fill(0);
+        projectile_radius_.fill(0.0f);
+        native_projectile_pool_ = !scene->projectile_slots.empty();
+        for (const auto& slot : scene->projectile_slots) {
+            if (slot.kind < 0 || slot.kind >= 32) continue;
+            const auto kind = static_cast<std::size_t>(slot.kind);
+            const SceneObject* object = nullptr;
+            for (const auto* list : {&scene->objects, &scene->effect_templates})
+                for (const auto& candidate : *list) if (candidate.id == slot.object_id) object = &candidate;
+            if (!object || object->meshes.empty() || object->meshes.front().vertices.empty()) continue;
+            if (projectile_slots_[kind]++ != 0) continue;
+            // FUN_10028d20: Euclidean radius about the first mesh's bounds midpoint.
+            float low[3]{3.4e38f, 3.4e38f, 3.4e38f}, high[3]{-3.4e38f, -3.4e38f, -3.4e38f};
+            const auto& vertices = object->meshes.front().vertices;
+            for (const auto& v : vertices) {
+                const float p[3]{v.x * object->scale.x, v.y * object->scale.y, v.z * object->scale.z};
+                for (int a = 0; a < 3; ++a) { low[a] = std::min(low[a], p[a]); high[a] = std::max(high[a], p[a]); }
+            }
+            float radius_squared = 0.0f;
+            for (const auto& v : vertices) {
+                const float p[3]{v.x * object->scale.x, v.y * object->scale.y, v.z * object->scale.z};
+                float d = 0.0f;
+                for (int a = 0; a < 3; ++a) { const float e = p[a] - (low[a] + high[a]) * 0.5f; d += e * e; }
+                radius_squared = std::max(radius_squared, d);
+            }
+            projectile_radius_[kind] = std::sqrt(radius_squared);
+        }
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
         native_static_obstacles_ = build_native_static_obstacles(*scene);
@@ -112,8 +170,11 @@ void Simulation::bind_world_scene(Scene* scene) {
 }
 
 void Simulation::bind_player_model(const Project& project,const Entry& model) {
-    const auto scene=load_scene(project,model);
-    const auto animation=load_scene_animation(project,scene);
+    player_model_=load_scene(project,model);
+    player_wreck_=player_model_.representation_count>1?load_scene(project,model,1):player_model_;
+    player_animation_=load_scene_animation(project,player_model_);
+    const auto& scene=player_model_;
+    const auto& animation=player_animation_;
     if(!animation) return;
     for(const auto& binding:scene.anim_bindings) {
         if(binding.flags<=127) continue;
@@ -128,6 +189,10 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     ai_.units().clear();
     if(!scene) return;
     bool placed_player=false;
+    std::int32_t player_gps=-1;
+    unit_mover_.clear();
+    npc_models_.clear();
+    native_ai_bound_=false;
     ai_.set_navpoints(scene->navpoints);
     const auto reference=[&](const char* category,std::int16_t id,const std::string& name) -> const Entry& {
         const Entry* selected=nullptr;
@@ -145,6 +210,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     for(const auto& gps:scene->gps_units) {
         if(gps.is_ai==0) {
             if(!placed_player) {
+                player_gps=static_cast<std::int32_t>(&gps-scene->gps_units.data());
                 state_.pos_x=gps.spawn_position.x;
                 state_.pos_z=gps.spawn_position.z;
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
@@ -171,7 +237,16 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.max_speed=native_maximum_ground_speed(loadout.walk_mp,planet_.gravity)*kMovementTicksPerSecond;
         unit.damage=initialize_native_damage(loadout);
         unit.health.write_native_health(unit.damage);
+        unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
+        unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
+        NpcModel npc_model{load_scene(project,model),std::nullopt,{}};
+        npc_model.animation=load_scene_animation(project,npc_model.scene);
+        npc_model.wreck=npc_model.scene.representation_count>1?load_scene(project,model,1):npc_model.scene;
+        npc_models_.resize(index);
+        npc_models_.push_back(std::move(npc_model));
     }
+    reset_npc_combat();
+    bind_native_ai(*scene,player_gps);
 }
 
 std::vector<NativeMoverCollisionPeer> Simulation::npc_collision_peers() const {
@@ -247,80 +322,134 @@ void Simulation::apply_player_damage(ArmorZone zone,float amount,std::int32_t at
 
 void Simulation::fire_weapons(int group) {
     if (state_.shutdown || !native_power_is_active(thermal_power_)) return;
-
-    const float total_yaw_deg = state_.heading_deg + state_.torso_twist_deg;
-    const float total_pitch_deg = state_.torso_pitch_deg;
-
+    sync_native_damage_input();
     for (std::size_t i = 0; i < loadout_.weapons.size(); ++i) {
-        auto& hp = loadout_.weapons[i];
+        const auto& hp = loadout_.weapons[i];
         if (group != 0 && hp.weapon_group != group) continue;
-
-        // Check cooldown
-        if (state_.weapon_cooldowns[i] > 0.0f) continue;
-
-        // Check if mounted limb is functional
-        if (!is_weapon_hardpoint_functional(hp, player_health_)) continue;
-
         const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+        if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
+            !native_damage_.weapons[i].enabled || native_damage_.weapons[i].ammo_rounds == 0) continue;
+        if (arm_native_weapon_cycle(weapon_cycles_[i], *def)) arm_player_weapon(i, *def);
+    }
+}
+
+void Simulation::arm_player_weapon(std::size_t i, const WeaponDef& def) {
+    weapon_targets_[i] = targeting_system_.current_target();
+    if (!native_ai_bound_) return;
+    // FUN_10040ff0 / FUN_10041c90 -> FUN_10020d90 for each armed weapon.
+    auto shooter = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    const auto& target = weapon_targets_[i];
+    shooter.target = shooter.current = 0;
+    if (target.category == TargetCategory::Mech && target.target_id >= 0 &&
+        static_cast<std::size_t>(target.target_id) < unit_mover_.size())
+        shooter.target = shooter.current =
+            static_cast<std::uint16_t>(unit_mover_[static_cast<std::size_t>(target.target_id)] | 0x200);
+    shooter.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+    shooter.heading_deg = state_.heading_deg;
+    native_ai_evade(native_ai_, shooter, catalog_index(def), def.is_guided);
+}
+
+// FUN_1001b1a0's weapon bytes, then FUN_10040ff0's trigger tree on the weapon records.
+void Simulation::trigger_native_weapons(const AnalogControlState& controls) {
+    NativeWeaponControls bytes;
+    bytes.fire = controls.fire_primary;
+    bytes.cycle = controls.weapon_cycle;
+    bytes.fire_group = controls.fire_weapon_group;
+    for (std::size_t g = 0; g < 3; ++g) bytes.fire_group_n[g] = controls.fire_group[g];
+    bytes.cycle_group = controls.cycle_group;
+    bytes.toggle_group_fire = controls.toggle_group_fire;
+    bytes.add_to_group = controls.add_to_group;
+    player_weapon_controls_ = bytes;
+    sync_native_damage_input();
+    std::vector<NativeNpcWeaponSlot> slots(std::min(loadout_.weapons.size(), kNativeWeaponSlots));
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        const auto& hp = loadout_.weapons[i];
+        auto& slot = slots[i];
+        slot.weapon = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+        // Record +0x08 is -1 once the component is destroyed.
+        slot.enabled = is_weapon_hardpoint_functional(hp, player_health_) && native_damage_.weapons[i].enabled;
+        slot.group = player_weapon_groups_[i];
+        slot.ammo_rounds = native_damage_.weapons[i].ammo_rounds;
+        slot.cycle = weapon_cycles_[i];
+    }
+    const auto result = native_player_weapon_controls(slots, player_weapons_, bytes);
+    for (std::size_t i = 0; i < slots.size(); ++i) {
+        weapon_cycles_[i] = slots[i].cycle;
+        player_weapon_groups_[i] = slots[i].group;
+    }
+    for (const auto i : result.armed) arm_player_weapon(i, *slots[i].weapon);
+}
+
+void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
+    auto& hp = loadout_.weapons[index];
+    const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+    if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
+        !native_consume_weapon_round(native_damage_, index)) return;
+    if (native_damage_.weapons[index].ammo_rounds >= 0)
+        hp.ammo_count = native_weapon_ammo_triggers(native_damage_, index);
+    // FUN_10041510 still emits the final round but returns zero when ammo
+    // reaches zero. FUN_10040ff0 then skips its normal heat/sound path.
+    const bool depleted = native_damage_.weapons[index].ammo_rounds == 0;
+    if (!depleted) state_.current_heat += def->heat;
+    else { // FUN_10041510 failing ends the burst without the held-fire repeat.
+        weapon_cycles_[index].remaining_shots = 0;
+        weapon_cycles_[index].phase = NativeWeaponCycle::Phase::Streaming;
+    }
+    const float yaw = state_.heading_deg + state_.torso_twist_deg;
+    // Torso pose is applied; native per-joint gait clocks remain a separate renderer adapter.
+    const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
+        {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
+    if (native_projectile_pool_) {
+        const auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
+        emit_native_projectile(*def, hp, -1, muzzle, origin, native_aim_direction(yaw, state_.torso_pitch_deg),
+            player_convergence_.range.current, age_ticks, weapon_targets_[index]);
+    } else {
+        // Scenes without BTHG pools keep the torso-axis adapter.
+        auto single = *def;
+        single.volley_count = 1;
+        auto salvo = spawn_weapon_salvo(single, hp, -1, muzzle, yaw,
+            state_.torso_pitch_deg, weapon_targets_[index], random_);
+        combat_projectiles_.push_back(std::move(salvo.front()));
+    }
+    const auto snd_id = static_cast<std::uint16_t>(hp.weapon_id + 1);
+    if (!depleted && sound_.get_sound(snd_id)) sound_.play(snd_id, 0.85f, 0.5f, false);
+}
+
+void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
+    if (state_.shutdown || !native_power_is_active(thermal_power_)) return;
+    for (std::size_t i = 0; i < weapon_cycles_.size(); ++i) {
+        const auto* def = find_weapon_by_id(static_cast<std::size_t>(loadout_.weapons[i].weapon_id));
         if (!def) continue;
-
-        // Streak SRM requires confirmed target lock before firing
-        if (def->requires_lock && !targeting_system_.has_lock()) continue;
-
-        // Check ammo if ballistic or missile
-        if (def->type != WeaponType::Energy && hp.ammo_count <= 0) continue;
-
-        if (def->type != WeaponType::Energy) {
-            --hp.ammo_count;
-        }
-
-        // Apply heat
-        state_.current_heat += def->heat;
-        state_.weapon_cooldowns[i] = def->recycle_time;
-
-        const math::Vec3 muzzle_pos = compute_hardpoint_muzzle_pos(
-            {state_.pos_x, state_.pos_y, state_.pos_z},
-            total_yaw_deg,
-            hp.location
-        );
-        auto salvo = spawn_weapon_salvo(
-            *def,
-            hp,
-            -1,
-            muzzle_pos,
-            total_yaw_deg,
-            total_pitch_deg,
-            targeting_system_.current_target(),
-            random_
-        );
-
-        for (auto& cp : salvo) {
-            ActiveProjectile ap;
-            ap.weapon_id = cp.weapon_id;
-            ap.pos_x = cp.position.x;
-            ap.pos_y = cp.position.y;
-            ap.pos_z = cp.position.z;
-            ap.vel_x = cp.velocity.x;
-            ap.vel_y = cp.velocity.y;
-            ap.vel_z = cp.velocity.z;
-            ap.life_remaining = cp.life_remaining;
-            ap.damage = cp.damage;
-            ap.active = true;
-            state_.projectiles.push_back(ap);
-
-            combat_projectiles_.push_back(std::move(cp));
-        }
-
-        const auto snd_id = static_cast<std::uint16_t>(hp.weapon_id + 1);
-        if (sound_.get_sound(snd_id)) {
-            sound_.play(snd_id, 0.85f, 0.5f, false);
-        } else if (sound_.get_sound(1)) {
-            sound_.play(1, 0.85f, 0.5f, false);
-        }
+        auto& cycle = weapon_cycles_[i];
+        // FUN_10041510 copies the record clock +0x10 as it stands before each shot.
+        const auto clock = static_cast<std::int32_t>(cycle.elapsed_ticks);
+        const auto shots = advance_native_weapon_cycle(cycle, *def, elapsed_ticks,
+            native_cycle_triggers(player_weapon_controls_, player_weapons_, i));
+        for (int shot = 0; shot < shots; ++shot)
+            emit_weapon_shot(i, shot == 0 ? clock : clock + elapsed_ticks - shot * std::max(1, def->burst_interval_ticks));
+        state_.weapon_cooldowns[i] = cycle.phase == NativeWeaponCycle::Phase::Cooling
+            ? std::max(0.0f, def->recycle_time - static_cast<float>(cycle.elapsed_ticks)/181.0f)
+            : cycle.phase == NativeWeaponCycle::Phase::Streaming
+                ? cycle.remaining_shots == 0 ? def->recycle_time
+                    : static_cast<float>(cycle.remaining_shots*def->burst_interval_ticks)/181.0f
+                : 0.0f;
     }
 }
 
 void Simulation::dispatch_command(CommandId command) {
+    // FUN_10036440 target bytes (+0x30..+0x3b) are consumed by FUN_1001a530.
+    if (native_ai_bound_) switch (command) {
+    case CommandId::NextTarget: case CommandId::PrevTarget: case CommandId::ResetTarget:
+    case CommandId::ResetTargetting: case CommandId::TargetNearestEnemy: case CommandId::TargetFriendly:
+    case CommandId::TargetAtReticle: case CommandId::TargetLastShot: case CommandId::NextObjective:
+    case CommandId::NextNavpoint: case CommandId::PrevNavpoint: case CommandId::ResetNavpoint:
+    case CommandId::NextGamething: case CommandId::PrevGamething: case CommandId::ResetGamething:
+    case CommandId::NextGamepiece: case CommandId::PrevGamepiece: case CommandId::ResetGamepiece:
+        pending_target_commands_.push_back(command);
+        return;
+    default: break;
+    }
     switch (command) {
     case CommandId::StartupMech:
     case CommandId::ShutdownMech:
@@ -379,7 +508,7 @@ void Simulation::dispatch_command(CommandId command) {
         const float total_pitch = state_.torso_pitch_deg * kDegToRad;
         const math::Vec3 aim_dir{
             std::sin(total_yaw) * std::cos(total_pitch),
-            std::sin(total_pitch),
+            -std::sin(total_pitch), // Mode-0 positive pitch points down.
             std::cos(total_yaw) * std::cos(total_pitch)
         };
         targeting_system_.target_at_reticle(
@@ -399,6 +528,75 @@ void Simulation::dispatch_command(CommandId command) {
     }
 }
 
+// FUN_1001a530's target section for the player: queued +0x30..+0x3b bytes in byte
+// order, then FUN_1001d840 validation/designation; the TargetingSystem mirrors +0xdc.
+void Simulation::update_native_player_target() {
+    auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    player.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+    player.heading_deg = state_.heading_deg;
+    const auto has = [&](CommandId id) {
+        return std::find(pending_target_commands_.begin(), pending_target_commands_.end(), id) !=
+            pending_target_commands_.end();
+    };
+    // RESET_TARGETTING (0x27) is FUN_1001d1b0, applied when the command is dispatched.
+    if (has(CommandId::ResetTargetting)) player.current |= 0x1000;
+    const std::pair<CommandId, std::pair<int, std::uint32_t>> cycles[] = {
+        {CommandId::NextNavpoint, {1, 1}}, {CommandId::PrevNavpoint, {-1, 1}}, {CommandId::ResetNavpoint, {0, 1}},
+        {CommandId::NextTarget, {1, 8}}, {CommandId::PrevTarget, {-1, 8}}, {CommandId::ResetTarget, {0, 8}}};
+    for (const auto& [id, cycle] : cycles)
+        if (has(id)) native_ai_cycle_target(native_ai_, player, cycle.first, cycle.second);
+    if (has(CommandId::TargetNearestEnemy)) native_ai_nearest_enemy(native_ai_);
+    if (has(CommandId::TargetFriendly)) native_ai_cycle_target(native_ai_, player, 1, 0x20008);
+    // +0x39 target_last_shot is cleared without effect.
+    if (has(CommandId::NextObjective)) native_ai_cycle_target(native_ai_, player, 1, 0x10008);
+    const std::pair<CommandId, std::pair<int, std::uint32_t>> debug[] = {
+        {CommandId::NextGamething, {1, 4}}, {CommandId::PrevGamething, {-1, 4}}, {CommandId::ResetGamething, {0, 4}},
+        {CommandId::NextGamepiece, {1, 2}}, {CommandId::PrevGamepiece, {-1, 2}}, {CommandId::ResetGamepiece, {0, 2}}};
+    for (const auto& [id, cycle] : debug)
+        if (has(id)) native_ai_cycle_target(native_ai_, player, cycle.first, cycle.second);
+    if (has(CommandId::TargetAtReticle)) native_ai_target_picked(native_ai_, reticle_pick_);
+    pending_target_commands_.clear();
+    if ((player.current & 0x1000) == 0) // FUN_1001d840
+        native_ai_validate(native_ai_, player, static_cast<std::uint16_t>(player.current));
+    if ((player.current & 0x1000) == 0) {
+        const auto code = native_ai_designate(native_ai_, player, designate_requested_);
+        if (designate_requested_) designation_message_ = code;
+    }
+    designate_requested_ = false;
+    // Mirror +0xdc and its FUN_1001dc40 metrics for the lock, HUD and weapons.
+    TargetLockState target;
+    const auto index = static_cast<std::size_t>(player.current & 0xff);
+    if ((player.current & 0x1000) == 0) {
+        if ((player.current & 0xf00) == 0x200 && index < mover_unit_.size() && mover_unit_[index] >= 0) {
+            target.category = TargetCategory::Mech;
+            target.target_id = mover_unit_[index];
+            target.target_position = native_ai_.movers[index].position;
+        } else if ((player.current & 0xf00) == 0x400 && index < native_ai_.objects.size()) {
+            target.category = TargetCategory::Object;
+            target.target_id = static_cast<std::int32_t>(index);
+            target.target_position = native_ai_.objects[index].position;
+        } else if ((player.current & 0xf00) == 0x100 && index < native_ai_.navs.size()) {
+            target.category = TargetCategory::Navpoint;
+            target.target_id = static_cast<std::int32_t>(index);
+            target.target_position = native_ai_.navs[index].position;
+        }
+    }
+    if (target.category != TargetCategory::None) {
+        target.distance = player.distance;
+        target.bearing_deg = player.bearing;
+        target.elevation_deg = player.elevation;
+        float relative = std::fmod(player.bearing - (state_.heading_deg + state_.torso_twist_deg), 360.0f);
+        if (relative > 180.0f) relative -= 360.0f;
+        else if (relative < -180.0f) relative += 360.0f;
+        target.relative_azimuth_deg = relative;
+        target.relative_elevation_deg = player.elevation + state_.torso_pitch_deg;
+        target.in_radar_range = player.distance <= 175000.0f;
+        target.has_los = native_ai_line_clear(native_ai_, player, player.position.y);
+    }
+    target.locked = targeting_system_.lock_state().locked;
+    targeting_system_.set_target(target);
+}
+
 void Simulation::set_mover_collision_peers(std::int32_t self_id,
     std::vector<NativeMoverCollisionPeer> peers) {
     if (!std::is_sorted(peers.begin(),peers.end(),[](const auto& a,const auto& b) {
@@ -414,6 +612,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         throw std::invalid_argument("simulation delta time is not a finite tick interval");
     }
     if (delta_time <= 0.0f) return;
+    designate_requested_ = designate_requested_ || controls.designate;
 
     // Retain fractional ticks across frames instead of rounding each frame's
     // cooling independently. FUN_1003a240 establishes the 181 Hz time scale.
@@ -421,6 +620,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const int elapsed_ticks = static_cast<int>(tick_remainder_);
     tick_remainder_ -= elapsed_ticks;
     simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
+    messages_.update(simulation_ticks_);
     const float movement_delta = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
     const float cooling = heat_sink_cooling_per_tick(loadout_.heat_sinks,
         planet_.ambient_temperature, thermal_difficulty_);
@@ -580,7 +780,17 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
                                            elapsed_ticks, controls.rudder);
     if (jump.thrusting) state_.airborne = false; // Controller clears native object flag 4.
-    float incoming_heat = jump.incoming_heat;
+    {
+        // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
+        // reticle pick DAT_1018e95c.
+        const auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+            state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
+        const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
+        update_native_convergence(player_convergence_,
+            native_aim_hit(origin, direction, part_owner_player(), &reticle_pick_), simulation_ticks_);
+    }
+    float incoming_heat = jump.incoming_heat + pending_victim_heat_; // +0x94 includes hits.
+    pending_victim_heat_ = 0.0f;
     if (controller_powered) {
         throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
             controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
@@ -608,14 +818,12 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             if (centered.completed) yaw_rate_deg_=0;
         }
         incoming_heat += std::abs(throttle_) * cooling * 0.1f; // FUN_1001a530 +0x94.
-        if (controls.fire_primary) fire_weapons(0);
-        for (int group = 1; group <= 4; ++group) {
-            if (controls.fire_group[group]) fire_weapons(group);
-        }
+        trigger_native_weapons(controls);
     } else {
         throttle_target_ = speed_target_ = yaw_target_ = 0;
         torso_yaw_target_ = torso_pitch_target_ = 0;
     }
+    advance_weapon_cycles(elapsed_ticks);
     state_.current_heat = cool_heat(state_.current_heat, incoming_heat, cooling,
                                     elapsed_ticks, state_.shutdown);
     thermal_power_.shutdown = state_.shutdown;
@@ -632,38 +840,51 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     const float aim_pitch_rad = aim_pitch_deg * kDegToRad;
     const math::Vec3 aim_dir{
         std::sin(aim_yaw_rad) * std::cos(aim_pitch_rad),
-        std::sin(aim_pitch_rad),
+        -std::sin(aim_pitch_rad),
         std::cos(aim_yaw_rad) * std::cos(aim_pitch_rad)
     };
-    targeting_system_.update(
-        delta_time,
-        {state_.pos_x, state_.pos_y, state_.pos_z},
-        aim_yaw_deg,
-        aim_dir,
-        ai_.units(),
-        tasks_.object_states(),
-        ai_.navpoints(),
-        &terrain_collider_
-    );
-
-    // Apply leg loss speed multiplier
-    const float leg_mult = compute_leg_speed_multiplier(player_health_);
-    if (leg_mult < 1.0f) {
-        state_.movement_damage_multiplier *= leg_mult;
+    if (native_ai_bound_) {
+        update_native_player_target();
+    } else {
+        targeting_system_.update(
+            delta_time,
+            {state_.pos_x, state_.pos_y, state_.pos_z},
+            aim_yaw_deg,
+            aim_dir,
+            ai_.units(),
+            tasks_.object_states(),
+            ai_.navpoints(),
+            &terrain_collider_
+        );
     }
+    // FUN_1001a530 fires (FUN_10040ff0) before validating the target and
+    // advancing FUN_10041db0, so this update's lock is seen by the next trigger.
+    const WeaponDef* selected = player_weapons_.selected < loadout_.weapons.size()
+        ? find_weapon_by_id(static_cast<std::size_t>(loadout_.weapons[player_weapons_.selected].weapon_id))
+        : nullptr;
+    targeting_system_.advance_lock(selected, state_.heading_deg, state_.torso_twist_deg,
+        state_.torso_pitch_deg, elapsed_ticks, {state_.pos_x, state_.pos_y, state_.pos_z});
 
     // 4. Projectile integration with missile guidance, ballistic drop, and collision
+    if (native_ai_bound_) rebuild_native_mover_parts();
+    last_elapsed_ticks_ = elapsed_ticks;
+    native_effect_sounds_.clear();
+    advance_native_effects(native_effects_, elapsed_ticks,random_,&terrain_collider_);
+    apply_native_effect_areas();
     for (auto& proj : combat_projectiles_) {
         if (!proj.active) continue;
 
         std::optional<math::Vec3> target_pos = std::nullopt;
-        if (proj.guided && proj.target_category != TargetCategory::None) {
+        if (proj.guided && proj.shooter_id >= 0 && proj.target_id == -1) {
+            // Native NPC shots copy their +0xdc target; -1 is the player.
+            target_pos = math::Vec3{state_.pos_x, state_.pos_y, state_.pos_z};
+        } else if (proj.guided && proj.target_category != TargetCategory::None) {
             if (proj.target_category == TargetCategory::Mech &&
                 proj.target_id >= 0 &&
                 static_cast<std::size_t>(proj.target_id) < ai_.units().size() &&
                 ai_.units()[static_cast<std::size_t>(proj.target_id)].is_alive()) {
                 const auto& u_pos = ai_.units()[static_cast<std::size_t>(proj.target_id)].position;
-                target_pos = math::Vec3{u_pos.x, u_pos.y + 6.0f, u_pos.z};
+                target_pos = math::Vec3{u_pos.x, u_pos.y, u_pos.z};
             } else if (proj.target_category == TargetCategory::Object &&
                        proj.target_id >= 0 &&
                        static_cast<std::size_t>(proj.target_id) < tasks_.object_states().size()) {
@@ -677,8 +898,14 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
         }
 
         const math::Vec3 prev_pos = proj.position;
-        step_combat_projectile(proj, delta_time, planet_.gravity, target_pos);
+        step_combat_projectile(proj, movement_delta, planet_.gravity, target_pos);
         const math::Vec3 next_pos = proj.position;
+
+        // Bound missions use the native FUN_100427b0 ray dispatch. Without a player
+        // model, NPC shots still test the legacy player box below.
+        if (native_ai_bound_ && (native_projectile_hit(proj, prev_pos, next_pos) ||
+                                 proj.shooter_id < 0 || !player_model_.objects.empty()))
+            continue;
 
         // Check building / GT destructible structure hit (FUN_100252e0)
         if (!building_collider_.empty()) {
@@ -706,7 +933,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
             const auto sample = terrain_collider_.sample_height(proj.position.x, proj.position.z, proj.position.y);
             if (sample.hit) ground_y = sample.ground_y;
         }
-        if (proj.position.y <= ground_y) {
+        if (proj.position.y < ground_y) {
             proj.position.y = ground_y;
             proj.active = false;
             hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, {proj.position.x, ground_y, proj.position.z}, 0.8f, 0.3f, 0.0f, true});
@@ -741,11 +968,26 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                 }
             }
         } else {
-            const Aabb3d player_box{
-                {state_.pos_x - 3.0f, state_.pos_y, state_.pos_z - 3.0f},
-                {state_.pos_x + 3.0f, state_.pos_y + 12.0f, state_.pos_z + 3.0f}
-            };
+            // Hit-geometry adapter in world units: MGDF radius, ground to clearance.
+            const float r = std::max(3.0f, static_cast<float>(physics_.collision_radius));
+            const float h = static_cast<float>(physics_.ground_clearance);
+            const Aabb3d player_box = h > 0.0f
+                ? Aabb3d{{state_.pos_x - r, state_.pos_y - h, state_.pos_z - r},
+                         {state_.pos_x + r, state_.pos_y, state_.pos_z + r}}
+                : Aabb3d{{state_.pos_x - 3.0f, state_.pos_y, state_.pos_z - 3.0f},
+                         {state_.pos_x + 3.0f, state_.pos_y + 12.0f, state_.pos_z + 3.0f}};
             const auto hit = intersect_ray_aabb(ray, player_box);
+            // Native-AI shots may strike another NPC first (never the shooter).
+            if (native_ai_bound_) {
+                Ray3d nearer = ray;
+                if (hit.hit) nearer.max_distance = hit.distance;
+                if (ai_.resolve_ray_attack(nearer, proj.damage, nullptr,
+                        static_cast<std::size_t>(proj.shooter_id)).has_value()) {
+                    proj.active = false;
+                    hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, next_pos, 1.2f, 0.4f, 0.0f, true});
+                    continue;
+                }
+            }
             if (hit.hit) {
                 proj.active = false;
                 const ArmorZone zone = player_health_.resolve_hit_zone(hit.point, ray.direction, player_box, state_.heading_deg);
@@ -787,9 +1029,24 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     }
     std::erase_if(hit_effects_, [](const CombatHitEffect& fx) { return !fx.active; });
 
-    // 6. Step AI units and scene tasks
+    // 6. Step AI units and scene tasks. Bound NPCs follow the native order:
+    // physics (FUN_10018bc0 -> FUN_100196a0), then FUN_1001a530 controls.
     const math::Vec3 player_pos{state_.pos_x, state_.pos_y, state_.pos_z};
+    {
+        NativeMoverCollisionPeer player_peer;
+        player_peer.object_id = collision_self_id_;
+        player_peer.registry_index = 0;
+        player_peer.power_state = thermal_power_.shutdown ? 3 : 2;
+        player_peer.radius = static_cast<float>(physics_.collision_radius);
+        player_peer.position = player_pos;
+        player_peer.proposed_velocity = state_.native_proposed_velocity;
+        (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
+            elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
+            falling_damage_enabled_);
+    }
     ai_.step(delta_time, player_pos, &terrain_collider_);
+    advance_npc_combat(elapsed_ticks);
+    sync_npc_scene_transforms();
     for (auto& np : ai_.npc_projectiles()) {
         if (!np.active) continue;
         CombatProjectile cp;
@@ -805,7 +1062,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     ai_.npc_projectiles().clear();
     if (!terrain_collider_.empty()) {
         for (auto& npc : ai_.units()) {
-            if (!npc.is_alive()) continue;
+            if (!npc.is_alive() || npc.physics_bound) continue;
             const auto sample = terrain_collider_.sample_height(npc.position.x, npc.position.z, npc.position.y);
             if (sample.hit) npc.position.y = sample.ground_y;
         }
@@ -897,7 +1154,14 @@ HudOverlayState Simulation::build_hud_state(
         hud.weapons.push_back(std::move(wep));
     }
 
-    if (mission_.is_success()) {
+    // With MTBL orders bound, FUN_1000b1e0's player-team status (+0x38) decides the
+    // mission; the OBJL MissionManager remains the adapter for scenes without orders.
+    const auto* orders = native_ai_bound_ ? native_orders_.team(native_orders_.player_team()) : nullptr;
+    if (orders) {
+        hud.mission_status = orders->mission_status == 2 ? "MISSION SUCCESSFUL"
+            : orders->mission_status == 3 || orders->mission_status == 4 ? "MISSION FAILED"
+            : "OBJECTIVE: IN PROGRESS";
+    } else if (mission_.is_success()) {
         hud.mission_status = "MISSION SUCCESSFUL";
     } else if (mission_.is_failed()) {
         hud.mission_status = "MISSION FAILED";
@@ -909,6 +1173,780 @@ HudOverlayState Simulation::build_hud_state(
     hud.cockpit = cockpit;
     hud.diagram = diagram;
     return hud;
+}
+
+void Simulation::reset_npc_combat() {
+    const auto& units = ai_.units();
+    npc_combat_states_.assign(units.size(), NativeNpcCombatState{});
+    npc_weapon_slots_.assign(units.size(), {});
+    npc_slot_locked_.assign(units.size(), {});
+    npc_shot_target_.assign(units.size(), {});
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        npc_combat_states_[i].skill = units[i].native_skill;
+        auto& slots = npc_weapon_slots_[i];
+        const auto count = std::min(units[i].loadout.weapons.size(), kNativeWeaponSlots);
+        for (std::size_t w = 0; w < count; ++w) {
+            const auto& hp = units[i].loadout.weapons[w];
+            NativeNpcWeaponSlot slot;
+            slot.weapon = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+            slot.group = 0; // FUN_1003efc0 starts every record in group 0.
+            slots.push_back(slot);
+        }
+        npc_slot_locked_[i].assign(slots.size(), false);
+        npc_shot_target_[i].assign(slots.size(), kAiNoTarget);
+    }
+    npc_victim_heat_.assign(units.size(), 0.0f);
+    NativeConvergence convergence; // FUN_10018de0 stamps both interpolators at creation.
+    convergence.range.last = convergence.hit.last = simulation_ticks_;
+    npc_convergence_.assign(units.size(), convergence);
+}
+
+void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
+    native_ai_ = NativeAiWorld{};
+    native_orders_ = NativeOrderSystem{};
+    mover_unit_.assign(scene.gps_units.size(), -1);
+    for (std::size_t i = 0; i < unit_mover_.size(); ++i)
+        mover_unit_[static_cast<std::size_t>(unit_mover_[i])] = static_cast<std::int32_t>(i);
+    bool has_orders = false;
+    for (const auto& event : scene.order_events) has_orders = has_orders || event.kind == SceneOrderEvent::Kind::Mtbl;
+    if (player_gps < 0 || !has_orders) return;
+
+    // STAR records define teams (alliance at +4, formation name at +8).
+    auto upper = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return text; };
+    for (const auto& event : scene.order_events) {
+        if (event.kind != SceneOrderEvent::Kind::Star) continue;
+        for (std::size_t off = 0; off + 24 <= event.payload.size(); off += 24) {
+            NativeAiTeam team;
+            team.alliance = static_cast<std::int32_t>(event.payload[off + 4] | event.payload[off + 5] << 8 |
+                event.payload[off + 6] << 16 | static_cast<std::uint32_t>(event.payload[off + 7]) << 24);
+            std::string name;
+            for (std::size_t c = off + 8; c < off + 24 && event.payload[c] != 0; ++c) name += static_cast<char>(event.payload[c]);
+            for (const auto& formation : scene.formations) { // FUN_10018f70
+                if (upper(formation.name) != upper(name)) continue;
+                for (std::size_t k = 0; k < formation.slots.size() && k < 8; ++k) {
+                    team.formation_x[k] = formation.slots[k].offset_x;
+                    team.formation_z[k] = formation.slots[k].offset_z;
+                    team.formation_angle[k] = formation.slots[k].angle_deg;
+                }
+                break;
+            }
+            native_ai_.teams.push_back(team);
+        }
+    }
+    native_ai_.movers.resize(scene.gps_units.size());
+    native_ai_.player = player_gps;
+    for (std::size_t i = 0; i < scene.gps_units.size(); ++i) {
+        const auto& gps = scene.gps_units[i];
+        auto& m = native_ai_.movers[i];
+        m.id = static_cast<std::int32_t>(i);
+        m.team = gps.star_id < 16 ? gps.star_id : 0;
+        m.ai = mover_unit_[i] >= 0;
+        m.sensor_flags = gps.object_flags; // 0x1003d147: object +0x14 from GPS +0x1a.
+        // FUN_1003efc0 stores the FUN_1003f830 rating at +0x150.
+        m.rating = m.ai ? ai_.units()[static_cast<std::size_t>(mover_unit_[i])].loadout.native_rating
+            : static_cast<std::int32_t>(i) == player_gps ? loadout_.native_rating : 0;
+        m.position = {gps.spawn_position.x, gps.spawn_position.y, gps.spawn_position.z};
+        m.heading_deg = gps.spawn_yaw_deg;
+        if (static_cast<std::size_t>(m.team) >= native_ai_.teams.size()) native_ai_.teams.resize(static_cast<std::size_t>(m.team) + 1);
+        auto& team = native_ai_.teams[static_cast<std::size_t>(m.team)];
+        if (team.members.size() < 8) m.formation_slot = static_cast<std::int32_t>(team.members.size()); // FUN_10019090
+        team.members.push_back(m.id);
+        if (gps.is_leader == 1) { // FUN_100190c0 re-centres the formation on the leader's slot.
+            team.leader = m.id;
+            const auto slot = static_cast<std::size_t>(std::clamp(m.formation_slot, 0, 7));
+            const float x = team.formation_x[slot], z = team.formation_z[slot];
+            for (std::size_t k = 0; k < 8; ++k) { team.formation_x[k] -= x; team.formation_z[k] -= z; }
+        }
+    }
+    for (const auto& nav : scene.navpoints) {
+        NativeAiNav record;
+        record.exists = nav.type;
+        record.owner = nav.flags;
+        record.team = nav.team;
+        record.radius = static_cast<float>(nav.radius);
+        record.position = {static_cast<float>(nav.x), static_cast<float>(nav.y), static_cast<float>(nav.z)};
+        record.flags = nav.native_flags;
+        native_ai_.navs.push_back(record);
+    }
+    for (const auto& gt : scene.ground_targets) {
+        NativeAiObject object;
+        for (const auto& o : scene.objects)
+            if (o.id == gt.intact_object_id) { object.position = o.world.translation; break; }
+        object.destroyed = gt.destroyed;
+        object.flags = gt.flags;
+        object.team = gt.team;
+        native_ai_.objects.push_back(object);
+    }
+    std::vector<std::int32_t> identity(scene.gps_units.size());
+    for (std::size_t i = 0; i < identity.size(); ++i) identity[i] = static_cast<std::int32_t>(i);
+    native_orders_.load(scene.order_events, identity, native_ai_.movers[static_cast<std::size_t>(player_gps)].team);
+    native_ai_.orders = &native_orders_;
+    native_ai_.ait_tables = ai_.ait_tables();
+    native_ai_.random = &random_;
+    native_ai_.now = simulation_ticks_;
+    for (std::size_t i = 0; i < scene.gps_units.size(); ++i)
+        native_ai_initialize(native_ai_, native_ai_.movers[i], std::span<const std::uint16_t, 8>(scene.gps_units[i].ai_words));
+    native_ai_.fire_attempt = [this](NativeAiMover& m, float relative) {
+        const auto unit = mover_unit_[static_cast<std::size_t>(m.id)];
+        auto& state = npc_combat_states_[static_cast<std::size_t>(unit)];
+        state.next_attempt_tick = m.next_attempt;
+        NativeNpcFireInput input;
+        input.now_tick = simulation_ticks_;
+        input.relative_bearing_deg = relative;
+        input.torso_azimuth_deg = ai_.units()[static_cast<std::size_t>(unit)].torso_twist_deg;
+        input.target_elevation_deg = m.elevation;
+        input.horizontal_distance = m.horizontal;
+        input.target_is_player = (m.target & 0xff) == native_ai_.player;
+        if (m.behaviour & 0x10) { // FUN_100154a0(1): no shot over the back arc or through an obstruction.
+            float facing = std::fmod(input.torso_azimuth_deg + m.heading_deg - m.bearing + 360.0f, 360.0f);
+            if (facing < 0.0f) facing += 360.0f;
+            const auto index = static_cast<std::size_t>(m.current & 0xff);
+            const math::Vec3* target = nullptr;
+            if ((m.current & 0xf00) == 0x200 && index < native_ai_.movers.size()) target = &native_ai_.movers[index].position;
+            else if ((m.current & 0xf00) == 0x400 && index < native_ai_.objects.size()) target = &native_ai_.objects[index].position;
+            bool clear = !(facing > 90.0f && facing < 270.0f);
+            if (clear && target) {
+                const auto hit = native_ai_ray(m.position, *target, m.id);
+                clear = !hit.hit || hit.target == m.current;
+            }
+            input.clear_line = clear;
+        }
+        (void)native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
+        m.next_attempt = state.next_attempt_tick;
+        m.controls.trigger = state.trigger;
+        m.controls.azimuth = state.torso_azimuth_command;
+        m.controls.elevation = state.torso_elevation_command;
+    };
+    native_ai_.ray = [this](const math::Vec3& from, const math::Vec3& to, std::int32_t self) {
+        return native_ai_ray(from, to, self);
+    };
+    native_ai_.radio = [this](std::int32_t message, std::int32_t speaker) {
+        (void)messages_.push_radio(message, speaker, simulation_ticks_);
+    };
+    native_orders_.start(static_cast<std::int32_t>(simulation_ticks_ / 181));
+    reported_order_events_ = 0;
+    native_ai_start_mission(native_ai_);
+    native_ai_bound_ = true;
+    for (auto& unit : ai_.units()) unit.native_controlled = true;
+}
+
+void Simulation::sync_native_ai() {
+    native_ai_.now = simulation_ticks_;
+    rebuild_native_mover_parts(); // Probes and LOS see this update's poses.
+    auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    player.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+    player.heading_deg = state_.heading_deg;
+    player.destroyed = player_health_.is_destroyed();
+    // +0xdc, its validation and designation are updated by update_native_player_target().
+    for (std::size_t i = 0; i < unit_mover_.size(); ++i) {
+        const auto& unit = ai_.units()[i];
+        auto& m = native_ai_.movers[static_cast<std::size_t>(unit_mover_[i])];
+        m.position = unit.position;
+        m.heading_deg = unit.heading_deg;
+        m.destroyed = !unit.is_alive();
+        m.heat = npc_combat_states_[i].heat;
+        m.grounded = unit.grounded;
+        m.blocked = unit.blocked;
+        m.movable = unit.damage.power_state == 2;
+        // FUN_1001a530: power state 3 sets +0x14 & 0x10 (power state 2 clears it after the think).
+        if (unit.damage.power_state == 3) m.flag10 = true;
+        m.jump_fuel = unit.damage.jump.fuel_ticks;
+        m.jet_thrust = unit.damage.jump.vertical_acceleration;
+        m.velocity = unit.native_velocity;
+        m.vertical_velocity = unit.native_velocity.y;
+        m.torso_limit = static_cast<float>(unit.physics.torso_twist_limit_deg);
+        m.collision_radius = static_cast<float>(unit.physics.collision_radius);
+        m.jump_table = unit.damage.jump.fuel_ticks != -2;
+        bool usable = false; // FUN_10020b50
+        for (const auto& slot : npc_weapon_slots_[i]) usable = usable || (slot.enabled && slot.ammo_rounds != 0);
+        m.weapons_exhausted = !npc_weapon_slots_[i].empty() && !usable;
+    }
+    if (bound_scene_)
+        for (std::size_t i = 0; i < native_ai_.objects.size() && i < bound_scene_->ground_targets.size(); ++i)
+            native_ai_.objects[i].destroyed = bound_scene_->ground_targets[i].destroyed;
+    NativeOrderQueries queries;
+    queries.target_inactive = [this](std::uint16_t t) { // FUN_1000a280
+        if ((t >> 8) == 4) {
+            const auto index = static_cast<std::size_t>(t & 0xff);
+            return index < native_ai_.objects.size() && native_ai_.objects[index].destroyed;
+        }
+        if ((t >> 8) != 2) return false;
+        const auto index = static_cast<std::size_t>(t & 0xff);
+        return index < native_ai_.movers.size() && (native_ai_.movers[index].destroyed || native_ai_.movers[index].hidden);
+    };
+    queries.designated = [this](std::uint16_t t, std::int32_t team) { // FUN_1000a2e0
+        return native_ai_designated(native_ai_, t, team);
+    };
+    queries.leader_near = [this](std::uint16_t t, std::int32_t team) { // FUN_1000a3b0
+        if (team < 0 || static_cast<std::size_t>(team) >= native_ai_.teams.size()) return false;
+        const auto leader = native_ai_.teams[static_cast<std::size_t>(team)].leader;
+        if (leader < 0 || static_cast<std::size_t>(leader) >= native_ai_.movers.size()) return false;
+        const auto& from = native_ai_.movers[static_cast<std::size_t>(leader)].position;
+        const auto index = static_cast<std::size_t>(t & 0xff);
+        math::Vec3 to{};
+        float radius = 20000.0f;
+        if ((t >> 8) == 1 && index < native_ai_.navs.size()) {
+            to = native_ai_.navs[index].position;
+            if (static_cast<int>(native_ai_.navs[index].radius) >= 1) radius = native_ai_.navs[index].radius;
+        } else if ((t >> 8) == 2 && index < native_ai_.movers.size()) {
+            to = native_ai_.movers[index].position;
+        } else if ((t >> 8) == 4 && index < native_ai_.objects.size()) {
+            to = native_ai_.objects[index].position;
+        } else {
+            return false;
+        }
+        const float dx = from.x - to.x, dy = from.y - to.y, dz = from.z - to.z;
+        return dx * dx + dy * dy + dz * dz <= radius * radius;
+    };
+    for (const auto team : native_orders_.update(static_cast<std::int32_t>(simulation_ticks_ / 181), queries))
+        native_ai_activate_team(native_ai_, team);
+    const auto& events=native_orders_.events();
+    for (;reported_order_events_<events.size();++reported_order_events_) {
+        const auto& event=events[reported_order_events_];
+        const auto* team=native_orders_.team(event.team);
+        if (!team) continue;
+        const auto text=native_order_report_text(*team,event);
+        if (!text.empty())
+            (void)messages_.push(NativeMessageRecord{0,text},std::nullopt,simulation_ticks_,80);
+    }
+}
+
+// FUN_10010940 for AI probes and line of sight: posed mech-part spheres (FUN_10026160;
+// flag-0x70 joint dummies such as each root are removed), then the world list.
+NativeAiRayHit Simulation::native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const {
+    NativeAiRayHit result;
+    const auto hit = native_world_ray(from, to, native_mover_parts_, native_static_obstacles_, self);
+    if (!hit.hit) return result;
+    const auto& obstacle = *hit.object;
+    std::uint16_t target = kAiNoTarget;
+    if ((obstacle.flags & 0x100u) && obstacle.owner >= 0) {
+        target = static_cast<std::uint16_t>(obstacle.owner | 0x200);
+    } else if (bound_scene_) {
+        // A GT object's +0x14 is its GT index (FUN_10025620).
+        for (std::size_t g = 0; g < bound_scene_->ground_targets.size(); ++g)
+            if (bound_scene_->ground_targets[g].intact_object_id == obstacle.object_id)
+                target = static_cast<std::uint16_t>(g | 0x400);
+    }
+    return {true, target, native_ray_passable(obstacle, hit.normal)};
+}
+
+// Owners are mover IDs when the native AI is bound; otherwise private positive IDs.
+std::int32_t Simulation::part_owner_player() const noexcept {
+    return native_ai_bound_ ? native_ai_.player : 0x7f00;
+}
+
+std::int32_t Simulation::part_owner_npc(std::size_t unit) const noexcept {
+    if (native_ai_bound_ && unit < unit_mover_.size()) return unit_mover_[unit];
+    return 0x7f01 + static_cast<std::int32_t>(unit);
+}
+
+void Simulation::rebuild_native_mover_parts() {
+    native_mover_parts_.clear();
+    const auto append = [this](Scene& model, const Scene& locations, const std::optional<Animation>& animation,
+                               math::Vec3 origin, float heading, float twist, float pitch, std::int32_t owner, bool wreck) {
+        if (model.objects.empty()) return;
+        if (animation) apply_walk_cycle_pose(model, *animation, 0.0f, twist, pitch);
+        auto parts = native_mover_part_obstacles(model, math::make_transform({0, heading, 0}, origin), owner);
+        for (auto& part : parts) {
+            for (const auto& [id, location] : locations.object_locations)
+                if (id == part.object_id) part.location = static_cast<std::uint16_t>(location);
+            // FUN_100260a0: a destroyed mover keeps only its OBJL-located parts (variant 1).
+            if (!wreck || part.location != 0) native_mover_parts_.push_back(std::move(part));
+        }
+    };
+    auto& units = ai_.units();
+    for (std::size_t i = units.size(); i-- > 0;) {
+        if (i >= npc_models_.size()) continue;
+        const bool dead = !units[i].is_alive();
+        auto& model = dead ? npc_models_[i].wreck : npc_models_[i].scene;
+        const float pitch = i < npc_combat_states_.size() ? npc_combat_states_[i].torso_elevation : 0.0f;
+        append(model, npc_models_[i].scene, npc_models_[i].animation, units[i].position, units[i].heading_deg,
+            units[i].torso_twist_deg, pitch, part_owner_npc(i), dead);
+    }
+    const bool player_dead = player_health_.is_destroyed();
+    append(player_dead ? player_wreck_ : player_model_, player_model_, player_animation_,
+        {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg,
+        state_.torso_pitch_deg, part_owner_player(), player_dead);
+}
+
+bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, math::Vec3 to) {
+    const std::int32_t shooter = proj.shooter_id < 0 ? part_owner_player()
+        : part_owner_npc(static_cast<std::size_t>(proj.shooter_id));
+    const NativeStaticObstacle* object = nullptr;
+    math::Vec3 point = to;
+    const auto victim_of = [&](std::int32_t owner) -> std::int32_t { // -1 player, unit index, or -2.
+        if (owner == part_owner_player()) return -1;
+        for (std::size_t i = 0; i < ai_.units().size(); ++i)
+            if (part_owner_npc(i) == owner) return static_cast<std::int32_t>(i);
+        return -2;
+    };
+    std::int32_t forced_victim = -2;
+    if (proj.terminal_homing && proj.target_category == TargetCategory::Mech) {
+        // 0x8000 forces impact on the target's root-node object (FUN_1000fe30) at the old position.
+        if (proj.shooter_id >= 0 && proj.target_id == -1) forced_victim = -1;
+        else if (proj.target_id >= 0 && static_cast<std::size_t>(proj.target_id) < ai_.units().size() &&
+                 ai_.units()[static_cast<std::size_t>(proj.target_id)].is_alive())
+            forced_victim = proj.target_id;
+    }
+    if (forced_victim != -2) {
+        point = from;
+    } else {
+        const auto hit = native_world_ray(from, to, native_mover_parts_, native_static_obstacles_, shooter);
+        if (hit.hit) {
+            object = hit.object;
+            const auto direction = math::Vec3{to.x - from.x, to.y - from.y, to.z - from.z};
+            const float length = native_approximate_length(direction);
+            point = length > 0 ? math::Vec3{from.x + direction.x * hit.distance / length,
+                from.y + direction.y * hit.distance / length, from.z + direction.z * hit.distance / length} : from;
+        } else if (to.y < 0.0f) {
+            // FUN_100105e0 only below y = 0 when the ray found nothing.
+            const auto ground = native_ground_sample(to.x, to.z, to.y, native_static_obstacles_);
+            if (!(to.y < ground.ground_y)) return false;
+            point = {to.x, ground.ground_y, to.z};
+        } else {
+            return false;
+        }
+    }
+    proj.active = false;
+    const auto* weapon = find_weapon_by_id(proj.weapon_id);
+    // Effect points: the hit and 100 units back along the native-normalized ray.
+    math::Vec3 back = point;
+    {
+        const math::Vec3 d{to.x - from.x, to.y - from.y, to.z - from.z};
+        const float length = native_approximate_length(d);
+        if (length > 0) back = {point.x - d.x / length * 100.0f, point.y - d.y / length * 100.0f,
+                                point.z - d.z / length * 100.0f};
+        if (forced_victim != -2) back = point;
+    }
+    std::uint32_t flags = weapon ? static_cast<std::uint32_t>(weapon->visual_type) & 0xffu : 0u;
+    const bool mech_part = forced_victim != -2 || (object && (object->flags & 0x100u));
+    if (!mech_part) {
+        bool ground_target = false;
+        if (object && bound_scene_)
+            for (const auto& gt : bound_scene_->ground_targets)
+                ground_target = ground_target || gt.intact_object_id == object->object_id;
+        if (ground_target || (object && (object->flags & 0x400u))) flags |= kNativeHitTarget;
+        else if (!object || (object->flags & 0xf0u) != 0x50u) flags |= kNativeHitImpact;
+        // 0x5x objects go to FUN_10015ad0 (DAT_1011a8fc hit points), not reconstructed.
+        // FUN_10044350 runs before FUN_10043310's impact effect.
+        if (ground_target && building_collider_.damage_ground_target(object->object_id, proj.damage, bound_scene_)) {
+            // FUN_10044350 destruction: effect 0x0d for a 0xbx object, else 3 and the 0x20b scorch.
+            const auto id = object->object_id;
+            if ((object->flags & 0xf0u) == 0xb0u) spawn_native_hit_effects(0x0d, point, point, proj.shooter_id);
+            else {
+                spawn_native_hit_effects(0x03, point, point, proj.shooter_id);
+                spawn_native_hit_effects(0x20b, point, point, proj.shooter_id);
+            }
+            native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
+            mission_.complete_objective(id);
+        }
+        spawn_native_hit_effects(flags, point, back, proj.shooter_id);
+        return true;
+    }
+    flags |= kNativeHitMech;
+    if (weapon && weapon->projectile_kind == 7) flags |= kNativeHitKind7;
+    std::uint16_t location = object ? object->location : 0;
+    const auto victim = forced_victim != -2 ? forced_victim : victim_of(object->owner);
+    float victim_heading = state_.heading_deg;
+    if (victim >= 0 && static_cast<std::size_t>(victim) < ai_.units().size())
+        victim_heading = ai_.units()[static_cast<std::size_t>(victim)].heading_deg;
+    if (forced_victim != -2 && (victim < 0 || static_cast<std::size_t>(victim) < npc_models_.size())) {
+        const auto& model = victim < 0 ? player_model_ : npc_models_[static_cast<std::size_t>(victim)].scene;
+        if (!model.objects.empty())
+            for (const auto& [id, loc] : model.object_locations)
+                if (id == model.objects.front().id) location = static_cast<std::uint16_t>(loc);
+    }
+    // Rear armor when the shot travels within 90 degrees of the victim's facing.
+    float relative = victim_heading - native_heading_degrees(proj.velocity.x, proj.velocity.z);
+    relative = std::fmod(relative, 360.0f);
+    if (relative > 180.0f) relative -= 360.0f;
+    else if (relative < -180.0f) relative += 360.0f;
+    const bool rear = relative < 90.0f && relative > -90.0f;
+    const float victim_heat = weapon ? weapon->victim_heat : 0.0f;
+    if (victim == -1) {
+        flags |= kNativeHitPlayer;
+        if (location >= 1 && location <= 4) flags |= kNativeHitPlayerFront;
+        pending_victim_heat_ += victim_heat;
+        // FUN_1001c450 with the projectile's integrated velocity (native units per tick).
+        const auto impulse = native_physics_camera_impulse({proj.velocity.x / kMovementTicksPerSecond,
+            proj.velocity.y / kMovementTicksPerSecond, proj.velocity.z / kMovementTicksPerSecond},
+            hit_camera_impulse_.requested);
+        if (impulse.requested) hit_camera_impulse_ = impulse;
+        if (location >= 1 && location <= 8) {
+            sync_native_damage_input();
+            auto context = damage_context_;
+            context.attacker_id = proj.shooter_id;
+            apply_native_damage_result(native_apply_damage(native_damage_, location, proj.damage, random_, context, rear));
+        }
+    } else if (victim >= 0) {
+        const auto index = static_cast<std::size_t>(victim);
+        auto& unit = ai_.units()[index];
+        if (index < npc_victim_heat_.size()) npc_victim_heat_[index] += victim_heat;
+        if (location >= 1 && location <= 8) {
+            NativeDamageContext context;
+            context.player = false;
+            context.victim_id = static_cast<std::int32_t>(unit.unit_id);
+            context.attacker_id = proj.shooter_id;
+            const auto result = native_apply_damage(unit.damage, location, proj.damage, random_, context, rear);
+            damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            unit.health.read_native_health(unit.damage);
+            if (result.destroyed || unit.health.is_destroyed()) {
+                report_npc_destroyed(index);
+            }
+        }
+        // FUN_100145a0: the player's own record attacks what it just hit.
+        if (proj.shooter_id < 0 && native_ai_bound_ && index < unit_mover_.size()) {
+            auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+            player.state = 3;
+            player.target = static_cast<std::uint16_t>(unit_mover_[index] | 0x200);
+        }
+    }
+    // FUN_100427b0 reaches FUN_10043310 after the damage dispatch.
+    spawn_native_hit_effects(flags, point, back, proj.shooter_id);
+    return true;
+}
+
+void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, math::Vec3 back, std::int32_t shooter) {
+    for (const auto& spawn : native_spawn_effect(native_effects_, flags, at, back, shooter,
+                                                 last_elapsed_ticks_, random_)) {
+        if (spawn.sound >= 0) native_effect_sounds_.push_back(spawn.sound);
+    }
+}
+
+void Simulation::apply_native_effect_areas() {
+    // FUN_10043e30: native registry order, strict approximate sphere overlap,
+    // every zone (head half), including phase-4 wrecks at double damage.
+    for(const auto& area:native_effects_.areas) {
+        const auto hit_mech=[&](std::int32_t unit_index) {
+            auto& damage=unit_index<0?native_damage_:ai_.units()[static_cast<std::size_t>(unit_index)].damage;
+            if(damage.equipment_flags&0x100u) return;
+            const auto position=unit_index<0?math::Vec3{state_.pos_x,state_.pos_y,state_.pos_z}:
+                ai_.units()[static_cast<std::size_t>(unit_index)].position;
+            const float radius=static_cast<float>(unit_index<0?physics_.collision_radius:
+                ai_.units()[static_cast<std::size_t>(unit_index)].physics.collision_radius);
+            if(!(native_approximate_length({position.x-area.position.x,position.y-area.position.y,
+                                           position.z-area.position.z})<radius+area.radius)) return;
+            if(unit_index<0) sync_native_damage_input();
+            const float amount=damage.power_state==4?area.damage*2.0f:area.damage;
+            auto context=unit_index<0?damage_context_:NativeDamageContext{};
+            context.player=unit_index<0; context.attacker_id=area.shooter;
+            context.victim_id=unit_index<0?part_owner_player():part_owner_npc(static_cast<std::size_t>(unit_index));
+            for(std::uint16_t zone=1;zone<=8;++zone) {
+                const auto result=native_apply_damage(damage,zone,zone==1?amount*0.5f:amount,random_,context);
+                if(unit_index<0) apply_native_damage_result(result);
+                else {
+                    damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+                    auto& unit=ai_.units()[static_cast<std::size_t>(unit_index)];
+                    unit.health.read_native_health(damage);
+                    if(result.destroyed) report_npc_destroyed(static_cast<std::size_t>(unit_index));
+                }
+            }
+        };
+        if(native_ai_bound_) {
+            for(std::size_t mover=native_ai_.movers.size();mover-- >0;) {
+                if(static_cast<std::int32_t>(mover)==native_ai_.player) hit_mech(-1);
+                else if(mover<mover_unit_.size() && mover_unit_[mover]>=0) hit_mech(mover_unit_[mover]);
+            }
+        } else {
+            for(std::size_t i=ai_.units().size();i-- >0;) hit_mech(static_cast<std::int32_t>(i));
+            hit_mech(-1);
+        }
+        // FUN_10043fe0: GT bounds use the actual intact model sphere; each
+        // fractional hit is independently truncated by FUN_10044350.
+        if(!bound_scene_) continue;
+        bool changed=false;
+        for(std::size_t i=bound_scene_->ground_targets.size();i-- >0;) {
+            const auto& gt=bound_scene_->ground_targets[i];
+            if(gt.destroyed) continue;
+            const auto object=std::find_if(native_static_obstacles_.begin(),native_static_obstacles_.end(),
+                [&](const auto& o){return o.object_id==gt.intact_object_id;});
+            if(object==native_static_obstacles_.end()) continue;
+            const auto center=object->center;const float radius=object->radius;
+            if(!(native_approximate_length({center.x-area.position.x,center.y-area.position.y,
+                                           center.z-area.position.z})<area.radius+radius)) continue;
+            const bool special=(object->flags&0xf0u)==0xb0u;
+            if(building_collider_.damage_ground_target(gt.intact_object_id,area.damage,bound_scene_)) {
+                changed=true;
+                spawn_native_hit_effects(special?0x0du:3u,center,center,area.shooter);
+                if(!special) spawn_native_hit_effects(0x20b,center,center,area.shooter);
+                mission_.complete_objective(gt.intact_object_id);
+            }
+        }
+        if(changed) native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
+    }
+}
+
+void Simulation::report_npc_destroyed(std::size_t index) {
+    auto& unit=ai_.units()[index];
+    unit.behavior=AiBehaviorState::Dead;
+    unit.native_state_id=static_cast<std::uint16_t>(AitNativeStateId::Dead);
+    mission_.complete_objective(unit.unit_id);
+    if(unit.spawn_record.group_id!=0) mission_.complete_objective(unit.spawn_record.group_id);
+}
+
+void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks) {
+    auto& unit = ai_.units()[unit_index];
+    auto& slot = npc_weapon_slots_[unit_index][slot_index];
+    const auto& state = npc_combat_states_[unit_index];
+    if (!slot.weapon) return;
+    bool depleted = false;
+    if (slot_index < unit.damage.weapons.size()) {
+        if (!native_consume_weapon_round(unit.damage, slot_index)) return;
+        slot.ammo_rounds = unit.damage.weapons[slot_index].ammo_rounds;
+        depleted = slot.ammo_rounds == 0;
+    }
+    if (!depleted) incoming_heat += slot.weapon->heat;
+    else slot.cycle.remaining_shots = 0;
+    TargetLockState target;
+    target.category = TargetCategory::Mech;
+    target.target_id = -1; // The player.
+    if (native_ai_bound_) {
+        // The arming update copied +0xdc; guided shots follow that mover.
+        const auto copied = npc_shot_target_[unit_index][slot_index];
+        const auto mover = static_cast<std::size_t>(copied & 0xff);
+        if ((copied & 0xf00) != 0x200 || (copied & 0x1000)) target.category = TargetCategory::None;
+        else if (static_cast<std::int32_t>(mover) != native_ai_.player && mover < mover_unit_.size())
+            target.target_id = mover_unit_[mover];
+    }
+    target.locked = npc_slot_locked_[unit_index][slot_index];
+    if (native_projectile_pool_ && unit_index < npc_models_.size()) {
+        const auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
+            unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation);
+        const auto direction = native_aim_direction(unit.heading_deg + unit.torso_twist_deg, state.torso_elevation);
+        // FUN_10041510 runs FUN_10042060 for a non-player shooter once a pool slot is free.
+        const auto kind = static_cast<std::size_t>(slot.weapon->projectile_kind);
+        if (unit_index < npc_convergence_.size() && slot.weapon->spawns_projectile && kind < 32 &&
+            native_pool_free(kind))
+            update_native_convergence(npc_convergence_[unit_index],
+                native_aim_hit(origin, direction, part_owner_npc(unit_index), nullptr), simulation_ticks_);
+        emit_native_projectile(*slot.weapon, unit.loadout.weapons[slot_index], static_cast<std::int32_t>(unit_index),
+            npc_weapon_muzzle(unit_index, slot_index), origin, direction,
+            unit_index < npc_convergence_.size() ? npc_convergence_[unit_index].range.current : 50000, age_ticks, target);
+        return;
+    }
+    auto single = *slot.weapon;
+    single.volley_count = 1;
+    auto salvo = spawn_weapon_salvo(single, unit.loadout.weapons[slot_index],
+        static_cast<std::int32_t>(unit_index), npc_weapon_muzzle(unit_index, slot_index),
+        unit.heading_deg + unit.torso_twist_deg, state.torso_elevation, target, random_);
+    combat_projectiles_.push_back(std::move(salvo.front()));
+}
+
+bool Simulation::native_pool_free(std::size_t kind) const {
+    std::int32_t live = 0;
+    for (const auto& proj : combat_projectiles_) {
+        const auto* def = find_weapon_by_id(proj.weapon_id);
+        if (proj.active && def && static_cast<std::size_t>(def->projectile_kind) == kind) ++live;
+    }
+    return kind < projectile_slots_.size() && live < projectile_slots_[kind];
+}
+
+std::optional<float> Simulation::native_aim_hit(const math::Vec3& origin, const math::Vec3& direction,
+    std::int32_t self, std::uint16_t* picked) const {
+    const math::Vec3 end{origin.x + direction.x * 150000.0f, origin.y + direction.y * 150000.0f,
+        origin.z + direction.z * 150000.0f};
+    const auto hit = native_world_ray(origin, end, native_mover_parts_, native_static_obstacles_, self);
+    if (!hit.hit || !hit.object) return std::nullopt;
+    std::uint16_t code = 0;
+    if ((hit.object->flags & 0x100u) && hit.object->owner >= 0) {
+        code = static_cast<std::uint16_t>(hit.object->owner | 0x200);
+    } else if (bound_scene_) {
+        for (std::size_t g = 0; g < bound_scene_->ground_targets.size(); ++g)
+            if (bound_scene_->ground_targets[g].intact_object_id == hit.object->object_id)
+                code = static_cast<std::uint16_t>(g | 0x400);
+    }
+    if (code == 0) return std::nullopt; // Only flags & 0x300 objects count.
+    if (picked) *picked = code;
+    return hit.distance;
+}
+
+bool Simulation::emit_native_projectile(const WeaponDef& def, const WeaponHardpoint& hp, std::int32_t shooter,
+    const math::Vec3& mount, const math::Vec3& aim_origin, const math::Vec3& aim_direction,
+    std::int32_t convergence, std::int32_t age_ticks, const TargetLockState& target) {
+    // FUN_10041510: catalog +0x14 and a free BTHG slot of kind +0x00 are required.
+    const auto kind = static_cast<std::size_t>(def.projectile_kind);
+    if (!def.spawns_projectile || kind >= 32 || !native_pool_free(kind)) return false;
+    // FUN_10042130: aim at the convergence point along the aim ray.
+    const float range = static_cast<float>(convergence);
+    const math::Vec3 aim_point{aim_origin.x + aim_direction.x * range, aim_origin.y + aim_direction.y * range,
+        aim_origin.z + aim_direction.z * range};
+    combat_projectiles_.push_back(spawn_native_projectile(def, hp, shooter, mount, aim_point,
+        projectile_radius_[kind], age_ticks, target, random_));
+    return true;
+}
+
+math::Vec3 Simulation::npc_weapon_muzzle(std::size_t unit_index, std::size_t slot) {
+    const auto& unit = ai_.units().at(unit_index);
+    if (unit_index >= npc_models_.size() || slot >= unit.loadout.weapons.size()) return unit.position;
+    const float pitch = unit_index < npc_combat_states_.size() ? npc_combat_states_[unit_index].torso_elevation : 0.0f;
+    return pofo_muzzle(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
+        unit.loadout.weapons[slot].location, unit.position, unit.heading_deg, unit.torso_twist_deg, pitch);
+}
+
+void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state,
+    const NativeAiControls& controls, float dt) {
+    // FUN_1001a530 consumes the control record: throttle, rudder, torso and jets.
+    unit.jump_held = controls.jump || controls.jet_left || controls.jet_right ||
+        controls.jet_forward || controls.jet_backward;
+    unit.jet_left = controls.jet_left;
+    unit.jet_right = controls.jet_right;
+    unit.jet_forward = controls.jet_forward;
+    unit.jet_backward = controls.jet_backward;
+    unit.rudder_raw = controls.rudder;
+    const float rudder = controls.rudder / 1024.0f;
+    const float throttle_target = native_throttle_target(std::max(0.0f, controls.throttle * 64.0f), rudder,
+        unit.damage.movement_multiplier, false, false);
+    state.smoothed_throttle = movement_response(state.smoothed_throttle, throttle_target, dt, kSpeedResponseSeconds);
+    unit.target_speed = native_ground_speed_command(state.smoothed_throttle,
+        unit.max_speed / kMovementTicksPerSecond, false, false, false, false, false).target * kMovementTicksPerSecond;
+    unit.target_yaw_rate = native_ground_yaw_rate(unit.current_speed / kMovementTicksPerSecond, rudder);
+    const float limit = std::max(0.0f, static_cast<float>(unit.physics.torso_twist_limit_deg));
+    unit.torso_twist_deg = movement_response(unit.torso_twist_deg,
+        std::clamp(controls.azimuth, -limit, limit), dt, kNpcTorsoResponseSeconds);
+    state.torso_elevation = movement_response(state.torso_elevation, controls.elevation, dt,
+        kPlayerTorsoResponseSeconds);
+}
+
+void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
+    auto& units = ai_.units();
+    if (npc_combat_states_.size() != units.size()) reset_npc_combat();
+    if (elapsed_ticks <= 0) return;
+    const float dt = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
+    if (native_ai_bound_) {
+        native_ai_.elapsed = elapsed_ticks;
+        sync_native_ai();
+    }
+    const math::Vec3 player{state_.pos_x, state_.pos_y, state_.pos_z};
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        auto& unit = units[i];
+        if (!unit.physics_bound || !unit.is_alive() || unit.damage.power_state != 2) continue;
+        auto& state = npc_combat_states_[i];
+        auto& slots = npc_weapon_slots_[i];
+        for (std::size_t w = 0; w < slots.size(); ++w) {
+            slots[w].enabled = is_weapon_hardpoint_functional(unit.loadout.weapons[w], unit.health) &&
+                (w >= unit.damage.weapons.size() || unit.damage.weapons[w].enabled);
+            if (w < unit.damage.weapons.size()) slots[w].ammo_rounds = unit.damage.weapons[w].ammo_rounds;
+        }
+        NativeAiMover* mover = native_ai_bound_
+            ? &native_ai_.movers[static_cast<std::size_t>(unit_mover_[i])] : nullptr;
+
+        // FUN_10040ff0: the previous update's trigger arms the selected slot.
+        float incoming_heat = 0.0f;
+        if (i < npc_victim_heat_.size()) std::swap(incoming_heat, npc_victim_heat_[i]);
+        if (const auto armed = native_npc_trigger_update(state, slots)) {
+            npc_slot_locked_[i][*armed] = state.lock.locked && slots[*armed].weapon->is_guided;
+            npc_shot_target_[i][*armed] = mover ? mover->current : 0x200u;
+            if (mover) native_ai_evade(native_ai_, *mover, catalog_index(*slots[*armed].weapon),
+                slots[*armed].weapon->is_guided);
+        }
+        for (std::size_t w = 0; w < slots.size(); ++w) {
+            if (!slots[w].weapon) continue;
+            const auto clock = static_cast<std::int32_t>(slots[w].cycle.elapsed_ticks);
+            const auto shots = advance_native_weapon_cycle(slots[w].cycle, *slots[w].weapon, elapsed_ticks,
+                {state.trigger, false, w == state.selected});
+            for (int shot = 0; shot < shots; ++shot)
+                emit_npc_shot(i, w, incoming_heat, shot == 0 ? clock
+                    : clock + elapsed_ticks - shot * std::max(1, slots[w].weapon->burst_interval_ticks));
+        }
+        // FUN_1003efc0 burns fuel and adds heat for the jets held by this update's physics.
+        if (native_ai_bound_) {
+            const auto jump = native_jump_controls(unit.damage.jump, unit.jump_held, true, elapsed_ticks,
+                unit.rudder_raw / 1024.0f);
+            incoming_heat += jump.incoming_heat;
+        }
+        const float cooling = heat_sink_cooling_per_tick(unit.loadout.heat_sinks,
+            planet_.ambient_temperature, thermal_difficulty_, false);
+        state.heat = cool_heat(state.heat, incoming_heat, cooling, elapsed_ticks, false);
+
+        NativeLockInput lock;
+        if (mover) {
+            // FUN_100121b0: AIT rules or the state handler, then validate +0x14e.
+            mover->heat = state.heat;
+            native_ai_think(native_ai_, *mover);
+            // FUN_1001a530 power state 2, after the think: clear +0x14 & 0x10 (set by AI
+            // states 10/11 or power state 3) and report an enemy power-up (message 0x1a).
+            if (mover->flag10) {
+                mover->flag10 = false;
+                if (native_ai_alliance(native_ai_, static_cast<std::uint16_t>(mover->id | 0x200)) == 1 &&
+                    native_power_is_active(thermal_power_))
+                    (void)messages_.push_message(0x1a, -1, simulation_ticks_);
+            }
+            state.trigger = mover->controls.trigger;
+            apply_npc_controls(unit, state, mover->controls, dt);
+            lock.target_lockable = (mover->current & 0x1000) == 0 &&
+                ((mover->current & 0xf00) == 0x200 || (mover->current & 0xf00) == 0x400);
+            lock.target_bearing_deg = mover->bearing;
+            lock.target_elevation_deg = mover->elevation;
+            const float d = mover->horizontal;
+            const float vertical = std::tan(mover->elevation / kRadToDeg) * d;
+            lock.distance_squared = d * d + vertical * vertical;
+        } else {
+            // Synthetic units without mission data keep the attack-the-player adapter.
+            const float dx = player.x - unit.position.x, dy = player.y - unit.position.y, dz = player.z - unit.position.z;
+            const float horizontal = std::sqrt(dx * dx + dz * dz);
+            const float bearing = native_heading_degrees(dx, dz);
+            const float elevation = native_heading_degrees(dy, horizontal);
+            NativeAiControls controls;
+            controls.azimuth = state.torso_azimuth_command;
+            controls.elevation = state.torso_elevation_command;
+            state.trigger = false;
+            if (unit.behavior == AiBehaviorState::Attack) {
+                controls.throttle = native_attack_throttle(horizontal,
+                    native_engagement_range(TargetCategory::Mech), state.rudder_raw, state.heat);
+                const auto steering = native_attack_steering(bearing, unit.heading_deg);
+                state.rudder_raw = steering.rudder_raw;
+                controls.rudder = steering.rudder_raw;
+                NativeNpcFireInput fire;
+                fire.now_tick = simulation_ticks_;
+                fire.relative_bearing_deg = steering.relative_bearing_deg;
+                fire.torso_azimuth_deg = unit.torso_twist_deg;
+                fire.target_elevation_deg = elevation;
+                fire.horizontal_distance = horizontal;
+                (void)native_npc_fire_attempt(state, slots, fire, random_);
+                controls.azimuth = state.torso_azimuth_command;
+                controls.elevation = state.torso_elevation_command;
+                state.throttle_raw = controls.throttle;
+            } else {
+                controls.azimuth = controls.elevation = 0.0f;
+            }
+            apply_npc_controls(unit, state, controls, dt);
+            lock.target_lockable = true;
+            lock.target_bearing_deg = bearing;
+            lock.target_elevation_deg = elevation;
+            lock.distance_squared = dx * dx + dy * dy + dz * dz;
+        }
+
+        // FUN_10041db0 for the NPC's selected slot.
+        const auto* selected = state.selected < slots.size() ? &slots[state.selected] : nullptr;
+        lock.weapon_selected = selected && selected->weapon;
+        if (lock.weapon_selected) {
+            lock.weapon_guided = selected->weapon->is_guided;
+            lock.min_range_world = selected->weapon->min_range_world;
+            lock.max_range_world = selected->weapon->max_range_world;
+        }
+        lock.heading_deg = unit.heading_deg;
+        lock.torso_azimuth_deg = unit.torso_twist_deg;
+        lock.torso_elevation_deg = state.torso_elevation;
+        lock.elapsed_ticks = elapsed_ticks;
+        advance_native_lock(state.lock, lock);
+    }
+}
+
+void Simulation::sync_npc_scene_transforms() {
+    if (!bound_scene_) return;
+    bool moved = false;
+    for (const auto& unit : ai_.units()) {
+        if (!unit.physics_bound || unit.scene_root_id < 0) continue;
+        for (auto& object : bound_scene_->objects) {
+            if (object.id != unit.scene_root_id) continue;
+            const math::Vec3 origin{unit.position.x,
+                unit.position.y - static_cast<float>(unit.physics.ground_clearance), unit.position.z};
+            object.local = math::make_transform({0.0f, unit.heading_deg, 0.0f}, origin);
+            moved = true;
+            break;
+        }
+    }
+    if (moved) recompute_scene_world_transforms(*bound_scene_);
 }
 
 } // namespace mech2

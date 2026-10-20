@@ -409,4 +409,23 @@ std::int32_t native_weapon_ammo_triggers(const NativeDamageState& state, std::si
     return weapon.ammo_rounds < 0 ? -1 : weapon.ammo_rounds / weapon.rounds_per_trigger;
 }
 
+bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_index) {
+    auto& weapon = state.weapons.at(weapon_index);
+    if (!weapon.enabled || weapon.ammo_rounds == 0) return false;
+    if (weapon.ammo_rounds < 0) return true;
+    --weapon.ammo_rounds;
+    if (weapon.current_ammo_index < state.ammo.size()) {
+        auto& bin = state.ammo[weapon.current_ammo_index];
+        if (bin.weapon_index == weapon_index) {
+            if (bin.rounds != 0) --bin.rounds;
+            else {
+                const auto next = weapon.current_ammo_index + 1;
+                if (next < state.ammo.size() && state.ammo[next].weapon_index == weapon_index)
+                    weapon.current_ammo_index = next;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace mech2

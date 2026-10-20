@@ -62,14 +62,15 @@ enum class AitNativeStateId : std::uint16_t {
     Dead     = 0x000C  // "ded"
 };
 
-// 12-byte transition rule (6 x uint16_t) evaluated in FUN_100123a0 / FUN_10012520
+// 12-byte rule as read by FUN_10012280: condition +0, target set +2, condition
+// parameter +4, action byte +6, unaligned next state +7 and next target +9.
 struct AitStateRule {
-    std::uint16_t condition_type{0};
-    std::uint16_t sub_condition{0};
-    std::int16_t param0{0};
-    std::int16_t param1{0};
-    std::int16_t next_ait_index{-1};
-    std::uint16_t next_state_id{0};
+    std::uint16_t condition_type{0}; // Index into DAT_1017fff0; 0 ends a rule list.
+    std::uint16_t target_set{0};     // Resolved through FUN_10013890.
+    std::int16_t param{0};           // Resolved through FUN_10013890.
+    std::uint8_t action{0};          // Index into PTR_LAB_10180010.
+    std::int16_t next_state{-1};
+    std::uint16_t next_target{0};
 };
 
 // 4-byte state header entry (state_id, rule_count) + associated 12-byte rules
@@ -402,8 +403,15 @@ struct NpcMechUnit {
     float yaw_rate{};
     bool grounded{true};
     std::int32_t previous_contact_id{-1};
+    bool blocked{};               // Mover +0xa4: collided this update off walkable ground.
     math::Vec3 ground_normal{};
     NativeDamageState damage;
+    std::int32_t native_skill{2}; // FUN_10012560 +0x158 from the GPS AI words.
+    bool native_controlled{};     // Driven by native_ai (MTBL/AIT); prototype step skips it.
+    // Native control record jump inputs (+0x1d held, +0x1e..+0x21 jet directions).
+    bool jump_held{};
+    bool jet_left{}, jet_right{}, jet_forward{}, jet_backward{};
+    float rudder_raw{};           // Control +0x0c, +-1024.
 
     MekLoadout loadout{};
     MechHealthState health{};
@@ -417,7 +425,15 @@ struct NpcMechUnit {
     float defend_radius{300.0f};
 
     [[nodiscard]] Aabb3d world_aabb() const noexcept {
-        // Standard BattleTech Mech bounding box (~12m tall, 6m wide/deep)
+        // Hit-geometry adapter, not native per-polygon hits. Bound units use their
+        // MGDF collision radius and clearance in original world units; unbound
+        // prototype units keep the earlier metre-scale box.
+        if (physics_bound) {
+            const auto r = static_cast<float>(physics.collision_radius);
+            const auto h = static_cast<float>(physics.ground_clearance);
+            return Aabb3d{{position.x - r, position.y - h, position.z - r},
+                          {position.x + r, position.y, position.z + r}};
+        }
         return Aabb3d{
             {position.x - 3.0f, position.y, position.z - 3.0f},
             {position.x + 3.0f, position.y + 12.0f, position.z + 3.0f}
@@ -447,7 +463,8 @@ public:
     std::optional<DamageApplicationResult> resolve_ray_attack(
         const Ray3d& ray,
         float damage,
-        std::uint32_t* out_hit_unit_id = nullptr);
+        std::uint32_t* out_hit_unit_id = nullptr,
+        std::size_t exclude_index = static_cast<std::size_t>(-1)); // Shooter unit index.
 
     // Evaluates active projectiles against all living NPC mech AABBs.
     std::size_t resolve_projectiles(std::vector<ActiveProjectile>& projectiles);

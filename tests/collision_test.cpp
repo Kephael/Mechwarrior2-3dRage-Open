@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using namespace mech2;
@@ -296,8 +297,50 @@ void simulation() {
     sim.step(1.0f/181.0f,{});
     near(sim.state().pos_z,0); // Native state3 does not enter collision dispatch.
 }
+void mech_parts(const Project& project) {
+    // FUN_10026160 + OBJL (FUN_10026470): Direwolf parts as kind-6 spheres.
+    const auto entry=std::find_if(project.entries().begin(),project.entries().end(),
+        [](const Entry& item){return item.filename=="DIREWOLF.BWD";});
+    check(entry!=project.entries().end(),"Direwolf model missing");
+    const auto model=load_scene(project,*entry);
+    check(model.object_locations.size()==13,"thirteen OBJL part locations");
+    const auto parts=native_mover_part_obstacles(model,math::make_transform({0,90,0},{1000,0,0}),7);
+    std::size_t visible=0;
+    for(const auto& object:model.objects) if((object.flags&0xf0u)!=0x70u && !object.meshes.empty()) ++visible;
+    check(parts.size()==visible && visible<model.objects.size(),"flag-0x70 joint dummies are removed");
+    std::size_t located=0;
+    for(const auto& part:parts) {
+        check(part.native_type==6 && (part.flags&0x100u) && part.owner==7,"owned kind-6 part");
+        check(part.radius>0 && std::isfinite(part.center.x),"part sphere from its first mesh");
+        if(part.location!=0) ++located;
+        if(part.object_id==model.objects[13].id) check(part.location==1,"windshield is location 1");
+        if(part.object_id==model.objects[20].id) check(part.location==6,"left arm is location 6");
+    }
+    check(located==13,"every OBJL part keeps its location");
+    // A ray through the torso hits a part of mover 7 but skips it for mover 7 itself.
+    const auto torso=std::find_if(parts.begin(),parts.end(),[](const auto& p){return p.location==3;});
+    check(torso!=parts.end(),"torso part");
+    const math::Vec3 from{torso->center.x,torso->center.y,torso->center.z-5000};
+    const math::Vec3 to{torso->center.x,torso->center.y,torso->center.z+5000};
+    const auto hit=native_world_ray(from,to,parts,{},8);
+    check(hit.hit && hit.object && hit.object->owner==7,"projectile ray strikes the mech");
+    check(!native_world_ray(from,to,parts,{},7).hit,"the owner's own parts are skipped");
+    // FUN_100260a0 variant 1 (second REPR) for a destroyed mover: located parts only.
+    const auto wreck=load_scene(project,*entry,1);
+    check(wreck.representation_count>1,"Direwolf has a variant-1 representation");
+    auto wreck_parts=native_mover_part_obstacles(wreck,math::make_transform({0,90,0},{1000,0,0}),7);
+    std::size_t kept=0;
+    for(auto& part:wreck_parts) {
+        for(const auto& [id,location]:model.object_locations) if(id==part.object_id) part.location=static_cast<std::uint16_t>(location);
+        if(part.location!=0) ++kept;
+    }
+    check(kept==13,"every located part has variant-1 geometry");
+    std::cout<<"[PASS] DIREWOLF parts: "<<parts.size()<<" spheres, 13 OBJL locations, "<<kept<<" wreck parts\n";
+}
+
 void corpus(const char* path) {
     const auto project=Project::load(path);
+    mech_parts(project);
     std::size_t spheres=0,boxes_count=0,polygons=0,terrain=0,hints=0;
     for(const auto name:{"PROVWLD1.BWD","AMY_SCN1.BWD"}) {
         const auto entry=std::find_if(project.entries().begin(),project.entries().end(),
@@ -319,9 +362,69 @@ void corpus(const char* path) {
     check(polygons>0 && terrain>0,"corpus must exercise native polygon and terrain registration");
     std::cout<<"corpus spheres="<<spheres<<" boxes="<<boxes_count<<" polygons="<<polygons<<" terrain="<<terrain<<" sphere hints="<<hints<<'\n';
 }
+void world_rays() {
+    // FUN_10010940: nearest hit in list order; FUN_10020780 walkable kinds 0/5.
+    NativeStaticObstacle wall=sphere(1,{0,50,100},80);
+    wall.native_type=1; wall.minimum={-50,0,90}; wall.maximum={50,100,110};
+    NativeStaticObstacle floor=sphere(2,{0,-5,60},80);
+    floor.native_type=0; floor.minimum={-50,-10,0}; floor.maximum={50,0,200};
+    NativeStaticObstacle ball=sphere(3,{0,50,40},10); ball.native_type=6;
+    std::vector<NativeStaticObstacle> list{wall,floor,ball};
+    auto hit=native_world_ray({0,50,0},{0,50,200},list,-1);
+    check(hit.hit && hit.index==2,"sphere hint is nearer than the wall");
+    near(hit.distance,30); // Hint = projection - radius.
+    near(hit.normal,{0,0,-1});
+    check(!native_ray_passable(list[hit.index],hit.normal),"kind 6 is never ground-capable");
+    list[2].native_type=4;
+    hit=native_world_ray({0,50,0},{0,50,200},list,-1);
+    check(hit.hit && hit.index==0,"kind 4 is off the ray list");
+    near(hit.distance,90);
+    check(!native_ray_passable(list[0],hit.normal),"a vertical box face is not walkable");
+    list[0].flags=0x50;
+    check(native_ray_passable(list[0],hit.normal),"flag byte 0x5x is passable");
+    hit=native_world_ray({0,50,20},{0,-50,20},list,-1);
+    check(hit.hit && hit.index==1 && native_ray_passable(list[1],hit.normal),"kind 0 box top is walkable");
+    list[1].native_type=1;
+    check(!native_ray_passable(list[1],hit.normal),"kind 1 is not ground-capable");
+    // Negative selectors skip all owned parts; otherwise only self is skipped.
+    list[0].flags=0x100; list[0].owner=3;
+    check(!native_world_ray({0,50,0},{0,50,200},list,3).hit,"own attachment is skipped");
+    check(native_world_ray({0,50,0},{0,50,200},list,2).index==0,"other mover's attachment is hit");
+    check(!native_world_ray({0,50,0},{0,50,200},list,-1).hit,"negative self skips all mover attachments");
+    list[0].flags=0x800;
+    check(!native_world_ray({0,50,0},{0,50,200},list,-1).hit,"flag 0x800 objects are unlisted");
+    check(!native_world_ray({0,50,0},{0,50,0},list,-1).hit,"point outside all registered spheres");
+}
+
+void point_queries() {
+    auto part=sphere(1,{0,0,0},10); part.native_type=6; part.flags=0x100; part.owner=3;
+    check(native_world_ray({},{},{&part,1},3).hit,"point query includes own parts");
+    check(native_world_ray({},{},{&part,1},-1).hit,"point query ignores negative self filter");
+    check(!native_world_ray({10,0,0},{10,0,0},{&part,1},3).hit,"sphere surface is excluded strictly");
+    auto rejected=part; rejected.native_type=0; rejected.minimum={2,2,2}; rejected.maximum={4,4,4};
+    const auto miss=native_world_ray({},{},{&rejected,1},{&part,1},3);
+    check(!miss.hit && miss.object==&rejected,"ties preserve first object and rejection does not try the next");
+    rejected.minimum={-1,-1,-1}; rejected.maximum={1,1,1};
+    check(native_world_ray({},{},{&rejected,1},-1).hit,"kind0 point inside box");
+    rejected.minimum.y=2; rejected.maximum.y=3;
+    check(!native_world_ray({},{},{&rejected,1},-1).hit,"kind0 checks Y");
+    rejected.native_type=1;
+    check(native_world_ray({},{},{&rejected,1},-1).hit,"kind1 point ignores Y");
+    NativeCollisionPolygon face; face.vertices={{-5,0,-5},{5,0,-5},{5,0,5},{-5,0,5}};
+    face.normal={0,-1,0}; rejected.polygons={face}; rejected.native_type=2;
+    check(native_world_ray({0,1,0},{0,1,0},{&rejected,1},-1).hit,"kind2 accepts above downward face");
+    check(!native_world_ray({},{},{&rejected,1},-1).hit,"kind2 excludes coplanar point");
+    rejected.native_type=7;
+    check(native_world_ray({},{},{&rejected,1},-1).hit,"kind7 has no point callback");
+    rejected.native_type=5; rejected.polygons[0].normal={0,1,0};
+    rejected.terrain_nodes={{{-5,0,-5},{5,0,5},{-1,-1,-1,-1},{0}}};
+    check(native_world_ray({0,-1,0},{0,-1,0},{&rejected,1},-1).hit,"kind5 below terrain");
+    check(!native_world_ray({},{},{&rejected,1},-1).hit,"kind5 excludes terrain surface");
+    check(!native_world_ray({0,1,0},{0,1,0},{&rejected,1},-1).hit,"kind5 above terrain");
+}
 }
 int main(int argc,char** argv) {
-    try {spheres(); boxes(); registration(); polygon_contacts(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); simulation(); if(argc>1) corpus(argv[1]);
+    try {spheres(); boxes(); registration(); polygon_contacts(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); if(argc>1) corpus(argv[1]);
         std::cout<<"collision tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

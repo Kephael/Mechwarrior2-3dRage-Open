@@ -1,6 +1,7 @@
 #include "mech2/assets.hpp"
 #include "mech2/gameplay.hpp"
 #include "mech2/hud2d.hpp"
+#include "mech2/native_damage.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -10,6 +11,36 @@
 #include <vector>
 
 namespace {
+
+void test_native_paperdoll() {
+    mech2::NativeDamageZone zone;
+    zone.flags = 0x0a; // Front maximum nibble 10; no rear channel.
+    zone.front_armor = 40.0f;
+    zone.internal_structure = 10.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 6); // 15 - 15.
+    zone.front_armor = 39.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 3); // 15 - trunc(14.7).
+    zone.internal_structure = 0.0f;
+    zone.front_armor = 14.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 3); // 15 - 4 = 11.
+    zone.front_armor = 13.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 11); // 15 - trunc(3.9) = 12.
+    zone.flags = 0xaa;
+    zone.front_armor = 50.0f;
+    zone.rear_armor = 10.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 11); // Worse channel wins.
+    zone.rear_armor = 50.0f;
+    assert(mech2::native_paperdoll_palette(zone) == 6);
+    assert(mech2::native_paperdoll_palette(zone, 2.0f) == 3);
+    zone.flags |= 0x2000;
+    assert(mech2::native_paperdoll_palette(zone) == 0);
+    zone.flags = 0; // Absent capacity nibbles do not report spurious damage.
+    assert(mech2::native_paperdoll_palette(zone) == 6);
+    bool rejected = false;
+    try { (void)mech2::native_paperdoll_palette(zone, 0.0f); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+}
 
 void put16(std::vector<std::uint8_t>& buf, std::uint16_t v) {
     buf.push_back(static_cast<std::uint8_t>(v & 0xFFu));
@@ -356,6 +387,7 @@ void test_corpus(const std::filesystem::path& prj_path) {
 
 int main(int argc, char** argv) {
     try {
+        test_native_paperdoll();
         test_synthetic_vfx_shape();
         test_synthetic_vfx_font();
         test_synthetic_tables();

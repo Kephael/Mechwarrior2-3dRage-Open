@@ -17,6 +17,12 @@ namespace mech2 {
 using CockpitConfig = CockpitLayout;
 using HudDiagramConfig = DamageDiagram;
 
+struct NativeDamageZone;
+// FUN_1001b9b0: packed capacity nibbles and current armor/structure select
+// logical VFX colors 6 (normal), 3 (damage), 11 (severe), or 0 (destroyed).
+// These are selectors into the runtime VFX color map, not fixed RGB values.
+std::uint8_t native_paperdoll_palette(const NativeDamageZone& zone, float armor_scale = 1.0f);
+
 // ============================================================================
 // 1. VFX "1.10" Shape Tables (SHP category in MW2.PRJ)
 // ============================================================================

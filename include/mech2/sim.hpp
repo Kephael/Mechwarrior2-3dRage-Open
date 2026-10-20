@@ -11,13 +11,19 @@
 #include "mech2/collision.hpp"
 #include "mech2/movement_modifiers.hpp"
 #include "mech2/native_random.hpp"
+#include "mech2/native_effects.hpp"
 #include "mech2/mover_collision.hpp"
 #include "mech2/native_gait.hpp"
 #include "mech2/native_damage.hpp"
+#include "mech2/npc_combat.hpp"
+#include "mech2/native_ai.hpp"
+#include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
+#include "mech2/cockpit_messages.hpp"
 #include "mech2/combat.hpp"
 #include "mech2/hud2d.hpp"
+#include "mech2/physics_effects.hpp"
 
 #include <vector>
 
@@ -99,8 +105,13 @@ public:
     void set_mover_collision_peers(std::int32_t self_id,
                                    std::vector<NativeMoverCollisionPeer> peers);
 
-    // Triggers weapon firing for specified weapon group (1..5; 0 = primary/all)
+    // Scripted direct arming of hardpoints by MEK group (0 = all). step() instead runs
+    // the native FUN_10040ff0 trigger controller on the control bytes.
     void fire_weapons(int group = 0);
+    [[nodiscard]] const NativePlayerWeaponState& player_weapon_state() const noexcept { return player_weapons_; }
+    [[nodiscard]] std::int32_t player_weapon_group(std::size_t slot) const noexcept {
+        return slot < player_weapon_groups_.size() ? player_weapon_groups_[slot] : -1;
+    }
 
     // Builds a 2D HUD overlay state snapshot from current simulation telemetry
     HudOverlayState build_hud_state(
@@ -132,6 +143,28 @@ public:
     const TargetingSystem& targeting_system() const noexcept { return targeting_system_; }
     const std::vector<CombatProjectile>& combat_projectiles() const noexcept { return combat_projectiles_; }
     const std::vector<CombatHitEffect>& hit_effects() const noexcept { return hit_effects_; }
+    // Native effect pool (FUN_10043430) and sound IDs it requested since the last step.
+    const std::vector<NativeEffect>& native_effects() const noexcept { return native_effects_.active; }
+    const NativeEffectPool& native_effect_pool() const noexcept { return native_effects_; }
+    const std::vector<std::int32_t>& native_effect_sounds() const noexcept { return native_effect_sounds_; }
+    // Cockpit message / radio queue; displayed() is the separate HUD text.
+    const NativeMessageQueue& cockpit_messages() const noexcept { return messages_; }
+    // FUN_1001c450 request from the latest player hit; the renderer applies it (milestone 6).
+    const NativeCameraImpulse& hit_camera_impulse() const noexcept { return hit_camera_impulse_; }
+    // Native attack controller state, aligned with ai_manager().units().
+    const std::vector<NativeNpcCombatState>& npc_combat_states() const noexcept { return npc_combat_states_; }
+    // Native MTBL orders and AI world; empty unless bound from a mission scene.
+    const NativeOrderSystem& native_orders() const noexcept { return native_orders_; }
+    const NativeAiWorld& native_ai() const noexcept { return native_ai_; }
+    bool native_ai_bound() const noexcept { return native_ai_bound_; }
+    // FUN_100422a0 muzzle of an AI unit weapon slot from its own model POFO joint.
+    // DAT_10180c2c after the last designation request: 0 none, 1 designated, 2 too far, 3 already.
+    std::int32_t designation_message() const noexcept { return designation_message_; }
+    math::Vec3 npc_weapon_muzzle(std::size_t unit, std::size_t slot);
+    // Mover ID of an AI unit index (GPS order), or -1.
+    std::int32_t npc_mover_id(std::size_t unit) const noexcept {
+        return unit < unit_mover_.size() ? unit_mover_[unit] : -1;
+    }
 
 private:
     MechLoadout loadout_;
@@ -151,6 +184,59 @@ private:
     TargetingSystem targeting_system_;
     std::vector<CombatProjectile> combat_projectiles_;
     std::vector<CombatHitEffect> hit_effects_;
+    std::vector<NativeWeaponCycle> weapon_cycles_;
+    std::vector<TargetLockState> weapon_targets_;
+    // Mover +0xac (FUN_10019460 starts at slot 0; slots follow MEK order), the
+    // +0x10c bit 0 trigger latch and DAT_1018e960 group-fire mode.
+    NativePlayerWeaponState player_weapons_;
+    std::vector<std::int32_t> player_weapon_groups_; // Weapon record +0x0c, initially 0.
+    NativeWeaponControls player_weapon_controls_;   // This update's trigger bytes.
+    void trigger_native_weapons(const AnalogControlState& controls);
+    std::vector<CommandId> pending_target_commands_; // Target bytes for FUN_1001a530.
+    // FUN_10042060 aim state: object +0x98/+0xa8 per mover and the player's DAT_1018e95c pick.
+    NativeConvergence player_convergence_;
+    std::vector<NativeConvergence> npc_convergence_;
+    std::uint16_t reticle_pick_{};
+    // BTHG pool by catalog +0x00 kind: slot counts and first-model radii (FUN_10028d20).
+    std::array<std::int32_t, 32> projectile_slots_{};
+    std::array<float, 32> projectile_radius_{};
+    bool native_projectile_pool_{};
+    // FUN_100421a0 + FUN_10010940 to 150000 units; returns a mech/GT hit distance.
+    std::optional<float> native_aim_hit(const math::Vec3& origin, const math::Vec3& direction,
+        std::int32_t self, std::uint16_t* picked) const;
+    // FUN_10041510 pool search and FUN_10042130 / FUN_10042310 emission.
+    bool native_pool_free(std::size_t kind) const;
+    bool emit_native_projectile(const WeaponDef& def, const WeaponHardpoint& hp, std::int32_t shooter,
+        const math::Vec3& mount, const math::Vec3& aim_origin, const math::Vec3& aim_direction,
+        std::int32_t convergence, std::int32_t age_ticks, const TargetLockState& target);
+    void update_native_player_target();
+    void arm_player_weapon(std::size_t index, const WeaponDef& weapon);
+    // FUN_10026160 posed mech-part spheres for every mover, newest-registered first.
+    std::vector<NativeStaticObstacle> native_mover_parts_;
+    float pending_victim_heat_{};          // Player mover +0x94 from projectile hits.
+    std::vector<float> npc_victim_heat_;   // Per AI unit, consumed by its next heat update.
+    void rebuild_native_mover_parts();
+    std::int32_t part_owner_player() const noexcept;
+    std::int32_t part_owner_npc(std::size_t unit) const noexcept;
+    // FUN_100427b0 dispatch for one integration step; false when nothing was hit.
+    bool native_projectile_hit(CombatProjectile& proj, math::Vec3 from, math::Vec3 to);
+    // FUN_10043310 / FUN_10043430 effect pool and the sounds it requested.
+    NativeEffectPool native_effects_;
+    std::vector<std::int32_t> native_effect_sounds_;
+    std::int32_t last_elapsed_ticks_{};
+    NativeCameraImpulse hit_camera_impulse_; // Latest FUN_1001c450 request from a player hit.
+    NativeMessageQueue messages_;           // FUN_1002ff40 cockpit messages and lance radio.
+    std::size_t reported_order_events_{};
+    void report_npc_destroyed(std::size_t unit);
+    void spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, math::Vec3 back, std::int32_t shooter);
+    void apply_native_effect_areas();
+    Scene player_model_;
+    Scene player_wreck_;
+    // `wreck` is variant 1 (the model's second REPR), which FUN_100260a0 loads for the
+    // OBJL-located parts of a destroyed mover.
+    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; };
+    std::vector<NpcModel> npc_models_; // Per AI unit: its own BWD for POFO mounts.
+    std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
     std::int32_t collision_self_id_{};
     std::vector<NativeMoverCollisionPeer> collision_peers_;
@@ -181,8 +267,31 @@ private:
     float torso_yaw_target_{};
     float torso_pitch_target_{};
     void sync_native_damage_input();
+    void advance_weapon_cycles(std::int32_t elapsed_ticks);
+    void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks = 0);
     void apply_native_damage_result(const NativeDamageResult& result);
     std::vector<NativeMoverCollisionPeer> npc_collision_peers() const;
+    // Per-NPC FUN_1001a530 combat path: trigger, AI attack state, heat and lock.
+    std::vector<NativeNpcCombatState> npc_combat_states_;
+    std::vector<std::vector<NativeNpcWeaponSlot>> npc_weapon_slots_;
+    std::vector<std::vector<bool>> npc_slot_locked_;
+    NativeAiWorld native_ai_;
+    NativeOrderSystem native_orders_;
+    std::vector<std::int32_t> unit_mover_;   // AI unit index -> mover ID.
+    std::vector<std::int32_t> mover_unit_;   // Mover ID -> AI unit index, -1 otherwise.
+    std::vector<std::vector<std::uint32_t>> npc_shot_target_; // Native +0xdc copied when a slot arms.
+    bool native_ai_bound_{};
+    bool designate_requested_{};           // Player control +0x3a, consumed by FUN_1001d840.
+    std::int32_t designation_message_{};   // DAT_10180c2c
+    void bind_native_ai(const Scene& scene, std::int32_t player_gps);
+    void sync_native_ai();
+    NativeAiRayHit native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const;
+    void apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state, const NativeAiControls& controls,
+        float dt);
+    void reset_npc_combat();
+    void advance_npc_combat(std::int32_t elapsed_ticks);
+    void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);
+    void sync_npc_scene_transforms();
 };
 
 } // namespace mech2

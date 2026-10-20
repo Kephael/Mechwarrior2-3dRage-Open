@@ -20,8 +20,8 @@ struct WeaponDef {
     float damage{0.0f};
     float heat{0.0f};
     float recycle_time{0.0f}; // seconds
-    float velocity{0.0f};     // projectile speed (0 for hitscan beam)
-    std::int32_t min_range{0};
+    float velocity{0.0f};     // Original world units/native tick (181 ticks/sec).
+    std::int32_t min_range{0}; // Range fields are truncated meters, for display/legacy AI.
     std::int32_t short_range{0};
     std::int32_t med_range{0};
     std::int32_t long_range{0};
@@ -31,10 +31,18 @@ struct WeaponDef {
     // Reverse-engineered fields from MW2.DLL table at VA 0x1018e9b8
     std::int32_t visual_type{0}; // 0..7 matching ProjectileVisualType
     std::int32_t volley_count{1}; // Volley / missile count (e.g. 20 for LRM20, 6 for SRM6, 2 for Pulse)
-    bool gravity_affected{false}; // 1 = ballistic drop under planet gravity
-    float beam_duration{0.0f};    // Sustained duration for laser beams in seconds
+    bool gravity_affected{false}; // Catalog +0x28; initial downward acceleration.
+    float beam_duration{0.0f};    // Optional presentation duration; not a table field.
     bool is_guided{false};        // Guided missile tracking (LRMs, Streak SRMs, Narc)
-    bool requires_lock{false};    // Streak SRMs require target lock to fire
+    bool requires_lock{false};    // Optional policy; no native firing prohibition recovered.
+    std::int32_t projectile_kind{}; // Catalog +0x00, distinct from visual type +0x04.
+    std::int32_t burst_interval_ticks{1}; // +0x48, between individual shots.
+    std::int32_t projectile_lifetime_ticks{}; // +0x4c, not the recycle timer.
+    std::int32_t min_range_world{}; // +0x3c, untruncated world units (lock gate, FUN_10041db0).
+    std::int32_t max_range_world{}; // +0x40, untruncated world units.
+    bool held_fire_repeat{}; // +0x10: FUN_10040ff0 re-arms after cooldown while a trigger is held.
+    float victim_heat{};     // +0x38, projectile +0x48: added to the victim's +0x94 on a hit.
+    bool spawns_projectile{true}; // +0x14: FUN_10041510 takes a BTHG pool slot only when set.
 };
 
 struct WeaponHardpoint {
@@ -67,6 +75,7 @@ struct MechLoadout {
     std::array<std::uint16_t, 8> critical_slot_counts{};
     std::array<std::uint16_t, 8> critical_zone_flags{};
     std::vector<MechAmmoBinding> ammo_bindings;
+    std::int16_t native_rating{}; // FUN_1003f830, copied to mover +0x150.
 };
 
 // Returns standard weapon catalog dictionary indexed by weapon ID (0..30 matching MW2.DLL)
@@ -76,5 +85,7 @@ const WeaponDef* find_weapon_by_name(std::string_view name);
 
 // Decodes a 394..514 byte .MEK asset payload
 MechLoadout decode_mek(std::span<const std::uint8_t> data);
+// FUN_1003f830: lancemate rating from the raw MEK image (16-bit arithmetic).
+std::int16_t native_mek_rating(std::span<const std::uint8_t> data);
 
 } // namespace mech2

@@ -1665,5 +1665,18 @@
     "evidence/launcher-loaders.asm",
     "evidence/world-byte-observations.json",
     "evidence/rng-oracle.json"
-  ]
+  ],
+  "combat_audit": {
+    "ledger": "evidence/combat-ledger.json",
+    "latest_export": {
+      "path": "scratch/rea-m5-radio-rays-session.json",
+      "sha256": "7c09412a2f71592721258b8c9ebfca252db5918545cb588d4b335b2e1928b428",
+      "records": 26,
+      "committed": false,
+      "topic": "Owned-part world rays, native cockpit/radio report queue, text-only timer and MTBL result reports"
+    },
+    "original_routine_replay_manifest": "scratch/native-world-ray-replay.json",
+    "original_routine_cases": 920,
+    "full_original_game_parity": false
+  }
 }

@@ -39,11 +39,11 @@ std::int16_t s16_le(std::span<const std::uint8_t> data, std::size_t offset) {
 AitStateRule read_ait_rule(std::span<const std::uint8_t> data, std::size_t offset) {
     AitStateRule rule;
     rule.condition_type = u16_le(data, offset);
-    rule.sub_condition = u16_le(data, offset + 2);
-    rule.param0 = s16_le(data, offset + 4);
-    rule.param1 = s16_le(data, offset + 6);
-    rule.next_ait_index = s16_le(data, offset + 8);
-    rule.next_state_id = u16_le(data, offset + 10);
+    rule.target_set = u16_le(data, offset + 2);
+    rule.param = s16_le(data, offset + 4);
+    rule.action = data[offset + 6];
+    rule.next_state = s16_le(data, offset + 7);
+    rule.next_target = u16_le(data, offset + 9);
     return rule;
 }
 
@@ -951,6 +951,8 @@ std::size_t AiManager::spawn_unit(const InitRecord& record,
     return units_.size() - 1;
 }
 
+// Prototype policy only. FUN_100123a0 merges rule lists; it does not establish
+// the condition meanings used below. See combat-fidelity-observations.md.
 void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player, const TerrainCollider* terrain, math::Vec3 player_pos) {
     // Heavily damaged units switch to Evade / FLEAVE.AIT (index 3 in 0-based AIT list)
     if (unit.health.health_fraction() < 0.25f) {
@@ -965,79 +967,10 @@ void AiManager::evaluate_ait_transitions(NpcMechUnit& unit, float dist_to_player
         return;
     }
 
-    if (unit.active_ait_index < ait_tables_.size()) {
-        const auto& tbl = ait_tables_[unit.active_ait_index];
-        if (const auto* block = tbl.find_state(unit.native_state_id)) {
-            for (const auto& rule : block->rules) {
-                bool condition_met = false;
-                switch (rule.condition_type) {
-                    case 0: // Unconditional
-                        condition_met = true;
-                        break;
-                    case 1: { // Range (FUN_100123a0)
-                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 800.0f;
-                        condition_met = (rule.sub_condition == 0) ? (dist_to_player <= threshold)
-                                                                  : (dist_to_player > threshold);
-                        break;
-                    }
-                    case 2: { // Line of Sight
-                        bool has_los = true;
-                        if (terrain) {
-                            const math::Vec3 eye_pos{unit.position.x, unit.position.y + 8.0f, unit.position.z};
-                            const math::Vec3 target_pos{player_pos.x, player_pos.y + 6.0f, player_pos.z};
-                            has_los = check_line_of_sight(eye_pos, target_pos, *terrain);
-                        }
-                        condition_met = (rule.sub_condition == 0) ? has_los : !has_los;
-                        break;
-                    }
-                    case 3: { // Facing angle
-                        const float dx = player_pos.x - unit.position.x;
-                        const float dz = player_pos.z - unit.position.z;
-                        const float target_yaw = wrap_degrees_360(std::atan2(dx, dz) * kRadToDeg);
-                        const float aim_error = std::fabs(shortest_angle_diff_deg(unit.heading_deg, target_yaw));
-                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 45.0f;
-                        condition_met = (rule.sub_condition == 0) ? (aim_error <= threshold)
-                                                                  : (aim_error > threshold);
-                        break;
-                    }
-                    case 4: { // Health fraction
-                        const float threshold = (rule.param0 > 0) ? (static_cast<float>(rule.param0) / 100.0f) : 0.5f;
-                        const float health_frac = unit.health.health_fraction();
-                        condition_met = (rule.sub_condition == 0) ? (health_frac <= threshold)
-                                                                  : (health_frac > threshold);
-                        break;
-                    }
-                    default: {
-                        const float threshold = (rule.param0 > 0) ? static_cast<float>(rule.param0) : 800.0f;
-                        condition_met = (dist_to_player <= threshold);
-                        break;
-                    }
-                }
-
-                if (condition_met) {
-                    if (rule.next_ait_index >= 0 &&
-                        static_cast<std::size_t>(rule.next_ait_index) < ait_tables_.size()) {
-                        unit.active_ait_index = static_cast<std::size_t>(rule.next_ait_index);
-                    }
-                    unit.native_state_id = rule.next_state_id;
-                    switch (unit.native_state_id) {
-                        case 0x0000: unit.behavior = AiBehaviorState::Idle; break;
-                        case 0x0001: unit.behavior = AiBehaviorState::Evade; break;
-                        case 0x0002:
-                        case 0x0003: unit.behavior = AiBehaviorState::Attack; break;
-                        case 0x0004: unit.behavior = AiBehaviorState::Evade; break;
-                        case 0x0005:
-                        case 0x0006:
-                        case 0x0007: unit.behavior = AiBehaviorState::Patrol; break;
-                        case 0x0008: unit.behavior = AiBehaviorState::Defend; break;
-                        case 0x000C: unit.behavior = AiBehaviorState::Dead; break;
-                        default: break;
-                    }
-                    break;
-                }
-            }
-        }
-    }
+    // AIT rules are interpreted natively for bound units (native_ai.cpp); the
+    // invented condition meanings formerly evaluated here were removed.
+    (void)terrain;
+    (void)player_pos;
 
     // Standard combat engagement transitions
     if (unit.behavior == AiBehaviorState::Idle || unit.behavior == AiBehaviorState::Patrol) {
@@ -1067,6 +1000,7 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos, const TerrainColli
             continue;
         }
 
+        if (unit.native_controlled) continue;
         for (auto& cd : unit.weapon_cooldowns) {
             cd = std::max(0.0f, cd - dt_seconds);
         }
@@ -1142,6 +1076,9 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos, const TerrainColli
                 break;
             }
             case AiBehaviorState::Attack: {
+                // Bound units use the native state-2 controller in Simulation
+                // (FUN_10013580/FUN_10023460); this prototype remains for unbound units.
+                if (unit.physics_bound) break;
                 // Close to optimal weapon range (~200m) and fire cooled-down weapons
                 const float desired_speed = (dist_to_player > 200.0f) ? effective_max_speed : 0.0f;
                 steer_toward(player_pos, desired_speed);
@@ -1212,13 +1149,15 @@ void AiManager::step(float dt_seconds, math::Vec3 player_pos, const TerrainColli
 std::optional<DamageApplicationResult> AiManager::resolve_ray_attack(
     const Ray3d& ray,
     float damage,
-    std::uint32_t* out_hit_unit_id) {
+    std::uint32_t* out_hit_unit_id,
+    std::size_t exclude_index) {
     NpcMechUnit* closest_unit = nullptr;
     RayHitResult closest_hit{};
     closest_hit.distance = std::numeric_limits<float>::max();
 
-    for (auto& unit : units_) {
-        if (!unit.is_alive()) continue;
+    for (std::size_t index = 0; index < units_.size(); ++index) {
+        auto& unit = units_[index];
+        if (!unit.is_alive() || index == exclude_index) continue;
         const Aabb3d box = unit.world_aabb();
         const RayHitResult hit = intersect_ray_aabb(ray, box);
         if (hit.hit && hit.distance < closest_hit.distance) {

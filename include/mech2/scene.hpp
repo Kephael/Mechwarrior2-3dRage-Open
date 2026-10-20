@@ -4,7 +4,9 @@
 #include "mech2/gameplay.hpp"
 #include "mech2/math.hpp"
 #include "mech2/terrain.hpp"
+#include <array>
 #include <optional>
+#include <utility>
 
 namespace mech2 {
 struct MechAnimBinding {
@@ -15,6 +17,18 @@ struct MechAnimBinding {
     std::int32_t track_index{};
 };
 
+// FUN_1003bb70 events needed to rebuild MTBL order targets in native load order.
+// FUN_1003dbd0 marks orders when a document starts; FUN_1003dcc0 binds GPS mechs
+// and navpoints whose containing resource name matches an order's target group.
+struct SceneOrderEvent {
+    enum class Kind : std::uint8_t { Document, Star, Mtbl, Unit, Navpoint, Object };
+    Kind kind{};
+    std::string name;                  // Containing BWD resource name.
+    std::uint16_t mask{};              // FUN_1003bb50 of GPS +0x18 / NAVP +0x1a / GT +0x12.
+    std::size_t index{};               // gps_units / navpoints / ground_targets index.
+    std::vector<std::uint8_t> payload; // STAR / MTBL payload.
+};
+
 struct GpsUnitPlacement {
     std::int16_t mek_id{-1};
     std::int16_t bwd_id{-1};
@@ -22,6 +36,12 @@ struct GpsUnitPlacement {
     std::uint8_t is_leader{};
     std::uint8_t is_ai{};
     std::uint16_t navp_slot{};
+    // Payload +0x08..+0x17, copied to object +0x130 by FUN_1003bb70. FUN_10012560
+    // derives AI skill +0x158 from the low byte of word 0 and three ranges from 1..3.
+    std::array<std::uint16_t, 8> ai_words{};
+    // Payload +0x1a, the object +0x14 flags: 0x40 objective, 0x400/0x1000 sensor
+    // visible (0x1000 also lifts the range limit), 0x800 masked from the player.
+    std::uint16_t object_flags{};
     std::string bwd_name;
     std::string mek_name;
     std::string callsign;
@@ -38,6 +58,9 @@ struct SceneGroundTarget {
     std::int16_t raw_intact_id{-1};
     std::int16_t raw_destroyed_id{-1};
     std::int32_t hit_points{0};
+    std::uint16_t flags{};   // Payload +0x14: the same sensor bits as GPS objects.
+    std::int32_t team{-1};   // Preceding AFFL in the document; -1 is neutral.
+    std::string name;        // Payload +0x18, 0x16 bytes.
     bool destroyed{false};
 };
 
@@ -53,8 +76,23 @@ struct SceneObject {
     // Original mesh bytes and parsed geometry borrow the Project's lifetime.
     std::vector<Mesh> meshes;
 };
+// FUN_1003bb70 XPLO records assign successive slots, including model-less ones.
+struct SceneEffectSlot {
+    std::int32_t object_id{-1};
+    std::int16_t light_id{-1};
+    std::int16_t type{3};
+};
+// FUN_1003bb70 BTHG records: projectile pool slots {template object, catalog +0x00 kind}.
+struct SceneProjectileSlot {
+    std::int32_t object_id{-1};
+    std::int16_t kind{-1};
+};
 struct Scene {
     std::vector<SceneObject> objects;
+    std::vector<SceneEffectSlot> effect_slots;
+    std::vector<SceneProjectileSlot> projectile_slots; // At most 0xaf (DAT_1018df78).
+    // Hidden BTHG/XPLO models and their children remain available for spawning.
+    std::vector<SceneObject> effect_templates;
     // At least one: resources with no REPR markers have one implicit view.
     std::size_t representation_count{1};
     std::vector<std::string> limitations;
@@ -64,11 +102,14 @@ struct Scene {
     std::vector<std::int32_t> thng_object_ids;
     std::int32_t eye_object_id{-1};
     std::array<std::int32_t, 8> pofo_object_ids{-1,-1,-1,-1,-1,-1,-1,-1};
+    // OBJL {object, native damage location 1..8}; parts without one keep location 0.
+    std::vector<std::pair<std::int32_t, std::int16_t>> object_locations;
     std::vector<GpsUnitPlacement> gps_units;
     std::vector<Navpoint> navpoints;
     std::vector<SceneGroundTarget> ground_targets;
     std::vector<PtblPath> paths;
     std::vector<FtblFormation> formations;
+    std::vector<SceneOrderEvent> order_events;
 };
 
 // World-space terrain polygon face extracted from object.type == 5 (FUN_1000ccc0)
@@ -181,6 +222,10 @@ public:
     bool apply_projectile_hit(
         math::Vec3 prev_pos, math::Vec3 next_pos, float damage,
         Scene* scene = nullptr, std::int32_t* out_hit_object_id = nullptr) noexcept;
+
+    // FUN_10044350 for a GT object: subtracts the truncated damage from its integer
+    // hit points and swaps in the rubble below 1. Returns true when this destroys it.
+    bool damage_ground_target(std::int32_t object_id, float damage, Scene* scene = nullptr) noexcept;
 
 private:
     std::vector<BuildingObstacle> obstacles_;

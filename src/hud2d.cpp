@@ -1,4 +1,5 @@
 #include "mech2/hud2d.hpp"
+#include "mech2/native_damage.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -226,6 +227,8 @@ void draw_hud_text(
 }
 
 RgbColor health_to_color(float health_ratio) noexcept {
+    // Legacy inspection overlay presentation. These RGB thresholds are a
+    // modern fallback; native damage selection uses native_paperdoll_palette.
     const float h = std::clamp(health_ratio, 0.0f, 1.0f);
     if (h <= 0.001f) {
         return {55, 55, 60}; // Destroyed: dark gray
@@ -240,6 +243,29 @@ RgbColor health_to_color(float health_ratio) noexcept {
 }
 
 } // namespace
+
+std::uint8_t native_paperdoll_palette(const NativeDamageZone& zone, float armor_scale) {
+    if (!(armor_scale > 0.0f) || !std::isfinite(armor_scale) ||
+        !std::isfinite(zone.front_armor) || !std::isfinite(zone.rear_armor) ||
+        !std::isfinite(zone.internal_structure)) {
+        throw std::invalid_argument("invalid native paperdoll armor state");
+    }
+    if ((zone.flags & 0x2000u) != 0) return 0;
+    const auto level = [&](float armor, unsigned capacity) {
+        if (capacity == 0) return 0;
+        // Assembly 1001ba6b..1001bac1 and 1001badf..1001bb35:
+        // 15 - trunc(3 * (armor / DAT_10180344 + structure) / max_nibble).
+        // Clamp before conversion to keep malformed/extreme caller input safe.
+        const double remaining = 3.0 * (static_cast<double>(armor) / armor_scale +
+            zone.internal_structure) / capacity;
+        if (remaining <= 0.0) return 15;
+        if (remaining >= 15.0) return 0;
+        return 15 - static_cast<int>(remaining);
+    };
+    const int damage = std::max(level(zone.front_armor, zone.flags & 0x0fu),
+        level(zone.rear_armor, (zone.flags >> 4) & 0x0fu));
+    return damage >= 12 ? 11 : damage > 0 ? 3 : 6;
+}
 
 // ============================================================================
 // 1. VFX "1.10" Shape Tables (SHP)

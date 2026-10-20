@@ -1,6 +1,8 @@
 #include "mech2/native_random.hpp"
 
 #include <limits>
+#include <bit>
+#include <cmath>
 #include <stdexcept>
 
 namespace mech2 {
@@ -16,6 +18,27 @@ void NativeRandomSequence::reset(std::uint32_t seed) {
         value = (seed >> 16) & 0x7fffu;
     }
     index_ = 0;
+    // FUN_1003b660: each signed sample sums thirty further CRT draws, then
+    // applies the four double constants at 1017c450..1017c468 and truncates.
+    const long double root=std::sqrt(90.0L);
+    const double offset=static_cast<double>(root);
+    const double scale=static_cast<double>(root*2.0L*
+        std::bit_cast<double>(std::uint64_t{0x3eb1113333777800}));
+    for(auto& value:signed_values_) {
+        std::int32_t sum=0;
+        for(int sample=0;sample<30;++sample) {
+            seed=seed*214013u+2531011u;
+            sum+=static_cast<std::int32_t>((seed>>16)&0x7fffu);
+        }
+        value=static_cast<std::int32_t>((static_cast<long double>(sum)*scale-offset)*1024.0L);
+    }
+    signed_index_=0;
+}
+
+std::int32_t NativeRandomSequence::next_signed() {
+    const auto result=signed_values_[signed_index_];
+    signed_index_=(signed_index_+1)%signed_values_.size();
+    return result;
 }
 
 std::uint32_t NativeRandomSequence::next(std::uint32_t bound) {

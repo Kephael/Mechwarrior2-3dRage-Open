@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare reviewed original i386 norm/sphere code against modern C++.
+"""Compare reviewed original i386 physics, Euler and perspective code with C++.
 
-This optional test executes two original machine-code functions from a verified,
+This optional test executes five original machine-code functions from a verified,
 caller-owned ATI MW2.DLL. It does not call its entry point, initializer, imports,
 renderer, sound, or game loop. The Linux/i386 probe requires a host permitting
 32-bit ELF execution. It is deliberately separate from ordinary portable tests.
@@ -39,6 +39,40 @@ def cases(random_count):
                          ("ordered", (1, -2, 3)), ("ties", (-8, 8, -2)),
                          ("tiny", (1e-9, -2e-9, 3e-9)), ("large", (1e6, 2e6, -3e6))]:
         add("norm_" + name, 0, vector)
+    for pitch in (-90, -30, 0, 30, 90):
+        for yaw in (-180, -90, 0, 90, 180):
+            add(f"camera_pitch{pitch}_yaw{yaw}", 2, (pitch, yaw, 0))
+    for x in (-1, -1e-7, -1e-8, -0.0, 0, 1e-8, 1e-7, 1):
+        for z in (-1, -1e-7, -1e-8, -0.0, 0, 1e-8, 1e-7, 1):
+            add(f"heading_x{x}_z{z}",5,(x,0,z))
+    for index in range(513):
+        # All bins, half-bin boundaries and quadrants; inputs are float32.
+        for offset in (-.5, 0, .5):
+            for sx,sz in ((1,1),(-1,1),(1,-1),(-1,-1)):
+                add(f"heading_bin{index}_offset{offset}_{sx}_{sz}",5,
+                    (sx*(index+offset)/512,0,sz))
+    matrix_rng = random.Random(0xE150)
+    for i in range(random_count):
+        add(f"euler_random{i}", 2, tuple(matrix_rng.uniform(-360, 360) for _ in range(3)))
+    for width, height in ((320, 200), (640, 480), (960, 600), (321, 201), (3, 3)):
+        for zoom in (0, .5, 1, 2, 16, 32):
+            vertical_scale = height / width * 1.3333334
+            add(f"perspective_{width}x{height}_zoom{zoom}", 3, (width, height, zoom),
+                (vertical_scale, 0, 0))
+    for self_id in (-1, 2, 3):
+        for flags in (0, 0x100, 0x800):
+            for name, start, end, center in (
+                    ("axis", (0, 0, 0), (0, 0, 200), (0, 0, 100)),
+                    ("miss", (0, 0, 0), (0, 0, 200), (80, 0, 100)),
+                    ("inside", (0, 0, 0), (0, 0, 200), (3, 2, 1)),
+                    ("diagonal", (1, 2, 3), (101, 202, 303), (41, 82, 123)),
+                    ("behind", (0, 0, 0), (0, 0, 200), (0, 0, -100)),
+                    ("point_center", (0, 0, 0), (0, 0, 0), (0, 0, 0)),
+                    ("point_inside", (0, 0, 0), (0, 0, 0), (3, 2, 1)),
+                    ("point_surface", (0, 0, 0), (0, 0, 0), (20, 0, 0)),
+                    ("point_outside", (0, 0, 0), (0, 0, 0), (21, 0, 0))):
+                add(f"world_ray_{name}_self{self_id}_flags{flags}", 4, start, end, center,
+                    mover_radius=self_id, obstacle_radius=20, flags=flags)
     for name, position in [("center", (0, 0, 0)), ("axis_inside", (5, 0, 0)),
                            ("diagonal_inside", (3, 4, 5)), ("outside", (20, 0, 0)),
                            ("tangent", (15, 0, 0)), ("negative", (-5, -2, -4)),
@@ -105,15 +139,15 @@ def main():
         "probe_sha256": hashlib.sha256(args.probe.read_bytes()).hexdigest(),
         "reference_sha256": hashlib.sha256(args.reference.read_bytes()).hexdigest(),
         "fixture_sha256": hashlib.sha256(payload).hexdigest(),
-        "functions": ["0x1002f390", "0x1000c5d0"],
+        "functions": ["0x1002f390", "0x1000c5d0", "0x1002e150", "0x1002e820", "0x10010940", "0x10010840", "0x1002f180", "0x1002f010"],
         "authority": "controlled-original-machine-code-replay",
         "cases": len(fixtures), "random_cases_per_operation": args.random_cases,
         "relative_tolerance": 3e-6, "absolute_tolerance": 1e-4,
         "maximum_absolute_error": maximum_absolute_error,
         "passed": not failures, "failures": failures,
         "limitations": ["No original game loop or original game input recording",
-                        "Only approximate length and one ordinary/disabled type6 sphere",
-                        "No native imports, initialization, dynamic-object impulse, terrain or mover branches"],
+                        "Only approximate length, ordinary/disabled type6 sphere, mode0 Euler, perspective coefficients, kind6 world rays/points and quantized heading",
+                        "Only the reviewed trig-table initializer executes; no native imports, game initialization, dynamic-object impulse, terrain or mover branches"],
     }
     if args.output:
         args.output.write_text(json.dumps(manifest, indent=2) + "\n")

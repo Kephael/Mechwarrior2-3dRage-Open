@@ -1,4 +1,5 @@
 #include "mech2/chassis.hpp"
+#include "mech2/cockpit.hpp"
 #include "mech2/viewer.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
@@ -549,12 +550,24 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 
     PlanetEnvironment planet;
     ClimateEnvironment climate;
+    SunLight sun;
     MissionInit mission_init;
     std::vector<MissionObjective> objectives;
-    for (const auto& c : chunks) {
+    std::optional<std::uint16_t> mission_palette;
+    std::optional<LightingTable> lighting_table;
+    // Environment and palette chunks usually live in included BWDs, rather
+    // than the mission's top-level document. Follow the archive's own graph.
+    walk_bwd(project, world_entry, {}, [&](const BwdSource&, const Chunk& c, std::size_t) {
         if (c.tag == "PLNT") planet = decode_plnt(c.payload);
         else if (c.tag == "CLIM") climate = decode_clim(c.payload);
-        else if (c.tag == "INIT") mission_init = decode_init(c.payload);
+        else if (c.tag == "LITE") sun = decode_lite(c.payload);
+        else if (c.tag == "LTBL") lighting_table = decode_ltbl(c.payload);
+        else if (c.tag == "PALG" && c.payload.size() >= 2) {
+            mission_palette = static_cast<std::uint16_t>(c.payload[0] | (std::uint16_t(c.payload[1]) << 8));
+        }
+    });
+    for (const auto& c : chunks) {
+        if (c.tag == "INIT") mission_init = decode_init(c.payload);
         else if (c.tag == "OBJL") objectives.push_back(decode_objl(c.payload));
     }
 
@@ -562,77 +575,81 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
+    sim.bind_player_model(project, *chassis.model);
     sim.mission_manager().init(mission_init);
     for (const auto& obj : objectives) sim.mission_manager().add_objective(obj);
     sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
     sim.task_runner().load_tasks(extract_bwd_scene_tasks(chunks));
 
-    // Register first 32 sound effects in SoundManager for weapon/cockpit audio
     std::uint16_t registered_snds = 0;
     for (const auto& e : project.entries()) {
         if (e.category == "SNDS" && registered_snds < 32) {
-            try {
-                sim.sound_manager().register_sound(e.id, decode_sflx(project.data(e), e.filename));
-                ++registered_snds;
-            } catch (...) {}
+            sim.sound_manager().register_sound(e.id, decode_sflx(project.data(e), e.filename));
+            ++registered_snds;
         }
     }
 
-    // Load animated player mech scene (.BWD + .3DI skeletal animation) and world scene
-    Scene active_scene;
-    std::optional<Animation> active_anim;
-    const Entry* active_scene_entry = &world_entry;
-    {
-        const Entry* mech_bwd = chassis.model;
-        try {
-            active_scene = load_scene(project, *mech_bwd, 0);
-            active_anim = load_scene_animation(project, active_scene);
-            active_scene_entry = mech_bwd;
-        } catch (...) {}
-    }
-    Scene world_collision_scene;
-    try {
-        world_collision_scene = load_world_scene(project, world_entry, options.representation);
-        sim.bind_world_scene(&world_collision_scene);
-    } catch (...) {}
-
-    if (active_scene.objects.empty() && !world_collision_scene.objects.empty()) {
-        active_scene = world_collision_scene;
-        active_anim = load_scene_animation(project, active_scene);
-    }
-    Geometry model;
-    if (!active_scene.objects.empty()) {
-        model = build_geometry_from_scene(active_scene);
-    } else {
-        for (const auto& e : project.entries()) {
-            if (uppercase(e.filename) == "MD1_HEAD.WTB") {
-                model = geometry(project, e);
-                break;
+    // The EYEO node supplies the eye in chassis coordinates and native world
+    // units. Never normalize world geometry as the inspection viewer does.
+    const auto player_scene = load_scene(project, *chassis.model, 0);
+    const auto eye_node = std::find_if(player_scene.objects.begin(), player_scene.objects.end(),
+        [&](const auto& object) { return object.id == player_scene.eye_object_id; });
+    if (eye_node == player_scene.objects.end()) throw std::runtime_error("Chassis has no EYEO camera node");
+    const auto eye_offset = eye_node->world.translation;
+    auto world_scene = load_world_scene(project, world_entry, options.representation);
+    sim.bind_world_scene(&world_scene, project);
+    auto materials = load_scene_materials(project, &world_entry);
+    if (lighting_table) {
+        auto id = lighting_table->table_id;
+        if (id < 0) {
+            // FUN_10025c20 resolves symbolic LUMA references through TABL:13.
+            for (const auto& entry : project.entries()) {
+                if (entry.category != "TABL" || entry.id != 13) continue;
+                const auto directory = parse_tabl_directory(project.data(entry));
+                if (const auto resolved = directory.find(lighting_table->table_name)) id = static_cast<std::int16_t>(*resolved);
             }
         }
+        const auto entry = std::find_if(project.entries().begin(), project.entries().end(), [&](const auto& e) {
+            return e.category == "LUMA" && e.id == static_cast<std::uint16_t>(id);
+        });
+        if (entry == project.entries().end()) throw std::runtime_error("Missing LTBL light table");
+        materials.luma_table = parse_luma_table(project.data(*entry), entry->filename);
     }
-
-    const auto materials = load_scene_materials(project, active_scene_entry);
-    const auto font = load_default_font(project);
-    const VfxFont* font_ptr = font ? &(*font) : nullptr;
-    float walk_phase = 0.0f;
-
-    auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, int render_mode) {
-        if (active_anim && !active_scene.objects.empty()) {
-            apply_walk_cycle_pose(
-                active_scene,
-                *active_anim,
-                walk_phase,
-                sim.state().torso_twist_deg,
-                sim.state().torso_pitch_deg);
-            model = build_geometry_from_scene(active_scene);
+    if (mission_palette) {
+        const auto entry = std::find_if(project.entries().begin(), project.entries().end(), [&](const auto& e) {
+            return e.category == "PAL" && e.id == *mission_palette;
+        });
+        if (entry == project.entries().end()) throw std::runtime_error("Missing PALG mission palette");
+        materials.palette = decode_pal(project.data(*entry));
+        materials.palette_floats = build_palette_float_table(materials.palette);
+    }
+    const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
+    CockpitRenderOptions render_options;
+    for (const auto& gps : world_scene.gps_units) {
+        if (gps.is_ai == 0) {
+            render_options.ignored_scene_root = gps.root_object_id;
+            break;
         }
-        Camera cam;
-        cam.yaw = 2.55 + (sim.state().heading_deg + sim.state().torso_twist_deg) * 3.14159265358979323846 / 180.0;
-        cam.pitch = 0.18 + sim.state().torso_pitch_deg * 3.14159265358979323846 / 180.0;
-        cam.distance = 2.6;
-        const auto hud_state = sim.build_hud_state(font_ptr);
-        draw(renderer, model, cam, materials, width, height, render_mode, true, &hud_state);
+    }
+    std::optional<SoftwareFramebuffer> framebuffer;
+    using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+    auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
+        if (!texture || !framebuffer || framebuffer->width() != width || framebuffer->height() != height) {
+            framebuffer.emplace(width, height);
+            texture.reset(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24,
+                                            SDL_TEXTUREACCESS_STREAMING, width, height));
+            if (!texture) sdl_error("Create cockpit framebuffer texture");
+        }
+        const auto& state = sim.state();
+        const auto pose = math::make_transform({state.torso_pitch_deg,
+            state.heading_deg + state.torso_twist_deg, 0}, {state.pos_x, state.pos_y, state.pos_z});
+        CockpitCamera camera;
+        camera.update(pose.apply(eye_offset), state.heading_deg, state.torso_twist_deg, state.torso_pitch_deg, 0);
+        render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
+                                   materials, planet, climate, sun, nullptr, render_options);
+        sdl_check(SDL_UpdateTexture(texture.get(), nullptr, framebuffer->rgb().data(), width * 3), "Update cockpit framebuffer");
+        sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr), "Present cockpit framebuffer");
+        SDL_RenderPresent(renderer);
     };
 
     if (options.screenshot) {
@@ -643,7 +660,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         controls.fire_primary = fire;
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
-            walk_phase += 0.035f;
             controls.fire_primary = false;
         }
         // Verify software audio mixing produces valid PCM samples
@@ -654,7 +670,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!surface) sdl_error("Create screenshot surface");
         Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
         if (!renderer) sdl_error("Create screenshot renderer");
-        render_sim_frame(renderer.get(), options.width, options.height, options.render_mode);
+        Texture texture(nullptr, SDL_DestroyTexture);
+        render_sim_frame(renderer.get(), options.width, options.height, texture);
         if (SDL_SaveBMP(surface.get(), options.screenshot->string().c_str()) != 0) sdl_error("Save screenshot");
         return 0;
     }
@@ -695,6 +712,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     Renderer renderer(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE), SDL_DestroyRenderer);
     if (!renderer) sdl_error("Create play renderer");
 
+    Texture texture(nullptr, SDL_DestroyTexture);
     AnalogControlState controls;
     controls.jumpjets = options.jumpjets;
     bool running = true;
@@ -705,36 +723,56 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (event.type == SDL_KEYDOWN) {
                 const auto key = event.key.keysym.sym;
                 if (key == SDLK_ESCAPE) running = false;
+                if (key == SDLK_F1) render_options.view_mode = CockpitViewMode::Cockpit;
+                if (key == SDLK_F2) render_options.view_mode = CockpitViewMode::FullScreen;
                 if (key == SDLK_w || key == SDLK_UP) controls.throttle = std::clamp(controls.throttle + 0.2f, -1.0f, 1.0f);
                 if (key == SDLK_s || key == SDLK_DOWN) controls.throttle = std::clamp(controls.throttle - 0.2f, -1.0f, 1.0f);
                 if (key == SDLK_a || key == SDLK_LEFT) controls.rudder = -1.0f;
                 if (key == SDLK_d || key == SDLK_RIGHT) controls.rudder = 1.0f;
                 if (key == SDLK_q) controls.torso_yaw = -1.0f;
                 if (key == SDLK_e) controls.torso_yaw = 1.0f;
+                // Original INPUT.MAP / GAMEKEY.MAP defaults for the weapon and inspect bytes.
+                const bool shift = (event.key.keysym.mod & KMOD_SHIFT) != 0;
                 if (key == SDLK_SPACE) controls.fire_primary = true;
+                if (key == SDLK_RETURN && event.key.repeat == 0) controls.weapon_cycle = true;
+                if (key == SDLK_NUMLOCKCLEAR) controls.fire_group[0] = true;
+                if (key == SDLK_KP_DIVIDE) controls.fire_group[1] = true;
+                if (key == SDLK_KP_MULTIPLY) controls.fire_group[2] = true;
+                if (key == SDLK_SEMICOLON) controls.fire_weapon_group = true;
+                if (key == SDLK_QUOTE && event.key.repeat == 0) controls.cycle_group = true;
+                if (key == SDLK_BACKSLASH && event.key.repeat == 0) controls.toggle_group_fire = true;
+                if (shift && key >= SDLK_1 && key <= SDLK_3)
+                    controls.add_to_group = static_cast<std::int8_t>(key - SDLK_1);
+                if (key == SDLK_i && event.key.repeat == 0) controls.designate = true;
                 if (key == SDLK_j) controls.jumpjets = true;
-                if (key == SDLK_u) controls.jet_left = true;
-                if (key == SDLK_o) controls.jet_right = true;
-                if (key == SDLK_i) controls.jet_forward = true;
-                if (key == SDLK_k) controls.jet_backward = true;
+                if (key == SDLK_INSERT) controls.jet_left = true;
+                if (key == SDLK_PAGEUP) controls.jet_right = true;
+                if (key == SDLK_HOME) controls.jet_forward = true;
+                if (key == SDLK_END) controls.jet_backward = true;
             }
             if (event.type == SDL_KEYUP) {
                 const auto key = event.key.keysym.sym;
                 if (key == SDLK_a || key == SDLK_d || key == SDLK_LEFT || key == SDLK_RIGHT) controls.rudder = 0.0f;
                 if (key == SDLK_q || key == SDLK_e) controls.torso_yaw = 0.0f;
                 if (key == SDLK_SPACE) controls.fire_primary = false;
+                if (key == SDLK_NUMLOCKCLEAR) controls.fire_group[0] = false;
+                if (key == SDLK_KP_DIVIDE) controls.fire_group[1] = false;
+                if (key == SDLK_KP_MULTIPLY) controls.fire_group[2] = false;
+                if (key == SDLK_SEMICOLON) controls.fire_weapon_group = false;
                 if (key == SDLK_j) controls.jumpjets = false;
-                if (key == SDLK_u) controls.jet_left = false;
-                if (key == SDLK_o) controls.jet_right = false;
-                if (key == SDLK_i) controls.jet_forward = false;
-                if (key == SDLK_k) controls.jet_backward = false;
+                if (key == SDLK_INSERT) controls.jet_left = false;
+                if (key == SDLK_PAGEUP) controls.jet_right = false;
+                if (key == SDLK_HOME) controls.jet_forward = false;
+                if (key == SDLK_END) controls.jet_backward = false;
             }
         }
         sim.step(1.0f / 30.0f, controls);
-        walk_phase += (std::abs(sim.state().current_speed) / std::max(1.0f, sim.maximum_forward_speed())) * (1.0f / 30.0f) * 1.2f;
+        // Type-2 actions and GAMEKEY commands are one-update pulses.
+        controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;
+        controls.add_to_group = -1;
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
-        render_sim_frame(renderer.get(), width, height, options.render_mode);
+        render_sim_frame(renderer.get(), width, height, texture);
         SDL_Delay(33);
     }
     return 0;

@@ -62,6 +62,9 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
         const auto slot=i16(b,2);
         if(slot>=0&&slot<static_cast<std::int16_t>(result.pofo_object_ids.size()))
             result.pofo_object_ids[static_cast<std::size_t>(slot)]=mapped(base,raw_id);
+    } else if(chunk.tag=="OBJL"&&b.size()==4) {
+        // FUN_1003bb70 -> FUN_10026470: part object, native damage location (+0x16).
+        result.object_locations.push_back({mapped(base,i16(b,0)),i16(b,2)});
     } else if(chunk.tag=="TSK"&&b.size()>=7) {
         const auto ttype=u16(b,0);
         if(ttype==3) {
@@ -461,6 +464,16 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         }
         const Bytes doc_bytes=archive_entry?project.data(*archive_entry):Bytes(loose_bytes);
         const auto chunks=parse_bwd(doc_bytes);
+        const std::string doc_name=archive_entry?archive_entry->name:loose_file->stem().string();
+        result.order_events.push_back({SceneOrderEvent::Kind::Document,doc_name,0,0,{}});
+        // FUN_1003bb70 local [esp+0x38]: AFFL sets the team of later GTs in this document.
+        std::int32_t affiliation=-1;
+        const auto target_mask=[](std::uint16_t value) {
+            std::uint32_t mask=value; // FUN_1003bb50
+            if(mask&0x730u)mask|=0x730u;
+            if(mask&3u)mask|=3u;
+            return static_cast<std::uint16_t>(mask);
+        };
 
         std::size_t doc_reps=0;
         for(const auto& ch:chunks)if(ch.tag=="REPR")++doc_reps;
@@ -514,6 +527,10 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 unit.is_leader=b.size()>5?b[5]:0;
                 unit.is_ai=b.size()>6?b[6]:0;
                 unit.navp_slot=b.size()>=26?u16(b,24):0;
+                unit.object_flags=b.size()>=28?u16(b,26):0; // Object +0x14 (0x1003d147).
+                for(std::size_t w=0;w<unit.ai_words.size();++w) unit.ai_words[w]=u16(b,8+w*2);
+                result.order_events.push_back({SceneOrderEvent::Kind::Unit,doc_name,
+                    target_mask(unit.navp_slot),result.gps_units.size(),{}});
                 unit.bwd_name=cstr(b.subspan(28,std::min<std::size_t>(12,b.size()-28)));
                 if(b.size()>=46)unit.mek_name=cstr(b.subspan(37,9));
                 if(b.size()>=68)unit.callsign=cstr(b.subspan(46,22));
@@ -582,9 +599,25 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             if((chunk.tag=="BTHG"||chunk.tag=="XPLO")&&b.size()>=2) {
                 const auto raw_id=i16(b,0);
                 if(raw_id!=-1)hidden_effect_ids.insert(mapped(base,raw_id));
+                if(chunk.tag=="BTHG"&&b.size()>=4&&raw_id!=-1&&result.projectile_slots.size()<0xaf)
+                    result.projectile_slots.push_back({mapped(base,raw_id),i16(b,2)});
+                if(chunk.tag=="XPLO") {
+                    if(b.size()<6)throw std::runtime_error("short XPLO record");
+                    if(result.effect_slots.size()<256) {
+                        const auto type=i16(b,4);
+                        result.effect_slots.push_back({raw_id==-1?-1:mapped(base,raw_id),
+                            i16(b,2),static_cast<std::int16_t>(type<0||type>31?3:type)});
+                    }
+                }
+                continue;
+            }
+            if(chunk.tag=="AFFL"&&b.size()>=4) {
+                affiliation=static_cast<std::int32_t>(u32(b,0));
                 continue;
             }
             if(chunk.tag=="GT"&&b.size()>=18) {
+                result.order_events.push_back({SceneOrderEvent::Kind::Object,doc_name,
+                    target_mask(u16(b,0x12)),result.ground_targets.size(),{}});
                 const auto gt=decode_gt(b);
                 SceneGroundTarget sgt;
                 sgt.raw_intact_id=gt.intact_object_id;
@@ -592,6 +625,9 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 sgt.intact_object_id=(gt.intact_object_id>=0)?mapped(base,gt.intact_object_id):-1;
                 sgt.destroyed_object_id=(gt.destroyed_object_id>=0)?mapped(base,gt.destroyed_object_id):-1;
                 sgt.hit_points=gt.hit_points;
+                sgt.flags=b.size()>=0x16?u16(b,0x14):0;       // GT runtime +0x00 (0x1003c8f7).
+                sgt.team=affiliation;                        // GT runtime +0x0c.
+                if(b.size()>0x18) sgt.name=cstr(b.subspan(0x18,std::min<std::size_t>(0x16,b.size()-0x18)));
                 result.ground_targets.push_back(sgt);
                 continue;
             }
@@ -603,7 +639,14 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 result.formations.push_back(decode_ftbl(b));
                 continue;
             }
+            if(chunk.tag=="STAR"||chunk.tag=="MTBL") {
+                result.order_events.push_back({chunk.tag=="STAR"?SceneOrderEvent::Kind::Star:SceneOrderEvent::Kind::Mtbl,
+                    doc_name,0,0,std::vector<std::uint8_t>(b.begin(),b.end())});
+                continue;
+            }
             if(chunk.tag=="NAVP"&&b.size()>=50) {
+                result.order_events.push_back({SceneOrderEvent::Kind::Navpoint,doc_name,
+                    target_mask(u16(b,26)),result.navpoints.size(),{}});
                 const auto nav=parse_navp(b);
                 const auto slot_id=u16(b,26);
                 navp_slots.emplace_back(nav,slot_id);
@@ -692,9 +735,9 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 }
             }
         }
-        std::erase_if(result.objects,[&](const SceneObject& obj) {
-            return hidden_effect_ids.contains(obj.id);
-        });
+        for(const auto& object:result.objects)
+            if(hidden_effect_ids.contains(object.id))result.effect_templates.push_back(object);
+        std::erase_if(result.objects,[&](const SceneObject& obj) { return hidden_effect_ids.contains(obj.id); });
         objects.clear();
         for(std::size_t i=0;i<result.objects.size();++i) {
             objects.emplace(result.objects[i].id,i);
@@ -1243,29 +1286,28 @@ bool BuildingCollider::apply_projectile_hit(
 
     if (!hit_obs) return false;
     if (out_hit_object_id) *out_hit_object_id = hit_obs->object_id;
+    damage_ground_target(hit_obs->object_id, damage, scene);
+    return true;
+}
 
-    if (hit_obs->destructible) {
-        hit_obs->hit_points -= damage;
-        if (hit_obs->hit_points <= 0.0f) {
-            hit_obs->hit_points = 0.0f;
-            hit_obs->destroyed = true;
-
-            // FUN_100252e0 destruction state swap: hide intact object, unhide rubble object
-            if (scene) {
-                for (auto& gt : scene->ground_targets) {
-                    if (gt.intact_object_id == hit_obs->object_id) {
-                        gt.destroyed = true;
-                    }
-                }
-                for (auto& obj : scene->objects) {
-                    if (obj.id == hit_obs->object_id) {
-                        obj.hidden = true;
-                    } else if (hit_obs->destroyed_object_id != -1 &&
-                               obj.id == hit_obs->destroyed_object_id) {
-                        obj.hidden = false;
-                    }
-                }
-            }
+bool BuildingCollider::damage_ground_target(std::int32_t object_id, float damage, Scene* scene) noexcept {
+    const auto hit_obs = std::find_if(obstacles_.begin(), obstacles_.end(),
+        [object_id](const BuildingObstacle& obs) { return obs.object_id == object_id; });
+    // FUN_10044350: GT +8 integer hit points; zero is indestructible or spent.
+    if (hit_obs == obstacles_.end() || !hit_obs->destructible || hit_obs->destroyed ||
+        hit_obs->hit_points == 0.0f) return false;
+    hit_obs->hit_points -= std::trunc(damage); // __ftol
+    if (hit_obs->hit_points >= 1.0f) return false;
+    hit_obs->hit_points = 0.0f;
+    hit_obs->destroyed = true;
+    // FUN_100441c0 / FUN_100252e0 destruction swap: hide intact object, unhide rubble.
+    if (scene) {
+        for (auto& gt : scene->ground_targets)
+            if (gt.intact_object_id == hit_obs->object_id) gt.destroyed = true;
+        for (auto& obj : scene->objects) {
+            if (obj.id == hit_obs->object_id) obj.hidden = true;
+            else if (hit_obs->destroyed_object_id != -1 && obj.id == hit_obs->destroyed_object_id)
+                obj.hidden = false;
         }
     }
     return true;

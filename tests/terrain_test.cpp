@@ -32,7 +32,7 @@ void test_synthetic_chunks() {
     put32(plnt_data, 0, 65536);   // 1.0 G
     put32(plnt_data, 4, 0);       // sky color
     put32(plnt_data, 8, 365);     // days per year
-    put32(plnt_data, 12, 2400);   // atmosphere
+    put32(plnt_data, 12, 2400);   // native day period in seconds
     put32(plnt_data, 16, 0);      // ground color
     put32(plnt_data, 20, 27000);  // day length
     put32(plnt_data, 28, 25);     // temperature 25 C
@@ -45,6 +45,7 @@ void test_synthetic_chunks() {
     assert(plnt.sky_color_index == 0);
     assert(plnt.days_per_year == 365);
     assert(plnt.atmospheric_density == 2400.0f);
+    assert(plnt.day_period_seconds == 2400);
     assert(plnt.ground_color_index == 0);
     assert(plnt.day_length_ticks == 27000);
     assert(plnt.ambient_temperature == 25);
@@ -67,6 +68,20 @@ void test_synthetic_chunks() {
     assert(sim.fog_distances[1] == 700);  // (2400/24) * 7
     assert(sim.fog_distances[2] == 1700); // (2400/24) * 17
     assert(sim.fog_distances[3] == 1900); // (2400/24) * 19
+    assert(sim.day_phase_boundaries == sim.fog_distances); // Legacy alias only.
+    const auto night = mech2::native_day_phase(2400, 499);
+    assert(night.phase == 3 && night.palette_slot == 8 && night.transition_ticks == 2715);
+    const auto dawn = mech2::native_day_phase(2400, 500);
+    assert(dawn.phase == 0 && dawn.palette_slot == 4);
+    const auto day = mech2::native_day_phase(2400, 700);
+    assert(day.phase == 1 && day.palette_slot == 0);
+    const auto dusk = mech2::native_day_phase(2400, 1700);
+    assert(dusk.phase == 2 && dusk.palette_slot == 4 && dusk.transition_ticks == 3620);
+    assert(mech2::native_day_phase(2400, 1900).phase == 3);
+    assert(mech2::native_day_phase(2400, 2400 + 700).phase == 1);
+    // Native integer division happens before multiplying the hour boundaries.
+    assert(mech2::native_day_phase(2410, 699).phase == 0);
+    assert(mech2::native_day_phase(2410, 700).phase == 1);
     assert(std::abs(sim.simulation_gravity - 0.0296f) < 1e-4f);
     assert(std::abs(sim.earth_gravity - 1.0f) < 1e-3f);
 
@@ -87,16 +102,26 @@ void test_synthetic_chunks() {
     put32(lite_data, 8, 32768);   // dir_x = 0.5
     put32(lite_data, 12, 65536);  // dir_y = 1.0
     put32(lite_data, 16, 0);      // dir_z = 0.0
-    put16(lite_data, 20, 30);     // raw ambient = 30 -> 0.30 intensity
+    put16(lite_data, 20, 30);     // raw ambient floor = 30/256
+    put16(lite_data, 22, 1);      // Directional light
     put32(lite_data, 24, 52428);  // raw diffuse = 52428 -> 0.8 intensity
     const auto lite = mech2::decode_lite(lite_data);
     assert(std::abs(lite.dir_x - 0.5f) < 1e-4f);
     assert(std::abs(lite.dir_y - 1.0f) < 1e-4f);
     assert(std::abs(lite.dir_z - 0.0f) < 1e-4f);
-    assert(std::abs(lite.ambient_intensity - 0.30f) < 1e-4f);
+    assert(std::abs(lite.ambient_intensity - 30.0f / 256.0f) < 1e-4f);
     assert(std::abs(lite.diffuse_intensity - 0.80f) < 1e-3f);
     assert(lite.raw_ambient == 30);
     assert(lite.raw_diffuse == 52428);
+    assert(lite.light_flags == 1);
+    assert(mech2::native_vertex_light(lite, {0,1,0}, {}) == 1.0f);
+    assert(mech2::native_vertex_light(lite, {0,-1,0}, {}) == 30.0f / 256.0f);
+    assert(std::abs(mech2::native_vertex_light(lite, {0,0.1f,0}, {}) -
+        0.5f / 1.125f) < 1.0e-6f); // Native approximate light length, not Euclidean.
+    auto positional = lite;
+    positional.light_flags = 0;
+    assert(mech2::native_vertex_light(positional, {0,1,0}, {0.5f,2,0}) == 30.0f / 256.0f);
+    assert(mech2::native_vertex_light(positional, {0,1,0}, {0.5f,1,0}) == 1.0f);
 
     // 5. Synthetic HRZM (24 bytes payload)
     std::vector<std::uint8_t> hrzm_data(24, 0);
@@ -219,7 +244,13 @@ void test_synthetic_chunks() {
 
         terrain_scene.objects.push_back(intact_bldg);
         terrain_scene.objects.push_back(rubble_bldg);
-        terrain_scene.ground_targets.push_back(mech2::SceneGroundTarget{10, 11, 10, 11, 20, false});
+        {
+            mech2::SceneGroundTarget target;
+            target.intact_object_id = target.raw_intact_id = 10;
+            target.destroyed_object_id = target.raw_destroyed_id = 11;
+            target.hit_points = 20;
+            terrain_scene.ground_targets.push_back(target);
+        }
 
         mech2::TerrainCollider tc;
         tc.build_from_scene(terrain_scene);
@@ -453,4 +484,3 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 }
-

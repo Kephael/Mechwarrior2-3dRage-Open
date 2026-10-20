@@ -1,5 +1,6 @@
 #include "mech2/weapons.hpp"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cctype>
 #include <stdexcept>
@@ -41,68 +42,82 @@ bool iequals(std::string_view a, std::string_view b) {
 const std::vector<WeaponDef>& make_catalog() {
     static const std::vector<WeaponDef> catalog = {
         // 0: LRM 20 (LRM20)
-        {"LRM 20", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 6, 5.0f, 4, 3, 20, false, 0.0f, true, false},
+        {"LRM 20", WeaponType::Missile, 2.000000000f, 0.600000024f, 2534.0f / 181.0f, 100.0f, 75, 210, 420, 1001, 6, 5.0f, 4, 3, 20, false, 0.0f, true, false, 4, 11, 905, 7500, 100100},
         // 1: LRM 15 (LRM15)
-        {"LRM 15", WeaponType::Missile, 2.0f, 0.60f, 5.0f, 100.0f, 75, 210, 420, 1001, 8, 3.5f, 2, 3, 15, false, 0.0f, true, false},
+        {"LRM 15", WeaponType::Missile, 2.000000000f, 0.600000024f, 2172.0f / 181.0f, 100.0f, 75, 210, 420, 1001, 8, 3.5f, 2, 3, 15, false, 0.0f, true, false, 4, 22, 905, 7500, 100100},
         // 2: LRM 10 (LRM10)
-        {"LRM 10", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 12, 2.5f, 1, 3, 10, false, 0.0f, true, false},
+        {"LRM 10", WeaponType::Missile, 2.000000000f, 0.800000012f, 1810.0f / 181.0f, 100.0f, 75, 210, 420, 1001, 12, 2.5f, 1, 3, 10, false, 0.0f, true, false, 4, 45, 905, 7500, 100100},
         // 3: LRM 5 (LRM5)
-        {"LRM 5", WeaponType::Missile, 2.0f, 0.80f, 5.0f, 100.0f, 75, 210, 420, 1001, 24, 1.0f, 1, 3, 5, false, 0.0f, true, false},
+        {"LRM 5", WeaponType::Missile, 2.000000000f, 0.800000012f, 1448.0f / 181.0f, 100.0f, 75, 210, 420, 1001, 24, 1.0f, 1, 3, 5, false, 0.0f, true, false, 4, 45, 905, 7500, 100100},
         // 4: SRM 6 (SRM6)
-        {"SRM 6", WeaponType::Missile, 3.0f, 1.34f, 3.0f, 70.0f, 0, 90, 180, 496, 15, 1.5f, 1, 3, 6, false, 0.0f, false, false},
+        {"SRM 6", WeaponType::Missile, 3.000000000f, 1.340000033f, 1448.0f / 181.0f, 70.0f, 0, 90, 180, 496, 15, 1.5f, 1, 3, 6, false, 0.0f, false, false, 3, 60, 543, 0, 49686},
         // 5: SRM 4 (SRM4)
-        {"SRM 4", WeaponType::Missile, 3.0f, 1.50f, 3.0f, 70.0f, 0, 90, 180, 496, 25, 1.0f, 1, 3, 4, false, 0.0f, false, false},
+        {"SRM 4", WeaponType::Missile, 3.000000000f, 1.500000000f, 1267.0f / 181.0f, 70.0f, 0, 90, 180, 496, 25, 1.0f, 1, 3, 4, false, 0.0f, false, false, 3, 45, 543, 0, 49686},
         // 6: SRM 2 (SRM2)
-        {"SRM 2", WeaponType::Missile, 3.0f, 2.00f, 3.0f, 100.0f, 0, 90, 180, 496, 50, 0.5f, 1, 3, 2, false, 0.0f, false, false},
+        {"SRM 2", WeaponType::Missile, 3.000000000f, 2.000000000f, 1086.0f / 181.0f, 100.0f, 0, 90, 180, 496, 50, 0.5f, 1, 3, 2, false, 0.0f, false, false, 3, 45, 543, 0, 49686},
         // 7: Streak SRM 6 (SSRM6)
-        {"Streak SRM 6", WeaponType::Missile, 3.0f, 1.33f, 3.0f, 70.0f, 0, 90, 180, 496, 15, 3.0f, 2, 3, 6, false, 0.0f, true, true},
+        {"Streak SRM 6", WeaponType::Missile, 3.000000000f, 1.333999991f, 1086.0f / 181.0f, 70.0f, 0, 90, 180, 496, 15, 3.0f, 2, 3, 6, true, 0.0f, true, false, 4, 45, 543, 25, 49686},
         // 8: Streak SRM 4 (SSRM4)
-        {"Streak SRM 4", WeaponType::Missile, 3.0f, 1.50f, 3.0f, 70.0f, 0, 90, 180, 496, 25, 2.0f, 1, 3, 4, false, 0.0f, true, true},
+        {"Streak SRM 4", WeaponType::Missile, 3.000000000f, 1.500000000f, 1448.0f / 181.0f, 70.0f, 0, 90, 180, 496, 25, 2.0f, 1, 3, 4, true, 0.0f, true, false, 4, 45, 543, 25, 49686},
         // 9: Streak SRM 2 (SSRM2)
-        {"Streak SRM 2", WeaponType::Missile, 3.0f, 2.00f, 3.0f, 70.0f, 0, 90, 180, 496, 50, 1.0f, 1, 3, 2, false, 0.0f, true, true},
+        {"Streak SRM 2", WeaponType::Missile, 3.000000000f, 2.000000000f, 1448.0f / 181.0f, 70.0f, 0, 90, 180, 496, 50, 1.0f, 1, 3, 2, true, 0.0f, true, false, 4, 45, 543, 25, 49686},
         // 10: Machine Gun (MGun)
-        {"Machine Gun", WeaponType::Ballistic, 1.0f, 0.00f, 0.315f, 300.0f, 0, 60, 120, 175, 200, 0.25f, 1, 5, 1, true, 0.0f, false, false},
+        {"Machine Gun", WeaponType::Ballistic, 1.000000000f, 0.000000000f, 11.0f / 181.0f, 300.0f, 0, 60, 120, 175, 200, 0.25f, 1, 5, 1, true, 0.0f, false, false, 5, 11, 57, 0, 17500},
         // 11: Gauss Rifle (GAUSS)
-        {"Gauss Rifle", WeaponType::Ballistic, 18.0f, 0.50f, 3.569f, 280.0f, 0, 600, 1200, 1820, 8, 12.0f, 6, 11, 1, false, 0.0f, false, false},
+        {"Gauss Rifle", WeaponType::Ballistic, 18.000000000f, 0.500000000f, 724.0f / 181.0f, 280.0f, 0, 600, 1200, 1820, 8, 12.0f, 6, 11, 1, false, 0.0f, false, false, 7, 90, 646, 0, 182000},
         // 12: LB 2-X AC (xAC2)
-        {"LB 2-X AC", WeaponType::Ballistic, 3.0f, 0.50f, 1.829f, 240.0f, 0, 270, 540, 800, 45, 5.0f, 3, 11, 1, true, 0.0f, false, false},
+        {"LB 2-X AC", WeaponType::Ballistic, 3.000000000f, 0.500000000f, 45.0f / 181.0f, 240.0f, 0, 270, 540, 800, 45, 5.0f, 3, 11, 1, false, 0.0f, false, false, 5, 45, 331, 0, 80000},
         // 13: LB 5-X AC (xAC5)
-        {"LB 5-X AC", WeaponType::Ballistic, 7.5f, 0.50f, 1.597f, 240.0f, 0, 230, 460, 700, 20, 7.0f, 4, 11, 1, true, 0.0f, false, false},
+        {"LB 5-X AC", WeaponType::Ballistic, 7.500000000f, 0.500000000f, 45.0f / 181.0f, 240.0f, 0, 230, 460, 700, 20, 7.0f, 4, 11, 1, false, 0.0f, false, false, 5, 45, 289, 0, 70000},
         // 14: LB 10-X AC (xAC10)
-        {"LB 10-X AC", WeaponType::Ballistic, 15.0f, 1.00f, 1.365f, 240.0f, 0, 200, 400, 600, 10, 10.0f, 5, 11, 1, true, 0.0f, false, false},
+        {"LB 10-X AC", WeaponType::Ballistic, 15.000000000f, 1.000000000f, 45.0f / 181.0f, 240.0f, 0, 200, 400, 600, 10, 10.0f, 5, 11, 1, false, 0.0f, false, false, 5, 11, 247, 0, 60000},
         // 15: LB 20-X AC (xAC20)
-        {"LB 20-X AC", WeaponType::Ballistic, 30.0f, 3.00f, 1.028f, 240.0f, 0, 150, 300, 450, 5, 12.0f, 9, 11, 1, true, 0.0f, false, false},
+        {"LB 20-X AC", WeaponType::Ballistic, 30.000000000f, 3.000000000f, 45.0f / 181.0f, 240.0f, 0, 150, 300, 450, 5, 12.0f, 9, 11, 1, false, 0.0f, false, false, 5, 11, 186, 0, 45000},
         // 16: Ultra AC/2 (uAC2)
-        {"Ultra AC/2", WeaponType::Ballistic, 3.0f, 0.50f, 1.746f, 220.0f, 0, 230, 460, 700, 45, 5.0f, 2, 11, 1, true, 0.0f, false, false},
+        {"Ultra AC/2", WeaponType::Ballistic, 3.000000000f, 0.500000000f, 22.0f / 181.0f, 220.0f, 0, 230, 460, 700, 45, 5.0f, 2, 11, 1, false, 0.0f, false, false, 5, 11, 316, 0, 70000},
         // 17: Ultra AC/5 (uAC5)
-        {"Ultra AC/5", WeaponType::Ballistic, 7.5f, 0.50f, 1.497f, 220.0f, 0, 200, 400, 600, 20, 7.0f, 3, 11, 1, true, 0.0f, false, false},
+        {"Ultra AC/5", WeaponType::Ballistic, 7.500000000f, 0.500000000f, 22.0f / 181.0f, 220.0f, 0, 200, 400, 600, 20, 7.0f, 3, 11, 1, false, 0.0f, false, false, 5, 11, 271, 0, 60000},
         // 18: Ultra AC/10 (uAC10)
-        {"Ultra AC/10", WeaponType::Ballistic, 15.0f, 1.50f, 1.249f, 220.0f, 0, 170, 340, 500, 10, 10.0f, 4, 11, 1, true, 0.0f, false, false},
+        {"Ultra AC/10", WeaponType::Ballistic, 15.000000000f, 1.500000000f, 22.0f / 181.0f, 220.0f, 0, 170, 340, 500, 10, 10.0f, 4, 11, 1, false, 0.0f, false, false, 5, 11, 226, 0, 50000},
         // 19: Ultra AC/20 (uAC20)
-        {"Ultra AC/20", WeaponType::Ballistic, 30.0f, 3.50f, 1.000f, 220.0f, 0, 130, 260, 400, 5, 12.0f, 8, 11, 1, true, 0.0f, false, false},
+        {"Ultra AC/20", WeaponType::Ballistic, 30.000000000f, 3.500000000f, 22.0f / 181.0f, 220.0f, 0, 130, 260, 400, 5, 12.0f, 8, 11, 1, false, 0.0f, false, false, 5, 11, 181, 0, 40000},
         // 20: Flamer (FLAMER)
-        {"Flamer", WeaponType::Energy, 20.0f, 12.00f, 1.000f, 80.0f, 10, 270, 540, 800, 8, 0.5f, 1, -1, 1, false, 1.000f, false, false},
+        {"Flamer", WeaponType::Energy, 20.000000000f, 12.000000000f, 90.0f / 181.0f, 80.0f, 10, 270, 540, 800, 8, 0.5f, 1, -1, 1, false, 0.0f, false, false, 7, 181, 181, 1000, 80000},
         // 21: PPC (PPC / ER PPC)
-        {"PPC", WeaponType::Energy, 17.0f, 12.50f, 3.5f, 70.0f, 0, 400, 800, 1200, 0, 6.0f, 2, 6, 1, false, 0.0f, false, false},
+        {"PPC", WeaponType::Energy, 17.000000000f, 12.500000000f, 452.0f / 181.0f, 70.0f, 0, 400, 800, 1200, 0, 6.0f, 2, 6, 1, false, 0.0f, false, false, 6, 22, 1705, 0, 120000},
         // 22: Large Laser (LLASER / ER Large Laser)
-        {"Large Laser", WeaponType::Energy, 8.0f, 6.00f, 2.000f, 280.0f, 0, 340, 680, 1019, 0, 4.0f, 1, 0, 1, false, 0.331f, false, false},
+        {"Large Laser", WeaponType::Energy, 8.000000000f, 6.000000000f, 108.0f / 181.0f, 280.0f, 0, 340, 680, 1019, 0, 4.0f, 1, 0, 1, false, 0.0f, false, false, 0, 60, 362, 0, 101920},
         // 23: Medium Laser (MLASER / ER Medium Laser)
-        {"Medium Laser", WeaponType::Energy, 5.0f, 2.50f, 1.000f, 280.0f, 0, 170, 340, 509, 0, 1.0f, 1, 1, 1, false, 0.331f, false, false},
+        {"Medium Laser", WeaponType::Energy, 5.000000000f, 2.500000000f, 90.0f / 181.0f, 280.0f, 0, 170, 340, 509, 0, 1.0f, 1, 1, 1, false, 0.0f, false, false, 1, 60, 181, 0, 50960},
         // 24: Small Laser (SLASER / ER Small Laser)
-        {"Small Laser", WeaponType::Energy, 3.0f, 1.00f, 0.497f, 280.0f, 0, 85, 170, 254, 0, 0.5f, 1, 2, 1, false, 0.331f, false, false},
+        {"Small Laser", WeaponType::Energy, 3.000000000f, 1.000000000f, 72.0f / 181.0f, 280.0f, 0, 85, 170, 254, 0, 0.5f, 1, 2, 1, false, 0.0f, false, false, 2, 60, 90, 0, 25480},
         // 25: Large Pulse Laser (LPLAS)
-        {"Large Pulse Laser", WeaponType::Energy, 4.0f, 3.50f, 1.597f, 280.0f, 0, 270, 540, 815, 0, 6.0f, 2, 0, 2, false, 0.331f, false, false},
+        {"Large Pulse Laser", WeaponType::Energy, 4.000000000f, 3.500000000f, 45.0f / 181.0f, 280.0f, 0, 270, 540, 815, 0, 6.0f, 2, 0, 2, false, 0.0f, false, false, 0, 60, 289, 0, 81536},
         // 26: Medium Pulse Laser (MPLAS)
-        {"Medium Pulse Laser", WeaponType::Energy, 2.0f, 1.50f, 0.796f, 280.0f, 0, 135, 270, 407, 0, 2.0f, 1, 1, 2, false, 0.061f, false, false},
+        {"Medium Pulse Laser", WeaponType::Energy, 2.000000000f, 1.500000000f, 36.0f / 181.0f, 280.0f, 0, 135, 270, 407, 0, 2.0f, 1, 1, 2, false, 0.0f, false, false, 1, 11, 144, 0, 40768},
         // 27: Small Pulse Laser (SPLAS)
-        {"Small Pulse Laser", WeaponType::Energy, 1.0f, 0.50f, 0.398f, 280.0f, 0, 70, 140, 203, 0, 1.0f, 1, 2, 2, false, 0.061f, false, false},
+        {"Small Pulse Laser", WeaponType::Energy, 1.000000000f, 0.500000000f, 18.0f / 181.0f, 280.0f, 0, 70, 140, 203, 0, 1.0f, 1, 2, 2, false, 0.0f, false, false, 2, 11, 72, 0, 20384},
         // 28: Narc (NARC)
-        {"Narc", WeaponType::Missile, 0.0f, 4.00f, 8.000f, 80.0f, 0, 670, 1340, 2000, 0, 2.0f, 1, 8, 1, false, 0.0f, true, false},
+        {"Narc", WeaponType::Missile, 0.000000000f, 4.000000000f, 2534.0f / 181.0f, 80.0f, 0, 670, 1340, 2000, 0, 2.0f, 1, 8, 1, true, 0.0f, true, false, 3, 45, 1448, 0, 200000},
         // 29: AMS (AMS)
-        {"AMS", WeaponType::Ballistic, 1.0f, 0.00f, 1.497f, 600.0f, 0, 30, 60, 100, 24, 0.5f, 1, 5, 1, false, 0.0f, false, false},
+        {"AMS", WeaponType::Ballistic, 1.000000000f, 0.000000000f, 11.0f / 181.0f, 600.0f, 0, 30, 60, 100, 24, 0.5f, 1, 5, 1, true, 0.0f, false, false, 5, 5, 271, 0, 10000},
         // 30: Nuclear Device (NUKE)
-        {"Nuclear Device", WeaponType::Ballistic, 100.0f, 0.00f, 30.0f, 0.0f, 0, 670, 1340, 2000, 1, 0.0f, 1, 22, 1, false, 0.0f, false, false},
+        {"Nuclear Device", WeaponType::Ballistic, 100.000000000f, 0.000000000f, 36200.0f / 181.0f, 0.0f, 0, 670, 1340, 2000, 1, 0.0f, 1, 22, 1, false, 0.0f, false, false, 22, 181, 5430, 0, 200000},
     };
+    return catalog;
+}
+
+// Catalog +0x10 is nonzero for MGun, autocannons, lasers, pulse lasers, AMS and NUKE;
+// +0x38 victim heat is 3.5 for the PPC only.
+const std::vector<WeaponDef>& make_flagged_catalog() {
+    static const std::vector<WeaponDef> catalog = [] {
+        auto result = make_catalog();
+        for (const std::size_t i : {10, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23, 24, 25, 26, 27, 29, 30})
+            result[i].held_fire_repeat = true;
+        result[21].victim_heat = 3.5f;
+        result[20].spawns_projectile = false; // Catalog +0x14 is zero only for the Flamer. // Catalog +0x38 is zero for every other entry.
+        return result;
+    }();
     return catalog;
 }
 
@@ -148,7 +163,7 @@ constexpr WeaponAlias kAliases[] = {
 } // namespace
 
 const std::vector<WeaponDef>& get_standard_weapon_catalog() {
-    return make_catalog();
+    return make_flagged_catalog();
 }
 
 const WeaponDef* find_weapon_by_id(std::size_t weapon_id) {
@@ -180,6 +195,63 @@ const WeaponDef* find_weapon_by_name(std::string_view name) {
     }
 
     return nullptr;
+}
+
+std::int16_t native_mek_rating(std::span<const std::uint8_t> data) {
+    // DAT_1018e258: rating per catalog index (weapon record ID / 100).
+    static constexpr std::array<std::int16_t, 31> kWeaponValue{183, 137, 91, 46, 51, 34, 17, 74, 49, 25, 2, 228,
+        42, 82, 123, 157, 74, 144, 247, 329, 260, 228, 166, 51, 21, 177, 74, 16, 50, 40, 0};
+    // Stack table: critical item IDs above each threshold, with a multiplier.
+    struct Band { std::int16_t threshold, multiplier, count; };
+    std::array<Band, 23> bands{{{5000, 1, 0}, {5050, 1, 0}, {5100, -60, 0}, {5150, -60, 0}, {5200, -50, 0},
+        {5250, 1, 0}, {5300, 1, 0}, {5350, 1, 0}, {5400, 1, 0}, {5450, 1, 0}, {5500, 1, 0}, {5550, 1, 0},
+        {5600, 1, 0}, {5650, 1, 0}, {5700, 2, 0}, {5750, 0, 0}, {5800, 2, 0}, {5850, 3, 0}, {5900, 2, 0},
+        {6000, 1, 0}, {7000, 1, 0}, {8000, 0, 0}, {9000, 0, 0}}};
+    if (data.size() < 24 + 8 * 40) return 0;
+    const auto u16 = [&](std::size_t o) { return static_cast<std::uint16_t>(data[o] | data[o + 1] << 8); };
+    const auto f32 = [&](std::size_t o) {
+        return std::bit_cast<float>(static_cast<std::uint32_t>(data[o] | data[o + 1] << 8 | data[o + 2] << 16) |
+            static_cast<std::uint32_t>(data[o + 3]) << 24);
+    };
+    // The zone armor and structure words are integers, but FLD reads them as
+    // floats: their denormal values truncate to zero.
+    const auto ftol = [](float v) { return static_cast<std::int32_t>(v); };
+    const auto base = static_cast<std::int16_t>(u16(0));
+    std::int16_t rating = base;
+    std::int32_t classified = 0;
+    std::int32_t armor = 0;
+    for (std::size_t zone = 0; zone < 8; ++zone) {
+        const std::size_t record = 24 + zone * 40;
+        const auto count = static_cast<std::int16_t>(u16(record + 0x24));
+        if (count > 0) {
+            armor += ftol(f32(record + 4) + f32(record)) * count;
+            for (std::int16_t slot = 0; slot < count; ++slot) {
+                const auto id = u16(record + 0xc + 2 * static_cast<std::size_t>(slot));
+                for (std::size_t k = bands.size(); k-- > 0;)
+                    if (bands[k].threshold < id) { ++bands[k].count; ++classified; break; }
+            }
+        }
+        // The counters are cumulative, but every zone re-adds them (bands 21 and 22 are skipped).
+        for (std::size_t k = 21; k-- > 0;) {
+            const auto& band = bands[k];
+            if (band.count == 0) continue;
+            if (band.multiplier < 0) rating = static_cast<std::int16_t>(rating - band.multiplier * band.count);
+            else rating = static_cast<std::int16_t>(rating + band.multiplier * band.count * base);
+        }
+        rating = static_cast<std::int16_t>(rating + (bands[21].count != 0 ? classified * 2 : classified));
+        rating = static_cast<std::int16_t>(rating + armor + ftol(f32(record + 8)));
+    }
+    const auto weapons = static_cast<std::int32_t>(data[16] | data[17] << 8 | data[18] << 16 |
+        static_cast<std::uint32_t>(data[19]) << 24);
+    for (std::int32_t w = 0; w < weapons && w < 10; ++w) {
+        const std::size_t record = 344 + static_cast<std::size_t>(w) * 8;
+        if (record + 4 > data.size()) break;
+        const auto id = static_cast<std::int32_t>(data[record] | data[record + 1] << 8 | data[record + 2] << 16 |
+            static_cast<std::uint32_t>(data[record + 3]) << 24) / 100;
+        if (id >= 0 && static_cast<std::size_t>(id) < kWeaponValue.size())
+            rating = static_cast<std::int16_t>(rating + kWeaponValue[static_cast<std::size_t>(id)]);
+    }
+    return rating;
 }
 
 MechLoadout decode_mek(std::span<const std::uint8_t> data) {
@@ -298,11 +370,14 @@ MechLoadout decode_mek(std::span<const std::uint8_t> data) {
                     hp.ammo_count = ammo_it->second * def->ammo_per_ton;
                 }
             }
+            // MEK has no group field: FUN_1003efc0 starts every record in native group 0
+            // (Simulation tracks those). This legacy HUD/script grouping is an adapter.
             hp.weapon_group = 1;
             loadout.weapons.push_back(hp);
         }
     }
 
+    loadout.native_rating = native_mek_rating(data);
     return loadout;
 }
 

@@ -5,8 +5,11 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** 53/53 tests pass in the default and ASan/UBSan builds. A complete playable game
-loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and basic combat.
+**Status:** Milestone 5's reconstruction is complete (see below); the original-game
+combat comparison stays blocked by the missing ATI3DCIF runtime, so no parity claim is
+made. Active work moves to Milestone 6. Validation and remaining acceptance work are
+recorded in [the current handoff](milestone-handoff.md); prototype adapters are not
+original-game parity.
 
 **Ground rules (apply to every milestone)**
 - Strict C++20, `-Wall -Wextra -Wpedantic`, zero warnings, sanitizer-clean.
@@ -28,17 +31,57 @@ loop does **not** exist yet. `mech2 play` is a prototype: one mech, a world, and
 | 2 | Terrain and buildings | Quadtree terrain height clamp and raycast (`type == 5`), `GT` destructible structures with rubble swap, building push-out, `PTBL`/`FTBL` decoding |
 | 3 | Scene tasks and path following | Driven `TSK` types 0-5 in live scene, `PTBL` path follower (`oneshot`/`loop`/`repeat`, `rotate`/`norotate`), live scene object world transform propagation |
 | 4 | Fidelity pass on mech physics | MEK-derived speed, 181 Hz timing, grounded/slope motion, jump jets/fuel/heat, terrain/stair dispatch, polygon collision kinds (0, 1, 2, 3, 5, 6, 7), non-AABB footprints, 3DI gait master tracks, 8-zone critical damage runtime, equipment degradation, ammo explosions, NPC mover peer collision snapshots, collision damage scaling, camera impulses, landing effects (51/51 tests pass). |
-| 5 | Combat fidelity | Weapon catalog visuals/burst/guidance/lock, salvo cluster spread, missile guidance with terminal homing, radar target selection/cycling, LOS checks via TerrainCollider, limb loss functional checks & mobility penalties, hit/explosion effect spawning, AI .AIT decision table evaluation (53/53 tests pass). |
 
 ## Remaining
 
 Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
-### 6. Cockpit and rendering integration
-- First-person camera, canopy and cockpit overlay (`CPIT`), HUD, radar and MFDs positioned from `XYC` tables.
-- Sky and horizon (`HRZM`), fog from `PLNT`/`CLIM`, lighting from `LITE`/`LTBL`, weather particles.
-- Performance work on the software rasterizer (culling, spans, multithreading); optional modern GPU backend.
-- Exit: a cockpit-view screenshot of a mission start matches the reference layout.
+### 5. Combat fidelity — reconstruction complete; original-runtime comparison blocked
+Every combat routine identified for this milestone is reconstructed from the original DLL
+and recorded in [combat observations](docs/combat-fidelity-observations.md), [AI and
+mission observations](docs/ai-mission-observations.md) and
+[message observations](docs/cockpit-messages-observations.md):
+- Catalog (all 31 records, plus `+0x10`, `+0x14`, `+0x38` against DLL bytes), 181 Hz
+  scheduling, per-shot heat/ammo, held-fire repeat, guidance and correlated spread.
+- Player triggers (`FUN_10040ff0`, chain/group fire, groups, cycling), the GAMEKEY
+  dispatcher's control bytes (`FUN_10036440`) and INPUT.MAP control bytes.
+- Lock (`FUN_10041db0`), native player targeting (`FUN_1001a530`, `FUN_1001cfd0`) with
+  sensor, mask, range, power-down and affiliation gates (GPS/GT/AFFL data).
+- Firing geometry: aim node, convergence (`FUN_10042060`), mount-to-aim direction,
+  BTHG projectile pools, 2r spawn step and emission age; the Flamer creates no projectile.
+- World rays (`FUN_10010940`, point queries), posed mech-part spheres with OBJL damage
+  locations, wreck variants, hit dispatch (`FUN_100427b0`), victim heat, GT damage,
+  effect pools, debris, lights and splash damage.
+- NPC attack state, MTBL orders, the AIT interpreter, all state handlers and maneuvers,
+  evasion, rating, designation, lance radio and order/mission messages.
+
+Carried forward, not M5 reconstruction gaps:
+- Milestone 6: per-joint gait clocks for muzzle/aim joints (posed at gait phase 0), the
+  target MFD (`FUN_10021110`) with designation/identification messages, HUD text slots.
+- Milestone 7: voice/sound asset mapping and playback for messages and effects.
+- Untraced: the cockpit `+0xc4` aim-ray y offset (`DAT_1018299c`), omitted.
+- Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
+  A 920-case controlled replay of selected original routines exists, but it is not a
+  combat capture.
+
+### 6. Cockpit and rendering integration — in progress
+- [x] First-person world view from the selected chassis `EYEO`, actual GPS spawn,
+  original world/NPC geometry, original-unit positions and recursive mission materials.
+- [x] Native Euler sign/order, viewport focal/aspect/near plane, face culling,
+  polygon lighting, texture-derived sky/ground colors and actual chassis paperdoll.
+- [x] CPIT/XYC placement and font integration; reused framebuffer/SDL texture,
+  conservative bounds culling, sorted translucent pass and headless mission test.
+- [ ] Complete native EGO/MON display selection, HUD/radar/target modes and styling.
+- [ ] Integrate native textured sky/horizon bands and palette/day-clock transitions.
+  The earlier PLNT/CLIM fog/weather interpretations were wrong; recover the actual
+  paths before implementing them. HRZM's first word is not a verified mesh ID.
+- [ ] Capture a matching mission-start frame from the original ATI game and compare
+  its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
+- Validation: 875 controlled original-routine cases cover matrix/projection and
+  selected physics; portable and asset tests cover the integrated renderer.
+- Evidence: [rendering audit](docs/cockpit-rendering-observations.md),
+  [query ledger](evidence/rendering-ledger.json). Full-game capture currently lacks
+  the original ATI3DCIF dependency; see [binary inventory](docs/binary-inventory.md).
 
 ### 7. Input and audio runtime
 - Wire `GAMEKEY.MAP` chords and `INPUT.MAP` analog axes into the play loop (keyboard, mouse, gamepad).
@@ -46,7 +89,7 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Exit: full control scheme works in `mech2 play` with sound.
 
 ### 8. Mission flow
-- `OBJL`/`INIT`/`SDSC`/`PDSC` end-to-end: briefing, spawn groups, triggers, timers, success/failure and debrief.
+- Complete briefing, spawning, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
 - Navpoint progression and mission scripting hooks in `BWD` chunks not yet interpreted.
 - Exit: Amy and Proving Grounds missions playable start to finish.
 
@@ -65,8 +108,8 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Release docs and a reproducible evidence ledger.
 
 ## Known gaps carried forward
-- `FTBL` formations are decoded but not yet consumed by AI lance group placement.
-- Mech-vs-mech and dynamic mover-vs-mover collision (beyond static building push-out).
-- The `GT` hit-point offset (+16) was confirmed from corpus dumps. The other `GT` fields (offsets +18..+23, name strings at +24) are undecoded.
+- Static navpoint coordinates still bypass the native `FUN_10025140` adjustment.
+- Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
+- The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
 - NPC mechs are not skeletally animated in `mech2 play`.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.

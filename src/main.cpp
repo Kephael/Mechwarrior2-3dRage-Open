@@ -448,6 +448,7 @@ int main(int argc, char** argv) try {
         const auto& mek_entry = select(project, mek_query);
         mech2::ViewerOptions options;
         options.show_hud = true;
+        options.height = 600; // Integer 3x scaling of the original 320x200 layout.
         int ticks = 60;
         bool fire = true;
         for (int i = 5; i < argc; ++i) {

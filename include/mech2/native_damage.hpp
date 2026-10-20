@@ -127,5 +127,7 @@ void native_set_weapon_ammo_triggers(NativeDamageState& state,
                                      std::size_t weapon_index, std::int32_t triggers);
 std::int32_t native_weapon_ammo_triggers(const NativeDamageState& state,
                                         std::size_t weapon_index);
+// FUN_10041510 consumption for one streamed projectile, including empty-bin handoff.
+bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_index);
 
 } // namespace mech2

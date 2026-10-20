@@ -152,6 +152,8 @@ Navpoint parse_navp(std::span<const std::uint8_t> payload) {
     nav.yaw_deg = static_cast<double>(s32(payload, 12)) * (1.0 / 65536.0);
     nav.type = s16(payload, 16);
     nav.flags = s16(payload, 20);
+    nav.native_flags = static_cast<std::uint16_t>(s16(payload, 18));
+    nav.team = s16(payload, 22);
     nav.radius = static_cast<double>(u16(payload, 24)) * 100.0;
     for (std::size_t i = 28; i < payload.size(); ++i) {
         if (payload[i] == 0) break;

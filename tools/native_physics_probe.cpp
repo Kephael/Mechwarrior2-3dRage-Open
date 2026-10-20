@@ -1,4 +1,4 @@
-// Optional Linux/i386 oracle for two reviewed functions in a caller-owned DLL.
+// Optional Linux/i386 oracle for reviewed functions in a caller-owned DLL.
 // Build without libc; see compare_native_physics.py. No DLL entry point/imports
 // are invoked, and no original machine code or game assets are embedded here.
 using u8 = unsigned char;
@@ -8,7 +8,7 @@ using i32 = int;
 static_assert(sizeof(u32) == 4 && sizeof(void*) == 4);
 
 struct Request {
-    u32 operation; // 0 approximate length; 1 ordinary type6 sphere response.
+    u32 operation; // 0 length; 1 sphere; 2 Euler; 3 perspective; 4 ray/point; 5 heading.
     float candidate[3], velocity[3], center[3];
     float mover_radius, obstacle_radius;
     u32 flags; // BWD low16; 0x100 disables the object. 0x50 class forbidden.
@@ -132,11 +132,94 @@ extern "C" [[noreturn]] void probe_main(u32* initial_stack) {
     using Sphere = u32 (__attribute__((fastcall)) *)(void*, float*, float*, float*, u32*);
     const auto native_length = reinterpret_cast<Length>(0x1002f390);
     const auto native_sphere = reinterpret_cast<Sphere>(0x1000c5d0);
+    // ECX=matrix, EDX=mode, six float stack arguments; RET 0x18.
+    using Matrix = void (__attribute__((fastcall)) *)(float*, u32, float, float, float, float, float, float);
+    const auto native_matrix = reinterpret_cast<Matrix>(0x1002e150);
+    using Projection = void (__attribute__((fastcall)) *)(void*);
+    const auto native_projection = reinterpret_cast<Projection>(0x1002e820);
+    using WorldRay = u32 (__attribute__((fastcall)) *)(float*, u32*, i32);
+    const auto native_world_ray = reinterpret_cast<WorldRay>(0x10010940);
+    using InitializeAngles = u32 (*)();
+    reinterpret_cast<InitializeAngles>(0x1002f010)();
+    using Heading = float (__attribute__((stdcall)) *)(float,float);
+    const auto native_heading = reinterpret_cast<Heading>(0x1002f180);
     Request request;
     while (receive(request)) {
-        if (request.operation > 1 || request.flags > 0xffff || (request.flags & 0xf0) == 0x50)
-            fail("Probe only permits norm and ordinary/disabled sphere branches\n", 3);
+        if (request.operation > 5 || request.flags > 0xffff || (request.flags & 0xf0) == 0x50)
+            fail("Probe operation or flags outside reviewed branches\n", 3);
         Response response{};
+        if (request.operation == 5) {
+            response.length=native_heading(request.candidate[0],request.candidate[2]);
+            send(response);
+            continue;
+        }
+        if (request.operation == 4) {
+            // Only reviewed kind-6 bound-sphere dispatch; no imports or mover
+            // callbacks. `mover_radius` carries the self selector for this op.
+            if (request.mover_radius < -1 || request.mover_radius > 65535 ||
+                request.obstacle_radius <= 0 || request.obstacle_radius > 1000000)
+                fail("Ray request outside reviewed input bounds\n", 3);
+            clear(head, sizeof(head)); clear(obstacle, sizeof(obstacle));
+            store_u32(head, 0x10, request.flags & 0x800u ? 0 : reinterpret_cast<u32>(obstacle));
+            store_u32(obstacle, 0, request.flags << 16);
+            store_u32(obstacle, 0x14, 3); // owning mover ID
+            store_u32(obstacle, 0x24, 6);
+            store_float(obstacle, 0x40, request.obstacle_radius);
+            float ray[14]{};
+            for (int i=0;i<3;++i) {
+                ray[i]=request.candidate[i]; ray[i+3]=request.velocity[i];
+                ray[i+6]=request.velocity[i]-request.candidate[i];
+                store_float(obstacle, 0x34+static_cast<u32>(i)*4, request.center[i]);
+                *reinterpret_cast<float*>(0x1017f7a0+static_cast<u32>(i)*4)=0;
+            }
+            *reinterpret_cast<u32*>(0x1017f6a0)=reinterpret_cast<u32>(head);
+            // Let FUN_1000b700 compute the original cached length and direction.
+            u32 hit_object=0;
+            response.hit=native_world_ray(ray,&hit_object,static_cast<i32>(request.mover_radius));
+            for (int i=0;i<3;++i) {
+                response.position[i]=ray[i+3];
+                if (response.hit) response.normal[i]=*reinterpret_cast<float*>(0x1017f7a0+static_cast<u32>(i)*4);
+            }
+            if (response.hit) response.length=ray[12];
+            send(response);
+            continue;
+        }
+        if (request.operation == 3) {
+            if (request.candidate[0] < 2 || request.candidate[0] > 4096 ||
+                request.candidate[1] < 2 || request.candidate[1] > 4096 ||
+                request.candidate[2] < 0 || request.candidate[2] > 32 ||
+                request.velocity[0] < 0.1f || request.velocity[0] > 4)
+                fail("Perspective request outside reviewed input bounds\n", 3);
+            alignas(4) u8 camera[0xac]{};
+            store_float(camera, 0x18, request.candidate[2]);
+            store_float(camera, 0x44, request.velocity[0]);
+            store_u32(camera, 0x30, static_cast<u32>(request.candidate[0]) - 1);
+            store_u32(camera, 0x38, static_cast<u32>(request.candidate[1]) - 1);
+            *reinterpret_cast<u32*>(0x101829b4) = 1;
+            native_projection(camera);
+            response.position[0] = load_float(camera, 0x8c);
+            response.position[1] = load_float(camera, 0x90);
+            response.position[2] = load_float(camera, 0x3c);
+            response.velocity[0] = static_cast<float>(word(camera + 0x7c));
+            response.velocity[1] = static_cast<float>(word(camera + 0x80));
+            response.velocity[2] = static_cast<float>(word(camera + 0x84));
+            response.normal[0] = static_cast<float>(word(camera + 0x88));
+            response.normal[1] = load_float(camera, 0x9c);
+            response.normal[2] = load_float(camera, 0xa0);
+            send(response);
+            continue;
+        }
+        if (request.operation == 2) {
+            float matrix[12]{};
+            native_matrix(matrix, 0, request.candidate[0], request.candidate[1], request.candidate[2], 0, 0, 0);
+            for (int i = 0; i < 3; ++i) {
+                response.position[i] = matrix[i];
+                response.velocity[i] = matrix[i + 3];
+                response.normal[i] = matrix[i + 6];
+            }
+            send(response);
+            continue;
+        }
         for (int i = 0; i < 3; ++i) {
             response.position[i] = request.candidate[i];
             response.velocity[i] = request.velocity[i];

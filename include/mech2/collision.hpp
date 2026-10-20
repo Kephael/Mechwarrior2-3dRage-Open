@@ -32,6 +32,9 @@ struct NativeStaticObstacle {
     std::uint32_t flags{};
     bool disabled{};
     std::int16_t native_type{-1};
+    // Object +0x14 owning mover and +0x16 OBJL damage location of a mech part (FUN_10026160).
+    std::int32_t owner{-1};
+    std::uint16_t location{};
     std::vector<NativeCollisionPolygon> polygons;
     std::vector<NativeCollisionTerrainNode> terrain_nodes;
 };
@@ -48,6 +51,12 @@ struct NativeCollisionResult {
 // local sphere; types 0 and 1 use world vertex bounds. Types 2/7 use polygon
 // rays; type 5 uses an ordered native terrain quadtree. Newest registration first.
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene);
+
+// FUN_10026160 for a posed mech model placed by `mover`: each part with a mesh is a
+// kind-6 sphere from its first mesh (FUN_10028d20), flags (part & 0xf0) | 0x100,
+// owner and OBJL location. Flag-0x70 parts (joint dummies) are removed (FUN_1000e390).
+std::vector<NativeStaticObstacle> native_mover_part_obstacles(const Scene& model,
+    const math::Transform& mover, std::int32_t owner);
 
 // FUN_10028ed0 / FUN_1002f470. The cross product has the opposite sign from
 // conventional (b-a)x(c-a). Longest-edge selection uses the approximate metric;
@@ -88,5 +97,32 @@ NativeCollisionResult native_static_collision_step(
     math::Vec3 start, math::Vec3 displacement, math::Vec3 proposed_velocity,
     float mover_radius, float clearance,
     std::span<const NativeStaticObstacle> obstacles) noexcept;
+
+struct NativeWorldRayHit {
+    bool hit{};
+    std::size_t index{};   // Into the list that held the object.
+    const NativeStaticObstacle* object{};
+    float distance{};      // Native ray length to the hit (FUN_1000b860).
+    math::Vec3 normal{};   // DAT_1017f7a0 after the scan.
+};
+
+// FUN_10010940 for a nonzero ray: the nearest hit in list order, gated by the
+// FUN_100299e0 sphere hint. Kinds 0/1 box, 2/7 first polygon, 5 terrain; kinds
+// 3/6 accept the sphere hint (FUN_10010d10); kind 4 and flag-0x800 objects are
+// off the list. With self >= 0 its own flag-0x100 parts are skipped; with a
+// negative self all flag-0x100 parts are skipped. Zero-length rays take the
+// FUN_10010840 point query: select the nearest strictly enclosing sphere,
+// then test only that object's point callback, without self filtering. This
+// path supplies no ray normal; object may be nonnull even when hit is false.
+NativeWorldRayHit native_world_ray(math::Vec3 from, math::Vec3 to,
+    std::span<const NativeStaticObstacle> obstacles, std::int32_t self) noexcept;
+// The same scan over two lists in order: newest registrations (mech parts) first.
+NativeWorldRayHit native_world_ray(math::Vec3 from, math::Vec3 to,
+    std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
+    std::int32_t self) noexcept;
+
+// FUN_10020780: a ground-capable kind (0x1017f730 row nonnull: kinds 0 and 5)
+// with normal Y above bitfloat(0x3f441892), or an object flag byte of 0x5x.
+bool native_ray_passable(const NativeStaticObstacle& obstacle, math::Vec3 normal) noexcept;
 
 } // namespace mech2

@@ -183,6 +183,25 @@ void test_corpus_timbrwlf(const char* prj_path) {
     check(timbrwlf != nullptr, "TIMBRWLF.BWD must exist in MW2.PRJ");
 
     const auto materials = mech2::load_scene_materials(project, timbrwlf);
+    // Independently derive FUN_1002c500's average from original RGB555 words,
+    // rather than the decoded RGB888 image used by the renderer.
+    for (const auto& entry : project.entries()) {
+        if (entry.category != "CEL" || !materials.cel_average_colors.contains(entry.id)) continue;
+        const auto bytes = project.data(entry);
+        const std::size_t count = (bytes.size() - 4) / 2;
+        check(count >= 8, "Native average-color divisor requires at least eight texels");
+        std::array<std::uint64_t, 3> sum{};
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto texel = static_cast<unsigned>(bytes[4 + i * 2]) |
+                (static_cast<unsigned>(bytes[5 + i * 2]) << 8);
+            sum[0] += (texel >> 10) & 31;
+            sum[1] += (texel >> 5) & 31;
+            sum[2] += texel & 31;
+        }
+        const auto actual = materials.cel_average_colors.at(entry.id);
+        check(actual.r == sum[0] / (count >> 3) && actual.g == sum[1] / (count >> 3) &&
+              actual.b == sum[2] / (count >> 3), "Native RGB555 average must match original texel words");
+    }
     // Verify Timber Wolf static texture bindings (256, 271, 276, 293, 294, 295, 312, 396) resolve to real CEL images
     for (const int binding : {256, 271, 276, 293, 294, 295, 312, 396}) {
         const auto* img = materials.resolve_binding_image(binding);

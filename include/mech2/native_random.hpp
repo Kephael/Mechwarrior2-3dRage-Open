@@ -16,10 +16,15 @@ public:
     // The original signed modulo requires a positive bound. Reject invalid
     // bounds without consuming a draw instead of reproducing a divide fault.
     std::uint32_t next(std::uint32_t bound);
+    // FUN_1003b720: an independent 127-entry signed Gaussian-like table.
+    // Consuming this stream does not advance next(bound).
+    std::int32_t next_signed();
 
 private:
     std::array<std::uint32_t, 127> values_{};
     std::size_t index_{};
+    std::array<std::int32_t,127> signed_values_{};
+    std::size_t signed_index_{};
 };
 
 } // namespace mech2

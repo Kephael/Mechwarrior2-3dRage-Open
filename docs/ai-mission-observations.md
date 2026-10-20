@@ -1,0 +1,248 @@
+# Native AI and MTBL lance orders
+
+Target: `extracted/MW2.DLL`, SHA-256
+`c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`. Static REA /
+Ghidra 12.1.2 analysis; evidence IDs are listed in `evidence/combat-ledger.json`
+(exports `scratch/rea-mission-ai-session.json`, `scratch/rea-maneuver-session.json` and
+`scratch/rea-evasion-session.json`,
+not committed). Implementation:
+`mission_orders.{hpp,cpp}` and `native_ai.{hpp,cpp}`; tests `mission_orders_test`
+and `native_ai_test` (synthetic and original `AMY_SCN1`).
+
+NPC behaviour is not driven by AIT tables alone. Each team's `MTBL` orders select
+lance activity and AIT tables; the AIT interpreter then chooses states, and state
+handlers produce the control record. Without orders the original's
+`FUN_10013290` returns at once, so condition 7 can never detect enemies.
+
+## MTBL orders
+
+`FUN_1003d660` (`ev_49508dae2ed2390bad1f5083bb0e26d63633b12c731098dd9922ed4a1f1fc817`)
+loads one team per chunk: payload `+0` team, `+4` mission time limit (seconds),
+names at `+0x0a`/`+0x15`, then `0x97`-byte orders into a `0x13f`-stride runtime
+table. The first order must be type `0x10`. Order record fields:
+
+| Record | Runtime | Meaning |
+| --- | --- | --- |
+| `+0x00` | `+0x3c` | Type: 1/2 destroy, 4 defend, 8/0x20 designate, 0x10 drop, 0x100 reach, 0x200/0x400/0x800 navigate/hold, 0x2000 leave; `0x10000+` script |
+| `+0x04` | `+0xae` | `'V'` visible objective |
+| `+0x06` | `+0x40` | Conditions: nonzero AND, zero OR |
+| `+0x0a` | `+0x41` | Eight `{code, order, team}`: `C` done, `S` succeeded, `F` failed; other codes end the list |
+| `+0x2a` | `+0xa9` | Time limit (seconds) |
+| `+0x2f` | `+0xaf` | `'M'` mandatory |
+| `+0x30` | `+0xb3` | Lance member limit |
+| `+0x31` | `+0xb7` | Aggression (`FUN_10014b70`: 1 -> 2, 2 -> 1) |
+| `+0x4a` | (raw) | Target group: a BWD resource name |
+| `+0x53`/`+0x55` | `+0xe3`/`+0xe5` | Script team/order |
+| `+0x57` | `+0xe7` | Objective text |
+
+Targets bind by resource name at load (`FUN_1003bb70`): each document start and
+each MTBL load call `FUN_1003dbd0`, marking matching orders status 7; GPS mechs,
+NAVP navpoints and GT objects in that document then call `FUN_1003dcc0`
+(`ev_f91e7d7b50f2bde93206b6407c0f2ebed869606c9bbfff51d5b2094385ad5fec`), appending
+`index | category << 8` (1 nav, 2 mech, 4 object) when the order type intersects
+`FUN_1003bb50` of GPS `+0x18`, NAVP `+0x1a` or GT `+0x12`. In `AMY_SCN1` the
+player's "Destroy First Mech Star" binds both star-1 mechs from `AMY_ENS1`.
+
+`FUN_1000b1e0` (`ev_976c947aecc798d39099a1984853bf437843e3c6db2e505155f99002134b6bec`)
+runs every frame: `FUN_1000aa00` evaluates each order whose conditions pass
+(`FUN_1000a940`, `FUN_1000a8b0`); mandatory orders decide mission success,
+failure or time-out; and each team's current order becomes the first order whose
+conditions pass and whose type has no script bits. A change calls `FUN_100149a0`.
+Order results: destroy succeeds when all targets are inactive (`FUN_1000a280`);
+defend fails when any target dies before its time limit and succeeds after it;
+navigate/hold types succeed on time-out; reach/leave use the leader's distance
+(`FUN_1000a3b0`, nav radius or 20000 units); designate uses the team's designation
+bits (`FUN_1000a2e0`). With no targets a defend order fails at once.
+
+## AIT interpreter
+
+`FUN_100121b0` runs per mover: the team leader runs `FUN_10014ff0`; AI movers
+(`+0x10 == 2`) run `FUN_10012280`, else the state handler
+`PTR_LAB_1017ffb8[state]` with the state target `+0x14c`, then validate `+0x14e`.
+AI movers start in state 12 (`FUN_10012a00`) until `FUN_10012520` activates
+teams at mission start.
+
+Rules are 12 bytes: condition `+0`, target set `+2`, parameter `+4`, action `+6`,
+next state `+7`, next target `+9` (the repository previously mislabelled these).
+`FUN_100123a0` merges slots 2, 1, 0 for the current state, dropping duplicate
+(condition, set) pairs and stopping at condition 0. Slots are AIT resource IDs:
+slot 0 from `FUN_10012560` (`DEFLT`), slot 2 from the current order through the
+`FUN_10014b90` (leader, follower) table `1/1, 7/3, 7/3, 6/2, 9/5, …, 8/4` indexed by
+the order type's lowest bit + 1. Resolved values: `0x40` current target, `0x25`
+condition result, `0x2a` state target. Sets (`FUN_10013ee0`): `0x2100` team order
+navpoint, `0x2101` own navpoint, `0x2200` player, `0x2201` leader, `0x2202` self,
+`0x4200` player's lance, `0x4201` hostile mechs (different alliance, not 2).
+
+Conditions (`DAT_1017fff0`): 1 nearest within `param*100`; 2 farthest beyond a
+threshold (`-4`/`-2` GPS ranges, 0 engagement range); 3 nearest within range,
+advancing navpoint circuits; 4 always; 5 never; 6 target destroyed; 7 nearest
+unengaged hostile (`FUN_10013290`, requires a current order). Distances are
+truncated horizontal distances. Actions (`PTR_LAB_10180010`): 0 continue, 1 clear
+the one-deep stack, 2 push, 3 pop (transition to the saved state), 4 post an
+event to the leader. A matching leader event short-circuits conditions; enemy
+reports (code 7) assign a free lancemate to attack (`FUN_10014d70`).
+
+`FUN_10014290` checks the state exists in the mover's AIT headers, exits the old
+state (`FUN_10013b10`), resolves sets (`FUN_10012f60`), enters the new state
+(`FUN_10013c20`: fire cadence `RNG(10)*22`, formation or defend navpoints, idle
+throttle) and rebuilds rules.
+
+Handlers (`FUN_10013580`): 0/11 idle; 2 attack (throttle from the previous
+rudder, steer, `FUN_10023460`); 4 leave (bearing + 180, full throttle); 5 follow
+(torso sweep, formation navpoint); 6–8 approach; others throttle 0.0125. State 3
+(`FUN_10013720`) runs the maneuver machine described below.
+
+Lance execution (`FUN_10014ff0`) assigns one free member per frame to the first
+live target not already covered by `member_limit` members, setting AIT slot 2 and
+the order's state. Activation (`FUN_100149b0`) sends members to state 5 (10 for
+0x400, 11 for 0x800/0x10), the leader to 0. Formations come from the FTBL named
+by the team's STAR record, re-centred on the GPS leader (`FUN_100190c0`) and
+renumbered at mission start (`FUN_10019370`). AI navpoints (`FUN_1001cde0`,
+radius 3000, claimed by their owner) are released by `FUN_1001ce70`, which
+renumbers later references.
+
+## Maneuvers (state 3)
+
+`FUN_10013720` clears the trigger and calls `FUN_1001ed10`. With no maneuver
+(`+0x170 == -1`) it selects (`FUN_1001f300`) and starts (`FUN_1001f560`) one; otherwise
+it runs the mode and ends it (`FUN_1001f7d0`) when the mode reports done, the
+`+0x178` limit expires, a request (`+0x17a`) is pending, or a kind-1 mover is
+blocked (`+0xa4`) while not holding, not jet-locked and not in mode 10.
+Exhausted weapons (`FUN_10020b50`) request mode 6 or leave (state 4, `-2`), or a
+mode-4 jump followed by mode 5.
+
+`FUN_1001f100` initialises the behaviour bits (`+0x19e`) from skill 2 (`+0x159`, GPS
+word 4, 1..4, 0 means 1): bits 0/1 below 4, bit 2 below 3, bit 3 for mechs, bit 4
+(fire LOS test) below 5, bit 5 (may retreat) for skill-1 mechs, and bit 6.
+
+Selection: a request wins (`-2` transitions to state 4 and sets `+0x152`); blocked
+mechs pick 10; non-mech targets pick 0; a jump-capable climb (target above, line
+blocked) picks 9, 8 or 0. Otherwise the first pick is `RNG(13-7)` rows into the
+13-row table at `0x10181170` (jump-capable movers, `+0xe4 == 1`, use `0x101812a8`).
+Later picks come from the previous mode's successor list. After 4 with `+0x184 == 1`
+the pick is 5. Mode 4 needs jets (`FUN_10020d00`: fuel at least 6, thrust, heat under
+20) and bit 1, and falls back to 0 beyond the torso limit. Mode 3 becomes 2 under a
+10-degree torso limit, and 5 becomes 0 while airborne. Kinds 5 and 8 use modes 12
+and 1.
+
+| Mode | Routine | Behaviour |
+| --- | --- | --- |
+| 0 | `FUN_1001fc20` | Close to 15000, keep turning (`FUN_1001fbe0`), request 10 inside 4500 |
+| 1 | `FUN_1001fca0` | Orbit a free octant (`FUN_10020fd0`, per-target counters `+0x1a2`) at 15000, re-picked every `0x21f` ticks |
+| 2/3 | `FUN_1001fdc0` | Charge to 5500 until within `max(rate*0.12987,1)*8000`; 3 weaves the rudder by ±450 |
+| 4 | `FUN_100200a0` | Jets straight up until 2000 above the target |
+| 5 | `FUN_10020100` | Jump forward or back against closing rate (`FUN_10020bc0`) until landing |
+| 6 | `FUN_1001fe60` | Run to the target until within 2000, then set `+0x43` |
+| 7 | `FUN_1001ff10` | Waypoint 10000 to one side of itself (side table `0x101810f0`) |
+| 8 | `FUN_1001fed0` | Creep at 1/64 while firing until blocked |
+| 9 | `FUN_1001ff90` | Short jump sequence; may request 5 |
+| 10 | `FUN_10020240` | Hold and creep while blocked |
+| 11 | `FUN_100200e0` | Sideways jet hop, firing |
+| 12 | `FUN_100202a0` | Defend circuit, refreshed every `0x5a8` ticks beyond 15000 |
+
+Hover regulation (`FUN_100203c0`) holds jets between vertical speeds -13.73 and
+-12.12 below 20000 units. Turn-jumps (`FUN_10020c20`, bit 0) fire jets when the target
+is beyond the torso limit.
+
+Obstacle avoidance (`FUN_10020490`) probes up to four rays (`FUN_100207b0`) of
+`max(speed*0.12987, 0.3)*5000` (halved for non-mechs) along the side table. Each
+impassable hit (`FUN_10020780` rejects walkable/type `0x5x` hits) adds `±204.8`
+rudder, and a clear first probe checks the opposite hull edge (`±409.6`). The
+rudder is clamped to 819.2, and throttle drops to 1/256 after any hit (1/64 for
+edge-only bias). Probes repeat after 90 ticks while an obstacle is held and after
+181 otherwise.
+
+`FUN_10023460` calls `FUN_100154a0(1)` after the weapon pick when bit 4 is set. The
+shot is refused when `fmod(torso + heading - bearing + 360, 360)` (constants
+`0x1017b278`, `0x1017b280` are 360) lies in the rear arc 90–270, or when a ray to
+the target strikes anything but the target.
+
+## Evasion, rating and designation
+
+`FUN_10020d90` runs as each weapon arms (NPC trigger `FUN_10040ff0`, player group fire
+`FUN_10041c90`). The *shooter* needs behaviour bit 2 and `RNG(3) != 0`, and the weapon
+must be guided (catalog `+0x18`) or catalog entry `0x15`. The victim is the shooter's
+`+0xdc` target, or for the player `+0x14e` when it is a mech. It must be a mech other
+than registry slot 0, with no pending mode-4 request. A player shot also needs the
+aim point and the target on screen (`FUN_10022f00`, `FUN_1002ea50`; adapted as a
+bearing within 15 degrees). The victim then needs `FUN_10020d00(0x41)`.
+With `RNG(3) != 0` it probes 5000 units toward side
+`((trunc(angle/90)+1) & 3) * 4`, where `angle` is the shooter's bearing from the
+victim (`FUN_100209e0`, constants `0x1017b560` = 360 and `0x1017b578` = 1/90). The
+direction starts at `RNG(2) ? -1 : 1` and flips once. A clear probe requests mode 11
+and stores the side in `+0x180`. `FUN_1001f560` clears that field before mode 11
+runs, so the hop always uses the left jet. Otherwise bit 1 requests mode 4.
+`FUN_1001f100` runs for every mover from `FUN_10012560`. Non-AI movers keep skill 2 at
+0, which clamps to 1, so player shots can trigger evasion.
+
+`FUN_1003f830` (called by the MEK loader `FUN_1003efc0`, stored at `+0x150`) starts
+from the MEK's first word (tonnage). It sorts each critical ID into 23 bands by
+`threshold < id`, from 5000 (×1) to 9000. Bands 5100/5150 are −60, 5200 is −50,
+5700/5800/5900 are ×2, 5850 is ×3, and 5750/8000/9000 are 0. After each of the eight
+zones it re-adds every cumulative band count: negative multipliers add
+`|m|*count`, positive ones `m*count*tonnage`. It also adds the classified total,
+doubled when band 8000 is non-empty. The armor and structure words are integers read
+with `FLD float`, so they truncate to zero. Then it adds `DAT_1018e258[weapon ID / 100]`
+for up to ten weapon records; that table holds 31 shorts. All arithmetic is 16-bit.
+
+`FUN_1001d840` (called from target validation `FUN_100138c0` and the control consumer
+`FUN_1001a530`) handles navpoint arrival. A player whose navpoint target is within its
+radius sets nav `+0x24 & 0x20` and the team bit `+0x26`, then plays sound `0xe7`.
+When control `+0x3a` is set (and cleared here), a mech within its `+0xe8` radius +
+20000 gets `+0x14 |= 0x20` and team bit `+0x16`. A GT object within its `+0x10`
+radius + 20000 gets the same marks. The HUD code `DAT_10180c2c` is 1 designated,
+2 too far, 3 already. `FUN_1000a2e0` tests these bits for designate orders.
+
+## Adapters and remaining work
+
+- **World rays.** The nonzero-ray path follows `FUN_10010940`: nearest accepted
+  hit in registration order, bounds hint, kind-specific box/polygon/terrain
+  dispatch, and kind-3/6 sphere-hint fallback. `FUN_10020780` tests only ground
+  kinds 0 and 5 against normal Y `bitfloat(0x3f441892)`, or a `0x5x` flag byte.
+  A negative self selector excludes every owned mover part; a nonnegative one
+  excludes only its own parts. The latter correction is validated against the
+  original machine code in 45 bound-sphere ray cases. Zero-length rays take the
+  `FUN_10010840` point query. `+0xa4` comes from collision each update. Mech bodies are
+  on the list as posed kind-6 part spheres with OBJL locations (`FUN_10026160`); a
+  destroyed mover keeps its located parts in variant-1 geometry (`FUN_100260a0`).
+- **NPC models.** NPC weapons fire from their own model's POFO joints, posed like the
+  player's. NPC jets drive native airborne motion plus `native_jump_controls` fuel
+  and heat.
+- **Designation.** Control `+0x3a` is `inspect_target` (`0x1008de8a`), set by
+  GAMEKEY INSPECT_TARGET (`i`, command `0x12` in `FUN_10036440`) and mapped to
+  `AnalogControlState::designate`. The navpoint arrival test omits
+  the mover `+0x20 -> +0xbc != 1` condition. The GT `+0x10` radius source is
+  untraced, so it is 0.
+- **Evasion.** The player-shot screen-projection tests are approximated by the
+  15-degree bearing test.
+- **Mission status.** With MTBL orders bound, the HUD mission status follows the
+  player team's `+0x38` result. The OBJL `MissionManager` remains the adapter only
+  for scenes without orders; note that native `OBJL` chunks are mech part-location
+  records (`FUN_10026470`), not mission objectives, so that adapter's source is suspect.
+- **Player targeting.** The player's `+0xdc` is native: `FUN_1001a530` target bytes,
+  `FUN_1001cfd0` cycling with the full validator filters, sensor gates from GPS `+0x1a`
+  and GT `+0x14`, `AFFL` object teams and `DAT_10180c30`; details are in the
+  [combat observations](combat-fidelity-observations.md). The AI-side validators gained
+  the alliance/objective filters, and object hits now terminate `cycle_target`.
+- **Reports.** Lance completion radio callbacks now feed the simulation queue.
+  Visible MTBL order results and mission results enqueue their native text once,
+  at `FUN_100306b0` priority 80. See [cockpit message observations](cockpit-messages-observations.md).
+  The voice-disabled path is implemented; voice asset resolution/playback and the
+  original two-slot HUD text renderer remain separate work. Designation feedback
+  (message `0x14` for code 2, the identification messages `0x0e..0x10`) is issued by the
+  target MFD `FUN_10021110`, which belongs with the milestone 6 HUD. Enemy power-up
+  (message `0x1a`) is connected. Static navpoints still use NAVP coordinates
+  directly (`FUN_10025140` is not applied).
+- **AMY_SCN1 behaviour.** With a stationary player, the first star closes, runs
+  modes 0–3 and 7, fires and destroys the player in about a minute. The second star
+  holds. This run is a reconstruction; there is no original-game capture to compare
+  it with.
+
+## Continuation validation
+
+The source review found the earlier state-3/avoidance/rating/mount TODO list was
+already implemented by the external Claude work. This continuation preserves
+those systems, fixes owned-part filtering and connects radio/order reports.
+`native_ai_test` exercises a real task-completion callback plus the Amy simulation:
+a first-star elimination produces exactly one objective success report. This is
+reconstruction integration evidence, not an original-game combat capture.

@@ -19,11 +19,16 @@ RgbColor compute_average_color(const Image& img) noexcept {
     if (img.pixels.empty()) return {128, 128, 128};
     std::uint64_t sum_r = 0, sum_g = 0, sum_b = 0;
     for (const auto& p : img.pixels) {
-        sum_r += p.r;
-        sum_g += p.g;
-        sum_b += p.b;
+        // FUN_1002c500 accumulates the original five-bit texel components,
+        // then divides by pixel_count >> 3. Averaging expanded RGB888 would
+        // incorrectly turn a white texture's native 248 into 255.
+        sum_r += p.r >> 3;
+        sum_g += p.g >> 3;
+        sum_b += p.b >> 3;
     }
-    const auto n = static_cast<std::uint64_t>(img.pixels.size());
+    // Shipped textures have at least eight pixels. The minimum divisor is a
+    // host guard for tiny synthetic textures, outside that native precondition.
+    const auto n = std::max<std::uint64_t>(1, img.pixels.size() >> 3);
     return {
         static_cast<std::uint8_t>(sum_r / n),
         static_cast<std::uint8_t>(sum_g / n),
@@ -668,8 +673,9 @@ void SoftwareFramebuffer::rasterize_polygon(
         return;
     }
 
-    const float half_w = static_cast<float>(width_) * 0.5f;
-    const float half_h = static_cast<float>(height_) * 0.5f;
+    // FUN_1002e820 stores integer viewport centers before converting to float.
+    const float half_w = static_cast<float>(width_ / 2);
+    const float half_h = static_cast<float>(height_ / 2);
     const float max_x = static_cast<float>(width_ - 1);
     const float max_y = static_cast<float>(height_ - 1);
 

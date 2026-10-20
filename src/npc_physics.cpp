@@ -57,7 +57,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         unit.heading_deg=std::fmod(unit.heading_deg+unit.yaw_rate*dt,360.0f);
         if(unit.heading_deg<0) unit.heading_deg+=360;
         Vec3 displacement{};
-        if(unit.grounded) {
+        if(!native_uses_airborne_motion(unit.grounded,unit.jump_held,unit.damage.jump.fuel_ticks)) {
             const auto x=native_ground_axis(unit.native_velocity.x,
                 sine*unit.current_speed/kMovementTicksPerSecond,elapsed_ticks);
             const auto z=native_ground_axis(unit.native_velocity.z,
@@ -69,7 +69,15 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         } else {
             NativeAirborneInput input;
             input.velocity=unit.native_velocity;input.gravity=gravity;
-            input.grounded=false;input.operational=unit.damage.power_state==2;
+            input.heading_sine=sine;input.heading_cosine=cosine;
+            input.speed_coefficient=unit.max_speed/kMovementTicksPerSecond*64.0f;
+            input.jet_thrust=unit.damage.jump.vertical_acceleration;
+            input.rudder=unit.rudder_raw;
+            input.grounded=unit.grounded;input.jump_held=unit.jump_held;
+            input.fuel_ticks=unit.damage.jump.fuel_ticks;
+            input.jet_left=unit.jet_left;input.jet_right=unit.jet_right;
+            input.jet_forward=unit.jet_forward;input.jet_backward=unit.jet_backward;
+            input.operational=unit.damage.power_state==2;
             const auto motion=native_airborne_motion(input,elapsed_ticks);
             unit.native_velocity=motion.velocity;displacement=motion.displacement;
         }
@@ -95,6 +103,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
                 static_cast<float>(unit.physics.ground_clearance),obstacles);
         };
         auto collision=resolve(unit.position);
+        // FUN_100196a0 sets +0xa4 on contact; a walkable normal with no vertical speed clears it.
+        unit.blocked=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
         if(collision.collided) {
             const auto first_peer=unit.previous_contact_id;
             const auto second=resolve(collision.position);

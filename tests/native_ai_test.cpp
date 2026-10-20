@@ -1,0 +1,526 @@
+#include "mech2/assets.hpp"
+#include "mech2/bwd.hpp"
+#include "mech2/chassis.hpp"
+#include "mech2/native_ai.hpp"
+#include "mech2/sim.hpp"
+#include "mech2/weapons.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include <vector>
+
+using namespace mech2;
+
+namespace {
+
+void check(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "FAIL: " << message << '\n';
+        std::exit(1);
+    }
+}
+
+AitStateRule rule(std::uint16_t condition, std::uint16_t set, std::int16_t param, std::uint8_t action,
+    std::int16_t next, std::uint16_t target) {
+    AitStateRule r;
+    r.condition_type = condition;
+    r.target_set = set;
+    r.param = param;
+    r.action = action;
+    r.next_state = next;
+    r.next_target = target;
+    return r;
+}
+
+// A DEFLT-shaped table: attack (2) -> close (3) within 350 m; destroyed target pops to follow (5).
+std::vector<AitTable> tables() {
+    AitTable table;
+    table.id = 1;
+    table.name = "DEFLT";
+    const auto block = [](std::uint16_t state, std::vector<AitStateRule> rules) {
+        AitStateBlock b;
+        b.state_id = state;
+        b.rule_count = static_cast<std::uint16_t>(rules.size());
+        b.rules = std::move(rules);
+        return b;
+    };
+    table.states.push_back(block(0, {rule(7, 0x4201, -2, 4, 0, 0)}));
+    table.states.push_back(block(2, {rule(3, 0x40, 350, 0, 3, 0x25), rule(6, 0x40, 0, 3, 5, 0x2201)}));
+    table.states.push_back(block(3, {rule(6, 0x40, 0, 3, 5, 0x2201), rule(2, 0x40, 350, 0, 2, 0x25)}));
+    table.states.push_back(block(5, {rule(7, 0x4201, -2, 4, 5, 0x2201)}));
+    std::vector<AitTable> all{table};
+    for (std::uint16_t id = 2; id <= 9; ++id) {
+        AitTable other;
+        other.id = id;
+        other.states.push_back(block(5, {}));
+        other.states.push_back(block(2, {}));
+        all.push_back(other);
+    }
+    return all;
+}
+
+NativeAiWorld world_with(const std::vector<AitTable>& ait) {
+    NativeAiWorld world;
+    world.ait_tables = ait;
+    world.teams.resize(2);
+    world.teams[0].alliance = 0;
+    world.teams[1].alliance = 1;
+    world.movers.resize(3);
+    for (std::int32_t i = 0; i < 3; ++i) {
+        auto& m = world.movers[static_cast<std::size_t>(i)];
+        m.id = i;
+        m.team = i == 0 ? 0 : 1;
+        m.ai = i != 0;
+        world.teams[static_cast<std::size_t>(m.team)].members.push_back(i);
+    }
+    world.teams[0].leader = 0;
+    world.teams[1].leader = 1;
+    world.player = 0;
+    return world;
+}
+
+void rules_and_transitions() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    NativeRandomSequence random(3);
+    world.random = &random;
+    int fires = 0;
+    world.fire_attempt = [&](NativeAiMover&, float) { ++fires; };
+    std::array<std::uint16_t, 8> words{};
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    auto& npc = world.movers[2];
+    check(npc.state == kAiInactiveState && npc.ait[0] == 1, "AI movers start inactive with DEFLT in slot 0");
+    world.movers[0].position = {0, 0, 0};
+    npc.position = {0, 0, 80000};
+    npc.heading_deg = 180.0f;
+
+    native_ai_transition(world, npc, 2, 0x200, false);
+    check(npc.state == 2 && npc.target == 0x200 && npc.state_target == 0x200, "transition to attack the player");
+    native_ai_think(world, npc);
+    check(fires == 1 && npc.controls.throttle > 0.0f, "attack handler steers and attempts to fire");
+    check(npc.rules.size() == 2, "rules rebuilt for state 2");
+
+    npc.position = {0, 0, 30000}; // Inside 350 m: condition 3 transitions to state 3 targeting '%'.
+    native_ai_think(world, npc);
+    check(npc.state == 3 && npc.target == 0x200, "condition 3 within 350 m moves to state 3");
+
+    world.movers[0].destroyed = true; // Condition 6: target destroyed pops to state 5 (empty stack -> rule).
+    native_ai_think(world, npc);
+    check(npc.state == 5, "destroyed target leaves state 3 for 5");
+    std::cout << "[PASS] FUN_10012280 conditions 3/6, actions 0/3 and FUN_10014290 transitions\n";
+}
+
+void radio_completion() {
+    const auto ait=tables();
+    auto world=world_with(ait);
+    NativeRandomSequence random(3);
+    world.random=&random;
+    NativeMessageQueue messages;
+    world.radio=[&](int report,int speaker) {(void)messages.push_radio(report,speaker,world.now);};
+    std::array<std::uint16_t,8> words{};
+    for (auto& mover:world.movers) native_ai_initialize(world,mover,words);
+    auto& npc=world.movers[2];
+    npc.formation_slot=1;
+    native_ai_transition(world,npc,2,0x200,false);
+    npc.flags152|=0x10;
+    world.movers[0].destroyed=true;
+    native_ai_think(world,npc);
+    check(messages.current() && messages.current()->text=="Point 2 reports task complete. Rejoining formation.",
+          "FUN_10013b10 task completion reports through FUN_10030600");
+}
+
+void lance_and_navs() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    NativeRandomSequence random(5);
+    world.random = &random;
+    std::array<std::uint16_t, 8> words{};
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    world.teams[1].formation_x = {0, 600, -600, 0, 0, 0, 0, 0};
+    world.teams[1].formation_z = {0, -600, -600, 0, 0, 0, 0, 0};
+    world.movers[1].position = {1000, 0, 2000};
+    world.movers[1].heading_deg = 90.0f;
+    world.movers[2].formation_slot = 1;
+
+    math::Vec3 point{};
+    float angle = 0.0f;
+    check(native_ai_formation_point(world, 2, point, angle), "formation point resolves");
+    check(std::fabs(point.x - (1000.0f - 600.0f)) < 1.0f && std::fabs(point.z - (2000.0f - 600.0f)) < 1.0f,
+        "slot offset rotates with the leader heading");
+
+    native_ai_activate_team(world, 1); // No orders: state 5 for followers, leader to 0.
+    check(world.movers[1].state == 0 && world.movers[2].state == 5, "default activation: leader idle, wing follows");
+    check(world.movers[2].state_target & 0x100, "follower claims a formation navpoint");
+    const auto nav = static_cast<std::size_t>(world.movers[2].state_target & 0xff);
+    check(world.navs[nav].owner == (2 | 0x200) && (world.navs[nav].flags & 1), "navpoint claimed by the follower");
+
+    // Releasing an earlier navpoint renumbers later references (FUN_1001ce70).
+    NativeAiNav other;
+    other.flags = 1;
+    other.owner = 1 | 0x200;
+    world.navs.insert(world.navs.begin(), other);
+    world.movers[2].state_target = static_cast<std::uint16_t>((nav + 1) | 0x100);
+    native_ai_release_nav(world, 1, 0x100);
+    check(world.movers[2].state_target == static_cast<std::uint16_t>(nav | 0x100), "later navpoint references shift down");
+    std::cout << "[PASS] FUN_100149b0 activation, FUN_10019280 formation and FUN_1001ce70 release\n";
+}
+
+void maneuvers() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    NativeRandomSequence random(11);
+    world.random = &random;
+    int fires = 0;
+    world.fire_attempt = [&](NativeAiMover&, float) { ++fires; };
+    std::array<std::uint16_t, 8> words{};
+    words[4] = 1;
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    auto& npc = world.movers[2];
+    check(npc.skill2 == 1 && npc.behaviour == 0x7f, "FUN_1001f100: skill 1 mech enables every behaviour bit");
+    words[4] = 4;
+    native_ai_initialize(world, world.movers[1], words);
+    check(world.movers[1].behaviour == 0x58, "FUN_1001f100: skill 4 keeps bits 3, 4 and 6");
+
+    world.movers[0].position = {0, 0, 0};
+    npc.position = {0, 0, 30000};
+    npc.heading_deg = 180.0f;
+    npc.torso_limit = 90.0f;
+    native_ai_transition(world, npc, 3, 0x200, false);
+    world.now = 100;
+    native_ai_think(world, npc); // FUN_1001ed10: select and start.
+    check(npc.maneuver >= 0 && npc.maneuver <= 12 && npc.maneuver != 4 && npc.maneuver != 5,
+        "jetless grounded mech selects a ground maneuver");
+    check(npc.timer_178 > world.now, "the maneuver has a time limit");
+    const auto first = npc.maneuver;
+    for (int frame = 0; frame < 20; ++frame) {
+        world.now += 6;
+        world.elapsed = 6;
+        native_ai_think(world, npc);
+    }
+    check(fires > 0 || first == 6, "maneuver modes fire through FUN_10023460");
+    world.now = npc.timer_178 + 1;
+    const bool running = npc.maneuver != -1;
+    native_ai_think(world, npc);
+    check(!running || (npc.maneuver == -1 && npc.last_maneuver != -1), "time limit ends the maneuver (FUN_1001f7d0)");
+
+    npc.blocked = true; // FUN_100210d0: a blocked mech backs off with mode 10.
+    native_ai_think(world, npc);
+    check(npc.maneuver == 10 && npc.controls.hold, "blocked mech selects maneuver 10 and holds");
+    npc.blocked = false;
+
+    // FUN_10020490: impassable probe hits steer around the obstacle.
+    world.ray = [](const math::Vec3&, const math::Vec3&, std::int32_t) {
+        return NativeAiRayHit{true, static_cast<std::uint16_t>(1 | 0x200), false};
+    };
+    npc.maneuver = -1;
+    npc.last_maneuver = 6;
+    npc.maneuver_request = 6;
+    npc.controls.hold = false;
+    native_ai_think(world, npc);
+    check(npc.maneuver == 6, "a request forces the next maneuver");
+    npc.controls.throttle = 0.01f;
+    world.now += 200;
+    native_ai_think(world, npc);
+    check(npc.obstacle_side != 0 && std::fabs(npc.controls.rudder) == 819.2f &&
+        npc.controls.throttle == 0.00390625f, "blocked probes bias the rudder and creep at 1/256");
+    check(npc.obstacle_tick == world.now + 0x5a, "an obstacle rechecks after 90 ticks");
+    std::cout << "[PASS] FUN_1001ed10 maneuver selection, limits, mode 10 and FUN_10020490 avoidance\n";
+}
+
+void evasion() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    NativeRandomSequence random(7);
+    world.random = &random;
+    std::array<std::uint16_t, 8> words{};
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    check(world.movers[0].behaviour == 0x7f, "FUN_1001f100 also runs for the player (skill 2 clamps to 1)");
+    auto& shooter = world.movers[2];
+    auto& victim = world.movers[1];
+    shooter.current = 0x201;
+    victim.jump_fuel = 100;
+    victim.jet_thrust = 0.05f;
+    int dodges = 0, jumps = 0;
+    for (int shot = 0; shot < 60; ++shot) {
+        victim.maneuver_request = 0;
+        native_ai_evade(world, shooter, 0, false);
+        check(victim.maneuver_request == 0, "unguided weapons other than 0x15 never cause evasion");
+        native_ai_evade(world, shooter, 3, true);
+        dodges += victim.maneuver_request == 11;
+        jumps += victim.maneuver_request == 4;
+    }
+    check(dodges > 0 && jumps > 0, "guided shots request a side hop (11) or a jump (4)");
+    world.ray = [](const math::Vec3&, const math::Vec3&, std::int32_t) { return NativeAiRayHit{true, kAiNoTarget, true}; };
+    for (int shot = 0; shot < 30; ++shot) {
+        victim.maneuver_request = 0;
+        native_ai_evade(world, shooter, 0x15, false);
+        check(victim.maneuver_request != 11, "blocked side probes never request mode 11");
+    }
+    victim.heat = 65.0f;
+    victim.maneuver_request = 0;
+    for (int shot = 0; shot < 30; ++shot) native_ai_evade(world, shooter, 3, true);
+    check(victim.maneuver_request == 0, "FUN_10020d00(0x41): an overheated target does not dodge");
+    std::cout << "[PASS] FUN_10020d90 evasion requests and FUN_1001f100 for every mover\n";
+}
+
+void mek_rating() {
+    // FUN_1003f830 on a synthetic image: tonnage 50, zone 0 holds IDs 5900 (band 5850, x3),
+    // 5001 (band 5000, x1) and 5101 (band 5100, -60); one weapon record ID 2201 (value 166).
+    std::vector<std::uint8_t> mek(344 + 8, 0);
+    const auto put16 = [&](std::size_t o, std::uint16_t v) { mek[o] = v & 0xff; mek[o + 1] = v >> 8; };
+    put16(0, 50);
+    mek[16] = 1;
+    mek[24] = 9; // Integer armor reads as a denormal float: no contribution.
+    put16(24 + 0xc, 5900);
+    put16(24 + 0xe, 5001);
+    put16(24 + 0x10, 5101);
+    put16(24 + 0x24, 3);
+    put16(344, 2201);
+    // Every zone re-adds the cumulative bands: 8 * (50*3 + 50*1 + 60 + 3) + 50 + 166.
+    check(native_mek_rating(mek) == 8 * 263 + 50 + 166, "FUN_1003f830 bands, cumulative re-adds and weapon value");
+    std::cout << "[PASS] FUN_1003f830 lancemate rating\n";
+}
+
+void designation() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    auto& player = world.movers[0];
+    player.current = 0x201;
+    player.horizontal = 19000.0f;
+    world.movers[1].collision_radius = 500.0f;
+    check(native_ai_designate(world, player, false) == 0 && !world.movers[1].designated, "no request, no designation");
+    check(native_ai_designate(world, player, true) == 1, "FUN_1001d840: within radius + 20000 designates");
+    check(native_ai_designated(world, 0x201, 0) && !native_ai_designated(world, 0x201, 1), "FUN_1000a2e0 tests the team bit");
+    check(native_ai_designate(world, player, true) == 3, "an already designated target reports code 3");
+    player.current = 0x202;
+    player.horizontal = 30000.0f;
+    check(native_ai_designate(world, player, true) == 2, "beyond radius + 20000 reports code 2");
+    NativeAiNav nav;
+    nav.radius = 3000.0f;
+    world.navs.push_back(nav);
+    player.current = 0x100;
+    player.horizontal = 2500.0f;
+    check(native_ai_designate(world, player, false) == 0 && native_ai_designated(world, 0x100, 0),
+        "the player designates a navpoint by entering its radius");
+    std::cout << "[PASS] FUN_1001d840 designation and FUN_1000a2e0\n";
+}
+
+void original_amy(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Amy assets present");
+    Simulation sim;
+    const auto chassis = load_mech_chassis(project, *mek);
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    PlanetEnvironment planet;
+    ClimateEnvironment climate;
+    for (const auto& c : parse_bwd(project.data(*world_entry))) {
+        if (c.tag == "PLNT") planet = decode_plnt(c.payload);
+        else if (c.tag == "CLIM") climate = decode_clim(c.payload);
+    }
+    sim.init_environment(planet, climate);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    sim.bind_world_scene(&scene, project);
+    check(chassis.model != nullptr, "TBR00STD names its model");
+    sim.bind_player_model(project, *chassis.model);
+    check(sim.native_ai_bound(), "Amy binds the native AI");
+    check(static_cast<bool>(sim.native_ai().radio), "native lance radio is connected to the simulation queue");
+    sim.native_ai().radio(10,1); // Same callback used by FUN_10013b10 on task completion.
+    check(sim.cockpit_messages().current() &&
+          sim.cockpit_messages().current()->text=="Point 2 reports task complete. Rejoining formation.",
+          "native AI reports reach the cockpit/radio queue");
+    const auto armor_total = [&] {
+        float total = 0.0f;
+        for (const auto& zone : sim.damage_state().zones) total += zone.front_armor + zone.rear_armor + zone.internal_structure;
+        return total;
+    };
+    const float initial_armor = armor_total();
+    AnalogControlState controls;
+    // Mechs that entered AI state 10/11 keep +0x14 & 0x10 until they reach power state 2,
+    // so the player's sensors cannot select them during startup (FUN_1001d380).
+    sim.dispatch_command(CommandId::ResetTarget);
+    sim.step(1.0f / 30.0f, controls);
+    check(sim.targeting_system().current_target().category != TargetCategory::Mech,
+        "starting-up mechs are hidden from the player's target cycling");
+    for (int frame = 0; frame < 30 * 10; ++frame) sim.step(1.0f / 30.0f, controls);
+    const auto& ai = sim.native_ai();
+    for (const auto& m : ai.movers) {
+        if (m.team == 1) check((m.state == 2 || m.state == 3) && m.target == (ai.player | 0x200),
+            "first star attacks the player under its destroy order");
+        if (m.team == 2) check(m.state == 0 || m.state == 5, "second star holds while the player defends");
+    }
+    check(sim.native_orders().team(1)->current == 1, "first star's current order is the destroy order");
+    {
+        // RESET_TARGET / NEXT_TARGET run FUN_1001cfd0(0 / 1, 8) on the player's +0xdc; GPS +0x1a
+        // makes AMY's mechs sensor visible.
+        AnalogControlState idle;
+        const auto& player = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)];
+        sim.dispatch_command(CommandId::ResetTarget);
+        sim.step(1.0f / 30.0f, idle);
+        check(player.current == 0x201, "RESET_TARGET selects the first visible, powered mech");
+        const auto& target = sim.targeting_system().current_target();
+        check(target.category == TargetCategory::Mech && sim.npc_mover_id(static_cast<std::size_t>(target.target_id)) == 1,
+            "the TargetingSystem mirrors +0xdc");
+        sim.dispatch_command(CommandId::NextTarget);
+        sim.step(1.0f / 30.0f, idle);
+        check(player.current == 0x202, "NEXT_TARGET advances to the next mech");
+        sim.dispatch_command(CommandId::ResetTargetting);
+        sim.step(1.0f / 30.0f, idle);
+        check(sim.targeting_system().current_target().category == TargetCategory::None,
+            "RESET_TARGETTING (FUN_1001d1b0) clears +0xdc");
+    }
+    {
+        const auto& unit = sim.ai_manager().units().front();
+        const auto muzzle = sim.npc_weapon_muzzle(0, 0);
+        const float dx = muzzle.x - unit.position.x, dy = muzzle.y - unit.position.y, dz = muzzle.z - unit.position.z;
+        const float offset = std::sqrt(dx * dx + dy * dy + dz * dz);
+        check(offset > 1.0f && offset < 3.0f * static_cast<float>(unit.physics.collision_radius) + 1000.0f,
+            "NPC weapons fire from their own model's POFO joint (FUN_100422a0)");
+    }
+    // Close the distance: the first star enters state 3 and runs FUN_1001ed10 maneuvers that fire.
+    bool maneuvered = false;
+    std::size_t shots = 0;
+    for (int frame = 0; frame < 30 * 90; ++frame) {
+        sim.step(1.0f / 30.0f, controls);
+        for (const auto& m : sim.native_ai().movers)
+            if (m.team == 1) maneuvered = maneuvered || m.maneuver != -1;
+        shots = std::max(shots, sim.combat_projectiles().size());
+    }
+    check(maneuvered && shots > 0, "state 3 maneuvers run and fire on the player");
+    // FUN_100427b0: shots strike the player's posed part spheres (OBJL locations).
+    check(armor_total() < initial_armor, "native part rays deliver FUN_100175d0 damage to the player");
+    // The player's shots strike an NPC's OBJL-located parts and turn the player's own
+    // record to state 3 against it (FUN_100145a0).
+    if (!sim.state().shutdown && !sim.player_health().is_destroyed()) {
+        const auto& units = sim.ai_manager().units();
+        std::size_t victim = units.size();
+        for (std::size_t i = 0; i < units.size(); ++i) if (units[i].is_alive()) { victim = i; break; }
+        check(victim < units.size(), "an NPC survives to be shot");
+        const auto npc_armor = [&] {
+            float total = 0.0f;
+            for (const auto& zone : units[victim].damage.zones) total += zone.front_armor + zone.rear_armor + zone.internal_structure;
+            return total;
+        };
+        const float before = npc_armor();
+        bool hit = false;
+        for (int frame = 0; frame < 30 * 20 && !hit; ++frame) {
+            const auto& target = units[victim].position;
+            auto& state = sim.mutable_state();
+            state.heading_deg = std::atan2(target.x - state.pos_x, target.z - state.pos_z) * 57.29578f;
+            state.torso_twist_deg = state.torso_pitch_deg = 0.0f;
+            controls.fire_weapon_group = frame % 2 == 0;
+            sim.step(1.0f / 30.0f, controls);
+            hit = npc_armor() < before;
+        }
+        controls.fire_weapon_group = false;
+        check(hit, "player shots damage an NPC through its part spheres");
+        const auto& player = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)];
+        check(player.state == 3 && (player.target & 0xf00) == 0x200, "FUN_100145a0 records the player's attack");
+        std::cout << "[PASS] FUN_100427b0 player shots hit NPC part spheres\n";
+    }
+    std::cout << "[PASS] Original AMY_SCN1: MTBL orders, lance assignment and maneuvers drive native AI\n";
+    for (std::size_t i=0;i<sim.ai_manager().units().size();++i) {
+        const auto mover=sim.npc_mover_id(i);
+        if (mover>=0 && sim.native_ai().movers[static_cast<std::size_t>(mover)].team==1)
+            (void)sim.ai_manager().units()[i].health.apply_damage(ArmorZone::CenterTorso,1000000.0f);
+    }
+    for (int frame=0;frame<16;++frame) sim.step(1.0f/30.0f,controls);
+    const auto mission_reports=[&] {
+        std::size_t count=0;
+        for (const auto& text:sim.cockpit_messages().history()) count+=text=="Destroy First Mech Star successful.";
+        return count;
+    };
+    check(mission_reports()==1,"native MTBL completion produces one objective report in the simulation queue");
+    sim.step(1.0f/30.0f,controls);
+    check(mission_reports()==1,"order reports are consumed once, not replayed every frame");
+    sim.init_mech(decode_mek(project.data(*mek)),chassis.physics);
+    check(sim.cockpit_messages().history().empty() && !sim.cockpit_messages().displayed(),
+          "new mech initialization clears old mission messages");
+}
+
+} // namespace
+
+void player_targeting() {
+    // FUN_1001cfd0 / FUN_1001d380 / FUN_1001d600 with the player's sensor gates.
+    NativeAiWorld world;
+    world.teams.resize(2);
+    world.teams[0].alliance = 0;
+    world.teams[1].alliance = 1;
+    world.player = 0;
+    const auto add = [&](std::int32_t team, float z, std::uint16_t sensor) {
+        NativeAiMover m;
+        m.id = static_cast<std::int32_t>(world.movers.size());
+        m.team = team;
+        m.position = {0, 0, z};
+        m.sensor_flags = sensor;
+        m.current = kAiNoTarget;
+        world.movers.push_back(m);
+    };
+    add(0, 0, 0x400);         // 0 player
+    add(1, 50000, 0x400);     // 1 enemy
+    add(1, 20000, 0);         // 2 enemy, not sensor visible
+    add(0, 30000, 0x400);     // 3 friendly
+    add(1, 10000, 0xc00);     // 4 enemy, masked
+    add(1, 200000, 0x400);    // 5 enemy beyond 175000
+    add(1, 300000, 0x1000);   // 6 enemy beyond range, unlimited
+    NativeAiObject object;
+    object.position = {0, 0, 40000};
+    object.flags = 0x400;
+    object.team = 1;
+    world.objects.push_back(object);
+    NativeAiNav nav;
+    world.navs.push_back(nav);
+    auto& player = world.movers[0];
+    const std::uint32_t expected[] = {0x201, 0x203, 0x206, 0x400, 0x201};
+    for (const auto code : expected) {
+        native_ai_cycle_target(world, player, code == 0x201 && player.current == kAiNoTarget ? 0 : 1, 8);
+        check(player.current == code, "cycling skips invisible, masked, out-of-range and navpoint targets");
+    }
+    check(native_ai_alliance(world, 0x400) == 1 && native_ai_alliance(world, 0x203) == 0, "FUN_10019400/10019420");
+    world.objects[0].team = -1;
+    check(native_ai_alliance(world, 0x400) == 2, "an object without AFFL is neutral");
+    native_ai_cycle_target(world, player, 1, 0x20008);
+    check(player.current == 0x203, "TARGET_FRIENDLY cycles friendly mechs and objects");
+    player.current = 0x203;
+    native_ai_nearest_enemy(world);
+    check(player.current == 0x201, "FUN_1001de30 picks the nearest visible enemy within 175000");
+    // FUN_1001db40 validates before it sets DAT_10180c30: the first pick of an invisible
+    // mech fails, the second succeeds.
+    native_ai_target_picked(world, 0x202);
+    check(player.current == 0x201 && world.reticle_target, "the first reticle pick still sees the sensor gate");
+    native_ai_target_picked(world, 0x202);
+    check(player.current == 0x202, "the reticle flag bypasses the sensor gate");
+    native_ai_cycle_target(world, player, 1, 8);
+    check(!world.reticle_target, "cycling clears DAT_10180c30");
+    world.movers[1].flag10 = true;
+    player.current = kAiNoTarget;
+    native_ai_cycle_target(world, player, 0, 8);
+    check(player.current == 0x203, "powered-down mechs are hidden from the player");
+    // Other movers ignore the player's sensor gates.
+    auto& enemy = world.movers[1];
+    native_ai_cycle_target(world, enemy, 0, 8);
+    check(enemy.current == 0x200, "AI movers see every live mech");
+    std::cout << "[PASS] FUN_1001cfd0 player targeting, sensor flags and affiliation\n";
+}
+
+int main(int argc, char** argv) {
+    rules_and_transitions();
+    radio_completion();
+    lance_and_navs();
+    maneuvers();
+    evasion();
+    mek_rating();
+    designation();
+    player_targeting();
+    if (argc > 1) original_amy(argv[1]);
+    return 0;
+}

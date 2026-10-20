@@ -1,4 +1,6 @@
 #include "mech2/terrain.hpp"
+#include "mech2/native_metric.hpp"
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <stdexcept>
@@ -45,16 +47,17 @@ PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data) {
     const auto raw_gravity = s32_le(payload, 0);
     env.gravity = static_cast<float>(raw_gravity) * (1.0f / 65536.0f);
 
-    // Offset 4: Sky color index (piVar5[3])
+    // Offset 4 is not consumed by the recovered native PLNT dispatcher.
     env.sky_color_index = s32_le(payload, 4);
 
     // Offset 8: Orbital year length in days (piVar5[4], DAT_1017edf0)
     env.days_per_year = s32_le(payload, 8);
 
-    // Offset 12: Atmospheric density (piVar5[5], DAT_1017edec)
-    env.atmospheric_density = static_cast<float>(s32_le(payload, 12));
+    // Offset 12: day period in seconds (DAT_1017edec), not fog/density.
+    env.day_period_seconds = s32_le(payload, 12);
+    env.atmospheric_density = static_cast<float>(env.day_period_seconds);
 
-    // Offset 16: Ground color index (piVar5[6])
+    // Offset 16 is not consumed by the recovered native PLNT dispatcher.
     env.ground_color_index = s32_le(payload, 16);
 
     // Offset 20: Day rotation period in ticks/ms (piVar5[7])
@@ -104,15 +107,16 @@ SunLight decode_lite(std::span<const std::uint8_t> data) {
 
     SunLight sun;
     // Shipped BWD files store sun direction at payload offsets 8, 12, 16 with leading padding
-    if (payload.size() >= 24 && payload[0] == 0 && payload[1] == 0 && payload[2] == 0 && payload[3] == 0 &&
-        payload[4] == 0 && payload[5] == 0 && payload[6] == 0 && payload[7] == 0) {
+    if (payload.size() >= 32) {
         sun.dir_x = static_cast<float>(s32_le(payload, 8)) * (1.0f / 65536.0f);
         sun.dir_y = static_cast<float>(s32_le(payload, 12)) * (1.0f / 65536.0f);
         sun.dir_z = static_cast<float>(s32_le(payload, 16)) * (1.0f / 65536.0f);
         if (payload.size() >= 22) {
             sun.raw_ambient = s16_le(payload, 20);
-            sun.ambient_intensity = sun.raw_ambient > 1 ? static_cast<float>(sun.raw_ambient) / 100.0f
-                                                        : static_cast<float>(sun.raw_ambient);
+            sun.ambient_intensity = static_cast<float>(sun.raw_ambient) / 256.0f;
+        }
+        if (payload.size() >= 24) {
+            sun.light_flags = s16_le(payload, 22);
         }
         if (payload.size() >= 28) {
             sun.raw_diffuse = s32_le(payload, 24);
@@ -131,6 +135,33 @@ SunLight decode_lite(std::span<const std::uint8_t> data) {
         }
     }
     return sun;
+}
+
+float native_vertex_light(const SunLight& light, math::Vec3 normal,
+                          math::Vec3 position, float object_modifier) {
+    math::Vec3 direction{light.dir_x, light.dir_y, light.dir_z};
+    if (light.light_flags == 0) {
+        direction.x -= position.x;
+        direction.y -= position.y;
+        direction.z -= position.z;
+    }
+    if (!std::isfinite(direction.x) || !std::isfinite(direction.y) ||
+        !std::isfinite(direction.z) || !std::isfinite(normal.x) ||
+        !std::isfinite(normal.y) || !std::isfinite(normal.z) ||
+        !std::isfinite(object_modifier))
+        throw std::invalid_argument("invalid native vertex light state");
+    const float norm = native_approximate_length(direction);
+    float cosine = 1.0f;
+    const bool use_direction = light.light_flags != 0 ? norm >= 1.0e-7f :
+        std::abs(direction.x) >= 1.0e-7f || std::abs(direction.y) >= 1.0e-7f ||
+        std::abs(direction.z) >= 1.0e-7f;
+    if (use_direction) {
+        cosine = static_cast<float>((static_cast<double>(normal.x) * direction.x +
+            static_cast<double>(normal.y) * direction.y +
+            static_cast<double>(normal.z) * direction.z) / norm);
+    }
+    return std::min(1.0f, std::max(cosine * 5.0f,
+        static_cast<float>(light.raw_ambient) / 256.0f) * object_modifier);
 }
 
 HorizonBackdrop decode_hrzm(std::span<const std::uint8_t> data) {
@@ -187,14 +218,28 @@ LightingTable decode_ltbl(std::span<const std::uint8_t> data) {
 
 EnvironmentSimulation compute_first_environment(const PlanetEnvironment& planet) {
     EnvironmentSimulation sim;
-    const std::int32_t base_fog = static_cast<std::int32_t>(planet.atmospheric_density) / 24;
-    sim.fog_distances[0] = base_fog * 5;
-    sim.fog_distances[1] = base_fog * 7;
-    sim.fog_distances[2] = base_fog * 17;
-    sim.fog_distances[3] = base_fog * 19;
+    const std::int32_t period = planet.day_period_seconds != 0 ? planet.day_period_seconds :
+        static_cast<std::int32_t>(planet.atmospheric_density);
+    const std::int32_t hour = period / 24;
+    sim.day_phase_boundaries = {hour * 5, hour * 7, hour * 17, hour * 19};
+    sim.fog_distances = sim.day_phase_boundaries; // Compatibility for older callers.
     sim.simulation_gravity = planet.gravity * 0.0296f;
     sim.earth_gravity = sim.simulation_gravity * 33.783783f;
     return sim;
+}
+
+NativeDayPhase native_day_phase(std::int32_t day_period_seconds, std::int32_t time_of_day_seconds) {
+    if (day_period_seconds <= 0 || time_of_day_seconds < 0)
+        throw std::invalid_argument("invalid native day clock");
+    const auto hour = day_period_seconds / 24;
+    const auto clock = time_of_day_seconds % day_period_seconds;
+    std::uint8_t phase = 3;
+    constexpr std::array<int, 4> hours{5, 7, 17, 19};
+    for (std::uint8_t index = 0; index < hours.size(); ++index)
+        if (hour * hours[index] <= clock) phase = index;
+    constexpr std::array<std::uint8_t, 4> palettes{4, 0, 4, 8};
+    constexpr std::array<std::uint32_t, 4> transitions{2715, 2715, 3620, 2715};
+    return {phase, palettes[phase], transitions[phase]};
 }
 
 GroundTargetRecord decode_gt(std::span<const std::uint8_t> data) {
@@ -270,4 +315,3 @@ FtblFormation decode_ftbl(std::span<const std::uint8_t> data) {
 }
 
 } // namespace mech2
-

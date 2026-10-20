@@ -334,6 +334,21 @@ void test_dispatcher_analog_and_discrete() {
     assert(dispatcher.state().throttle == -1.0f);
     dispatcher.dispatch_command(mech2::CommandId::ThrottleStop);
     assert(dispatcher.state().throttle == 0.0f);
+    // FUN_10036440: THROTTLE_5 is command 0x1e, (0x1e - 0x1a) / 576 with 1/64 full.
+    dispatcher.dispatch_command(mech2::CommandId::Throttle5);
+    assert(std::abs(dispatcher.state().throttle - 4.0f / 9.0f) < 1e-6f);
+    dispatcher.dispatch_command(mech2::CommandId::ThrottleStop);
+
+    // GAMEKEY control-byte commands pulse for exactly one update.
+    dispatcher.dispatch_command(mech2::CommandId::InspectTarget);   // 0x12 -> +0x3a
+    dispatcher.dispatch_command(mech2::CommandId::FireWeaponGroup); // 0x9b -> +0x27
+    dispatcher.dispatch_command(mech2::CommandId::AddWeaponToGroup3);
+    dispatcher.update(0.01f);
+    assert(dispatcher.state().designate && dispatcher.state().fire_weapon_group);
+    assert(dispatcher.state().add_to_group == 2);
+    dispatcher.update(0.01f);
+    assert(!dispatcher.state().designate && !dispatcher.state().fire_weapon_group);
+    assert(dispatcher.state().add_to_group == -1);
 
     std::cout << "test_dispatcher_analog_and_discrete passed.\n";
 }
@@ -516,6 +531,24 @@ void test_corpus_input_map(const std::string& path) {
     dispatcher.update(0.1f);
     assert(dispatcher.state().torso_yaw > 0.0f);
     assert(dispatcher.state().torso_pitch > 0.0f); // Inverted: negative dy -> positive pitch
+
+    // 8. weapon_cycle (type 2, +0x26) pulses on Enter; weapon_fire (type 1) is held.
+    dispatcher.set_key_down("Enter", true);
+    dispatcher.set_key_down("Space", true);
+    dispatcher.update(0.01f);
+    assert(dispatcher.state().weapon_cycle && dispatcher.state().fire_primary);
+    dispatcher.update(0.01f);
+    assert(!dispatcher.state().weapon_cycle && dispatcher.state().fire_primary);
+    dispatcher.set_key_down("Enter", false);
+    dispatcher.set_key_down("Space", false);
+    dispatcher.update(0.01f);
+    assert(!dispatcher.state().fire_primary);
+    // NUMLock is weapon_fire_group_1 (+0x28), not ADD_WEAPON_TO_GROUP_1.
+    dispatcher.set_key_down("NUMLock", true);
+    dispatcher.update(0.01f);
+    assert(dispatcher.state().fire_group[0] && dispatcher.state().add_to_group == -1);
+    dispatcher.set_key_down("NUMLock", false);
+    dispatcher.update(0.01f);
 
     std::cout << "Successfully verified extracted/INPUT.MAP with 2 axes and 59 discrete bindings.\n";
 }

@@ -81,8 +81,10 @@ struct Navpoint {
     std::int32_t y{};
     std::int32_t z{};
     double yaw_deg{};
-    std::int16_t type{};
-    std::int16_t flags{};
+    std::int16_t type{};     // Payload +16 -> runtime +0x00; zero fails FUN_1001d1d0.
+    std::int16_t flags{};    // Payload +20 (legacy label); native runtime owner +0x08.
+    std::uint16_t native_flags{}; // Payload +18 -> runtime +0x24 (bit 1 claimed).
+    std::int16_t team{};     // Payload +22 -> runtime +0x0c.
     double radius{};
     std::string name;
 };

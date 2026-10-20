@@ -1,0 +1,77 @@
+# Native cockpit and lance report queue
+
+Target: caller-owned ATI `MW2.DLL`, SHA-256
+`c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`.
+Static REA/Ghidra observations and independent DLL-data comparisons underpin this
+translation. Raw evidence is ignored at `scratch/rea-m5-radio-rays-session.json`;
+query IDs and its hash are in [combat-ledger.json](../evidence/combat-ledger.json).
+
+## Calls and records
+
+`FUN_10030600(report, speaker)` selects one of 11 radio records at `0x10182f68`
+and an optional speaker at `0x10182e50`, then calls `FUN_1002ff40`. The stock
+speaker table contains three entries; out-of-range speaker indices omit the prefix in the host
+adapter, avoiding the original out-of-bounds read. `NativeAiWorld::radio` now connects the
+native AI's task-completion callback to `Simulation::cockpit_messages()`.
+
+`FUN_10030660(message, channel)` uses 34 cockpit records at `0x10183450` and
+suffix records at `0x101830c8`. Channel 0 suppresses the message, -1 omits the
+suffix. A record is three words: sound selector, text pointer and an optional
+voice-data pointer. All stock records used here have the last word zero.
+
+`FUN_1002f5f0` initializes 1200 sound-priority records, then copies 140 rows
+from `0x101829b8`; later rows replace earlier ones. Priorities and duplicate
+limits come from that data, including repeated sound 64. Message concatenation
+adds a space between text fragments and a final period within a 51-character
+limit. Pending messages are ordered by priority; the active message continues.
+
+## Two observed queue quirks
+
+`FUN_1002ff40` reserves one of eight 83-byte pool records before checking pending
+duplicates. Its rejection paths do not clear that reservation. The port models
+this occupied capacity without leaking host allocations. Active messages are
+excluded from pending-duplicate counting.
+
+`FUN_100301c0` has an inverted comparison on the text-only queue deadline:
+assembly at `0x100301da` compares current native tick against deadline, and the
+`JGE` at `0x100301dc` skips retirement. A record before its deadline is retired;
+an overdue record remains. The tests preserve this observed branch.
+
+Queue retirement is separate from the HUD text installed by `FUN_10002c00`.
+`FUN_10030230`'s voice-disabled path installs text for `0x712` ticks and sets the
+queue deadline to native tick + `0x712`. The host retains the latest displayed
+text separately from the queue, so retiring a queue entry does not remove that
+text. This latest-text telemetry does not reconstruct the original HUD's two
+priority slots or its separate display-clock adapter. Original voice playback,
+voice-file references and audio completion remain milestone 7 work.
+
+Key pseudocode evidence:
+
+- `10030600`: `ev_e46af48e81f4976263f6d2c8616a70691283007cef9f2ac60a7353b476ccd6bc`
+- `1002ff40`: `ev_e7b91b257e15ca48d91b764852c3af635d497c8fdf63c71d8199bb70451f83e0`
+- `100301c0`: `ev_d665b1854da3de2b78b70bf84d613dd08beb002090c31c0b93f743e0bae32aca`
+- `10030230`: `ev_a20acfc0fa6d90c98e94b161b2ad4a50c5383f4ee7f352ffe59e8e9b0831da69`
+
+## Order and mission results
+
+`FUN_1000a590` reports player-team orders once per index. Visible text becomes
+`<objective> successful` or `<objective> failed`; an initial space or hidden
+objective suppresses the text. `FUN_1000a120` compresses whitespace.
+`FUN_1000a780` reports mission success, failure or time exceeded.
+`FUN_100306b0` queues these reports at explicit priority `0x50`.
+
+The simulation now consumes new `NativeOrderEvent` records once and queues their
+text. MTBL custom voice files are not resolved by this voice-disabled path.
+Radio and objective telemetry are exposed for the renderer; the native HUD text
+slot compositor remains milestone 6 acceptance work.
+
+## Validation
+
+`cockpit_messages_test` checks concatenation, explicit/default priority, active
+versus pending behavior, capacity consumed by rejected duplicates, the native
+inverted timer and separate display lifetime. With the supplied DLL,
+`original_cockpit_messages` independently checks all stock text/sound records
+and all 140 priority rows, including overrides. `native_ai_test` checks an actual
+AIT task-completion transition and the simulation callback; its Amy case kills
+the first enemy star and verifies exactly one objective report reaches the queue.
+These checks do not execute original voice or HUD routines.

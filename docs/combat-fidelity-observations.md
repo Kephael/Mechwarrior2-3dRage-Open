@@ -1,156 +1,461 @@
-# MechWarrior 2 Combat Fidelity Observations & Reverse-Engineered Specifications
+# Combat reconstruction audit
 
-## 1. Overview
-This document records the reverse-engineered specifications, Ghidra disassembly addresses, formulas, and baseline constants for combat simulation in MechWarrior 2 (ATI 3D Rage Edition, `extracted/MW2.DLL` and `extracted/MW2.PRJ`).
+This audit supersedes the earlier claim that Milestone 5 achieved complete
+parity. It compares the reconstruction with the supplied ATI `extracted/MW2.DLL`,
+SHA-256 `c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739`.
+The evidence is static Ghidra analysis and original bytes. No original full-game
+combat recording or projectile machine-code replay has been validated.
 
-These findings define Milestone 5 ("Combat Fidelity"), ensuring complete parity with the original simulation:
-1. **Weapon catalog simulation attributes**: Projectile visual representation, burst salvo counts, ballistic trajectory flags, sustained beam durations, and lock requirements.
-2. **Cluster spread & salvo dispersion**: Exact missile salvo cluster geometry.
-3. **Missile guidance physics & terminal homing**: Proportional steering acceleration and terminal homing phase.
-4. **Targeting & radar system**: Target categories, radar acquisition range, reticle cone angle, lock acquisition delay, and target cycling logic.
-5. **Damage consequences & limb loss**: Component functional state tied to internal structure integrity, leg loss speed penalties, and hit effect generation.
-6. **Terrain Line-of-Sight & AI decision execution**: Direct raycasting against terrain heightfield and condition evaluation for AI state transitions.
+Compact provenance: `evidence/combat-ledger.json`. Complete untracked exports:
+`scratch/rea-combat-audit-session.json` and, for the lock and NPC audits,
+`scratch/rea-lock-audit-session.json` and `scratch/rea-npc-combat-session.json`. Evidence IDs below identify retained
+records; original decompiler text is not committed.
 
----
+## Catalog and unit corrections
 
-## 2. Master Weapon Catalog Decoding (`FUN_10041510` & `0x1018e9b8`)
+The table at VA `0x1018e9b8`, raw file offset `0x81db8`, has 31 records of
+88 bytes. Its 2728-byte read is
+`ev_991a9fd6272340334cf96546eb27a1cf803965d973a447fa4ac89ae0d88df74d`.
 
-In `MW2.DLL`, the master weapon table is stored at static address `0x1018e9b8` and indexed by weapon catalog ID (0..30). Each entry is exactly 88 bytes (`0x58` bytes) long.
+| Offset | Observed use |
+| --- | --- |
+| +0x00 | Projectile pool kind, distinct from visual identifier |
+| +0x04 | Visual identifier |
+| +0x10 | Held-fire continuation gate; not gravity |
+| +0x18 | Permits attaching the currently locked target |
+| +0x1c | Number of separately scheduled projectiles |
+| +0x20 | Ammunition trigger counts per bin/ton |
+| +0x28 | Multiplier of initial downward planetary acceleration |
+| +0x2c | Nominal speed in world units per native tick |
+| +0x30 | Projectile damage |
+| +0x34 | Heat added to shooter per emitted projectile |
+| +0x38 | Heat delivered to victim; not recycle time |
+| +0x3c, +0x40 | Range endpoints in world units |
+| +0x44 | Weapon cooldown threshold in native ticks |
+| +0x48 | Interval between projectiles in native ticks |
+| +0x4c | Projectile lifetime in native ticks |
+| +0x50 | Eight-byte weapon tag |
 
-Exact byte-level layout decoded across all 31 weapons:
-- **`offset +0x04` (`int32_t visual_type`)**:
-  - `-1` (`0xFFFFFFFF`): Flamer stream
-  - `0`: Large Laser / Large Pulse Laser
-  - `1`: Medium Laser / Medium Pulse Laser
-  - `2`: Small Laser / Small Pulse Laser
-  - `3`: Guided/Unguided Missiles (LRM, SRM, Streak SRM)
-  - `5`: Machine Gun tracer, AMS
-  - `6`: Particle Projection Cannon (PPC bolt)
-  - `8`: Narc beacon missile
-  - `11`: Autocannon shell / Gauss rifle slug
-  - `22`: Nuclear warhead
-- **`offset +0x10` (`int32_t gravity_affected`)**:
-  - `1`: Affected by planetary vertical gravity (Machine Gun, Standard ACs, LB-X ACs, Ultra ACs, AMS, Lasers).
-  - `0`: Unaffected by gravity (Missiles, PPC, Gauss rifle, Flamer).
-- **`offset +0x18` (`int32_t is_guided`)**:
-  - `1`: Guided missile tracking (LRM 5/10/15/20, Streak SRM 2/4/6, Narc).
-  - `0`: Unguided projectile (SRMs, Ballistics, Energy).
-- **`offset +0x1c` (`int32_t volley_count`)**:
-  - Number of individual sub-projectiles spawned per trigger pull:
-    - LRM 20: 20
-    - LRM 15: 15
-    - LRM 10: 10
-    - LRM 5: 5
-    - SRM 6 / Streak SRM 6: 6
-    - SRM 4 / Streak SRM 4: 4
-    - SRM 2 / Streak SRM 2: 2
-    - Pulse Lasers (LPLAS, MPLAS, SPLAS): 2
-    - Autocannons, Gauss Rifle, PPC, Standard Lasers, Flamer, MGun: 1
-- **`offset +0x28` (`int32_t requires_lock`)**:
-  - `1`: Lock required to fire (Streak SRM 2/4/6, Narc, AMS, Machine Gun auto-aim). Streak SRMs cannot launch without an active target lock.
-  - `0`: Can fire without target lock (LRMs, SRMs, Lasers, ACs, PPC).
-- **`offset +0x2c` (`int32_t projectile_speed`)**:
-  - Nominal velocity: 100 (LRMs), 70 (SRMs), 280 (Gauss, Lasers), 300 (MGun), 240 (LB-X), 220 (Ultra ACs). Scaled by planetary scale factor at `0x1017ede0` (`PLNT` chunk).
-- **`offset +0x30` (`float damage`)**:
-  - 2.0 (LRMs), 3.0 (SRMs), 18.0 (Gauss), 5.0 (MLaser), 8.0 (LLaser), 3.0 (SLaser), 15.0 (LB 10-X), etc.
-- **`offset +0x34` (`float heat`)**:
-  - 0.60 (LRM20), 1.34 (SRM6), 0.50 (Gauss), 2.50 (MLaser), 6.00 (LLaser), 12.50 (PPC), etc.
-- **`offset +0x3c` (`int32_t min_range`)**:
-  - Minimum armed range in internal units (100 units = 1 meter): 7,500 units (75m) for LRM20.
-- **`offset +0x40` (`int32_t max_range`)**:
-  - Maximum effective range in internal units: 100,100 units (1,001m) for LRM20, 182,000 units (1,820m) for Gauss, 50,960 units (510m) for MLaser.
-- **`offset +0x44` (`int32_t recycle_ticks`)**:
-  - Recycle duration in 181 Hz ticks (`u68`).
-- **`offset +0x48` (`int32_t burst_interval_ticks`)**:
-  - Inter-shot interval in 181 Hz ticks (`u72`): 11 ticks (0.061s) for LRM salvo streaming and pulse lasers; 60 ticks (0.331s) for sustained laser beams; 181 ticks (1.0s) for Flamer.
-- **`offset +0x4c` (`int32_t cooldown_ticks`)**:
-  - Cooldown time in 181 Hz ticks (`u76`): 905 ticks (5.0s) for LRM20/15/10/5, 543 ticks (3.0s) for SRM6/4/2, 181 ticks (1.0s) for MLaser, 362 ticks (2.0s) for LLaser, 90 ticks (0.5s) for SLaser.
-- **`offset +0x50..+0x58` (`char name[8]`)**:
-  - 8-byte ASCII weapon tag (`"LRM20\0\0"`, `"SRM6\0\0\0"`, `"GAUSS\0\0\0"`, `"MLASER\0\0"`, etc.).
+One meter is 100 world units; there are 181 native ticks per second, as
+corroborated by the movement clock evidence. Simulation positions retain
+original world units. Table speed 100 becomes 18100 world units/second.
+The public catalog ranges remain truncated meters for existing display/AI
+callers and require conversion at a simulation boundary.
 
----
+Earlier documentation reversed cooldown and lifetime, treated +0x10 as gravity,
++0x28 as mandatory lock, and +0x48 as sustained beam duration. Those claims have
+been removed. LRM20 has an 11-tick interval, 2534-tick cooldown and 905-tick
+projectile lifetime in this binary. These are observed values, including where
+they differ from familiar gameplay expectations. Streak has an initial gravity
+flag; ordinary autocannons have zero at +0x28. No invented ballistic drop is
+substituted.
 
-## 3. Salvo Cluster Spread & Dispersion (`FUN_10042310`)
+## Player firing and mounts
 
-When a multi-projectile salvo is spawned (e.g. LRM or SRM volleys), `FUN_10042310` offsets each projectile from the muzzle axis:
-- A perpendicular right vector $\mathbf{r} = \hat{\mathbf{v}}_{\text{fwd}} \times (0, 1, 0)$ and up vector $\mathbf{u} = \hat{\mathbf{v}}_{\text{fwd}} \times \mathbf{r}$ are computed.
-- For each sub-projectile $i \in [1, N-1]$:
-  $$\Delta x = \text{random\_range}(-100, +100) \times 0.01\text{m} = [-1.0\text{m}, +1.0\text{m}]$$
-  $$\Delta y = \text{random\_range}(-100, +100) \times 0.01\text{m} = [-1.0\text{m}, +1.0\text{m}]$$
-  $$\mathbf{p}_i = \mathbf{p}_{\text{muzzle}} + \mathbf{r} \cdot \Delta x + \mathbf{u} \cdot \Delta y$$
-- Projectile velocities are oriented along the forward vector with a small divergence angle ($< 1.5^\circ$), giving realistic cluster dispersion.
+`FUN_10040ff0`,
+`ev_d20b9166d05e908974db91bbb4bea1a89d2a991175e3b0ca0f4e0b8b24005032`,
+arms streaming state. The first shot waits +0x48 ticks. Each interval emits one
+projectile and adds +0x34 heat. Large updates can emit multiple shots. The update
+after the final shot starts cooldown, which uses +0x44. `NativeWeaponCycle`
+reconstructs this transition and the player simulation now uses it.
 
----
+`FUN_10041510`,
+`ev_2924e6802fecdfbdf7afbaf4b96b1092301855156e7cc861709e3f882bf63453`,
+consumes individual projectile rounds and sets initial acceleration to
+`-table[+0x28] * planet_gravity * 0.0296` world units/tick².
+`native_consume_weapon_round` updates actual native bins and aggregate rounds,
+including the empty-bin handoff quirk. Public whole-trigger counts are a display
+adapter. Heat is applied per shot rather than once per whole salvo. The last
+available ammo round is a native quirk: it still emits a projectile but the
+dispatcher returns zero, so its caller skips heat/sound and terminates the burst.
 
-## 4. Missile Guidance Physics & Terminal Homing (`FUN_10043090`)
+Assembly `ev_e90aea2a1de2487e5a6a7bd47860f1c9a523887f272f4a81e3186c203868acff`
+shows float velocity stores at `0x10041704..0x10041729`. Untyped pseudocode
+integer pointers do not imply integer truncation. Assembly
+`ev_89ebe80802eaed27acec170cb6ae8d5df26a5dba356d41d0ff2dc7a34f14b384`
+confirms float heat addition at `0x10041307..0x10041321`.
 
-`FUN_10043090` updates guided missile trajectory each tick towards the target position $\mathbf{p}_{\text{target}}$:
-1. **Target Vector**:
-   $$\mathbf{d} = \mathbf{p}_{\text{target}} - \mathbf{p}_{\text{proj}}, \quad D = \|\mathbf{d}\|$$
-2. **Proportional Steering Acceleration**:
-   - For $D > 100$ meters:
-     $$\hat{\mathbf{d}} = \frac{\mathbf{d}}{D}, \quad \hat{\mathbf{v}} = \frac{\mathbf{v}}{\|\mathbf{v}\|}$$
-     $$\mathbf{a}_{\text{steer}} = (\hat{\mathbf{d}} - \hat{\mathbf{v}}) \times \text{steer\_power}$$
-     $$\mathbf{v}_{\text{new}} = \text{normalize}(\mathbf{v} + \mathbf{a}_{\text{steer}} \cdot \Delta t) \times v_{\text{nominal}}$$
-     where $\text{steer\_power} \approx 6.0\text{ rad/s}$.
-3. **Terminal Homing Phase**:
-   - When $D \le 100$ meters:
-     $$\mathbf{v}_{\text{new}} = \hat{\mathbf{d}} \times v_{\text{nominal}}$$
-     The missile locks its velocity directly along the line of sight to the target center.
+`FUN_100422a0`,
+`ev_b776e67823a020f34a7740d8ed20367c9d93486d9c9d6393be94b63fe2379d1a`,
+gets the selected mount object's position. Bound player models resolve actual
+POFO joints, replacing invented per-zone offsets. Synthetic unbound simulations
+use mover origin.
 
----
+### Firing geometry and projectile age
 
-## 5. Targeting & Radar System (`FUN_1001d380`, `FUN_1001cfd0`, `FUN_1001de30`, `FUN_1001db40`, `FUN_1001d840`)
+Shots do not fly along the torso axis. `FUN_10042130` aims each projectile from the
+mount at a convergence point: `FUN_100421a0` starts the aim ray at the aim node (object
+`+0x44`, the THNG torso joint) with direction `FUN_10042220` ((0,0,1) through the node
+yaw and torso elevation `+0x1c`, positive down), and `FUN_10042120` cuts it at the
+convergence distance `+0xa0`. The direction is approximate-normalized (`FUN_1002f560`).
+`FUN_10042060` maintains that distance with two `FUN_1003a1e0` integer interpolators
+that `FUN_10018de0` starts at 50000 units: `+0xa8` (20 s, 3620 ticks) and `+0x98`
+(0.2 s, 36 ticks). It casts the aim ray 150000 units through `FUN_10010940`; a hit
+object with flags `& 0x300` (mech part or GT) sets `+0xb0` to max(distance, 2000), and
+`+0xa0` then eases toward it. Integer steps truncate toward zero, so a slow change can
+stall while the tick is still stamped. `FUN_100196a0` runs this for the player every
+physics update, and the hit object becomes `DAT_1018e95c`, the reticle pick used by
+`FUN_1001db40` (cleared by `FUN_10016690` when that mech dies). `FUN_10041510` runs it
+for other movers once per emitted shot.
 
-### Target Categories & Representation
-- `0x100` (`TargetCategory::Navpoint`): Mission navigation waypoints.
-- `0x200` (`TargetCategory::Mech`): Active enemy and friendly mechs.
-- `0x400` (`TargetCategory::Object`): Destructible buildings and scene objects.
+`FUN_10041510` emits a projectile only when catalog `+0x14` is set (zero only for the
+Flamer, which therefore never creates a projectile) and a free `BTHG` pool slot of
+catalog kind `+0x00` exists. `FUN_1003bb70` reads `BTHG` records `{template object,
+kind}`, at most `0xaf`; AMY_SCN1 provides 11/11/11/32/48/32/8/6 slots for kinds 0..7.
+Ammunition and heat are spent even when no slot is free. `FUN_10042310` adds the
+missile spread, then steps the projectile `2 * radius` forward along its direction
+(`FUN_1000fef0`), using the template's first-mesh radius (`FUN_10028d20`). The new
+projectile's age `+0x20` is the weapon record clock `+0x10` as it stands before the shot
+(the previous update's remainder for the first shot of an update), and its remaining life
+`+0x24` is the catalog lifetime minus that age.
 
-### Radar Range & Reticle Acquisition
-- **Maximum Radar Range**: 175,000 internal units = **1,750 meters** (`kMaxRadarRange`).
-- **360-Degree Sensor Penetration**: In authentic MW2 gameplay and BattleTech canon, mechs emit massive electromagnetic and thermal radiation. The active radar/sensor suite in `MW2.DLL` operates omnidirectionally within 1,750m and does not require optical line-of-sight (`FUN_1001d380` only validates range $\le 175,000$, alive state, and valid category). Targets behind ridges, mountains, and terrain features can be targeted and locked onto.
-- **Reticle Cone Angle**: Half-angle $\theta \le 20.0^\circ$ (`kMaxReticleAngleDeg`).
-- **Lock Acquisition Delay**: $0.8$ seconds of aiming within the reticle cone towards the targeted radar contact (`kLockAcquireTimeSeconds`). Gating lock strictly on line-of-sight is not present in `MW2.DLL`, enabling signature MechWarrior 2 **indirect LRM fire** over ridges. Visual line-of-sight (`has_los`) is preserved as a separate metric for AI behavior transitions (`.AIT` condition 2) and HUD reticle symbology.
-- **Target Selection Logic**:
-  - `TargetNearestEnemy`: Scans all units within 1,750m where `spawn_record.group_id != 0` (skips friendly starmates) and unit is alive, regardless of intervening terrain. Picks closest unit.
-  - `TargetFriendly`: Scans units with `spawn_record.group_id == 0` (friendly starmates).
-  - `TargetAtReticle`: Aim-ray picking against visible geometry (using software rasterizer picking at `0x1018e95c` or raycast).
-  - Target Cycling (`NextTarget` / `PrevTarget`): Cycles systematically through all eligible radar targets within 1,750m.
+The sim uses these routines whenever the scene has BTHG pools; synthetic scenes without
+them keep the torso-axis adapter. Two inputs stay approximate: the `DAT_1018299c` y offset
+(cockpit structure `+0xc4`, applied to every mover's aim ray) is untraced and omitted, and
+muzzle/aim joints are posed at gait phase 0 because the per-joint animation clocks belong
+to the milestone 6 animation runtime. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
 
----
+No mandatory Streak launch prohibition was found in these firing routines.
+Guided entries receive a target only when the native lock flag is set; otherwise
+they launch without guidance. The reconstruction no longer infers a launch
+prohibition from the unrelated gravity field. Exact held-button/edge behavior
+and all native firing modes remain outside the recovered cycle adapter.
 
-## 6. Damage Model, Component Destruction & Mobility Penalties
+## Spread and guidance
 
-### Component Hardpoint Integrity
-- Each weapon is mounted to a specific BattleTech body zone (`ArmorZone`):
-  - Head (`0`), Center Torso (`1`), Left Torso (`2`), Right Torso (`3`), Left Arm (`4`), Right Arm (`5`), Left Leg (`6`), Right Leg (`7`).
-- When an internal structure zone is depleted to 0:
-  - All weapon hardpoints mounted on that component are permanently disabled.
-  - Attempting to fire disabled weapons consumes no ammo, incurs no heat, and fires no projectiles.
+`FUN_10042310`,
+`ev_4a17c938dedef6fe70f999758d231b1b24c916eec77dd6474546be6c25be32ee`,
+uses one RNG(200)-100 draw per kind-3/4 projectile: [-100,99] world units.
+Displacements on different axes are correlated. The code preserves that
+algebra and shared RNG, replacing two independent meter offsets. No unsupported
+velocity divergence angle is added.
 
-### Leg Loss Mobility Penalties
-- Derived from `FUN_100196a0`:
-  - 1 Leg Destroyed: Maximum speed is capped at **50%** of nominal speed.
-  - 2 Legs Destroyed: Mech is completely incapacitated (**0%** speed).
+`FUN_100427b0`,
+`ev_e04d26c29add80346ffcc23a986dd1e01175271920f14dcab3a40ef2aa77a187`,
+integrates using the previous acceleration. Then `FUN_10043090`,
+`ev_fe8bc353ce1baa15e47ab734f49047755628a329986caf9f63bb542dfedc10a6`,
+computes next acceleration as approximate-normalized target displacement minus
+approximate-normalized old velocity. Converting to seconds multiplies by 181².
+Both normalizations use native approximate length, not Euclidean length.
 
-### Visual & Audio Hit Effects
-- Projectile impacts spawn `CombatHitEffect`:
-  - Sparks (`HitSparks`): Lifetime 0.4s, scale 1.0..1.2m on armor or building impact.
-  - Explosion (`Explosion`): Lifetime 0.8..1.2s, scale 3.0..4.0m on component or mech destruction.
+At approximate distance <=100 world units (1m), guidance sets bit 0x8000.
+The next native collision update forces impact against the target object.
+This is not a 100-meter switch to stronger steering. The helper reconstructs
+flag generation; complete forced-impact dispatch remains outside the modern
+collision adapter. Finite guards avoid native undefined zero-distance division.
 
----
+## Targeting, damage and AI boundaries
 
-## 7. Line-of-Sight & AI Decision Execution
+### Player targeting (`FUN_1001a530`, `FUN_1001cfd0`, `FUN_1001d380`)
 
-### Terrain Raycasting (`TerrainCollider::raycast`)
-- Line of sight between eye position and target center is validated using `TerrainCollider::raycast`.
-- Steps along ray at intervals up to heightfield grid resolution (128 units). If heightfield elevation $Y_{\text{terrain}} > Y_{\text{ray}}$, LOS is occluded.
+Mover object `+0xdc` holds the target: low byte index, `0x100` navpoint, `0x200` mech,
+`0x400` object, `0x1000` none. In power state 2, `FUN_1001a530` consumes the player's
+control bytes in order: `+0x30..+0x32` navpoint next/previous/reset
+(`FUN_1001dd90`, filter 1), `+0x33..+0x35` target next/previous/reset (`FUN_1001cfd0`
+with step 1/-1/0, filter 8), `+0x38` nearest enemy (`FUN_1001de30`), `+0x37` friendly
+(`FUN_1001ddf0`, filter `0x20008`), `+0x39` target-last-shot (cleared, no effect),
+`+0x3b` NEXT_OBJECTIVE (filter `0x10008`), debug gamething/gamepiece cycles (filters 4
+and 2), `+0x36` target-at-reticle (`FUN_1001db40`), then `FUN_1001d840` and the lock.
+RESET_TARGETTING is `FUN_1001d1b0` (set `0x1000`).
 
-### AI Decision Tables (`.AIT`)
-- Evaluated in `FUN_100123a0`:
-  - `ConditionType 0`: Unconditional transition.
-  - `ConditionType 1`: Range check (checks if distance to player $\le$ parameter).
-  - `ConditionType 2`: Line-of-sight check (verifies terrain LOS).
-  - `ConditionType 3`: Facing angle check (checks if angle to target $\le$ threshold).
-  - `ConditionType 4`: Health fraction check (checks if health $\le$ percentage, triggering `FLEAVE.AIT` / Evade).
+`FUN_1001cfd0` walks mechs, objects and navpoints and stops at the first valid entry; a
+reset starts at mech 0. Validator filters: navpoints reject `0xe`, mechs `0x15`, objects
+`0x23`; `0x100` skips unclaimed navpoints; `0x10000` needs objective bit `0x40`;
+`0x20000`/`0x40000` require alliance 0/1 (`FUN_10019400` for mechs, the STAR team
+alliance; `FUN_10019420` for objects, the GT `AFFL` team or 2 when none). Only the
+player's own queries see the sensor gates (`FUN_1001d380`, `FUN_1001d600`): a target
+needs `+0x14 & 0x1400` unless `DAT_10180c30` is set, is rejected with `0x800`, and lies
+within 175000 units unless `0x1000` is set; powered-down mechs (`+0x14 & 0x10`) are
+hidden while `DAT_10180c30` is clear. The bits come from GPS payload `+0x1a` (object
+`+0x14`, `0x1003d147`) and GT payload `+0x14`; every AMY_SCN1 mech carries `0x400`, its
+structures 0 and its engagement spheres `0x400`. `FUN_1001cfd0` clears `DAT_10180c30` and
+`FUN_1001db40` sets it after validating the pick, so the first reticle pick of a
+sensor-invisible object fails and a second one succeeds. `FUN_1001de30` cycles enemies
+(`0x40008`) and keeps the nearest within 175000 units, confirmed by `FUN_1001d840`.
+
+AI state 10/11 entry and power state 3 set `+0x14 & 0x10`; in power state 2
+`FUN_1001a530` clears it after the think and, for an alliance-1 mover, queues message
+`0x1a` "Enemy power-up detected". Starting-up mechs therefore cannot be cycled to. The
+previous AI-only validators missed the alliance/objective filters, and `cycle_target`
+never accepted an object hit; both are fixed. With native AI bound, the
+`TargetingSystem` only mirrors `+0xdc` and its `FUN_1001dc40` metrics (computed here with
+Euclidean trigonometry rather than the quantized tables) for the lock and HUD.
+Canon explanations are not implementation evidence.
+
+### Native lock (`FUN_10041db0`)
+
+Evidence: pseudocode
+`ev_f4b38a62dc8cb98ffcd8c25b02f5353da3bfe9927ade65e5f05904b0e179b524`,
+assembly `ev_a7568c0f90ac1e37264dba9730026dcdd8f8bd852b9e8754b91fafc6ef9e97cb`,
+constants `ev_28c388120c6f6244fe450ffc3df1dc56c5fca55bb25c7b9215feed5ce8320510`.
+`FUN_1001a530` calls it every mover update, after firing (`FUN_10040ff0`) and
+target validation (`FUN_1001d840`). Lock state belongs to the weapon system
+(the mover), not the target: word `+0x10c` and countdown `+0x8c`.
+
+1. Bit `0x80` (locked) is cleared on entry and recomputed.
+2. Without a selected slot (`+0xac == -1`), a target, a `0x1000`/`0x100` target, or
+   catalog `+0x18` on the *selected* weapon, clear `0x8000` and `0x40` and
+   return. The countdown is left unchanged. Navpoints cannot be locked.
+3. Range uses squared distance to the validated target position:
+   `min^2 < d^2 <= max^2`, with catalog `+0x3c`/`+0x40` in untruncated world units.
+   Out of range substitutes 17 degrees for both errors.
+4. `yaw = wrap(wrap(bearing - fmod(fmod(heading,360)+360,360)) - fmod(torso_azimuth,360))`,
+   where heading is object `+0x60`, torso azimuth object `+0x6c`, bearing `+0xd4`.
+   `pitch = fmod(target_elevation + torso_elevation, 360)`, with elevation `+0xd8` and
+   mover torso elevation `+0x1c`, positive downward. `wrap` subtracts or adds 360
+   once outside [-180, 180]. `FUN_10065f1a` dispatches `__cintrindisp2`, the MSVC
+   two-operand x87 intrinsic, with 360.0 constants. That is `fmod`.
+5. If `|yaw| < 16` and `|pitch| < 16`: set `0x8000`. The first such update sets
+   `0x40` and countdown 362 ticks (2 s). Later updates subtract elapsed ticks while it
+   is positive; once it is `<= 0` it is clamped to 0 and `0x80` is set. Lock appears
+   on the update after the countdown reaches zero.
+6. Outside the box: clear `0x8000`; while `0x40` is set add elapsed ticks, and clear
+   `0x40` at 362. Lock therefore drops immediately, but progress decays gradually.
+
+There is no optical LOS term and no target-change reset. Firing copies `+0xdc`
+into the projectile only when the fired weapon has `+0x18` and the lock bit is set
+(`FUN_10040ff0`, `FUN_10041c90`, `FUN_10041bf0`). `FUN_100229d0` selects reticle
+art 100 when locked, `0x70` when `0x8000` only, `0x73` otherwise.
+`FUN_10019460` initializes the selected slot to 0
+(`ev_ac624b5152d73e6055aa4becd2eeac578e844809bf642139df323577b9eed5a8`).
+`advance_native_lock` and `TargetingSystem::advance_lock` reconstruct this; the
+simulation feeds the selected slot, integer ticks, heading, torso twist and pitch.
+Angles use `std::atan2`, not the quantized `FUN_1002f180` table.
+
+NPCs run the same routine. `FUN_10023570` also sets `0x80` when
+`RNG(skill + 1) == 0` for skill `+0x158 < 5`, but `FUN_1001a530` runs the AI
+(`FUN_100121b0`) after firing and before `FUN_10041db0`, which clears and
+recomputes the bit. That write is therefore never read by a trigger; only its RNG
+draw survives. The `FUN_1001d840` designation request (`+0x4c+0x3a`, target
+`+0x14 |= 0x20`, team bit in `+0x16`, horizontal range below target radius + 20000,
+result codes in `DAT_10180c2c`) is ported; see
+[AI and mission observations](ai-mission-observations.md). The key bindings for
+designation and weapon selection are not.
+
+### NPC attack state and trigger (`FUN_10013580` state 2)
+
+Evidence: `ev_2875111736402dac3ae364138b5986bc74b86942f1c6b7a3051c8225cdc07fd2`
+(`FUN_100121b0`, `FUN_10014920`), `ev_2ff45bfd308889dd34086a1a1a143731310eca970943f7b42dc9644e231bf5f1`
+(`FUN_10023460`), `ev_30ef5bdbd0b61012daa4021986ed006659b6fa62f18ab7d34a688dbbd316fa29`
+(`FUN_10023570`), `ev_0600d1d40edda988c72cc1944c40b2e7bba52e5bd60ea2edcdaa2313a6947eca`
+(`FUN_10013950`, `FUN_10013a90`, `FUN_10014070`, `FUN_10012280`),
+`ev_76fa1001992301bd85190aabfa25553c9cf43d0648cdb059a7dead62ec43c33f` (assembly),
+constants `ev_66da874e8ea2310131274486b50dd9a0da2cd2449c3d8ea7201a75496849a668`,
+skill `ev_b738f7da187294c388475bb2f0406fc1bf2e47ebc4950ee7a4d8cd4023352d30`.
+
+`FUN_100121b0` dispatches AI movers (`+0x10 == 2`) through `FUN_10012280`, the
+AIT rule engine, then the state-handler table `PTR_LAB_1017ffb8[+0x14a]`.
+`FUN_10013580` is a table entry. In state 2 it clears trigger `+0x25`, steers and
+calls `FUN_10023460`. Control record (`+0x4c`) units: throttle `+8` with 1/64
+full; rudder `+0xc` with ±1024 full; torso azimuth `+4`; elevation `+0`.
+
+- Relative bearing (`FUN_10014070`) = `+0xd4 - heading`, wrapped once. Rudder
+  (`FUN_10013a90`) is `relative * 18.204445`, saturating at ±819.2 beyond ±45°.
+- Engagement range (`FUN_100138e0`): mechs/objects 10000 world units, navpoints
+  their radius, minimum 100. Throttle (`FUN_10013950`): 1/64 beyond 2R, 0.0125
+  in [R, 2R], 0 inside R. If nonzero and |rudder| > 45 it becomes
+  `1/64 - |rudder| * 1.0172526e-05`, floor 0.0015625. Heat above 65 halves it;
+  anything below 0.0015625 is 0. `FUN_1001a530`'s throttle law then walks at 1/8
+  whenever rudder is nonzero, so an attacker inside R still closes slowly.
+- Fire attempt (`FUN_10023460`), when `now >= +0x15a`: `draw = RNG(skill)`,
+  `+0x15a = now + draw * 22`. Trigger only if `-10 < relative - torso_azimuth < 10`,
+  the target is the player or `RNG(3) == 0`, `draw == 0`, and `FUN_10023570`
+  chooses a weapon. `FUN_100138c0` only refreshes target metrics; its result is
+  discarded by a comma operator. Mover `+0x19e & 0x10` would add an LOS test
+  (`FUN_100154a0`); that flag's source is untraced. Torso commands are written
+  every call: azimuth `clamp(relative, ±180)`, elevation `-clamp(elevation, ±60)`.
+- Weapon choice (`FUN_10023570`), at most once per slot: the selected weapon must
+  satisfy `min <= horizontal <= max` (`FUN_100155b0`), `heat + catalog +0x34 < 65`,
+  ready state, nonzero ammo and `RNG(+0x44 / 90 + 1) == 0`, tested in that order.
+  Otherwise `FUN_100417d0(ws, 1)` advances within the group, then to the next
+  group (`FUN_10041910`). The +1.875/+3.75 elevation offsets for catalog 0 and 4
+  are overwritten by the elevation command. Guided weapons aimed at the player
+  request sound `0x6f`.
+- Skill (`FUN_10012560`) = `max(byte +0x130, 1) + 1`. `FUN_1003bb70` copies GPS
+  payload bytes `+0x08..+0x17` to object `+0x130`; shipped missions use 0..6.
+- `FUN_10040ff0`: a rising trigger arms the selected ready slot and copies the
+  target when locked; releasing the trigger advances the selection within its group.
+
+`npc_combat` reconstructs these. Bound GPS NPCs in `Simulation` now run native
+physics (`advance_native_npc_physics`, previously never called by the simulation),
+then this controller, heat (`cool_heat`) and `FUN_10041db0` against the player.
+Their scene roots follow the simulated pose. With mission orders bound, the native
+AI (MTBL/AIT, maneuvers, avoidance and evasion) chooses targets and states. Shots
+leave from each NPC model's POFO joints and strike posed part spheres (below).
+
+## Player trigger tree (`FUN_10040ff0`, `FUN_1001b1a0`)
+
+The player's control record is `0x1008de50`. INPUT.MAP actions (table `0x1018a850`)
+write its bytes directly; GAMEKEY commands are dispatched by `FUN_10036440`. Neither
+path maps an action to a command, so the former `weapon_fire_group_1 ->
+ADD_WEAPON_TO_GROUP_1` and `jumpjet_enabled -> HACK_JETS` mappings were invented
+and are removed. Weapon bytes: `+0x25` weapon_fire, `+0x26` weapon_cycle, `+0x27`
+weapon_fire_group / FIRE_WEAPON_GROUP (`;`), `+0x28..+0x2a` weapon_fire_group_1..3
+(NumLock, keypad `/`, `*`; commands `0x9c..0x9e`), `+0x2b` weapon_cycle_group /
+NEXT_WEAPON_GROUP (`'`), `+0x2c` toggle_group_fire / TOGGLE_GROUP_FIRE (`\`).
+ADD_WEAPON_TO_GROUP_1..3 (Shift+1..3) call `FUN_10041ba0`, which sets the selected
+record's group `+0x0c` to 0..2. `THROTTLE_STOP..THROTTLE_FULL` (`0x1a..0x23`) set
+throttle to `(cmd - 0x1a) / 576` where 1/64 is full, i.e. 0/9..9/9 (the old
+0.2/0.33/... presets were invented).
+
+`FUN_1003efc0` initializes every weapon record with `+0x00 = 1`, `+0x08 = 1` (ready),
+group `+0x0c = 0`; MEK files have no group field. `DAT_1018e960` starts at 1 (single
+fire). `FUN_10040ff0`, for power state 2:
+- `+0x2c` toggles `DAT_1018e960` and calls `FUN_10030660(6 or 7, 1)`.
+- In group mode (`DAT_1018e960 == 0`) the player's `+0x25` replaces `+0x27` and is
+  cleared.
+- Exactly one branch, edge-latched by `+0x10c` bit 0: `+0x27` fires the group
+  (`FUN_10041c90`: every ready record of the selected record's group, starting after
+  the selection and ending with it, selection restored); `+0x28..+0x2a` select group
+  0..2 (`FUN_100419b0`: keep the selection if already in the group, else the first
+  valid record) then fire it; `+0x25` arms the selected record if ready, else sound
+  `0x149`. Each arm calls `FUN_10020d90` and copies `+0xdc` when locked and guided.
+- Releasing every trigger clears the latch and advances within the group
+  (`FUN_100417d0(ws, 0)`), which produces chain fire.
+- Flag `0x4000` (`FUN_10041d70`, a group-reassignment toggle) has no combat source
+  and is treated as clear.
+
+`FUN_1001b1a0` handles `+0x26` (sound `0xfd`, then `FUN_10041880` with `DAT_101808dc`:
+the next slot whose weapon id is valid, even if destroyed) and `+0x2b`
+(`FUN_10041910`: the next group, modulo 10, holding a valid record). Its call order
+relative to `FUN_10040ff0` is untraced; the reconstruction runs it first.
+
+Catalog `+0x10` is the held-fire repeat: MGun, autocannons, lasers, pulse lasers,
+AMS and NUKE. When such a burst's last round leaves `+0x25` or `+0x27..+0x2a` held,
+the record enters state 3 with its count refilled and clock reset; after `+0x44`
+ticks it streams again if it is the selection or a group byte is held (the selected
+record therefore re-fires once after release), otherwise it becomes ready. A failed
+`FUN_10041510` (empty ammo) ends the burst without that repeat.
+
+## Hit dispatch (`FUN_100427b0`) and effects (`FUN_10043430`)
+
+`FUN_10042700` advances the 175 projectile records; `FUN_100427b0` integrates, then
+casts `FUN_10010940` from the old to the new position excluding the shooter's
+parts. Mech parts are on that list: `FUN_10026160` registers every object of a GPS
+mech model as kind 6 (a sphere from its first WTB, `FUN_10028d20`) with flags
+`(part & 0xf0) | 0x100`, owner `+0x14` and damage location `+0x16`. Flag-0x70
+objects, including every model's DUMMY root, are removed by `FUN_1000e390`. The
+location comes from 4-byte `OBJL` chunks in the mech BWD (`FUN_1003bb70` ->
+`FUN_10026470`): `{part raw id, native location 1..8}`. DIREWOLF.BWD has 13; its two
+decals keep location 0. The earlier milestone-0 reading of OBJL as "mission
+objectives" is incorrect for these chunks.
+
+On a hit object with flag `0x100`:
+- the victim's `+0x94` gains projectile `+0x48`, copied from catalog `+0x38` by
+  `FUN_10041510` (3.5 for the PPC; zero for every other entry);
+- `FUN_100175d0(shooter, victim, damage, location | 0x8000)`, with `0x8000` (rear)
+  when the victim's heading minus the projectile heading is within ±90°. Locations
+  outside 1..8 do nothing, so location-0 parts only absorb the shot;
+- a player victim adds projectile flags `0x4000`, and `0x2000` for locations 1..4,
+  and requests `FUN_1001c450`'s camera impulse with the projectile velocity
+  (exposed as `Simulation::hit_camera_impulse()`; the renderer applies it in milestone 6);
+- `FUN_100145a0`: when the shooter is the player, the player's own AI record takes
+  state 3 and target `victim | 0x200`.
+
+GT objects (`0x200`) call `FUN_10044350`: integer hit points `+8` lose
+`ftol(damage)`; below 1 the GT is destroyed with effects `0x0d` (a `0xbx` object) or
+`3` and `0x20b`. `0x5x` objects call `FUN_10015ad0` (table `DAT_1011a8fc`, not
+reconstructed); flag-0x400 objects add `0x200`, other objects `0x400`. With no ray hit,
+`FUN_100105e0` is tested only when the new y is below 0. A projectile with the
+guidance `0x8000` bit skips the ray and strikes the target's root-node object
+(`FUN_1000fe30`) at its old position; for stock mechs that is the DUMMY root, whose
+location is 0. Lifetime expiry ends a projectile without an effect.
+
+`FUN_10043310` passes the projectile flags (low byte: catalog `+0x04` visual) to
+`FUN_10043430`. It remaps the type by hit bits (visuals 0..2: `0x2000 -> 0x0e+v`,
+`0x400 -> 9`; 3/4: `0x400 -> 0x0c`, `0x2000 -> 0x11`, `0x200 -> 0x13/0x14`, then the
+`0x10b` debris; 5: mech `-> 8` at the backed-off point, `0x400 -> 9`, `0x2000 -> 0x12`;
+6: `0x400 -> 0x15`; `0x0b` is the `FUN_10044470` debris burst of 16/4/8). Rows at
+`DAT_1018f460` (32 x 7 ints, compared to DLL bytes in `combat_test`) give lifetime
+ticks, flash, sound, sound chance, light and pooled flags. A pooled type is skipped
+(with its sound) when two live effects of that type below `0x17` already lie within
+500 units (`DAT_101829b4 = 1`). The sound plays when its chance is -1 or
+`RNG(100) < chance` on the shared native RNG.
+
+Type `0x0b` is not a scorch decal: `FUN_10044470` launches up to 16/4/8 type-`0x0b`
+pool entries (256 when 0) as debris through `FUN_10015640`/`FUN_100156f0`, each living
+`DAT_1018f594` (1810 ticks); `native_effects` ports it with the XPLO-bound pools.
+
+A destroyed mover is not dropped from the ray list. `FUN_10016690` sets `+0x14 |= 6` and
+calls `FUN_100260a0(mover, 1)`: parts with an OBJL location reload their variant-1 model
+(the GPS model's second `REPR`, where the `REPR` chunk counter is the variant index) and
+stay as kind-6 spheres; location-0 parts leave the list (`FUN_1000e390`). The sim loads
+that representation for every mover.
+
+Adapters that remain: effect sound IDs are reported (`native_effect_sounds()`) but their
+SNDS mapping is unverified, so they are not played; renderer sizes are presentation
+values; the projectile heading uses `atan2`, not the quantized `FUN_1002f180` table.
+
+Native critical/destruction work is documented in
+`docs/physics-damage-runtime-observations.md`. First-leg removal zeros the
+native movement multiplier. The extra invented 50-percent multiplier was
+removed from player movement; the legacy NPC health adapter returns zero
+rather than claiming a native half-speed rule.
+
+`FUN_100123a0` merges state-matching rules and does not itself establish
+predicate meanings. The external Claude work has since reconstructed the actual
+AIT predicate/action dispatch, all maneuver handlers, MTBL orders and native
+part rays; see [AI and mission observations](ai-mission-observations.md). The old
+invented conditions and 25-percent flee rule are not used by mission-bound NPCs.
+Only synthetic units without mission bindings retain the prototype AI fallback.
+Effect types, lifetimes, suppression and sound draws follow `FUN_10043430`;
+renderer sizes remain presentation adapters.
+
+## Radio, objective reports and ray correction
+
+The native lance callback now reaches `NativeMessageQueue`. Visible order results
+from `FUN_1000a590` and mission outcomes from `FUN_1000a780` enqueue once at priority
+80 (`FUN_100306b0`). Queue formatting, priorities, duplicate suppression, fixed pool
+capacity and text-only retirement follow the original routines; details and
+remaining voice/HUD adapters are in [message observations](cockpit-messages-observations.md).
+
+`FUN_10010940` excludes all flag-0x100 mover parts when the signed self selector is
+negative. The old adapter instead included them. This is fixed and backed by 45
+controlled original kind-6 ray cases, including own/foreign/negative selectors,
+misses, diagonals and starts inside bounds. Combined with the earlier matrix,
+projection and physics cases, `scratch/native-world-ray-replay.json` passes 920
+comparisons. It does not validate full combat, other ray kinds or zero-length point
+queries against original execution.
+
+## Validation and remaining work
+
+`combat_test` checks native scheduling boundaries, catch-up, cooldown start,
+individual ammo/heat consumption, disabled mounts, gravity units, deferred
+guidance, fractional muzzle velocity and correlated spread. With supplied DLL
+beside the PRJ it independently checks all 31 entries against original bytes:
+kind, visual, guide/count/gravity flags, velocity, damage, heat, ranges and all
+three scheduling fields. `weapons_test` and `sim_test` cover decoding and
+integration. Seven focused default and ASan/UBSan tests pass, including original
+weapons/combat/simulation asset cases. Sanitizer runs use
+`ASAN_OPTIONS=detect_leaks=0` because this ptrace environment prevents
+LeakSanitizer; leak detection is not verified. These are regression and asset
+comparisons, not original execution.
+
+`combat_test` also compares catalog `+0x10`/`+0x38` and the 32 effect rows to DLL
+bytes and covers the repeat state and effect remaps; `npc_combat_test` covers the
+trigger tree; `collision_test` checks the Direwolf part spheres and OBJL locations;
+`native_ai_test` (AMY_SCN1) checks that NPC shots damage the player and player
+shots damage an NPC through the part rays. Later additions: `combat_test` checks catalog
+`+0x14`, the `FUN_1003a1e0` interpolator (including its zero-step stall), convergence,
+the aim direction and native emission (2r step, age-reduced life); `native_ai_test`
+checks player cycling through the sensor, mask, range, power-down and affiliation gates,
+the two-press reticle quirk, and NEXT/RESET target commands on AMY_SCN1;
+`collision_test` checks the Direwolf's 13 variant-1 wreck parts.
+
+Remaining before complete combat fidelity can be claimed: the omitted `DAT_1018299c`
+aim offset, gait-phase joint posing (milestone 6 animation runtime), unverified effect
+sound IDs and quantized-angle tables in a few metrics, and controlled original combat
+runtime comparisons, which are blocked because the target imports the absent ATI3DCIF.
+Passing tests does not close these gaps.
+
+Current continuation validation: all 63 default tests pass; the same ASan/UBSan
+suite runs on the host with leak checking enabled (the sandbox blocks
+LeakSanitizer). See `evidence/validation-status.json` for final results and source
+identities. `original_cockpit_messages` independently checks all 34 cockpit
+records, 11 radio reports, three speakers/channels and 140 priority rows against
+the supplied DLL, rather than asserting only copied constants.
+
+The discrete target-at-reticle command also now uses mode-0's positive-down pitch
+sign. Its two-target regression selects the lower target at +30 degrees and the
+upper target at -30 degrees; this validates the command adapter's direction,
+not the still-partial native sensor selection policy.

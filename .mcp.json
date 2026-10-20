@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "rea": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "rea-agents@6.5.0",
+        "mcp"
+      ],
+      "env": {
+        "HOPPER_LAUNCHER_PATH": "/opt/hopper/bin/Hopper",
+        "GHIDRA_INSTALL_DIR": "/opt/ghidra",
+        "REA_ANALYSIS_PROVIDER": "ghidra",
+        "JAVA_HOME": "/usr/lib/jvm/java-27-openjdk"
+      }
+    }
+  }
+}
