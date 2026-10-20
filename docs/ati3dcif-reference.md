@@ -40,6 +40,33 @@ disassembly:
 - State 15 (format) sets `DP_PIX_WIDTH` bits 0..3 (register index `0xb4`): 3 is 15-bit
   5:5:5, 4 is 16-bit 5:6:5.
 
-These confirm the shim's surface and texture assumptions, so the capture's wrong colors
-come from elsewhere; the remaining state handlers (shading, blending, fog, filtering,
+These confirm the shim's surface and texture assumptions. The capture's wrong colors
+came from elsewhere: comparing the shim's own 3D-layer dumps (`MW2_CIF_DUMP`) with the
+screen showed every pixel written as 1:5:5:5 and displayed as 5:6:5 (a sky pixel
+(74,49,106) became (33,154,107), exactly the 5:5:5 bits read as 5:6:5).
+
+## Display format under Wine
+
+`MW2.DLL` sets `SetDisplayMode(w, h, 16)` (`0x100056c0`) and reads the surface
+description (`GetSurfaceDesc` into `0x101787f0`) but never its color masks: its palette
+is RGB555 (`FUN_1002a860`) and it gives ATI3DCIF format 3. ATI's 16-bit modes were
+5:5:5; Wine's 16-bit DirectDraw surfaces are 5:6:5, and Wine cannot profile video modes
+on a 15-bit X display ("SYSERR_VFXDRIVER: Error profiling video modes").
+
+The shim's compat layer therefore hooks `DDRAW!DirectDrawCreate` in `MW2.DLL`, then
+`IDirectDraw::CreateSurface` and the surface `Lock` (`+0x64`) and `Unlock` (`+0x80`).
+Locking a 16-bit 5:6:5 surface converts the locked area to 5:5:5 for the game; unlocking
+converts it back, which is lossless for anything written as 5:5:5. MW2 builds its
+textures inside DirectDraw surfaces, so after unlocking they hold 5:6:5; the shim
+records the converted surface ranges and decodes format-3 textures found there as
+5:6:5 (with the chroma key compared in that format), as the Rage would have read its own
+5:5:5 copy. `MW2_CIF_NO_555=1` disables the conversion.
+
+With this, the original's AMY start (`scratch/original-vs-port-colour.png`, local)
+matches the port closely: sky (74,49,107) against the port's (66,49,99), the ground,
+the HUD colors and the radar ring. Remaining visible differences: the original draws
+grey Gouraud-shaded struts and an overhead band through ATI3DCIF (3D geometry, so not
+the XYC cockpit art, which `MW2.DLL` never uses) that the port does not draw; its sky
+is flat where the port's is a textured gradient; and its radar shows no terrain image
+at that moment. The remaining state handlers (shading, blending, fog, filtering,
 perspective) are still to be read.

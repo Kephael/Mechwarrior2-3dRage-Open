@@ -50,7 +50,9 @@ enum State : u32 {
 };
 enum Prim : u32 { kLine = 0, kTri = 1, kQuad = 2, kRect = 3, kPoint = 4 };
 
-struct Texture { bool used; TexMap map; };
+// Textures inside DirectDraw surfaces hold 5:6:5 once the compat layer has unlocked them
+// (compat.cpp, the 5:5:5 view of Wine's 5:6:5 surfaces); the Rage kept the CIF format.
+struct Texture { bool used; TexMap map; bool rgb565; };
 constexpr u32 kMaxTextures = 1024;
 Texture g_textures[kMaxTextures];
 
@@ -172,6 +174,7 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const bool textured = s[kTexEnable] != 0 && s[kTexSelect] != 0 && s[kTexSelect] <= kMaxTextures &&
                           g_textures[s[kTexSelect] - 1].used;
     const TexMap* tex = textured ? &g_textures[s[kTexSelect] - 1].map : nullptr;
+    const bool texture565 = textured && g_textures[s[kTexSelect] - 1].rgb565;
     const u16* texels = tex ? static_cast<const u16*>(tex->levels[0]) : nullptr;
     const u32 tw_log = tex ? tex->log2_width : 0, th_log = tex ? tex->log2_height : 0;
     const i32 tw = 1 << tw_log, th = 1 << th_log;
@@ -180,7 +183,9 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const bool keyed = s[kTexOp] != 0;
     const u32 shade = s[kShadeMode];
     const Rgb solid = unpack_color(s[kSolidColor]);
-    const u16 key = tex ? static_cast<u16>(pack(unpack_color(tex->chroma_key), 3) & 0x7fff) : 0;
+    const u16 key = !tex ? 0 : texture565 ? pack(unpack_color(tex->chroma_key), 4)
+                                         : static_cast<u16>(pack(unpack_color(tex->chroma_key), 3) & 0x7fff);
+    const u16 key_mask = texture565 ? 0xffff : 0x7fff;
 
     const float inv = 1.0f / area;
     // Barycentric weights as edge functions of the pixel centre.
@@ -214,8 +219,8 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
                 const i32 tx = floor_i(u * static_cast<float>(tw)) & (tw - 1);
                 const i32 ty = floor_i(v * static_cast<float>(th)) & (th - 1);
                 const u16 texel = texels[(ty << tw_log) + tx];
-                if (keyed && (texel & 0x7fff) == key) continue;
-                const Rgb tc = unpack(texel, tex->format == 4 ? 4 : 3);
+                if (keyed && (texel & key_mask) == key) continue;
+                const Rgb tc = unpack(texel, tex->format == 4 || texture565 ? 4 : 3);
                 c = lit ? Rgb{tc.r * c.r / 255, tc.g * c.g / 255, tc.b * c.b / 255} : tc;
             }
             row[x] = pack(c, t.format);
@@ -324,6 +329,7 @@ void log_state(u32 id, u32 value) {
 extern "C" {
 
 int mw2_apply_compat();
+int mw2_in_565_surface(const void* p);
 
 i32 __stdcall DllMain(void*, u32 reason, void*) {
     if (reason == 1 /*DLL_PROCESS_ATTACH*/) mw2_apply_compat();
@@ -420,6 +426,7 @@ u32 __stdcall ATI3DCIF_TextureReg(const TexMap* map, u32* handle) {
         if (!g_textures[i].used) {
             g_textures[i].used = true;
             g_textures[i].map = *map;
+            g_textures[i].rgb565 = map->format == 3 && mw2_in_565_surface(map->levels[0]) != 0;
             *handle = i + 1;
             if (g_log && g_frame < 2) {
                 char line[128]; u32 n = 0;

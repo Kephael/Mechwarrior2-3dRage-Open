@@ -69,10 +69,12 @@ Differences, none of which are resolved by this comparison:
   and the altitude tape reads 35..20 in the original, 65..50 in ours. Resolved: the port
   had a non-native AABB push-out ejecting the spawn from `S_1WCRNA`; without it the mech
   lands on `S_1PLTFR` and after 60 ticks matches `shot004`'s heading, altitude tape and
-  view (see `physics-terrain-contact-observations.md`); an overhead band and two
-  diagonal frame stripes in the original remain unattributed;
+  view (see `physics-terrain-contact-observations.md`); grey 3D struts and an overhead
+  band in the original are not drawn by the port;
 - the radar cone draws differently, the original `0kph` lacks the space ours has, and
-  the "Heat" label is not visible in the original (the shim's palette/colours are wrong).
+  the "Heat" label is not visible in the original. The colours were wrong because Wine
+  presents MW2's 5:5:5 pixels as 5:6:5; the shim now converts locked surfaces (see
+  [ATI3DCIF reference](ati3dcif-reference.md)), after which the colours match.
 
 This is a layout check by eye, not pixel parity. Milestone 6 is recorded as complete
 in `MILESTONES.md` only because its hardware exit criterion was replaced by binary

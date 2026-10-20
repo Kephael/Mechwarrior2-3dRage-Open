@@ -15,9 +15,18 @@
 // delivers WOM_OPEN synchronously inside waveOutOpen, on the main thread, which then
 // suspends itself and the game hangs on the drop screen. The waveOutOpen hook below
 // hands every callback message to a dedicated thread instead.
+//
+// MW2.DLL sets a 16-bit display mode (SetDisplayMode(w, h, 16) at 0x100056c0) and then
+// writes 1:5:5:5 pixels without reading the surface masks (its palette is RGB555,
+// FUN_1002a860, and it gives ATI3DCIF format 3). ATI's 16-bit mode was 5:5:5; Wine's is
+// 5:6:5, which turns the screen green. Hooking DirectDrawCreate, CreateSurface and the
+// surface Lock/Unlock methods, a locked 5:6:5 surface is converted to 5:5:5 for the game
+// and back on Unlock (lossless for anything written as 5:5:5). Disable with
+// MW2_CIF_NO_555=1.
 using u8 = unsigned char;
 using u16 = unsigned short;
 using u32 = unsigned int;
+using i32 = int;
 
 extern "C" {
 __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
@@ -160,6 +169,110 @@ u32 __stdcall wave_out_open_hook(void** hwo, u32 device, const void* format, u32
     return mw2_real_wave_out_open(hwo, device, format, reinterpret_cast<u32>(&wave_thunk), slot, flags);
 }
 
+// ---- 5:5:5 view of Wine's 5:6:5 DirectDraw surfaces -------------------------
+using DirectDrawCreateFn = i32(__stdcall*)(void*, void**, void*);
+using CreateSurfaceFn = i32(__stdcall*)(void*, void*, void**, void*);
+using LockFn = i32(__stdcall*)(void*, const i32*, u8*, u32, void*);
+using UnlockFn = i32(__stdcall*)(void*, void*);
+DirectDrawCreateFn g_real_ddraw_create = nullptr;
+CreateSurfaceFn g_real_create_surface = nullptr;
+LockFn g_real_lock = nullptr;
+UnlockFn g_real_unlock = nullptr;
+struct Locked { void* surface; u8* bits; i32 pitch; i32 width, height; };
+Locked g_locked[16];
+// Memory of every 5:6:5 surface the hook has converted. Textures MW2 builds inside
+// DirectDraw surfaces therefore hold 5:6:5 texels once unlocked (mw2_in_565_surface).
+struct Range { const u8* begin; const u8* end; };
+Range g_ranges[1024];
+u32 g_range_count = 0;
+void remember(const u8* bits, i32 pitch, i32 height) {
+    if (pitch <= 0 || height <= 0) return;
+    const u8* end = bits + pitch * height;
+    for (u32 i = 0; i < g_range_count; ++i)
+        if (g_ranges[i].begin == bits) { g_ranges[i].end = end; return; }
+    if (g_range_count < 1024) g_ranges[g_range_count++] = {bits, end};
+}
+
+bool patch_slot(void** slot, void* replacement, void** original) {
+    u32 old = 0;
+    if (!VirtualProtect(slot, 4, 0x04, &old)) return false;
+    *original = *slot;
+    *slot = replacement;
+    VirtualProtect(slot, 4, old, &old);
+    return true;
+}
+
+void convert(u8* bits, i32 pitch, i32 width, i32 height, bool to555) {
+    for (i32 y = 0; y < height; ++y) {
+        u16* row = reinterpret_cast<u16*>(bits + y * pitch);
+        for (i32 x = 0; x < width; ++x) {
+            const u32 p = row[x];
+            if (to555) {
+                row[x] = static_cast<u16>(((p >> 11) << 10) | (((p >> 6) & 31) << 5) | (p & 31));
+            } else {
+                const u32 g = (p >> 5) & 31;
+                row[x] = static_cast<u16>((((p >> 10) & 31) << 11) | (((g << 1) | (g >> 4)) << 5) | (p & 31));
+            }
+        }
+    }
+}
+
+i32 __stdcall lock_hook(void* surface, const i32* rect, u8* desc, u32 flags, void* event) {
+    const i32 hr = g_real_lock(surface, rect, desc, flags, event);
+    if (hr != 0 || !desc) return hr;
+    // DDSURFACEDESC: dwHeight +8, dwWidth +0xc, lPitch +0x10, lpSurface +0x24,
+    // ddpfPixelFormat +0x48 (flags +0x4c, bit count +0x54, green mask +0x5c).
+    const u32 pf_flags = *reinterpret_cast<u32*>(desc + 0x4c);
+    if (!(pf_flags & 0x40u) || *reinterpret_cast<u32*>(desc + 0x54) != 16 ||
+        *reinterpret_cast<u32*>(desc + 0x5c) != 0x7e0u)
+        return hr;
+    Locked l{surface, *reinterpret_cast<u8**>(desc + 0x24), *reinterpret_cast<i32*>(desc + 0x10),
+             rect ? rect[2] - rect[0] : *reinterpret_cast<i32*>(desc + 0xc),
+             rect ? rect[3] - rect[1] : *reinterpret_cast<i32*>(desc + 8)};
+    for (Locked& slot : g_locked) {
+        if (slot.surface) continue;
+        slot = l;
+        convert(l.bits, l.pitch, l.width, l.height, true);
+        remember(l.bits, l.pitch, l.height);
+        break;
+    }
+    return hr;
+}
+
+i32 __stdcall unlock_hook(void* surface, void* data) {
+    for (Locked& slot : g_locked) {
+        if (slot.surface != surface) continue;
+        convert(slot.bits, slot.pitch, slot.width, slot.height, false);
+        slot.surface = nullptr;
+        break;
+    }
+    return g_real_unlock(surface, data);
+}
+
+i32 __stdcall create_surface_hook(void* ddraw, void* desc, void** surface, void* outer) {
+    const i32 hr = g_real_create_surface(ddraw, desc, surface, outer);
+    if (hr == 0 && surface && *surface && !g_real_lock) {
+        void** vtable = *static_cast<void***>(*surface);
+        void* original = nullptr;
+        if (patch_slot(&vtable[0x64 / 4], reinterpret_cast<void*>(&lock_hook), &original))
+            g_real_lock = reinterpret_cast<LockFn>(original);
+        if (patch_slot(&vtable[0x80 / 4], reinterpret_cast<void*>(&unlock_hook), &original))
+            g_real_unlock = reinterpret_cast<UnlockFn>(original);
+    }
+    return hr;
+}
+
+i32 __stdcall ddraw_create_hook(void* guid, void** ddraw, void* outer) {
+    const i32 hr = g_real_ddraw_create(guid, ddraw, outer);
+    if (hr == 0 && ddraw && *ddraw && !g_real_create_surface) {
+        void** vtable = *static_cast<void***>(*ddraw);
+        void* original = nullptr;
+        if (patch_slot(&vtable[0x18 / 4], reinterpret_cast<void*>(&create_surface_hook), &original))
+            g_real_create_surface = reinterpret_cast<CreateSurfaceFn>(original);
+    }
+    return hr;
+}
+
 u32 word(const u8* p) { return *reinterpret_cast<const u32*>(p); }
 bool same(const char* a, const char* b) {
     auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
@@ -193,10 +306,25 @@ bool patch_import(void* module, const char* dll, const char* function, void* rep
 }
 }  // namespace
 
+extern "C" int mw2_in_565_surface(const void* p) {
+    const u8* q = static_cast<const u8*>(p);
+    for (u32 i = 0; i < g_range_count; ++i)
+        if (q >= g_ranges[i].begin && q < g_ranges[i].end) return 1;
+    return 0;
+}
+
 extern "C" int mw2_apply_compat() {
     char flag[8];
     if (GetEnvironmentVariableA("MW2_CIF_NO_COMPAT", flag, sizeof flag) - 1 < sizeof flag - 1 && flag[0] == '1')
         return 0;
+    char no555[8];
+    void* mw2 = GetModuleHandleA("MW2.DLL");
+    if (mw2 && !g_real_ddraw_create &&
+        !(GetEnvironmentVariableA("MW2_CIF_NO_555", no555, sizeof no555) - 1 < sizeof no555 - 1 && no555[0] == '1')) {
+        void* original = nullptr;
+        if (patch_import(mw2, "DDRAW.dll", "DirectDrawCreate", reinterpret_cast<void*>(&ddraw_create_hook), &original))
+            g_real_ddraw_create = reinterpret_cast<DirectDrawCreateFn>(original);
+    }
     void* wail = GetModuleHandleA("WAIL32.DLL");
     if (!wail || mw2_real_time_set_event) return 0;
     void* original = nullptr;

@@ -142,12 +142,12 @@ projectile and ground-target damage. On AMY_SCN1 it had pushed the spawn
 Without it the mech falls onto `S_1PLTFR.WTB` (type 5, y 2833) and stands at y 3383
 inside the structure. After 60 ticks the port's frame matches the original capture
 `shot004` in compass heading, altitude tape (35..20), the ramp shape under the cockpit
-and the view through the opening. The original frame also shows a dark overhead band
-and two bevelled diagonal stripes from the lower corners. They are not in the port's
-frame and are unattributed: the only geometry near the eye is the platform, the
-`S_1DBRDG` box below it, `S_1WALLA` and the `S_1WCRNA` tower (whose downward faces are
-over 9000 units overhead), so they may be cockpit frame art rather than world geometry.
-The shim's flat sky colour and textures prevent a closer reading.
+and the view through the opening. The original frame also shows grey struts from the
+lower corners and an overhead band. With the shim's display colors fixed
+([ATI3DCIF reference](ati3dcif-reference.md)) they are Gouraud-shaded geometry drawn
+through ATI3DCIF, not 2D cockpit art; the port does not draw them. The nearby geometry
+is the platform, the `S_1DBRDG` box, `S_1WALLA` and the `S_1WCRNA` tower, so the next
+step is to find which object they belong to and why the port omits it.
 
 The original has separate global scratch and cached selected-normal fields.
 The helper accepts an optional mutable scratch-normal pointer to preserve this
