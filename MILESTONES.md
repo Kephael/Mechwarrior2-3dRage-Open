@@ -7,7 +7,8 @@ Verified binary findings, evidence locations and per-component validation live i
 
 **Status:** Milestone 5's reconstruction is complete (see below); the original-game
 combat comparison stays blocked by the missing ATI3DCIF runtime, so no parity claim is
-made. Active work moves to Milestone 6. Validation and remaining acceptance work are
+made. Milestone 6's native cockpit pass (instruments, radar, sky, palette fade, joint
+clocks) is in; its open items are listed below. Validation and remaining acceptance work are
 recorded in [the current handoff](milestone-handoff.md); prototype adapters are not
 original-game parity.
 
@@ -68,19 +69,26 @@ Carried forward, not M5 reconstruction gaps:
   original world/NPC geometry, original-unit positions and recursive mission materials.
 - [x] Native Euler sign/order, viewport focal/aspect/near plane, face culling,
   polygon lighting, texture-derived sky/ground colors and actual chassis paperdoll.
-- [x] CPIT/XYC placement and font integration; reused framebuffer/SDL texture,
+- [x] CPIT placement and font integration; reused framebuffer/SDL texture,
   conservative bounds culling, sorted translucent pass and headless mission test.
 - [x] Native cockpit instruments (`FUN_1001e3c0`/`FUN_1001e610`): CPIT/default panes scaled
   like `FUN_1001e330`, power-state callback sets, weapon rows in `FUN_1001df90` order,
   speed/heat/dH/dT/jets gauges, damage MFD modes (paperdoll, HTAL, rear/down views),
   target camera and text, compass/bearing/altitude/reticle/target brackets, and the
   config `+9` radar panels (layouts, zoom, blips). EGO/MON/TOPLINE/BOTMLINE XYC art is
-  never used by `MW2.DLL` and is no longer drawn. Map layout, panel animation and
-  instrument damage static remain open.
+  never used by `MW2.DLL` and is no longer drawn.
 - [x] Native sky path (`FUN_10027930`): textured ground/sky/backdrop quads with
   `SKYGND.PAR` tiling and per-frame cloud scroll, plus the PALG day clock and
-  Bresenham palette fade (`FUN_10008260`, `FUN_1002a970`, `FUN_1005eb30`). The HRZM
-  gouraud band and night vision remain open.
+  Bresenham palette fade (`FUN_10008260`, `FUN_1002a970`, `FUN_1005eb30`).
+- [x] Per-joint TSK:3 gait clocks (`FUN_1000e5b0`) for the player's aim/muzzle joints.
+- [ ] Radar map layout 4 (`FUN_10004280`, `FUN_10026490`), RADAR_MAP_TOGGLE and panel
+  open/close interpolation (`FUN_100017e0`, `FUN_10001620`).
+- [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`).
+- [ ] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
+  PALG slots 12/16/17, polygon light color).
+- [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings
+  (mech name object `+0xe8`, designation contents).
+- [ ] NPC gait runtimes and skeletal animation of NPC mechs in `mech2 play`.
 - [ ] Capture a matching mission-start frame from the original ATI game and compare
   its layout. Reconstruction screenshots and isolated routine replay do not satisfy this exit.
 - Validation: 875 controlled original-routine cases cover matrix/projection and
