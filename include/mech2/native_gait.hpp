@@ -47,6 +47,9 @@ public:
               std::vector<std::size_t> tracks = {});
     bool bound() const { return !animation_.commands.empty(); }
     void request(NativeGaitRequest request);
+    // FUN_1000bb10 class 4 (object +0x00 == 4, 0x1000bbd2): after a nonneutral request
+    // the current gait +0x84 takes the request +0x88 directly.
+    void adopt_request() { current_gait_ = request_.gait; }
     NativeGaitStep advance(int elapsed_ticks);
     void reset(); // Native world flag0x10 reset, preserving the current request.
     // FUN_100196a0 (gap above clearance, 0x1001a1a2) and the FUN_1001a530 thrust

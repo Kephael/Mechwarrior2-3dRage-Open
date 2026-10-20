@@ -215,6 +215,15 @@ void consumers() {
     check(mech2::native_gait_transition_sound(previous, 0, 0) == 0x12e && previous == -2,
           "walk after reverse uses word 1");
     check(mech2::kNativeNpcFootstepSound == 0x103, "FUN_1000ba90 NPC footstep 0x103");
+    // FUN_1000bb10 class 4 (0x1000bbd2): the request becomes the current gait at once,
+    // so the next tier cap (current gait 2) applies without an animation transition.
+    gait.bind(fixture(), 0, 10);
+    gait.request(mech2::native_requested_gait(1, true));
+    check(gait.current_gait() == -1 && gait.tier() == 3, "class 1 keeps current gait until the animation");
+    gait.adopt_request();
+    check(gait.current_gait() == 2, "class 4 copies request +0x88 into current +0x84");
+    gait.request(mech2::native_requested_gait(1, false));
+    check(gait.requested_gait() == 1 && gait.tier() == 2, "tier cap reads the adopted reverse gait");
     std::cout << "[PASS] gait pause, footstep and transition sound consumers\n";
 }
 

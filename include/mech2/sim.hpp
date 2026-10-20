@@ -286,10 +286,16 @@ private:
     void apply_native_effect_areas();
     Scene player_model_;
     Scene player_wreck_;
-    // `wreck` is variant 1 (the model's second REPR), which FUN_100260a0 loads for the
-    // OBJL-located parts of a destroyed mover.
+    std::int32_t player_scene_root_{-1}; // The player's GPS subtree in the bound world scene.
+    bool player_wreck_shown_{};
+    // `wreck` is native_wreck_scene: FUN_100260a0's variant-1 parts of a destroyed mover.
     // `gait` holds the model's FUN_1000e5b0 TSK:3 tasks (unbound without a master).
-    struct NpcModel { Scene scene; std::optional<Animation> animation; Scene wreck; NativeGaitRuntime gait; };
+    // `wreck_shown` records that the world scene's subtree has taken the wreck parts.
+    struct NpcModel {
+        Scene scene; std::optional<Animation> animation; Scene wreck; NativeGaitRuntime gait;
+        bool wreck_shown{};
+    };
+    void show_scene_wrecks();
     std::vector<NpcModel> npc_models_; // Per AI unit: its own BWD for POFO mounts.
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;

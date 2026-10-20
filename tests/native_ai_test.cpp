@@ -517,6 +517,69 @@ void original_amy(const std::filesystem::path& prj) {
             check(!sim.npc_gait_state(i)->running() && sim.npc_gait_state(i)->current_gait()==-1,
                 "destroyed movers' gait tasks keep running to the neutral stop");
     }
+    {
+        // FUN_10016690 on a living NPC, then a zero-tick frame: FUN_10018c00 still runs
+        // FUN_1001a530, whose case 4 plays explosion 0x0d and arms +0x8c = now + 0x712;
+        // FUN_100260a0 swaps its world parts for the variant-1 wreck.
+        auto& units=sim.ai_manager().units();
+        std::size_t victim=units.size();
+        for (std::size_t i=0;i<units.size();++i) if (units[i].is_alive()&&units[i].damage.power_state==2) {victim=i;break;}
+        check(victim<units.size(),"a powered NPC survives");
+        const auto root=units[victim].scene_root_id;
+        const auto& gps=scene.gps_units[static_cast<std::size_t>(sim.npc_mover_id(victim))];
+        const Entry* model=nullptr;
+        for (const auto& e:project.entries()) if (e.category=="BWD"&&e.id==static_cast<std::uint16_t>(gps.bwd_id)) model=&e;
+        check(model!=nullptr,"victim model");
+        const auto intact=load_scene(project,*model);
+        const auto wreck=native_wreck_scene(intact,load_scene(project,*model,1));
+        const auto subtree_meshes=[&] {
+            std::vector<std::pair<std::int16_t,std::uint16_t>> shown;
+            for (const auto& object:scene.objects) {
+                std::int32_t id=object.id;
+                for (std::size_t n=0;n<scene.objects.size()&&id!=root;++n) {
+                    const auto it=std::find_if(scene.objects.begin(),scene.objects.end(),[&](const auto& o){return o.id==id;});
+                    if (it==scene.objects.end()||it->parent_id<0) break;
+                    id=it->parent_id;
+                }
+                if (id==root&&!object.meshes.empty()) shown.emplace_back(object.raw_id,object.mesh_id);
+            }
+            std::sort(shown.begin(),shown.end());
+            return shown;
+        };
+        std::vector<std::pair<std::int16_t,std::uint16_t>> expected_intact,expected_wreck;
+        for (const auto& o:intact.objects) if (!o.meshes.empty()) expected_intact.emplace_back(o.raw_id,o.mesh_id);
+        for (const auto& o:wreck.objects) if (!o.meshes.empty()) expected_wreck.emplace_back(o.raw_id,o.mesh_id);
+        std::sort(expected_intact.begin(),expected_intact.end());
+        std::sort(expected_wreck.begin(),expected_wreck.end());
+        check(subtree_meshes()==expected_intact,"the living NPC's world parts are variant 0");
+        (void)units[victim].health.apply_damage(ArmorZone::CenterTorso,1000000.0f);
+        NativeDamageContext context;
+        context.player=false;
+        (void)native_destroy_mech(units[victim].damage,context);
+        check(units[victim].damage.power_state==4&&units[victim].damage.transition_tick==0,"FUN_10016690 zeroes +0x8c");
+        const auto ticks=sim.simulation_ticks();
+        const auto effects_before=sim.native_effects().size();
+        sim.step(1.0e-7f,controls);
+        check(sim.simulation_ticks()==ticks,"a step without elapsed ticks");
+        check(units[victim].damage.transition_tick==ticks+0x712&&!units[victim].damage.controller_stopped,
+            "the zero-tick controller arms the 1810-tick stop");
+        check(sim.native_effects().size()>effects_before,"case 4 FUN_1001c1d0 explosion");
+        check(sim.npc_gait_state(victim)->requested_gait()==-1,"the zero-tick controller requests neutral");
+        check(subtree_meshes()==expected_wreck&&expected_wreck!=expected_intact,
+            "the world subtree shows the variant-1 wreck parts");
+        bool stopped_early=false;
+        while (sim.simulation_ticks()<ticks+0x712) {
+            sim.step(1.0f/30.0f,controls);
+            stopped_early=stopped_early||(units[victim].damage.controller_stopped&&sim.simulation_ticks()<ticks+0x712);
+        }
+        check(!stopped_early&&units[victim].damage.controller_stopped,"+0x10d & 2 at the first frame with now >= +0x8c");
+        for (int frame=0;frame<30;++frame) {
+            sim.step(1.0f/30.0f,controls);
+            for (const auto& request:sim.mover_sound_requests())
+                check(request.unit!=static_cast<std::int32_t>(victim),"a stopped controller consumes no footstep");
+        }
+        std::cout<<"[PASS] FUN_1001a530 zero-tick frame, case 4 stop and FUN_100260a0 wreck parts\n";
+    }
     sim.init_mech(decode_mek(project.data(*mek)),chassis.physics);
     check(sim.cockpit_messages().history().empty() && !sim.cockpit_messages().displayed(),
           "new mech initialization clears old mission messages");

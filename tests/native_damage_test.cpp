@@ -247,6 +247,41 @@ void test_destruction_and_damage() {
           "armor overflow dispatches actual selected component critical");
 }
 
+// FUN_1001a530 case 4 with FUN_1001c1d0: explosion 0x0d when +0x8c is zero, then
+// +0x8c = now + 0x712 and smoke on every call while now < +0x8c; then +0x10d & 2.
+void test_wreck_controller() {
+    mech2::NativeDamageState state;
+    state.transition_tick = 0; // FUN_10016690.
+    mech2::NativeRandomSequence random(11), mirror(11);
+    std::size_t smoke = 0, fire = 0;
+    const auto expect_smoke = [&](const std::vector<mech2::NativeWreckEffect>& effects, std::size_t first) {
+        if (mirror.next(100) >= 21) { check(effects.size() == first, "no smoke above RNG 20"); return; }
+        const float x = static_cast<float>(mirror.next_signed()) * 0.5f + 1.0f;
+        const float z = static_cast<float>(mirror.next_signed()) * 0.5f + 3.0f;
+        const auto type = mirror.next(100) < 60 ? 3u : 0x10bu;
+        check(effects.size() == first + 1 && effects.back().type == type, "smoke type from RNG(100) < 60");
+        near(effects.back().x, x, "smoke x offset by FUN_1003b720 / 2");
+        near(effects.back().y, 2.0f, "smoke keeps y");
+        near(effects.back().z, z, "smoke z offset by FUN_1003b720 / 2");
+        ++(type == 3u ? smoke : fire);
+    };
+    auto effects = mech2::native_wreck_controller(state, 100, 1.0f, 2.0f, 3.0f, random);
+    check(!effects.empty() && effects[0].type == 0x0d && effects[0].x == 1.0f && effects[0].z == 3.0f,
+          "first call plays explosion 0x0d at the mover");
+    check(state.transition_tick == 100 + 0x712 && !state.controller_stopped, "timer armed at now + 1810");
+    expect_smoke(effects, 1);
+    for (std::uint32_t now = 101; now < 1910; ++now) {
+        effects = mech2::native_wreck_controller(state, now, 1.0f, 2.0f, 3.0f, random);
+        expect_smoke(effects, 0);
+        check(!state.controller_stopped, "controller runs before the timer");
+    }
+    check(smoke > 0 && fire > 0, "both smoke effects occur");
+    effects = mech2::native_wreck_controller(state, 1910, 1.0f, 2.0f, 3.0f, random);
+    check(effects.empty() && state.controller_stopped && state.transition_tick == 1910,
+          "now == +0x8c sets +0x10d & 2 without effects");
+    check(random.next(1000) == mirror.next(1000), "the stopping call draws nothing");
+}
+
 } // namespace
 
 int main() {
@@ -255,6 +290,7 @@ int main() {
         test_component_effects();
         test_ammo_selection_and_explosion();
         test_destruction_and_damage();
+        test_wreck_controller();
         std::cout << "Native damage runtime checks passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

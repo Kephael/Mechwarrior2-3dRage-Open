@@ -1074,6 +1074,14 @@
       "records": 54,
       "tracked": false,
       "scope": "Milestone 6: cockpit instruments (FUN_1001e3c0/FUN_1001e610), gauges, target MFD, forward HUD, radar panels (FUN_10003010/FUN_100032b0), sky quads (FUN_10027930), day clock and palette fade, per-joint TSK:3 gait clocks (FUN_1000e5b0)."
+    },
+    {
+      "path": "scratch/rea-npc-timing-wreck.json",
+      "sha256": "ec5da0e302a7ab2d1c834557892bbf51fa4de81b3b6294235e2c39297e1d8d0c",
+      "bytes": 2695446,
+      "records": 223,
+      "tracked": false,
+      "scope": "Milestone 6: NPC controller timing (FUN_1001a530 zero-tick frames, case-4 +0x8c/+0x10d & 2 stop, FUN_1001c1d0), GP mover classes (0x101806b0 rows) and the FUN_1000bb10 class-4 branch, ASND fallback FUN_10025c20 (TABL 11), wreck parts FUN_100260a0/FUN_10026160/FUN_10025ef0."
     }
   ],
   "m6_queries": [
@@ -1106,6 +1114,22 @@
           "0x10006ac0",
           "0x10006980",
           "0x10002430"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_02db34f95b51347975fa38c472ebdbff1d55dba9e72bc845f9a69a137ea2912f",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10025ef0",
+          "0x1000e3e0",
+          "0x1000e420",
+          "0x1000e390",
+          "0x10029480",
+          "0x10029460",
+          "0x10010530",
+          "0x10024ba0"
         ]
       }
     },
@@ -1156,6 +1180,13 @@
       "operation": "resolve_containing_procedure",
       "parameters": {
         "address": "0x10021ea3"
+      }
+    },
+    {
+      "evidence_id": "ev_1087a516bb0bdd22ac5e7591ee3361318885bdf07d49bd0211a8560f826f2e9d",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10018de0"
       }
     },
     {
@@ -1387,6 +1418,14 @@
       }
     },
     {
+      "evidence_id": "ev_40b14fadd9f3879576af929103b680803470e8c68c9fa25956d80e6ec296c2b3",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1018da00",
+        "length": 32
+      }
+    },
+    {
       "evidence_id": "ev_45d92d9dbfc4cf37a3978afe46f470108b6bbaa3ca82b37c1dc0afb3e71dcf72",
       "operation": "batch_decompile",
       "parameters": {
@@ -1472,6 +1511,13 @@
       "operation": "resolve_containing_procedure",
       "parameters": {
         "address": "0x1001e4de"
+      }
+    },
+    {
+      "evidence_id": "ev_56a1ca47263a98a484e87aaed79cb92d2bf9649529e60c6ebdb392455959684c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10018d30"
       }
     },
     {
@@ -1591,6 +1637,13 @@
       }
     },
     {
+      "evidence_id": "ev_6fa79f650450e7835569d6f6ee1e0eff1dd566fe93326cad0dd6f8512415ece2",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100121b0"
+      }
+    },
+    {
       "evidence_id": "ev_7220ed88683f3cf73385ef6ddb7b93f06b5c89c0da6b8b94d6afbf1805a51af2",
       "operation": "xrefs",
       "parameters": {
@@ -1648,6 +1701,21 @@
           "0x10022760",
           "0x1001c580",
           "0x1003e250"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_80811f365e6f2dfc8f08531a46c008efab415a91665976dd0e9075abafb4966a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10016690",
+          "0x100260a0",
+          "0x10026160",
+          "0x10025c20",
+          "0x1000bb10",
+          "0x1001c1d0",
+          "0x1000b570"
         ]
       }
     },
@@ -1820,6 +1888,19 @@
       }
     },
     {
+      "evidence_id": "ev_b7a32b0ece16a793e7ae3369e422f05b6708052ba9cbc436d34581dd93952443",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10018c00",
+          "0x10018b80",
+          "0x10018de0",
+          "0x1000bac0",
+          "0x1000ba90"
+        ]
+      }
+    },
+    {
       "evidence_id": "ev_b8d82753dd24c624974b927139ca5742c7b1eb91e6ecea57cfdd117cb0f2669d",
       "operation": "batch_decompile",
       "parameters": {
@@ -1935,6 +2016,13 @@
       }
     },
     {
+      "evidence_id": "ev_d0bcc1536470101b6a7452d4ceaad5156b9944da0142376bda4ebdd39b53b09a",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10018d57"
+      }
+    },
+    {
       "evidence_id": "ev_d38411a41d744dd5f9b615f8f56db3a9fc35bf0c8b7132e76a118fefc04c71e1",
       "operation": "batch_decompile",
       "parameters": {
@@ -1988,6 +2076,14 @@
           "0x1002ab00",
           "0x100081d0"
         ]
+      }
+    },
+    {
+      "evidence_id": "ev_df7ec46d4c51abed6998f04949d54067344aac1d9e04936bbc981c3da6d7487c",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1018d9f0",
+        "length": 20
       }
     },
     {
@@ -2130,6 +2226,13 @@
           "0x10021a00",
           "0x10021ac0"
         ]
+      }
+    },
+    {
+      "evidence_id": "ev_fcfac5281b7fe8ca401ef29c0179ece96c9896baeb3e6550489fb03eb089ff32",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10025ff0"
       }
     }
   ],

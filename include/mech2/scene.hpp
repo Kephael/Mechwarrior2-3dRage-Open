@@ -6,6 +6,7 @@
 #include "mech2/terrain.hpp"
 #include <array>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 namespace mech2 {
@@ -102,8 +103,12 @@ struct Scene {
     std::vector<MechAnimBinding> anim_bindings;
     // ASND word: a model's footstep sound (object +0x90); only the player keeps it,
     // NPCs take 0x103. A world scene retains the last GPS model's value.
+    // A -1 word is resolved through FUN_10025c20 (native_sound_table_id) at load.
     std::int16_t footstep_sound{-1};
     std::string footstep_sound_name;
+    // GP payload +2: object +0x00 class (1 mech, 2/4 ground vehicles, 3 turret, 5/8 air,
+    // 7 door); -1 without GP. Classes 1, 2, 4, 5, 6 and 8 share FUN_1001a530.
+    std::int16_t mover_class{-1};
     std::vector<std::int32_t> thng_object_ids;
     std::int32_t eye_object_id{-1};
     std::array<std::int32_t, 8> pofo_object_ids{-1,-1,-1,-1,-1,-1,-1,-1};
@@ -242,6 +247,21 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
 
 // Recomputes world transforms from local transforms across the parent-child graph (0x10010290).
 void recompute_scene_world_transforms(Scene& scene);
+
+// FUN_10025c20: the SNDTABLE (TABL 11) ID of a sound name, compared case-insensitively;
+// -1 when absent. Used by the ASND handler (0x1003bdf8) when the ASND word is -1.
+std::int32_t native_sound_table_id(const Project& project,std::string_view name);
+
+// FUN_100260a0(mover, 1) after FUN_10016690 sets object +0x14 |= 6. Every part keeps its
+// object and variant-0 transform (FUN_10026160 creates DAT_100e5438 once; FUN_1000fec0
+// places only a new one). An OBJL-located part takes its variant-1 node: the REPR-1 OBJ
+// of the same ID supplies the POLY and the +0x34 subtype (FUN_10025ef0 copies variant 0
+// forward when REPR 1 lacks the OBJ); a 0x70 node is hidden (FUN_1000e3e0). A location-0
+// part's node is hidden (FUN_1000e3e0). Hidden geometry is removed from the part only.
+Scene native_wreck_scene(const Scene& intact,const Scene& variant1);
+// Swaps the parts below `root_id` in a world scene for the wreck's parts with the same
+// raw OBJ IDs: geometry and the subtype bits (the FUN_10029490 code), not transforms.
+void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck);
 
 // Evaluates cumulative .3DI keyframe deltas from frame 0 to frame_cursor
 // and applies torso yaw/pitch pivots (0x1000e5b0, 0x1000fef0, 0x10010020).
