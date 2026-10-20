@@ -81,12 +81,12 @@ struct Context {
 };
 
 // FUN_10002240(pane, index, 0, 0): an animation frame at the pane origin; the shape
-// is record +0x14 + DAT_101791e8 (the resolution index outside 512x384).
+// is record +0x14 + DAT_101791e8 (0x10002284).
 void draw_animation(const Context& c, const NativeHudRect& pane, std::int32_t index) {
     if (index < 0 || index >= 7) return;
     auto& slot = c.state.animations[static_cast<std::size_t>(index)];
     if (!slot) return;
-    const auto id = slot->shape + c.layout.resolution;
+    const auto id = slot->shape + c.layout.variant;
     if (const auto frame = native_hud_animation_frame(slot, c.in.now, c.canvas.shape_frames(id)))
         c.canvas.shape_frame(id, *frame, pane.x0, pane.y0, pane);
 }
@@ -269,7 +269,7 @@ void draw_jets(const Context& c, const GaugeGeometry& g) {
 // pane redraws it with color 6 remapped to FUN_1001b9b0's damage color.
 void draw_paperdoll(const Context& c, const NativeHudPaperdoll& doll) {
     if (doll.shape_id < 0) return;
-    const auto variant = doll.shape_id + c.layout.resolution;
+    const auto variant = doll.shape_id + c.layout.variant; // 0x1001b624, 0x1001b9c5
     const auto base = c.canvas.shape_size(doll.shape_id);
     const auto shown = c.canvas.shape_size(variant);
     if (!base || !shown) return;
@@ -470,7 +470,7 @@ void draw_objective_rows(const Context& c, std::array<std::int32_t, 2>& at, std:
     const auto& p = c.pane(kInstrumentObjectives);
     const auto h = c.canvas.font_height();
     bool lone_secondary = false;
-    if (c.in.kills >= 0 && !c.in.config_10) {
+    if (c.state.network && !c.in.config_10) {
         int visible = 0;
         bool secondary = false;
         for (const auto& o : c.in.objectives) {
@@ -540,6 +540,89 @@ void draw_objectives(const Context& c) {
     default: return; // Status 1 and above 4 print an uninitialized stack buffer.
     }
     c.pane_text(kInstrumentObjectives, at[0], at[1], line, 6);
+}
+
+// FUN_10006f40: a box one pixel outside the text cell of `s` (width + 1 by height + 3).
+void text_box(const Context& c, std::size_t i, std::string_view s, std::int32_t x, std::int32_t y, std::uint8_t color) {
+    const auto& p = c.pane(i);
+    const auto x1 = p.x0 + x + text_width(c, s), y0 = p.y0 + y - 1, y1 = p.y0 + y + c.canvas.font_height() + 1;
+    c.canvas.line(p.x0 + x, y0, x1, y0, color, p);
+    c.canvas.line(p.x0 + x, y1, x1, y1, color, p);
+    c.canvas.line(p.x0 + x, y0, p.x0 + x, y1, color, p);
+    c.canvas.line(x1, y0, x1, y1, color, p);
+}
+
+// FUN_10006ea0: underline `s` one font height below (x, y).
+void underline(const Context& c, std::size_t i, std::string_view s, std::int32_t x, std::int32_t y, std::uint8_t color) {
+    const auto& p = c.pane(i);
+    const auto ly = p.y0 + y + c.canvas.font_height();
+    c.canvas.line(p.x0 + x, ly, p.x0 + x + text_width(c, s) - 1, ly, color, p);
+}
+
+// FUN_100181d0: network status and message entry (instrument 16). Every branch is
+// network-only: DAT_1018484c and DAT_10180388 stay 0 without DAT_101842dc.
+void draw_multiplayer(const Context& c) {
+    constexpr std::size_t i = kInstrumentMultiplayer;
+    const auto& in = c.in;
+    const auto view = c.state.network ? in.net_view : 0;
+    const auto to = c.state.network ? c.state.communication : 0;
+    if (view == 0 && to == 0) return;
+    const auto h = c.canvas.font_height();
+    const auto x = c.layout.text[i][0];
+    auto y = c.layout.text[i][1];
+    const auto mech = [&](std::int32_t slot) -> const NativeHudInput::Mech* {
+        if (slot < 0 || slot >= static_cast<std::int32_t>(in.mechs.size())) return nullptr;
+        const auto& m = in.mechs[static_cast<std::size_t>(slot)];
+        return m.present ? &m : nullptr;
+    };
+    if (view == 1) {
+        // "Tracking: %s %s" (0x101804c0) with "(dead)" (0x101804b8) when +0x14 & 6, else "".
+        const auto* m = mech(in.tracked);
+        std::string line = "Tracking: ";
+        line += m ? std::string_view(m->name).substr(0, 21) : std::string_view{};
+        line += ' ';
+        if (m && (m->flags & 6)) line += "(dead)";
+        c.pane_text(i, x, y, line, m && m->alliance != 0 ? 0x0b : 0x0e);
+    } else if (view == 2) {
+        c.pane_text(i, x, y, "Press SPACEBAR to regenerate, or CTRL-Q to exit.", 6);
+    } else if (view == 3) {
+        c.pane_text(i, x, y, "         Waiting for remote players...", 0x0e);
+    }
+    y += h + h / 2;
+    if (to == 0) return;
+    if (to == -1) {
+        c.pane_text(i, x, y, "Communication", 0x0e);
+        underline(c, i, "Communication", x, y, 2);
+        y += h + h / 2;
+        if (in.config_10) {
+            c.pane_text(i, x, y, " [Enter] Send to all", 0x0e);
+            y += h;
+            c.pane_text(i, x, y, " CTRL-F  Send to friendly mechs", 0x0e);
+            y += h;
+            c.pane_text(i, x, y, " CTRL-E  Send to enemy mechs", 0x0e);
+            y += h;
+            c.pane_text(i, x, y, " [Esc] to abort", 0x0e);
+        } else {
+            c.pane_text(i, x, y, " [Enter] Send to all,    [Esc] to abort", 0x0e);
+        }
+        y += h + h / 2;
+    } else if (to >= 1 && to <= 7) {
+        // Player number DAT_1017f0a8 occupies slot 0; the others keep their own slot.
+        const auto* m = mech(to == in.player_slot ? 0 : to);
+        if (!m || m->kind != 1 || ((m->flags >> 8) & 0x48)) return;
+        const auto title = "Communication to " + std::string(std::string_view(m->name).substr(0, 21));
+        c.pane_text(i, x, y, title, 0x0e);
+        underline(c, i, title, x, y, 2);
+        y += h + h / 2;
+        c.pane_text(i, x, y, " [Enter] to send,    [ESC] to abort", 0x0e);
+        y += h + h / 2;
+    }
+    // DAT_10117ec0 in a box 40 'M' wide (0x10180614) and the " " cursor (0x10180640)
+    // underlined at x = width(message), without the origin.
+    const std::string_view message = std::string_view(c.state.message).substr(0, 40);
+    c.pane_text(i, x, y, message, 0x0e);
+    text_box(c, i, std::string(40, 'M'), x, y, 6);
+    underline(c, i, " ", text_width(c, message), y, 0x0e);
 }
 
 void draw_compass(const Context& c, const std::array<std::int32_t, 2>& center, float pixels_per_degree,
@@ -749,7 +832,7 @@ const std::array<NativeHudRect, kNativeInstrumentCount>& native_instrument_defau
 
 int native_hud_resolution(int width, int height) noexcept {
     constexpr std::array<std::array<int, 2>, 3> table{{{319, 199}, {639, 479}, {1023, 767}}};
-    int best = 0, distance = std::numeric_limits<int>::max();
+    int best = 0, distance = 7;
     for (int i = 0; i < 3; ++i) {
         const int d = std::abs(table[static_cast<std::size_t>(i)][0] - width + 1) +
             std::abs(table[static_cast<std::size_t>(i)][1] - height + 1);
@@ -759,6 +842,10 @@ int native_hud_resolution(int width, int height) noexcept {
         }
     }
     return best;
+}
+
+int native_hud_variant(int width, int height) noexcept {
+    return width == 0x200 && height == 0x180 ? 1 : native_hud_resolution(width, height);
 }
 
 NativeHudRect native_scale_rect(const NativeHudRect& r, int width, int height) noexcept {
@@ -777,6 +864,7 @@ NativeHudLayout native_hud_layout(const CockpitLayout* cpit, int width, int heig
     layout.width = std::max(width, 1);
     layout.height = std::max(height, 1);
     layout.resolution = native_hud_resolution(layout.width, layout.height);
+    layout.variant = native_hud_variant(layout.width, layout.height);
     for (std::size_t i = 0; i < kNativeInstrumentCount; ++i) {
         auto rect = native_instrument_defaults()[i];
         if (cpit && i < cpit->instruments.size()) {
@@ -807,13 +895,22 @@ bool native_hud_command(NativeHudState& state, CommandId command) noexcept {
         if (++state.target_view_mode > 2) state.target_view_mode = 0;
         return true;
     case CommandId::ToggleHud: state.hud = !state.hud; return true;
-    // Case 0x41 (0x1003691a) also clears DAT_10180388; 0x42..0x49 clear DAT_1018038c.
-    case CommandId::DisplayObjectives: state.objectives = !state.objectives; return true;
+    // Case 0x41 (0x1003691a) also clears DAT_10180388.
+    case CommandId::DisplayObjectives:
+        state.communication = 0;
+        state.objectives = !state.objectives;
+        return true;
+    // 0x42..0x49 (0x10036939..0x10036a6b) clear DAT_1018038c. Networked, they open the
+    // message prompt (DAT_10180388 -1, 1..7); otherwise 0x42..0x44 call FUN_10062ae0(1, 7, 8)
+    // and 0x45..0x49 do nothing more.
     case CommandId::StarmateMenu: case CommandId::StarmateOneMenu: case CommandId::StarmateTwoMenu:
     case CommandId::StarmateThreeMenu: case CommandId::StarmateFourMenu: case CommandId::StarmateFiveMenu:
     case CommandId::StarmateSixMenu: case CommandId::StarmateSevenMenu:
         state.objectives = false;
-        return false;
+        if (!state.network) return false;
+        state.communication = command == CommandId::StarmateMenu
+            ? -1 : static_cast<std::int32_t>(command) - static_cast<std::int32_t>(CommandId::StarmateMenu);
+        return true;
     // FUN_10003c40: request the next of layouts 0..2 while neither is a map layout.
     case CommandId::NextRadarMode:
         if (state.radar_layout < 3 && state.radar_request < 3) state.radar_request = (state.radar_layout + 1) % 3;
@@ -1327,6 +1424,9 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
         native_radar_update(state, forced);
         draw_radar_main(state, layout, in, canvas, random);
     }
+    // FUN_1001e610 first calls instrument 16's +0x7c (DAT_10112500) in every power state
+    // but 2, ahead of the TOGGLE_HUD and power-state 4/5 tests.
+    if (in.power_state != 2 && layout.visible[kInstrumentMultiplayer]) draw_multiplayer(c);
     // FUN_1001e610: power state 2 runs every +0x7c callback; 4 and 5 draw nothing.
     // Power state 1 runs +0x78 and 0/3 run +0x80; only instruments 2 and 13 have them.
     // FUN_1001e610 skips every instrument when DAT_101814a0 (TOGGLE_HUD) is clear.
@@ -1376,6 +1476,7 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
     if (shown(kInstrumentTargetView)) draw_target_view(c);
     if (shown(kInstrumentTargetText)) draw_target_text(c);
     if (shown(kInstrumentObjectives)) draw_objectives(c);
+    if (shown(kInstrumentMultiplayer)) draw_multiplayer(c);
     if (shown(kInstrumentAutopilot) && (in.autopilot == 1 || in.autopilot == 2))
         c.origin_text(kInstrumentAutopilot, "AUTOPILOT", 0x0e);
     const auto geometry = gauge_geometry(layout);
@@ -1384,7 +1485,8 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
     if (shown(kInstrumentHeat)) draw_heat(c, geometry);
     if (shown(kInstrumentHeatRate)) draw_heat_rate(c, geometry);
     if (shown(kInstrumentJets)) draw_jets(c, geometry);
-    if (shown(kInstrumentKills) && in.kills >= 0)
+    // FUN_100186f0: DAT_1018034c while networked, not in a net view and not destroyed (DAT_101808e8).
+    if (shown(kInstrumentKills) && state.network && in.net_view == 0 && !in.map_forced_exit)
         c.origin_text(kInstrumentKills, format_int("Kills: %i", in.kills), 0x0e);
     // FUN_10022500 (FUN_10022760 metrics: compass and tape shapes).
     const auto& compass = c.pane(kInstrumentCompass);
