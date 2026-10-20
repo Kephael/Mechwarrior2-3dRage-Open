@@ -405,4 +405,67 @@ std::vector<std::int32_t> NativeOrderSystem::update(std::int32_t now_seconds, co
     return changed;
 }
 
+MissionResults native_mission_results(const NativeOrderSystem& orders) {
+    MissionResults results;
+    const auto* team = orders.team(orders.player_team());
+    if (!team) return results;
+    results.start = team->start;
+    results.end = team->end;
+    results.status = team->mission_status;
+    for (std::size_t i = 0; i < team->orders.size() && i < team->data.orders.size(); ++i) {
+        const auto& runtime = team->orders[i];
+        if (!runtime.visible) continue;
+        const auto& data = team->data.orders[i];
+        results.orders.push_back({runtime.status == 5, data.field_2e, runtime.start, runtime.status_time,
+            data.mandatory ? 1 : 0, data.text});
+    }
+    return results;
+}
+
+std::vector<std::uint8_t> encode_mission_results(const MissionResults& results) {
+    std::vector<std::uint8_t> out(kMissionResultsSize);
+    const auto put = [&](std::size_t at, std::uint32_t v) {
+        for (int k = 0; k < 4; ++k) out[at + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(v >> (8 * k));
+    };
+    out[0] = 'M'; out[1] = 'W'; out[2] = '2'; out[3] = 'M'; // DAT_1017f620
+    const std::size_t capacity = (kMissionResultsSize - 0x14) / kMissionResultOrderSize;
+    const std::size_t count = std::min(results.orders.size(), capacity);
+    put(4, static_cast<std::uint32_t>(count));
+    put(8, static_cast<std::uint32_t>(results.start));
+    put(12, static_cast<std::uint32_t>(results.end));
+    put(16, results.status);
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto& order = results.orders[i];
+        const std::size_t at = 0x14 + i * kMissionResultOrderSize;
+        put(at, order.succeeded ? 1u : 0u);
+        put(at + 4, order.priority);
+        put(at + 8, static_cast<std::uint32_t>(order.start));
+        put(at + 12, static_cast<std::uint32_t>(order.status_time));
+        put(at + 16, static_cast<std::uint32_t>(order.mandatory));
+        // strcpy: a long text runs into the next record, which then overwrites it.
+        const std::size_t room = kMissionResultsSize - (at + 20) - 1;
+        std::copy_n(order.text.begin(), std::min(order.text.size(), room), out.begin() + static_cast<std::ptrdiff_t>(at + 20));
+    }
+    return out;
+}
+
+MissionResults decode_mission_results(std::span<const std::uint8_t> bytes) {
+    if (bytes.size() < 0x14 || bytes[0] != 'M' || bytes[1] != 'W' || bytes[2] != '2' || bytes[3] != 'M')
+        throw std::runtime_error("not an MW2M mission results file");
+    MissionResults results;
+    const auto count = s32(bytes, 4);
+    results.start = s32(bytes, 8);
+    results.end = s32(bytes, 12);
+    results.status = static_cast<std::uint32_t>(s32(bytes, 16));
+    if (count < 0 || 0x14 + static_cast<std::size_t>(count) * kMissionResultOrderSize > bytes.size())
+        throw std::runtime_error("mission results record count out of range");
+    for (std::int32_t i = 0; i < count; ++i) {
+        const std::size_t at = 0x14 + static_cast<std::size_t>(i) * kMissionResultOrderSize;
+        results.orders.push_back({s32(bytes, at) != 0, static_cast<std::uint32_t>(s32(bytes, at + 4)),
+            s32(bytes, at + 8), s32(bytes, at + 12), s32(bytes, at + 16),
+            cstr(bytes, at + 20, bytes.size() - (at + 20))}); // A C string; the next record ends it.
+    }
+    return results;
+}
+
 } // namespace mech2

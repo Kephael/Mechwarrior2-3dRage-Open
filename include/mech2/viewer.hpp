@@ -39,6 +39,8 @@ struct ViewerOptions {
     // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;
     // each tick presents the audio requests as SimMain does once per update.
     std::optional<std::filesystem::path> audio_wav;
+    // mw2msn.cfg written as the run ends (FUN_1000b3d0, called as SimMain exits).
+    std::optional<std::filesystem::path> mission_results;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

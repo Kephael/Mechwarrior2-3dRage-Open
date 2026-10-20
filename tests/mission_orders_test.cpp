@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <set>
 #include <vector>
@@ -107,6 +109,12 @@ void synthetic_orders() {
     bool succeeded = false;
     for (const auto& e : orders.events()) succeeded = succeeded || e.kind == NativeOrderEvent::Kind::MissionSucceeded;
     check(succeeded, "player mission success event");
+    // FUN_1000b3d0: the player's visible orders go to mw2msn.cfg.
+    const auto results = decode_mission_results(encode_mission_results(native_mission_results(orders)));
+    check(results.status == 2 && results.start == 0 && results.end == 3, "mw2msn.cfg team result and times");
+    std::size_t visible = 0;
+    for (const auto& order : orders.team(0)->orders) visible += order.visible;
+    check(results.orders.size() == visible, "mw2msn.cfg holds the visible orders");
 
     // Time limit: the player's team fails after 600 seconds without success.
     NativeOrderSystem timed;
@@ -141,6 +149,19 @@ void original_amy(const std::filesystem::path& prj) {
         check((t & 0xff00) == 0x200 && scene.gps_units[index].star_id == 1, "first-star targets are star 1 mechs");
     }
     std::cout << "[PASS] Original AMY_SCN1 MTBL orders bind enemy star mechs by resource name\n";
+    // The shipped mw2msn.cfg (a failed mission): FUN_1000b3d0's layout round-trips.
+    std::ifstream msn(prj.parent_path() / "MW2MSN.CFG", std::ios::binary);
+    if (msn) {
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(msn)), {});
+        check(bytes.size() == kMissionResultsSize, "mw2msn.cfg is 0x9d4 bytes");
+        const auto shipped = decode_mission_results(bytes);
+        check(shipped.status == 3 && shipped.end == 210 && shipped.orders.size() == 4, "shipped mw2msn.cfg header");
+        check(shipped.orders[0].priority == 1 && shipped.orders[2].priority == 2 && shipped.orders[3].priority == 4 &&
+            shipped.orders[0].mandatory == 1 && shipped.orders[2].mandatory == 0, "shipped priorities and mandatory flags");
+        check(shipped.orders[0].text.starts_with("Destroy Chemical Plant"), "shipped objective text");
+        check(encode_mission_results(shipped) == bytes, "mw2msn.cfg round-trips");
+        std::cout << "[PASS] mw2msn.cfg (FUN_1000b3d0) decodes and round-trips\n";
+    }
 }
 
 void reports() {

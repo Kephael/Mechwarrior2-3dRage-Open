@@ -236,7 +236,13 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   are read too, so Proving Grounds (`PROVSCN1`) loads and plays. Every single-player
   mission now loads (54 of 68; the rest are NetMech arenas needing session stars), after
   accepting WARHAWK's self-parented root and TURRETB's repeated REPR group.
-- Complete briefing, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
+- [x] Triggers are the MTBL order conditions (done above). `OBJL` is not an objective
+  list (it gives mech parts their damage locations), and `INIT` is the day/night start.
+- [x] Mission results: SimMain's exit writes `mw2msn.cfg` (`FUN_1000b3d0`), which the
+  shell's debrief reads. `mech2 play --mission-results` writes it. The host loop that
+  hands `mw2prm.cfg` to SimMain is documented in
+  [mission observations](docs/mission-observations.md#host-loop-mech2exe).
+- Briefing and debrief screens: `MW2SHELL.DLL` (milestone 9).
 - [x] `FUN_10025140`: a NAVP inside a `BLK` takes the block's world matrix on x/z. It
   is the identity for every shipped mission (68 missions with navpoints, none inside a
   block).

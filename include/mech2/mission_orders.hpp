@@ -25,7 +25,7 @@ struct MtblOrder {
     std::int32_t type{};             // Record +0x00, runtime +0x3c.
     bool visible{};                  // +0x04 == 'V'
     bool all_conditions{};           // +0x06 nonzero: AND; zero: OR.
-    std::uint8_t field_2e{};         // +0x2e, runtime +0x3b.
+    std::uint8_t field_2e{};         // +0x2e, runtime +0x3b: debrief priority 1, 2 or 4 (mw2msn.cfg).
     bool mandatory{};                // +0x2f == 'M'
     std::uint8_t member_limit{};     // +0x30, runtime +0xb3.
     std::uint8_t aggression{};       // +0x31, runtime +0xb7 (FUN_10014b70).
@@ -86,6 +86,35 @@ struct NativeOrderEvent {
 // Voice-disabled report text from FUN_1000a590/FUN_1000a780. Empty means the
 // order is hidden or has no reportable text. Queue with FUN_100306b0 priority 80.
 [[nodiscard]] std::string native_order_report_text(const NativeOrderTeam&, const NativeOrderEvent&);
+
+// mw2msn.cfg, written by FUN_1000b3d0 as SimMain exits (0x10009b30) and read by the
+// shell's debrief (MW2SHELL FUN_1000dd8d). 0x9d4 bytes: "MW2M", the record count, the
+// player team's +0x04 start and +0x08 end seconds and +0x38 result, then 0x34-byte
+// records for the visible (+0xae) orders.
+struct MissionResultOrder {
+    bool succeeded{};                // Runtime +0x3a == 5.
+    std::uint32_t priority{};        // +0x3b (record +0x2e): 1 primary, 2 secondary, 4 tertiary.
+    std::int32_t start{-1};          // +0xa1
+    std::int32_t status_time{-1};    // +0xa5
+    std::int32_t mandatory{};        // +0xaf
+    std::string text;                // +0xe7, strcpy'd: a long one runs into the next record.
+};
+
+struct MissionResults {
+    std::int32_t start{};
+    std::int32_t end{-1};
+    std::uint32_t status{};          // 2 success, 3 failure, 4 time exceeded.
+    std::vector<MissionResultOrder> orders;
+};
+
+inline constexpr std::size_t kMissionResultsSize = 0x9d4;
+inline constexpr std::size_t kMissionResultOrderSize = 0x34;
+
+class NativeOrderSystem;
+// FUN_1000b3d0's record for the player team.
+[[nodiscard]] MissionResults native_mission_results(const NativeOrderSystem& orders);
+[[nodiscard]] std::vector<std::uint8_t> encode_mission_results(const MissionResults& results);
+[[nodiscard]] MissionResults decode_mission_results(std::span<const std::uint8_t> bytes);
 
 class NativeOrderSystem {
 public:

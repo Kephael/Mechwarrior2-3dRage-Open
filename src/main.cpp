@@ -382,6 +382,7 @@ void usage() {
               << "             [--ai-pilot] (scripted playthrough: the native AI flies the player)\n"
               << "             [--enemy-star MEK[,MEK...]] (the shell's enemy lance: en01..05star.bwd)\n"
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
+              << "             [--mission-results mw2msn.cfg] (the results SimMain writes on exit)\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -535,6 +536,9 @@ int main(int argc, char** argv) try {
             } else if (opt == "--input-map") {
                 if (++i == argc) throw std::runtime_error("missing INPUT.MAP path");
                 options.input_map = argv[i];
+            } else if (opt == "--mission-results") {
+                if (++i == argc) throw std::runtime_error("missing mw2msn.cfg path");
+                options.mission_results = argv[i];
             } else if (opt == "--audio-wav") {
                 if (++i == argc) throw std::runtime_error("missing WAV path");
                 options.audio_wav = argv[i];

@@ -805,6 +805,14 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.attach_sound(&sound);
     sim.set_mission_power_up(true);
     sim.set_ai_pilot(options.ai_pilot);
+    // FUN_1000b3d0 at 0x10009b30: SimMain writes the player team's results as it exits.
+    const auto write_mission_results = [&] {
+        if (!options.mission_results) return;
+        const auto bytes = encode_mission_results(native_mission_results(sim.native_orders()));
+        std::ofstream out(*options.mission_results, std::ios::binary);
+        if (!out) throw std::runtime_error("cannot write " + options.mission_results->string());
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
@@ -1119,6 +1127,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (!options.commands.empty() || !options.keys.empty())
                 render_sim_frame(renderer.get(), options.width, options.height, texture);
         }
+        write_mission_results();
         // Headless native mix of whatever the steps requested (8-bit stereo, 11025 Hz).
         std::vector<std::uint8_t> audio_buf(1024, 128);
         sound.mix(audio_buf);
@@ -1292,6 +1301,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         render_sim_frame(renderer.get(), width, height, texture);
         SDL_Delay(33);
     }
+    write_mission_results();
     return 0;
 }
 } // namespace mech2

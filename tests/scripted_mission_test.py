@@ -7,6 +7,7 @@ native AI (FUN_100121b0) and its control record drives the player's controls."""
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,8 @@ RUNS = [
 def run(executable, project, directory, world, mek, star):
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     command = [executable, "play", project, world, mek, "--screenshot",
-               str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot"]
+               str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
+               "--mission-results", str(Path(directory) / "mw2msn.cfg")]
     if star:
         command += ["--enemy-star", star]
     result = subprocess.run(command, check=True, env=env, timeout=900, capture_output=True, text=True)
@@ -36,7 +38,13 @@ def run(executable, project, directory, world, mek, star):
     assert match, f"{label}: the mission never ended\n{out}"
     assert match.group(2) == "success", f"{label}: mission {match.group(2)}\n{out}"
     assert re.search(r"team 0 mission succeeded", out), f"{label}: no team 0 success\n{out}"
-    print(f"{label}: success at tick {match.group(1)}")
+    # FUN_1000b3d0's mw2msn.cfg: "MW2M", count, start, end, result 2, visible orders.
+    data = (Path(directory) / "mw2msn.cfg").read_bytes()
+    assert len(data) == 0x9d4 and data[:4] == b"MW2M", f"{label}: bad mw2msn.cfg"
+    count, start, end, status = struct.unpack_from("<iiii", data, 4)
+    assert status == 2 and 0 <= start < end, f"{label}: mw2msn.cfg result {status} {start}..{end}"
+    assert count > 0, f"{label}: mw2msn.cfg has no visible orders"
+    print(f"{label}: success at tick {match.group(1)}, {count} orders, {end - start} s")
 
 
 def main():
