@@ -397,6 +397,7 @@ void usage() {
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
               << "  mech2 shell <game directory> [--save DIR] [--mouse X,Y] [--click] [--key] [--type TEXT] [--enter]\n"
               << "              [--wait MS]... [--screenshot out.ppm] (MW2REG.CFG is read from and written to --save)\n"
+              << "              [--resume] (back from SimMain: mw2prm.cfg, mw2msn.cfg and MW2CAR.CFG in --save)\n"
               << "  mech2 mpack <file.MW2> [id output] (DATABASE.MW2/ARCH*.MW2: list, or export; PCX as PPM)\n"
               << "  mech2 smk <file.SMK> <frame> <output.ppm> [--wav out.wav]\n"
               << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
@@ -448,7 +449,11 @@ int main(int argc, char** argv) try {
         for (int i = 3; i + 1 < argc; ++i)
             if (std::string_view(argv[i]) == "--save") save_directory = argv[i + 1];
         mech2::ShellRunner shell(argv[2], save_directory);
-        shell.post(0x40e);
+        bool resume = false;
+        for (int i = 3; i < argc; ++i)
+            if (std::string_view(argv[i]) == "--resume") resume = true;
+        if (resume) shell.resume(); // Back from SimMain: mw2prm.cfg in --save.
+        else shell.post(0x40e);
         int mouse_x = -1, mouse_y = -1;
         std::optional<std::string> screenshot;
         std::vector<std::string> script;
@@ -462,6 +467,7 @@ int main(int argc, char** argv) try {
             else if (opt == "--type" && i + 1 < argc) script.push_back(std::string("type ") + argv[++i]);
             else if (opt == "--enter") script.push_back("type \r");
             else if (opt == "--save" && i + 1 < argc) ++i;
+            else if (opt == "--resume") continue;
             else throw std::runtime_error("unknown shell option: " + std::string(opt));
         }
         const auto flush = [&] { for (const auto& line : shell.take_log()) std::cout << line << '\n'; };

@@ -418,3 +418,41 @@ records the text as the runner's `notice()`; it does not draw the box.
   `\b###` moves x back N, `\g###` sets x to the line start + N, `\t` jumps to the next stop;
   any other backslash is skipped and the following character drawn (`FUN_10017797`).
 
+## Debrief screen (`0x409`, `FUN_1000f159` / `FUN_1000f49e`)
+
+- Same backgrounds (0x10078d88) and text boxes as the briefing. Hotspots 0x10076d00 (Wolf
+  and mode 2) / 0x10077a40 (Jade Falcon): EXIT (270,450)-(369,474), AFTERMATH
+  (110,450)-(209,474), REPLAY (430,450)-(529,474).
+- Text (`FUN_1000eebd`, campaigns only): `<four letters>DBFS.BWD` on success, `DBFF.BWD`
+  otherwise; on success above rank 7 the prefix is `KTWO` (0x1007dc3c) or `KTJF`
+  (0x1007dc44). The ORDR text goes through `FUN_10002e90` with `FUN_1000e956`'s debrief
+  text, then the typesetter. Mode 2 makes no pages.
+- `FUN_10002e90` macros: `\Q` the debrief text, `\H` the pilot's honor (`%d`, 0x10079248),
+  `\R0`/`\R1`/`\R2` the rank names at rank + 0..2 (capped at index 9, one past the table;
+  any other `\R` drops two characters); other escapes are kept. It also writes the raw text
+  to `tmp.out` (not reproduced).
+- AFTERMATH is disabled (`FUN_1000423d`) with no pages or without a success; it opens the
+  pager window (`FUN_1002326d`, tables 0x10078db0), not ported.
+- EXIT posts 0x411. After a campaign success the mission becomes the campaign entry at the
+  pilot's new position, or 0x416 (the ending) from position 16.
+- REPLAY posts 0x406. After a success it first asks "Are you Sure?#Yes|No" (0x1007dc70);
+  Yes restores the pilot snapshot taken before the debrief (0x1005b638) and saves MW2REG.CFG.
+- All exits post with wParam 0x409.
+
+`FUN_1000e956`'s text (0x1007d81c..0x1007dc0c):
+- Header `Time\g050Type\g170Objective\g370Status\n\n`, then rows
+  `%s\g050%s\g170%s\g370%s\n`.
+- Score lines end in `\g%03d\b%03d%s\n`: x 0x15e (350), the width of the points string in
+  font 0x20 (`FUN_1001753e`), and the points. The labels use tabs (`Secondary Objective
+  Completed:\t\t%d\t(x%d)`, `\t\t\t\t\t\tdirect\ttotal\n`, …); the notes are centred
+  (`\n\c...\n`).
+- Then `\nCareer Honor:` with the same column.
+
+**Resume (`FUN_10021640`).** `ShellRunner::resume` reads mw2prm.cfg from the save
+directory (mode, flag, stars, mission) and posts 0x410 with the stored message. With no
+mission ready, 0x410 re-posts it, so a briefing launch comes back to 0x409.
+- The port reads SimMain's `mw2msn.cfg`, `MW2CAR.CFG` (first 0x50 bytes) and `MW2DIF.CFG`
+  from the save directory, then the game directory, in either case.
+- Without MW2DIF.CFG the port assumes medium with heat tracking.
+- `mech2 shell <dir> --save DIR --resume` starts there.
+

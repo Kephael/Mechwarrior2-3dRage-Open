@@ -294,10 +294,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Mission briefing screen (`0x406`): the `brf1` ORDR text through the shell's
   typesetter (centring, tabs, column codes, links, page breaks), ABORT, LAUNCH (resuming at
   `0x409`) and FERRARI's SKIP.
-- Not yet: the briefing's SITUATION window (`FUN_1002326d`) and type-out animation
-  (`FUN_100190fd`), trials setup (`0x40d`), training
-  (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`),
-  debrief rendering, mech lab, the stars a launch sets up, running SimMain from the shell,
+- [x] Debrief screen (`0x409`) and the return from SimMain: `mw2prm.cfg` resume, the
+  career update and save, the `DBFS`/`DBFF` text with `\Q`/`\H`/`\R` macros and the
+  scored table, EXIT to the next mission (or the ending), and REPLAY with its career undo.
+- Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
+  (`FUN_100190fd`), running SimMain in-process from the shell, trials setup (`0x40d`), training
+  (`0x414`), archive (`0x40b`), mech lab (`0x40f`), star config (`0x413`)
   and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.

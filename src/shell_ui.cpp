@@ -801,51 +801,26 @@ void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLi
     }
 }
 
-ShellBriefingScreen::ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
-    const std::string& mission, bool finale, bool skip_allowed)
-    : background_(decode_pcx(database.unpack(mode == 1 ? 0x17 : mode == 0 ? 0x10 : 0xa))),
-      text_font_(parse_vfx_font(database.raw(0x20))), label_font_(parse_vfx_font(database.raw(0x1c))) {
-    std::string name;
-    if (finale) name = mode == 1 ? "KTJFBRF1" : "KTWOBRF1"; // 0x10079a6c / 0x10079a60
-    else {
-        for (std::size_t i = 0; i < 4; ++i) name += i < mission.size() && mission[i] != '.' ? mission[i] : '_';
-        name += "BRF1";
-    }
-    for (auto& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    name += ".BWD";
-    std::string text;
-    for (const auto& e : project.entries())
-        if (e.category == "BWD" && e.filename == name)
-            for (const auto& chunk : parse_bwd(project.data(e)))
-                if (chunk.tag == "ORDR")
-                    text.assign(reinterpret_cast<const char*>(chunk.payload.data()), chunk.payload.size());
-    if (!text.empty()) text.pop_back(); // FUN_10003325 terminates over the last byte.
-    // The text boxes (x, y, width, height).
-    const std::array<std::array<int, 4>, 3> boxes{{{0x58, 0x1e, 0x1c6, 400}, {0x62, 0x33, 0x193, 0x174}, {0x58, 0x1e, 0x1c6, 0x198}}};
-    const auto& box = boxes[static_cast<std::size_t>(std::clamp(mode, 0, 2))];
-    pages_ = layout_shell_text(text_font_, text, box[0], box[1], box[2], box[3]);
-    hotspots_ = {{430, 450, 529, 474, 480, 455, "<~ABORT"}, {110, 450, 209, 474, 160, 455, "<~SITUATION"},
-        {270, 450, 369, 474, 320, 455, "<~LAUNCH"}};
-    if (skip_allowed) hotspots_.push_back({540, 450, 639, 474, 590, 455, "<~SKIP"}); // FERRARI
-    enabled_.assign(hotspots_.size(), true);
-    if (pages_.size() < 2) enabled_[1] = false;
+ShellPagedScreen::ShellPagedScreen(const MPackDatabase& database, std::int32_t mode)
+    : background_(decode_pcx(database.unpack(mode == 1 ? 0x17 : mode == 0 ? 0x10 : 0xa))), // 0x10078de8 / 0x10078d88
+      text_font_(parse_vfx_font(database.raw(0x20))), label_font_(parse_vfx_font(database.raw(0x1c))) {}
+
+std::array<int, 4> ShellPagedScreen::text_box(std::int32_t mode) noexcept {
+    if (mode == 0) return {0x58, 0x1e, 0x1c6, 400};
+    if (mode == 1) return {0x62, 0x33, 0x193, 0x174};
+    return {0x58, 0x1e, 0x1c6, 0x198};
 }
 
-std::optional<std::uint32_t> ShellBriefingScreen::click(int x, int y) const {
+int ShellPagedScreen::hit(int x, int y) const {
     int hit = -1;
     for (std::size_t i = 0; i < hotspots_.size(); ++i) {
         const auto& h = hotspots_[i];
         if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
     }
-    switch (hit) {
-    case 0: return 0x411;
-    case 2: return 0x410;
-    case 3: return 0x409;
-    default: return std::nullopt; // SITUATION's viewer (FUN_1002326d) is not ported.
-    }
+    return hit;
 }
 
-ShellCanvas ShellBriefingScreen::render(int, int) const {
+ShellCanvas ShellPagedScreen::render(int, int) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
@@ -859,6 +834,132 @@ ShellCanvas ShellBriefingScreen::render(int, int) const {
     if (!pages_.empty())
         for (const auto& line : pages_.front().lines) draw_shell_line(canvas, text_font_, line, remap, remap);
     return canvas;
+}
+
+std::string shell_orders_text(const Project& project, const std::string& name) {
+    std::string upper = name;
+    for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    upper += ".BWD";
+    std::string text;
+    for (const auto& e : project.entries())
+        if (e.category == "BWD" && e.filename == upper)
+            for (const auto& chunk : parse_bwd(project.data(e)))
+                if (chunk.tag == "ORDR")
+                    text.assign(reinterpret_cast<const char*>(chunk.payload.data()), chunk.payload.size());
+    if (!text.empty()) text.pop_back(); // FUN_10003325 terminates over the last byte.
+    if (const auto end = text.find('\0'); end != std::string::npos) text.resize(end);
+    return text;
+}
+
+namespace {
+
+// FUN_1000eebd / FUN_10007280: the world's first four letters, '_'-padded, up to a '.'.
+std::string shell_world_prefix(const std::string& mission) {
+    std::string name;
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (i >= mission.size() || mission[i] == '.' || mission[i] == '\0') {
+            name.append(4 - i, '_');
+            break;
+        }
+        name += mission[i];
+    }
+    return name;
+}
+
+} // namespace
+
+ShellBriefingScreen::ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
+    const std::string& mission, bool finale, bool skip_allowed)
+    : ShellPagedScreen(database, mode) {
+    // KTJFBRF1 0x10079a6c, KTWOBRF1 0x10079a60.
+    const std::string name = finale ? (mode == 1 ? "KTJFBRF1" : "KTWOBRF1") : shell_world_prefix(mission) + "BRF1";
+    const auto box = text_box(mode);
+    pages_ = layout_shell_text(text_font_, shell_orders_text(project, name), box[0], box[1], box[2], box[3]);
+    hotspots_ = {{430, 450, 529, 474, 480, 455, "<~ABORT"}, {110, 450, 209, 474, 160, 455, "<~SITUATION"},
+        {270, 450, 369, 474, 320, 455, "<~LAUNCH"}};
+    if (skip_allowed) hotspots_.push_back({540, 450, 639, 474, 590, 455, "<~SKIP"}); // FERRARI
+    enabled_.assign(hotspots_.size(), true);
+    if (pages_.size() < 2) enabled_[1] = false;
+}
+
+std::optional<std::uint32_t> ShellBriefingScreen::click(int x, int y) const {
+    switch (hit(x, y)) {
+    case 0: return 0x411;
+    case 2: return 0x410;
+    case 3: return 0x409;
+    default: return std::nullopt; // SITUATION's viewer (FUN_1002326d) is not ported.
+    }
+}
+
+std::string shell_debrief_markup(const VfxFont& font, const ShellMissionReturn& result) {
+    char buffer[512];
+    // "Time\g050Type\g170Objective\g370Status\n\n" (0x1007db28).
+    std::string text = "Time\\g050Type\\g170Objective\\g370Status\\n\\n";
+    for (const auto& row : result.objectives) {
+        std::snprintf(buffer, sizeof buffer, "%s\\g050%s\\g170%s\\g370%s\\n", row.time.c_str(), row.type.c_str(),
+            row.objective.c_str(), row.status.c_str());
+        text += buffer;
+    }
+    // A points column: "\g%03d\b%03d%s\n" with x = 0x15e and FUN_1001753e's width.
+    const auto column = [&](std::int32_t points) {
+        const auto value = std::to_string(points);
+        std::snprintf(buffer, sizeof buffer, "\\g%03d\\b%03d%s\\n", 0x15e, shell_text_width(font, value), value.c_str());
+        return std::string(buffer);
+    };
+    for (const auto& line : result.debrief.lines) text += line.scored ? line.markup + column(line.points) : line.markup;
+    return text + "\\nCareer Honor:" + column(result.career_honor);
+}
+
+std::string expand_shell_text(const std::string& text, const std::string& quote, const PilotRecord& pilot) {
+    std::string out;
+    const auto rank = [&](int step) { return std::string(shell_rank_name(std::min(pilot.rank + step, 9))); };
+    for (std::size_t i = 0; i < text.size();) {
+        if (text[i] != '\\') { out += text[i++]; continue; }
+        const char code = i + 1 < text.size() ? text[i + 1] : '\0';
+        switch (code) {
+        case 'H': case 'h': out += std::to_string(pilot.honor); i += 2; break; // "%d" (0x10079248)
+        case 'Q': case 'q': out += quote; i += 2; break;
+        case 'R': case 'r': {
+            const char which = i + 2 < text.size() ? text[i + 2] : '\0';
+            if (which >= '0' && which <= '2') { out += rank(which - '0'); i += 3; }
+            else i += 2; // An unknown \R drops the two characters.
+            break;
+        }
+        default: out += '\\'; out += code; i += 2; break;
+        }
+    }
+    return out;
+}
+
+ShellDebriefScreen::ShellDebriefScreen(const MPackDatabase& database, const Project* project, std::int32_t mode,
+    const std::string& mission, bool success, const PilotRecord& pilot, const std::string& debrief)
+    : ShellPagedScreen(database, mode) {
+    if (mode != 2 && project) { // FUN_1000eebd
+        std::string name = shell_world_prefix(mission);
+        if (success && pilot.rank > 7) {
+            if (mode == 0) name = "KTWO";   // 0x1007dc3c
+            else if (mode == 1) name = "KTJF"; // 0x1007dc44
+        }
+        name += success ? "DBFS" : "DBFF"; // 0x1007dc4c / 0x1007dc54
+        const auto text = shell_orders_text(*project, name);
+        const auto box = text_box(mode);
+        if (!text.empty())
+            pages_ = layout_shell_text(text_font_, expand_shell_text(text, debrief, pilot), box[0], box[1], box[2], box[3]);
+    }
+    // 0x10076d00 (Wolf and mode 2) / 0x10077a40 (Jade Falcon).
+    hotspots_ = {{270, 450, 369, 474, 320, 455, "<~EXIT"}, {110, 450, 209, 474, 160, 455, "<~AFTERMATH"},
+        {430, 450, 529, 474, 480, 455, "<~REPLAY"}};
+    enabled_.assign(hotspots_.size(), true);
+    if (pages_.empty() || !success) enabled_[1] = false; // FUN_1000423d(hotspots, 1)
+}
+
+std::optional<ShellDebriefScreen::Action> ShellDebriefScreen::click(int x, int y) const {
+    switch (hit(x, y)) {
+    case 0: return Action::Exit;
+    case 1: return Action::Aftermath;
+    case 2: return Action::Replay;
+    default: return std::nullopt;
+    }
 }
 
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
@@ -956,6 +1057,21 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
     }
 }
 
+void ShellRunner::resume() {
+    const auto bytes = read_file(save_directory_ / "mw2prm.cfg");
+    if (bytes.size() < kShellParamsSize) throw std::runtime_error("mw2prm.cfg is shorter than 0x218 bytes");
+    const auto params = decode_shell_params(bytes);
+    mode_ = params.mode;
+    flag_ = static_cast<std::uint8_t>(params.flag);
+    mission_ = shell_command_mission(params);
+    stars_.stars = params.stars; // FUN_1000562d
+    stars_.current = params.player_star_current ? 0 : 1;
+    // DAT_10087c48 = slot +0x114: the clan's selected pilot, as the launch recorded it.
+    resuming_ = true;
+    log_.push_back("resume " + mission_ + " at " + hex(static_cast<std::uint32_t>(params.message)));
+    post(0x410, static_cast<std::uint32_t>(params.message));
+}
+
 void ShellRunner::post(std::uint32_t message, std::uint32_t wparam) { queue_.emplace_back(message, wparam); }
 
 void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam) {
@@ -976,6 +1092,8 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     hall_.reset();
     ready_.reset();
     briefing_screen_.reset();
+    debrief_screen_.reset();
+    replay_confirming_ = false;
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -1001,6 +1119,51 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
         hall_ = std::make_unique<ShellHall>(database_, directory_, mode_, wparam); // FUN_10004730
         break;
     default:
+        if (message == 0x410 && resuming_) { // FUN_10021640's post: no mission is ready.
+            resuming_ = false;
+            post(wparam, 0x410);
+            break;
+        }
+        if (message == 0x409) { // FUN_1000f159
+            // SimMain's files, from the save directory first; DOS names in either case.
+            const auto read_save = [&](std::string name) {
+                for (const auto& folder : {save_directory_, directory_})
+                    for (int pass = 0; pass < 2; ++pass) {
+                        for (auto& c : name)
+                            c = static_cast<char>(pass ? std::tolower(static_cast<unsigned char>(c))
+                                                       : std::toupper(static_cast<unsigned char>(c)));
+                        if (std::filesystem::exists(folder / name)) return read_file(folder / name);
+                    }
+                return std::vector<std::uint8_t>{};
+            };
+            auto car = read_save("MW2CAR.CFG");
+            const auto msn = read_save("MW2MSN.CFG");
+            if (car.empty() || msn.empty()) { stopped_ = true; log_.push_back("debrief without SimMain's files"); break; }
+            car.resize(std::max(car.size(), kMissionStatsSize)); // Only the first 0x50 bytes are read.
+            std::fill(car.begin() + 0x50, car.end(), std::uint8_t{0});
+            const auto stats = decode_mission_stats(car);
+            const auto results = decode_mission_results(msn);
+            // FUN_100027d0; without MW2DIF.CFG the port takes medium with heat tracking.
+            ShellDifficulty difficulty;
+            difficulty.bytes[3] = difficulty.bytes[4] = difficulty.bytes[5] = 1;
+            if (const auto dif = read_save("MW2DIF.CFG"); dif.size() >= 0x17) difficulty = decode_shell_difficulty(dif);
+            auto* pilot = current_pilot();
+            PilotRecord scratch;
+            if (mode_ == 2 || !pilot) pilot = &scratch; // Mode 2's changes are never saved.
+            else debrief_snapshot_ = *pilot;
+            const auto result = native_shell_mission_return(mode_, *pilot, difficulty, stats, results,
+                debrief_star(stars_.stars[0]));
+            if (mode_ != 2) save_career();
+            if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
+                project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
+            const auto font = parse_vfx_font(database_.raw(0x20));
+            debrief_success_ = results.status == 2;
+            debrief_screen_ = std::make_unique<ShellDebriefScreen>(database_, project_.get(), mode_, mission_,
+                results.status == 2, *pilot, shell_debrief_markup(font, result));
+            log_.push_back("debrief " + mission_ + ": honor " + std::to_string(result.debrief.honor) + ", career " +
+                std::to_string(result.career_honor));
+            break;
+        }
         if (message == 0x410) { // Hand-over (FUN_10021782); the stars are not set up yet.
             ShellParams params;
             params.message = static_cast<std::int32_t>(wparam == 0x406 ? 0x409 : wparam);
@@ -1093,6 +1256,28 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (debrief_screen_) {
+        if (click && !replay_confirming_)
+            if (const auto action = debrief_screen_->click(mouse_x, mouse_y)) {
+                auto* pilot = current_pilot();
+                if (*action == ShellDebriefScreen::Action::Exit) { // FUN_1000f49e
+                    std::uint32_t next = 0x411;
+                    if (mode_ != 2 && debrief_success_ && pilot) {
+                        const auto campaign = shell_campaign(mode_);
+                        if (pilot->mission < 16) {
+                            if (static_cast<std::size_t>(pilot->mission) < campaign.size())
+                                mission_ = campaign[static_cast<std::size_t>(pilot->mission)].world;
+                        } else next = 0x416;
+                    }
+                    post(next, 0x409);
+                } else if (*action == ShellDebriefScreen::Action::Replay) {
+                    if (debrief_success_) { // "Are you Sure?#Yes|No" (0x1007dc70)
+                        replay_confirming_ = true;
+                        notice_ = "Are you Sure?#Yes|No";
+                        log_.push_back("notice: " + notice_);
+                    } else post(0x406, 0x409);
+                } else log_.push_back("the AFTERMATH window (FUN_1002326d) is not ported");
+            }
     } else if (briefing_screen_) {
         if (click)
             if (const auto message = briefing_screen_->click(mouse_x, mouse_y)) post(*message, 0x406);
@@ -1145,6 +1330,15 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
 }
 
 void ShellRunner::type(char c) {
+    if (debrief_screen_ && replay_confirming_) {
+        if (c == 'y' || c == 'Y') { // Yes: the career goes back to before the mission.
+            replay_confirming_ = false;
+            if (auto* pilot = current_pilot(); pilot && debrief_snapshot_) *pilot = *debrief_snapshot_;
+            save_career();
+            post(0x406, 0x409);
+        } else if (c == 'n' || c == 'N' || c == '\x1b') replay_confirming_ = false;
+        return;
+    }
     if (!registry_) return;
     if (registry_->confirming()) {
         if (c == 'y' || c == 'Y') registry_->answer(true);
@@ -1160,6 +1354,12 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     if (hall_) return hall_->render(mouse_x, mouse_y);
     if (ready_) return ready_->render(mouse_x, mouse_y);
     if (briefing_screen_) return briefing_screen_->render(mouse_x, mouse_y);
+    if (debrief_screen_) {
+        auto canvas = debrief_screen_->render(mouse_x, mouse_y);
+        if (replay_confirming_) // The port's stand-in for FUN_10002c19's message box.
+            draw_shell_text(canvas, parse_vfx_font(database_.raw(0x1c)), 320, 10, "~ARE YOU SURE? (Y/N)", shell_hotspot_remap());
+        return canvas;
+    }
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

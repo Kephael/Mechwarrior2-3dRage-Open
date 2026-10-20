@@ -33,6 +33,9 @@ struct DebriefLine {
     std::string text;           // The line, without the shell's \g/\b column codes.
     std::int32_t points{};      // The right-hand column (0 for text-only lines).
     bool scored{};              // Whether the line has a points column.
+    // The shell's own text (0x1007d81c..): with \n, \t and \c, and for a scored line
+    // everything before "\g350\b<width><points>\n" (shell_debrief_markup).
+    std::string markup;
 };
 
 // Pilot-record increments (DAT_10087c48): +0x18 kills, +0x1c hits, +0x20 shots.

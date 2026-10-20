@@ -221,26 +221,62 @@ struct ShellTextPage {
 void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
     const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap);
 
-// The mission briefing (0x406, FUN_10007280 / FUN_10007681): the ORDR text of
-// <first four letters, '_'-padded>BRF1.BWD (KTWOBRF1 / KTJFBRF1 for the last campaign
-// mission at rank 6 or more) in font ID 0x20, background ID 0x10 / 0x17 / 0xa, and
-// ABORT, SITUATION, LAUNCH (and SKIP for a pilot named FERRARI).
-class ShellBriefingScreen {
+// The briefing and debrief screens: a clan background (ID 0x10 Wolf, 0x17 Jade Falcon, 0xa
+// otherwise), three or four hotspots in font 0x1c, and the first page of a typeset text in
+// font 0x20 (the others go to a pager window, FUN_1002326d, which is not ported).
+class ShellPagedScreen {
 public:
-    ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
-        const std::string& mission, bool finale, bool skip_allowed);
     [[nodiscard]] bool empty() const noexcept { return pages_.empty(); }
-    // ABORT 0x411, LAUNCH 0x410, SKIP 0x409 (all with wParam 0x406).
-    [[nodiscard]] std::optional<std::uint32_t> click(int x, int y) const;
     [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
     [[nodiscard]] const std::vector<ShellTextPage>& pages() const noexcept { return pages_; }
+    [[nodiscard]] bool enabled(std::size_t hotspot) const noexcept { return hotspot < enabled_.size() && enabled_[hotspot]; }
+    // FUN_10003f0a over the enabled hotspots, or -1.
+    [[nodiscard]] int hit(int x, int y) const;
+    // The text box FUN_10007280 and FUN_1000f159 use for a mode: x, y, width, height.
+    [[nodiscard]] static std::array<int, 4> text_box(std::int32_t mode) noexcept;
 
-private:
+protected:
+    ShellPagedScreen(const MPackDatabase& database, std::int32_t mode);
     PcxImage background_;
     VfxFont text_font_, label_font_;
     std::vector<ShellHotspot> hotspots_;
     std::vector<bool> enabled_;
     std::vector<ShellTextPage> pages_;
+};
+
+// The ORDR text of `name`.BWD in MW2.PRJ, without the last byte (FUN_10003325 writes the
+// terminator over it); empty when there is none.
+[[nodiscard]] std::string shell_orders_text(const Project& project, const std::string& name);
+
+// The mission briefing (0x406, FUN_10007280 / FUN_10007681): the ORDR text of
+// <first four letters, '_'-padded>BRF1.BWD (KTWOBRF1 / KTJFBRF1 for the last campaign
+// mission at rank 6 or more), with ABORT, SITUATION, LAUNCH (and SKIP for a pilot named
+// FERRARI). SITUATION is disabled with a single page.
+class ShellBriefingScreen : public ShellPagedScreen {
+public:
+    ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
+        const std::string& mission, bool finale, bool skip_allowed);
+    // ABORT 0x411, LAUNCH 0x410, SKIP 0x409 (all with wParam 0x406).
+    [[nodiscard]] std::optional<std::uint32_t> click(int x, int y) const;
+};
+
+// FUN_1000e956's debrief text: the objective table (`\g` columns 50, 170, 370), the score
+// lines with their points right-aligned at x = 350 ("\g350\b<width>"), and Career Honor.
+[[nodiscard]] std::string shell_debrief_markup(const VfxFont& font, const ShellMissionReturn& result);
+// FUN_10002e90: \Q the debrief text, \H the pilot's honor, \R0 / \R1 / \R2 the rank
+// names at the pilot's rank + 0..2 (capped at 9, past the table: empty). Other escapes stay.
+[[nodiscard]] std::string expand_shell_text(const std::string& text, const std::string& quote, const PilotRecord& pilot);
+
+// The debrief (0x409, FUN_1000f159 / FUN_1000f49e): in the campaigns, FUN_1000eebd's
+// <four letters>DBFS (success) or DBFF.BWD, or KTWO/KTJF DBFS above rank 7, expanded with
+// the debrief text. Mode 2 has no pages. EXIT, AFTERMATH (only with pages and a success)
+// and REPLAY.
+class ShellDebriefScreen : public ShellPagedScreen {
+public:
+    ShellDebriefScreen(const MPackDatabase& database, const Project* project, std::int32_t mode,
+        const std::string& mission, bool success, const PilotRecord& pilot, const std::string& debrief);
+    enum class Action { Exit, Aftermath, Replay };
+    [[nodiscard]] std::optional<Action> click(int x, int y) const;
 };
 
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
@@ -287,6 +323,11 @@ public:
     [[nodiscard]] std::uint8_t flag() const noexcept { return flag_; }
     [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
     [[nodiscard]] const ShellBriefingScreen* briefing() const noexcept { return briefing_screen_.get(); }
+    [[nodiscard]] const ShellDebriefScreen* debrief() const noexcept { return debrief_screen_.get(); }
+    // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
+    // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
+    // (no mission being ready) re-posts that message.
+    void resume();
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
     // The latest FUN_10002c19 message the screens showed.
@@ -314,6 +355,11 @@ private:
     std::unique_ptr<ShellHall> hall_;
     std::unique_ptr<ShellReadyRoom> ready_;
     std::unique_ptr<ShellBriefingScreen> briefing_screen_;
+    std::unique_ptr<ShellDebriefScreen> debrief_screen_;
+    std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
+    bool replay_confirming_{};
+    bool debrief_success_{};
+    bool resuming_{};
     std::unique_ptr<Project> project_;
     ShellStars stars_;
     std::string briefing_picture_{"xxxxxxxx.xxx"};   // DAT_10089400

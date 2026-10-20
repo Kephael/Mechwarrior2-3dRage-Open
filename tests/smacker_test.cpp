@@ -4,6 +4,8 @@
 #include "mech2/mpack.hpp"
 #include "mech2/shell_ui.hpp"
 #include "mech2/assets.hpp"
+#include "mech2/mission_orders.hpp"
+#include "mech2/mission_stats.hpp"
 #include "mech2/smacker.hpp"
 
 #include <algorithm>
@@ -277,6 +279,45 @@ int main(int argc, char** argv) {
         runner.step(0, 300, 460, true);               // LAUNCH
         check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x409,
             "LAUNCH hands over, resuming at the debrief");
+        // SimMain's exit files: a success with the one primary order done, two mechs killed.
+        MissionResults results;
+        results.status = 2;
+        results.orders.push_back({});
+        results.orders[0].succeeded = true;
+        results.orders[0].priority = 1;
+        results.orders[0].status_time = 125;
+        results.orders[0].text = "DESTROY the\r\nCHEMICAL PLANT";
+        NativeMissionStats stats;
+        stats.visible_mechs_destroyed[1] = 2;
+        const auto write = [&](const char* name, const std::vector<std::uint8_t>& bytes) {
+            std::ofstream(save / name, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size()));
+        };
+        write("mw2msn.cfg", encode_mission_results(results));
+        write("MW2CAR.CFG", encode_mission_stats(stats));
+        std::vector<std::uint8_t> dif(0x17, 0);
+        dif[3] = dif[4] = dif[5] = 1; // Medium, heat tracking, no altered reality.
+        write("MW2DIF.CFG", dif);
+        const auto honor_before = decode_career(read(save / "MW2REG.CFG"))[0].honor;
+        ShellRunner back(directory, save);
+        back.resume();
+        check(run_until(back, 0x409) && back.debrief(), "the resume posts 0x410, which re-posts 0x409");
+        const auto career = decode_career(read(save / "MW2REG.CFG"));
+        // 5000 + 2 x 250; YELLBRF2's one 60-ton slot holds the 60-ton Mad Dog, so no underweight.
+        check(career[0].mission == 1 && career[0].honor == honor_before + 5000 + 500 && career[0].kills == 2,
+            "the debrief scores, advances the campaign and saves the career");
+        const auto* debrief = back.debrief();
+        check(!debrief->empty() && debrief->enabled(1), "YELLDBFS lays out; AFTERMATH is enabled");
+        std::string text;
+        for (const auto& line : debrief->pages().front().lines) text += line.text + '|';
+        std::cout << "  debrief: " << text.substr(0, 300) << '\n';
+        const auto markup = shell_debrief_markup(parse_vfx_font(MPackDatabase(read(directory / "DATABASE.MW2")).raw(0x20)),
+            native_shell_mission_return(0, *std::make_unique<PilotRecord>(), decode_shell_difficulty(dif), stats, results));
+        check(markup.starts_with("Time\\g050Type\\g170Objective\\g370Status\\n\\n02:05\\g050Primary Objective"
+            "\\g170DESTROY the CHEMICAL PLANT\\g370Successful\\n\\nMission Completion:\\g350\\b"),
+            "FUN_1000e956's markup");
+        back.step(0, 300, 460, true);                 // EXIT
+        check(back.screen() == 0x411 && back.mission() == "oranSCN1", "EXIT goes to the ready room with the next mission");
     }
     std::filesystem::remove_all(save);
     std::cout << "[PASS] Shell registry, halls and ready room\n";
