@@ -166,6 +166,9 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
     for(int y=split;y<fb.height();++y)for(int x=0;x<fb.width();++x)fb.set_pixel(x,y,ground.r,ground.g,ground.b);
     if(!sky_ground)return;
     auto& g=*sky_ground;
+    // The flags precede the horizon switch, so the HRZM gouraud band (FUN_10064930,
+    // needing both DAT_10182504 and DAT_101824fc) is never drawn; see band_drawn().
+    native_sky_fill_flags(g.flags,g.textured_sky,g.textured_ground);
     constexpr std::uint16_t mode=0x5000; // perspective textured, unlit
     if(g.textured_ground){ // FUN_10027860: +-16000000 at y 0, binding 0x108
         constexpr float e=16000000.0f;

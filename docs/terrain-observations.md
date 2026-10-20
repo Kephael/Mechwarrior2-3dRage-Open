@@ -44,13 +44,49 @@ frame, and never cycles again even when the phase boundary passes.
 raw 6-bit PAL bytes with a Bresenham accumulator: channel `+=
 (delta + acc) / frames`, remainder kept. The fade lands exactly on the target.
 
-**Night vision.** Night vision on fades to slot 12 over 181 ticks, unless
-instrument 0 is damaged. Slots 12/16/17 also set the polygon light color
-`DAT_10094ce0..e8`: (0,255,8), (0,0,0) and (255,8,8). Night vision itself
-(command and slot selection) is not yet wired.
+**Night vision.** `INFRARED` (command 0xa6, default key `l`) is case 74 of
+`FUN_10036440`'s jump table (`0x10036d08`, index byte `0x10036e3c + 0xa6`). It
+calls `FUN_100083b0(DAT_10178064 != 1)`, a toggle. `FUN_100083b0` does nothing
+when the requested state equals `DAT_10178064`. Otherwise:
+- **On** is refused while instrument 0 is damaged (`DAT_101124c0` word `+6` ≥ 1).
+  Else it sets `DAT_10178064 = 1`, clears the day-fade gate `DAT_10070060` and
+  calls `FUN_1002abe0(12, 181)`. It also plays sound 0xb2 (`FUN_10031960`) and
+  queues `FUN_10030660(0x1c, 1)`; neither is reconstructed.
+- **Off** calls `FUN_1002abe0(0, 181)`, sets `DAT_10070060 = 1`,
+  `DAT_1017edd8 = -1` and `DAT_10178060 = 0`. It leaves `DAT_10178064` set.
+
+On the next frame `FUN_10008260` evaluates at once, and `FUN_10008330` replaces
+the slot-0 fade with the day-phase fade. Because `DAT_10178064` is still 1, that
+fade lasts 181 ticks instead of the phase transition, and `FUN_10008330` clears
+the flag. The third-frame 0x16a override still wins if no fade has happened yet.
+While night vision is on the clock keeps advancing, but `DAT_10070060 = 0`
+suppresses the phase fades. `FUN_10008260` also forces night vision off
+(`FUN_100083b0(0)`, then `DAT_10178064 = 0`) whenever instrument 0 is damaged.
+Two other callers (`0x1003613b`, `0x1003633a`) switch it off unconditionally.
+
+`FUN_1002abe0` is `FUN_1002a970(slot, ticks, 0)`. When `FUN_1002a970` begins a
+fade it also sets the polygon light color:
+- Slot 12 sets `DAT_101827a8 = 1` and `DAT_10094ce0..e8` = (0,255,8).
+- Slot 16 sets it to (0,0,0) and slot 17 to (255,8,8).
+- Any other slot clears `DAT_101827a8`.
+
+When the flag is set, `FUN_1002bd20` (textured world polygons) and
+`FUN_1002c630`/`FUN_1002c740` (sky, backdrop and ground quads) write the light
+color into every vertex, in place of white or the `+0x38` vertex light, and
+enable `TMAP_LIGHT`. Night vision therefore shows textures modulated green and
+unshaded. Palette polygons and HUD colors follow the slot-12 palette fade.
+
+`NativeDayClock::set_night_vision/toggle_night_vision/update(now, damaged)` and
+`native_light_color()` reconstruct this. `Simulation::dispatch_command(Infrared)`
+queues a toggle that the play loop applies to its day clock. The fade also sets
+`SceneMaterialContext::light_color`, and the rasterizer's textured path uses that
+color. Instrument damage is an input: the play loop passes `false` until
+instrument damage levels (`FUN_1001e940`) exist. `mech2 play --night-vision`
+presses INFRARED before the first tick.
 
 The play loop runs the clock and fade every frame. Textured (RGB555) surfaces
-are unaffected; HUD colors and palette-indexed polygons follow the fade.
+are unaffected by the palette, but are tinted by the light color above. HUD
+colors and palette-indexed polygons follow the fade.
 
 The old `atmospheric_density` and `fog_distances` C++ fields remain compatibility
 aliases for the day period and phase boundaries. New code uses
@@ -122,13 +158,44 @@ color, or the night-vision light color when `DAT_101827a8` is set.
 the textured sky and ground. When disabled, `FUN_10027930` instead fills the
 viewport by horizon classification with palette 0xe0 (sky average) and 0xef
 (ground average). PLNT payload `+0x3c..+0x44` set those fill flags, but they are
-overwritten every frame. The HRZM band (`DAT_10182504`, PLNT `+0x44 == 0`) is
-only kept with the textured sky; GNDM/SKYM set fill indices that `FUN_10027930`
-also overwrites.
+overwritten every frame. GNDM/SKYM set fill indices that `FUN_10027930` also
+overwrites.
+
+**HRZM band.** The band is unreachable code. Its flag `DAT_10182504` is set by
+`FUN_1003bb70` from PLNT chunk `+0x4c` (payload `+0x44`) == 0; 54 of the 55
+shipped PLNT chunks have it set. Every band store, and the
+`FUN_10064930(0x10178ad0, 4, 0x100e4ef0)` call (gated by `local_58` and
+`DAT_101824e4`), needs both `DAT_10182504` and `DAT_101824fc`. Before its
+horizon switch, `FUN_10027930` writes the flags (`0x100279b3..0x100279e2`):
+- **Textured sky** (`DAT_10182508`) sets `DAT_101824fc = 0`.
+- **Untextured sky** sets `DAT_10182504 = 0` and `DAT_101824fc = 1`.
+
+Only `FUN_1003bb70` restores `DAT_10182504`, at mission load. The other
+`DAT_101824fc` writer (`0x1002194c`) runs outside this function. So in the
+shipped binary the band is never drawn, in any mission or settings history.
+
+The dead code shows what was intended:
+- **Draw call.** `FUN_10064930` takes at most 255 vertices. It sets the viewport
+  scissor (ATI state 16) and disables texturing (state 5, `TMAP_EN` = 0). It sets
+  shade mode 3 (state 4, gouraud) and draws a fan through `RenderPrimList`.
+- **Blending.** `FUN_10063af0` sets alpha source 1 and destination 0 once, and
+  vertex type 3 (the 40-byte C3D_VTCF). So the band is opaque.
+- **Vertices.** Vertices 0 and 1 take the sky average (`DAT_10086880`
+  palette-float entry 0xe0) with alpha 255.0. Vertices 2 and 3 keep the colors
+  left in `0x100e4ef0` by the last clipped quad: the sky's white, or the light
+  color.
+- **Geometry.** In the level case 3, vertices 2 and 3 lie on the horizon at the
+  right and left edges, from `FUN_10028c40`. Vertices 0 and 1 lie above them,
+  offset by `ftol` of the roll-rotated HRZM `+4` height (`DAT_10182550`, rotated by
+  `FUN_1002dca0` with the `FUN_1002f090` roll). `FUN_10028cb0` gives the
+  intersections at the top or bottom edges for the steep cases 5/10.
+
+`native_sky_fill_flags()` and `NativeSkyFillFlags::band_drawn()` reconstruct the
+gate. `render_sky_and_horizon` updates them every frame, so the band is
+correctly never drawn.
 
 **Reconstruction.** `render_sky_and_horizon` draws the textured quads through
-the rasterizer (mode 5, unlit) after the flat clear, and then clears depth. The
-HRZM gouraud band (`FUN_10064930`) is not drawn.
+the rasterizer (mode 5, unlit) after the flat clear, and then clears depth.
 
 `LTBL` resolves a resource ID in the `LUMA` bank. Its optional name lookup
 `FUN_10025c20(13, name)` uses TABL resource 13 as the symbol directory; 13 is
@@ -145,6 +212,14 @@ prototype extensions; native weather particles have not been recovered from them
 The corpus test checks 55 `PLNT`, 55 `CLIM`, 55 `LITE`, 43 `HRZM`, 55 `VIEW`
 and 55 `LTBL` chunks (53 standard, two training references). New tests check
 integer day phase transitions and native lighting, including positional versus
-directional vectors, approximate length and ambient /256. These compare modern
+directional vectors, approximate length and ambient /256. The terrain test also
+covers:
+- the night-vision state machine: on/off, refusal while damaged, forced off,
+  and the 181-tick and 0x16a fades;
+- the slot light colors;
+- every Sky/Ground setting history of the band gate;
+- the 54 PLNT band flags.
+
+The rasterizer test checks the (0,255,8) tint of a textured polygon. These compare modern
 outputs with recovered static formulas; they do not observe an original mission.
 Complete fog, weather and sky texture parity remains a rendering validation task.

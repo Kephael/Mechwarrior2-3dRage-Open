@@ -26,6 +26,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/physics_effects.hpp"
 
+#include <utility>
 #include <vector>
 
 namespace mech2 {
@@ -92,6 +93,9 @@ public:
     void step(float delta_time, const AnalogControlState& controls);
     // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
     void dispatch_command(CommandId command);
+    // INFRARED (0xa6) presses since the last call. FUN_10036440 toggles night vision
+    // through FUN_100083b0 on the day clock, which the frontend owns.
+    [[nodiscard]] int take_night_vision_toggles() noexcept { return std::exchange(night_vision_toggles_, 0); }
     const ThermalPowerState& power_state() const { return thermal_power_; }
     const NativeDamageState& damage_state() const { return native_damage_; }
     const NativeGaitRuntime& gait_state() const { return gait_; }
@@ -286,6 +290,7 @@ private:
     bool masc_malfunction_enabled_{true};
     bool manual_collision_peers_{};
     bool override_requested_{};
+    int night_vision_toggles_{};
     bool falling_damage_enabled_{true};
     double tick_remainder_{};
     std::uint32_t simulation_ticks_{};

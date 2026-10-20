@@ -103,6 +103,11 @@ struct SceneMaterialContext {
     std::optional<LumaTable> luma_table;
     float canopy_uv_angle_deg{15.0f};
     float canopy_uv_pan{0.0f};
+    // DAT_101827a8 / DAT_10094ce0..e8 (FUN_1002a970): when set, FUN_1002bd20,
+    // FUN_1002c630 and FUN_1002c740 give every textured vertex this color instead
+    // of white or the vertex light (night vision is (0,255,8)).
+    bool light_color_enabled{false};
+    RgbColor light_color{255, 255, 255};
 
     // Resolves a polygon texture binding (e.g. 256 + (attr & 0xff)) to a decoded CEL Image.
     const Image* resolve_binding_image(int binding) const noexcept;

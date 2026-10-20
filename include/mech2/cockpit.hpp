@@ -84,6 +84,7 @@ struct NativeSkyGround {
     float u1{12.0f};            // DAT_100e4edc
     bool textured_sky{true};    // DAT_10182508 ("Sky" setting, default 1).
     bool textured_ground{true}; // DAT_1018250c ("Ground" setting, default 1).
+    NativeSkyFillFlags flags;   // Rewritten each frame by FUN_10027930.
     void advance() noexcept { u0 += scroll; u1 += scroll; }
 };
 [[nodiscard]] NativeSkyGround parse_skygnd_par(std::string_view text, std::string_view mission);

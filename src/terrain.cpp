@@ -78,6 +78,9 @@ PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data) {
     env.max_clip_distance = static_cast<float>(s32_le(payload, 36));
     env.min_clip_distance = static_cast<float>(s32_le(payload, 40));
 
+    // FUN_1003bb70: DAT_10182504 = (chunk +0x4c == 0), i.e. payload +0x44.
+    env.hrzm_band = s32_le(payload, 0x44) == 0;
+
     return env;
 }
 
@@ -284,20 +287,58 @@ NativeDayClock NativeDayClock::start(std::int32_t period_seconds, std::int32_t y
     return c;
 }
 
-std::optional<NativeDayClock::Fade> NativeDayClock::update(std::int64_t now) noexcept {
+NativeLightColor native_light_color(std::uint8_t slot) noexcept {
+    switch (slot) {
+    case 0x0c: return {true, 0, 255, 8};   // night vision
+    case 0x10: return {true, 0, 0, 0};
+    case 0x11: return {true, 255, 8, 8};
+    default: return {};
+    }
+}
+
+void native_sky_fill_flags(NativeSkyFillFlags& f, bool textured_sky, bool textured_ground) noexcept {
+    f.fill_ground = !textured_ground;
+    if (textured_sky) f.fill_sky = false;
+    else { f.hrzm_band = false; f.fill_sky = true; }
+}
+
+std::optional<NativeDayClock::Fade> NativeDayClock::set_night_vision(bool on, bool damaged) noexcept {
+    if (night_vision == on) return std::nullopt;
+    if (on) {
+        if (damaged) return std::nullopt;
+        night_vision = true;
+        fades_enabled = false;
+        return Fade{12, 0xb5};
+    }
+    fades_enabled = true;
+    applied = -1;
+    next_eval = 0;
+    return Fade{0, 0xb5};
+}
+
+std::optional<NativeDayClock::Fade> NativeDayClock::update(std::int64_t now, bool damaged) noexcept {
+    std::optional<Fade> out;
+    if (damaged && night_vision) { // FUN_10008260 prologue
+        out = set_night_vision(false, damaged);
+        night_vision = false;
+    }
     if (frames < 2) {
         ++frames;
         next_eval = 0;
-        return std::nullopt;
+        return out;
     }
-    if (now < next_eval) return std::nullopt;
+    if (now < next_eval) return out;
     next_eval = now + 0x712;
     const auto clock = static_cast<std::int32_t>((now / 181 + epoch) % period);
     if (clock < time_of_day) day = (day + 1) % days_per_year;
     const auto phase = native_day_phase(period, clock);
     time_of_day = clock;
-    if (applied != -1) return std::nullopt;
+    if (!fades_enabled || applied != -1) return out;
     auto ticks = static_cast<std::int32_t>(phase.transition_ticks);
+    if (night_vision) { // FUN_10008330: first day fade after night vision off
+        night_vision = false;
+        ticks = 0xb5;
+    }
     if (frames == 2) {
         ticks = 0x16a;
         frames = 3;
