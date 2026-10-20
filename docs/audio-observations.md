@@ -142,5 +142,11 @@ Detections over the whole recordings:
 - The port's enemies mostly fire lasers that ricochet (MECRICX2).
 - A few weak matches (correlation 0.6–0.75: FUCH001F, RUST002S, MECLIGHT, SPLAT)
   are probably false positives from overlapping sounds.
-- TRIAWCBS appears once, 0.5 s into the original; its source is not identified.
+- TRIAWCBS appears once, 0.5 s into the original. It is the shell's voice, not
+  mission audio: `MECH2.EX_` hosts `MW2SHELL.DLL` (its own Miles imports) before
+  `MW2.DLL`, and no `MW2.DLL` sound call or data table uses ID 0x141.
+  - The `TRIA`, `TEAL`, `WHIT`, `YELL`, `TAN_`, `TAUP`, `UMBE`, `RUST`, `FUCH`, `AQUA`
+    families (`…001S`, `…00BS`, `…JFBS`/`…WCBS`) appear to be per-mission voice sets.
+    The Trial set has Jade Falcon and Wolf Clan briefing variants.
+  - Milestone 9 (shell) owns them.
 

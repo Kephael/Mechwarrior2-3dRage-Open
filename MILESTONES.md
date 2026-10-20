@@ -201,13 +201,15 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   voice and positional TSK type 4 emitters. MUSI/MUS chooses user-supplied CD track
   WAVs through `NativeCdAudio`; assets are never committed. Headless
   `mech2 play --audio-wav` records the play loop's mix (one SimMain audio pass and
-  0.05 s per tick) and names every sample started; on AMY_SCN1 the gait transition
-  (`STOP2WLK`), weapon fire (`MECBLASR`), footsteps (`MECFSMED`) and NPC impacts
-  (`MECWIMP2/4`) play (`tests/play_runtime_test.py`).
-- Original WAIL output is captured but not yet compared: WAIL32 deadlocked under Wine
-  (its `waveOut` callback suspends the thread Wine delivers it on); the shim now moves
-  those callbacks to their own thread, and the original's 11025 Hz 8-bit stereo mix is
-  recorded through an ALSA file sink (see [capture status](docs/original-capture.md)).
+  0.05 s per tick) and names every sample started; on AMY_SCN1 the power-up (`MECTURX2`,
+  `MECBSYRX`), the gait transition (`STOP2WLK`), footsteps (`MECFSMED`), jump jets
+  (`MECJJRXX`) and NPC impacts (`MECWIMP2/4`) play (`tests/play_runtime_test.py`).
+- [x] Original WAIL output is captured (the shim moves WAIL32's `waveOut` callbacks to
+  their own thread; ALSA file sink, see [capture status](docs/original-capture.md)) and
+  compared by matched filtering ([audio observations](docs/audio-observations.md) §6).
+  Levels match. The comparison found and ported the mission power-up, the MISLTRCK
+  and ENEMYFIR warnings and the jump-jet audio. The remaining differences are enemy
+  combat choices, and the shell's briefing voice (`MW2SHELL.DLL`, milestone 9).
 - Not yet verified: hands-on interactive play (only headless `--hold` runs and an
   ASan/UBSan smoke run of the window loop under SDL's dummy driver), a real gamepad
   (the shipped INPUT.MAP names no joystick, as in the original; use `--input-map`),
@@ -228,6 +230,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   at the top and bottom edges over shape `0x4f`, carrying the CTRL-Q prompts, chat and
   every text-only radio, order and mission report (`FUN_10030230`).
 - Complete briefing, spawning, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
+- [x] `FUN_10025140`: a NAVP inside a `BLK` takes the block's world matrix on x/z. It
+  is the identity for every shipped mission (68 missions with navpoints, none inside a
+  block).
 - Navpoint progression and mission scripting hooks in `BWD` chunks not yet interpreted.
 - Exit: Amy and Proving Grounds missions playable start to finish.
 
@@ -255,7 +260,6 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Release docs and a reproducible evidence ledger.
 
 ## Known gaps carried forward
-- Static navpoint coordinates still bypass the native `FUN_10025140` adjustment.
 - Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
 - The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.

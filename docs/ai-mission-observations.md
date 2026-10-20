@@ -245,8 +245,10 @@ belongs to `MECH2.EXE`/`MW2SHELL.DLL`.
   original two-slot HUD text renderer remain separate work. Designation feedback
   (message `0x14` for code 2, the identification messages `0x0e..0x10`) is issued by the
   target MFD `FUN_10021110`, which belongs with the milestone 6 HUD. Enemy power-up
-  (message `0x1a`) is connected. Static navpoints still use NAVP coordinates
-  directly (`FUN_10025140` is not applied).
+  (message `0x1a`) is connected. Static navpoints apply `FUN_10025140`. Inside a `BLK` it
+  transforms the record's x/z by the block's world matrix (`DAT_10181e48`, set by
+  `FUN_10024dc0` and restored by `FUN_10025080`). No shipped mission has a NAVP inside
+  a block, so the coordinates are unchanged.
 - **AMY_SCN1 behaviour.** With a stationary player, the first star closes, runs
   modes 0–3 and 7, fires and destroys the player in about a minute. The second star
   holds. This run is a reconstruction; there is no original-game capture to compare

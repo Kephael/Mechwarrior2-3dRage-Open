@@ -900,7 +900,16 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             if(chunk.tag=="NAVP"&&b.size()>=50) {
                 result.order_events.push_back({SceneOrderEvent::Kind::Navpoint,doc_name,
                     target_mask(u16(b,26)),result.navpoints.size(),{}});
-                const auto nav=parse_navp(b);
+                auto nav=parse_navp(b);
+                // FUN_10025140 (0x1003cc1a): inside a BLK the record's (x, y, z) goes through the
+                // block's world matrix (DAT_10181e48); x and z are kept, y is not. No shipped
+                // mission places a NAVP inside a block, so this is the identity for them.
+                if(!blk_stack.empty()) {
+                    const auto p=blk_stack.back().apply({static_cast<float>(nav.x),static_cast<float>(nav.y),
+                        static_cast<float>(nav.z)});
+                    nav.x=static_cast<std::int32_t>(std::lround(p.x));
+                    nav.z=static_cast<std::int32_t>(std::lround(p.z));
+                }
                 const auto slot_id=u16(b,26);
                 navp_slots.emplace_back(nav,slot_id);
                 result.navpoints.push_back(nav);
