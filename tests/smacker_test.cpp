@@ -1,6 +1,7 @@
 // Asset-gated: every shipped Smacker video (SMK\*.SMK) decodes frame by frame, and its
 // DPCM audio is a waveform rather than noise. Also checks the shell shapes' VFX_shape_colors.
 #include "mech2/hud2d.hpp"
+#include "mech2/mpack.hpp"
 #include "mech2/smacker.hpp"
 
 #include <algorithm>
@@ -32,7 +33,17 @@ std::vector<std::uint8_t> read(const std::filesystem::path& path) {
 
 } // namespace
 
+void lzss() {
+    // Flags 0b11111011: two literals, a reference to window 0 of length 3, five literals.
+    const std::vector<std::uint8_t> packed{0xfb, 'a', 'b', 0x00, 0x00, 'c', 'd', 'e', 'f', 'g'};
+    check(mpack_unpack(packed, 10) == std::vector<std::uint8_t>{'a', 'b', 'a', 'b', 'a', 'c', 'd', 'e', 'f', 'g'},
+        "FUN_1001dbd0 LZSS: overlapping reference from window 0");
+    check(mpack_unpack(packed, 4).size() == 4, "a reference stops at the unpacked size");
+    std::cout << "[PASS] MPack LZSS\n";
+}
+
 int main(int argc, char** argv) {
+    lzss();
     if (argc < 2) {
         std::cout << "smacker test skipped (no game directory)\n";
         return 0;
@@ -92,5 +103,26 @@ int main(int argc, char** argv) {
     const auto& first = table.shapes[0].colors[1];
     check(palette.colors[first.index].r == ((first.r & 0x3f) << 2), "VFX_shape_colors are 6-bit");
     std::cout << "[PASS] VFX_shape_colors\n";
+
+    // DATABASE.MW2: 105 entries; IDs 1-5 and 9-24 are packed 640x480 PCX screens.
+    const MPackDatabase database(read(directory / "DATABASE.MW2"));
+    check(database.size() == 105, "DATABASE.MW2 has 105 entries");
+    std::size_t screens = 0;
+    for (std::int32_t id = 1; id <= 24; ++id) {
+        if (id >= 6 && id <= 8) continue;
+        const auto image = decode_pcx(database.unpack(id));
+        check(image.width == 640 && image.height == 480, "DATABASE.MW2 screen " + std::to_string(id));
+        ++screens;
+    }
+    check(screens == 21, "21 packed screens");
+    check(std::string(database.raw(6).begin(), database.raw(6).begin() + 4) == "1.10", "ID 6 is stored VFX shapes");
+    const auto music = database.unpack(34);
+    check(std::string(music.begin() + 8, music.begin() + 12) == "XDIR", "ID 34 is XMIDI");
+    check(std::string(database.raw(105).begin(), database.raw(105).begin() + 4) == "RIFF", "ID 105 is a WAV");
+    const MPackDatabase archive(read(directory / "ARCHJF.MW2"));
+    const auto record = archive.raw(1);
+    check(archive.size() == 87 && std::string(reinterpret_cast<const char*>(record.data()) + 2) == "Archive Holoprojector",
+        "ARCHJF.MW2 holds stored archive records");
+    std::cout << "[PASS] MPack databases\n";
     return 0;
 }

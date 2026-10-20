@@ -4,6 +4,7 @@
 #include "mech2/debrief.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/smacker.hpp"
+#include "mech2/mpack.hpp"
 #include "mech2/shell_career.hpp"
 #include "mech2/shell_params.hpp"
 #include "mech2/bwd.hpp"
@@ -393,6 +394,7 @@ void usage() {
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
+              << "  mech2 mpack <file.MW2> [id output] (DATABASE.MW2/ARCH*.MW2: list, or export; PCX as PPM)\n"
               << "  mech2 smk <file.SMK> <frame> <output.ppm> [--wav out.wav]\n"
               << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
               << "  mech2 rng <seed> <count>\n";
@@ -433,6 +435,60 @@ int main(int argc, char** argv) try {
         mech2::LegacyRandom random(number(argv[2]));
         const auto count=number(argv[3]);
         for (std::uint32_t i=0;i<count;++i) std::cout << random.next() << '\n';
+        return 0;
+    }
+    if (command == "mpack") {
+        // MW2SHELL's MPack databases (DATABASE.MW2, ARCH*.MW2): list, or export one entry.
+        // Entries that start with a known signature are stored; others are LZSS-packed.
+        if (argc < 3) throw std::runtime_error("mpack needs <file.MW2> [id output]");
+        std::ifstream in(argv[2], std::ios::binary);
+        if (!in) throw std::runtime_error(std::string("cannot read ") + argv[2]);
+        const mech2::MPackDatabase database(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        const auto stored = [](std::span<const std::uint8_t> b) {
+            const std::string head(b.begin(), b.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(4, b.size())));
+            return head == "1.10" || head.starts_with("1.") || head.starts_with("MZ") || head == "RIFF";
+        };
+        const auto contents = [&](std::int32_t id) {
+            const auto raw = database.raw(id);
+            if (stored(raw)) return std::vector<std::uint8_t>(raw.begin(), raw.end());
+            try { return database.unpack(id); } // ARCH*.MW2 hold stored hypertext records.
+            catch (const std::runtime_error&) { return std::vector<std::uint8_t>(raw.begin(), raw.end()); }
+        };
+        const auto kind = [](const std::vector<std::uint8_t>& b) -> std::string {
+            if (b.size() >= 4 && b[0] == 0x0a && b[2] == 1 && b[3] == 8) return "PCX";
+            if (b.size() >= 4 && std::string(b.begin(), b.begin() + 4) == "1.10") return "VFX shapes";
+            if (b.size() >= 2 && b[0] == '1' && b[1] == '.') return "VFX font";
+            if (b.size() >= 12 && std::string(b.begin() + 8, b.begin() + 12) == "XDIR") return "XMIDI";
+            if (b.size() >= 4 && std::string(b.begin(), b.begin() + 4) == "RIFF") return "WAV";
+            if (b.size() >= 2 && b[0] == 'M' && b[1] == 'Z') return "executable";
+            if (b.size() >= 2 && b[0] == 0 && b[1] == 1) return "archive text";
+            return "data";
+        };
+        if (argc == 3) {
+            for (std::int32_t id = 1; id <= static_cast<std::int32_t>(database.size()); ++id) {
+                const auto b = contents(id);
+                std::cout << id << ": " << kind(b) << ", " << b.size() << " bytes";
+                if (kind(b) == "PCX") {
+                    const auto image = mech2::decode_pcx(b);
+                    std::cout << ", " << image.width << 'x' << image.height;
+                }
+                std::cout << '\n';
+            }
+            return 0;
+        }
+        if (argc < 5) throw std::runtime_error("mpack export needs <id> <output>");
+        const auto b = contents(static_cast<std::int32_t>(number(argv[3])));
+        std::ofstream out(argv[4], std::ios::binary);
+        if (kind(b) == "PCX") { // As PPM.
+            const auto image = mech2::decode_pcx(b);
+            out << "P6\n" << image.width << ' ' << image.height << "\n255\n";
+            for (const auto p : image.pixels) {
+                const auto c = image.palette.colors[p];
+                out.put(static_cast<char>(c.r)).put(static_cast<char>(c.g)).put(static_cast<char>(c.b));
+            }
+        } else {
+            out.write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size()));
+        }
         return 0;
     }
     if (command == "smk") {

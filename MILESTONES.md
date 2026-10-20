@@ -275,8 +275,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Shell media: a clean-room Smacker decoder for the 140 `SMK\*.SMK` videos (video,
   delta palettes, DPCM audio) and the shapes' `VFX_shape_colors`
   ([HUD observations](docs/hud2d-observations.md#shell-pictures-and-video-mw2shelldll)).
-- Not yet: the shell's screens (menus, briefing, debrief rendering) and the mech lab,
-  which produce these files interactively.
+- [x] Shell resources: the MPack databases (`DATABASE.MW2` screens, fonts, XMIDI, WAVs;
+  `ARCH*.MW2` archive records) with their LZSS, PCX screens, and the main menu's hotspot
+  table ([shell observations](docs/shell-observations.md)).
+- Not yet: the shell's screen engine and screens (menus, briefing, debrief rendering) and
+  the mech lab, which produce these files interactively.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
