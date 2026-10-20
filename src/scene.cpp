@@ -706,20 +706,22 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         if(depth>options.max_depth||visited_docs>=options.max_documents)return;
         const Entry* archive_entry=nullptr;
         std::optional<std::filesystem::path> loose_file;
+        const std::vector<std::uint8_t>* written=nullptr;
         if(ref.id==-2||options.prefer_loose_files) {
             loose_file=find_loose(ref.name);
+            if(!loose_file&&!ref.name.empty())written=project.loose_document(ref.name);
         }
-        if(!loose_file) {
+        if(!loose_file&&!written) {
             if(ref.id>=0)archive_entry=find_bwd_id(ref.id);
             if(!archive_entry&&!ref.name.empty())archive_entry=find_bwd_name(ref.name);
         }
-        if(!archive_entry&&!loose_file) {
+        if(!archive_entry&&!loose_file&&!written) {
             result.limitations.push_back("Skipped missing BWD reference: "+ref.name);
             return;
         }
         const std::string doc_key=archive_entry
             ? ("archive:"+std::to_string(archive_entry->id))
-            : ("loose:"+loose_file->generic_string());
+            : written ? ("written:"+folded(ref.name)) : ("loose:"+loose_file->generic_string());
         if(!active_docs.insert(doc_key).second)return;
         ++visited_docs;
 
@@ -735,9 +737,9 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 }
             }
         }
-        const Bytes doc_bytes=archive_entry?project.data(*archive_entry):Bytes(loose_bytes);
+        const Bytes doc_bytes=archive_entry?project.data(*archive_entry):written?Bytes(*written):Bytes(loose_bytes);
         const auto chunks=parse_bwd(doc_bytes);
-        const std::string doc_name=archive_entry?archive_entry->name:loose_file->stem().string();
+        const std::string doc_name=archive_entry?archive_entry->name:written?ref.name:loose_file->stem().string();
         result.order_events.push_back({SceneOrderEvent::Kind::Document,doc_name,0,0,{}});
         // FUN_1003bb70 local [esp+0x38]: AFFL sets the team of later GTs in this document.
         std::int32_t affiliation=-1;
@@ -1056,7 +1058,10 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         }
     }
 
-    // Place GPS spawned units at their Star NAVP coordinates (0x1003ddc0)
+    // A static preview placement for the scene viewer: the star's NAVP slot
+    // ((star + 1) << 8 | 0x30) with 600-unit offsets. The game's placement is
+    // Simulation::place_teams_at_drop_navs (SimMain's FUN_1000a1c0 per team); FUN_1003ddc0,
+    // previously cited here, is an empty loop.
     if(!result.gps_units.empty()&&!navp_slots.empty()) {
         std::unordered_map<std::uint8_t,int> star_member_count;
         for(auto& unit:result.gps_units) {

@@ -1,3 +1,4 @@
+#include "mech2/bwd.hpp"
 #include "mech2/scene.hpp"
 #include "scene_fixture.hpp"
 #include <cmath>
@@ -253,6 +254,19 @@ void corpus(const std::filesystem::path& path) {
     near(amy_world.gps_units[0].spawn_position,{80858.0F,5750.0F,-83068.0F});
     near(amy_world.gps_units[1].spawn_position,{37955.0F,2000.0F,-29233.0F});
 
+    // MW2SHELL.DLL FUN_10001b41: the player's userstar.bwd lets the UserStar missions load.
+    auto shell=mech2::Project::load(path);
+    const auto star=mech2::native_shell_star(shell,{{"MDG00STD","Player"},{"nva00std","Wing"}},0,0);
+    const auto chunks=mech2::parse_bwd(star);
+    check(chunks.size()==4&&chunks[2].tag=="GPS"&&chunks[2].payload.size()==0x54,"REV/DTBL header and 0x5c GPS records");
+    const auto& player=chunks[2].payload;const auto& wing=chunks[3].payload;
+    check(player[5]==1&&player[6]==0&&player[0x18]==6&&player[0x1a]==0&&player[0x1b]==4,
+          "the player leads with AI 0, nav slot 6, flags 0x400");
+    check(wing[5]==0&&wing[6]==2,"a wingman follows with AI 2");
+    shell.add_loose_document("userstar.bwd",star);
+    const auto red=mech2::load_world_scene(shell,entry(shell,"RED_SCN1.BWD"),0);
+    check(!red.gps_units.empty()&&red.gps_units[0].is_ai==0&&red.gps_units[0].mek_name=="MDG00STD"&&
+          red.gps_units[0].bwd_name=="maddog","RED_SCN1 reads the generated UserStar");
     const auto prov_world=mech2::load_world_scene(project,entry(project,"PROVWLD1.BWD"),0);
     check(prov_world.objects.size()==65,"PROVWLD1.BWD 65 mountain/structure objects");
     const auto prov_plt=mech2::load_world_scene(project,entry(project,"PROVPLT1.BWD"),0);

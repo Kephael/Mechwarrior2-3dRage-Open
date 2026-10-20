@@ -1993,6 +1993,58 @@ void Simulation::reset_npc_combat() {
     npc_convergence_.assign(units.size(), convergence);
 }
 
+void Simulation::place_teams_at_drop_navs(const Scene& scene, std::int32_t player_gps) {
+    // SimMain (0x1000959d) calls FUN_1000a1c0 for every team: when the drop order's
+    // target list (+0x128 count, +0x129 index, +0x12a category) starts with a navpoint,
+    // FUN_10019190 puts the leader there with the nav's heading; otherwise at the origin.
+    // Each member then takes its FTBL offset through the leader's matrix
+    // (FUN_10019280), the nav's height and its slot's absolute heading.
+    for (std::size_t t = 0; t < native_ai_.teams.size(); ++t) {
+        const auto& team = native_ai_.teams[t];
+        if (team.leader < 0 || static_cast<std::size_t>(team.leader) >= native_ai_.movers.size()) continue;
+        math::Vec3 at{};
+        float heading = 0.0f;
+        const auto* orders = native_orders_.team(static_cast<std::int32_t>(t));
+        if (orders && !orders->orders.empty() && !orders->orders.front().targets.empty()) {
+            const auto id = orders->orders.front().targets.front();
+            const auto nav = static_cast<std::size_t>(id & 0xff);
+            if ((id >> 8) == 1 && nav < scene.navpoints.size()) {
+                const auto& n = scene.navpoints[nav];
+                at = {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)};
+                heading = static_cast<float>(n.yaw_deg);
+            }
+        }
+        const auto leader = math::make_transform({0.0f, heading, 0.0f}, at);
+        // The leader is placed first; its matrix positions the rest.
+        std::vector<std::int32_t> order{team.leader};
+        for (const auto member : team.members) if (member != team.leader) order.push_back(member);
+        for (const auto member : order) {
+            if (member < 0 || static_cast<std::size_t>(member) >= native_ai_.movers.size()) continue;
+            auto& m = native_ai_.movers[static_cast<std::size_t>(member)];
+            math::Vec3 p = at;
+            float yaw = heading;
+            if (member != team.leader) {
+                const auto slot = static_cast<std::size_t>(std::clamp(m.formation_slot, 0, 7));
+                const auto offset = leader.apply({team.formation_x[slot], 0.0f, team.formation_z[slot]});
+                p = {offset.x, at.y, offset.z};
+                yaw = team.formation_angle[slot];
+            }
+            m.position = p;
+            m.heading_deg = yaw;
+            if (member == player_gps) {
+                state_.pos_x = p.x; state_.pos_z = p.z;
+                state_.pos_y = p.y + static_cast<float>(physics_.ground_clearance);
+                state_.heading_deg = yaw;
+                spawn_pose_ = {state_.pos_x, state_.pos_y, state_.pos_z, state_.heading_deg};
+            } else if (static_cast<std::size_t>(member) < mover_unit_.size() && mover_unit_[static_cast<std::size_t>(member)] >= 0) {
+                auto& unit = ai_.units()[static_cast<std::size_t>(mover_unit_[static_cast<std::size_t>(member)])];
+                unit.position = {p.x, p.y + static_cast<float>(unit.physics.ground_clearance), p.z};
+                unit.heading_deg = yaw;
+            }
+        }
+    }
+}
+
 void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     native_ai_ = NativeAiWorld{};
     native_orders_ = NativeOrderSystem{};
@@ -2092,6 +2144,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     for (std::size_t i = 0; i < identity.size(); ++i) identity[i] = static_cast<std::int32_t>(i);
     native_orders_.load(scene.order_events, identity, native_ai_.movers[static_cast<std::size_t>(player_gps)].team);
     native_ai_.orders = &native_orders_;
+    place_teams_at_drop_navs(scene, player_gps);
     native_ai_.ait_tables = ai_.ait_tables();
     native_ai_.random = &random_;
     native_ai_.now = simulation_ticks_;

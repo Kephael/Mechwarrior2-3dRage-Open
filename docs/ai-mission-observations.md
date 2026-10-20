@@ -262,3 +262,25 @@ those systems, fixes owned-part filtering and connects radio/order reports.
 `native_ai_test` exercises a real task-completion callback plus the Amy simulation:
 a first-star elimination produces exactly one objective success report. This is
 reconstruction integration evidence, not an original-game combat capture.
+
+## Mission-start placement (`FUN_1000a1c0`)
+
+GPS records carry no position, and `FUN_1003ddc0` (called after loading) is an empty
+loop. `SimMain` places the units (`0x1000957c..0x100095b0`): for each team it calls
+`FUN_1000a1c0(team record 0x1013bdd0 + team * 0x3c0a, team)`.
+- **Drop nav.** The record's `+0x128/+0x129/+0x12a` are the drop order's (order 0,
+  type 0x10) bound-target count, first index and category. With at least one target, a
+  navpoint category (1) and an index below the nav count, the position is the nav's
+  x/y/z (`0x10117f08..`) and heading (`+0x14`). Otherwise it is (0, 0, 0, 0).
+- **`FUN_10019190(team, x, y, z, heading)`** needs a leader (`FUN_10019350`). It sets
+  the leader's `+0x50..+0x60`, then walks every object of the team.
+  - `FUN_10019280` gives the leader its own position.
+  - It gives each other member its FTBL slot offset (`DAT_101125c0/e0`) through the
+    leader's world matrix, with the slot's absolute heading (`DAT_10112600`).
+  - Every member gets the nav's y. The node is moved with `FUN_1000fec0`/`FUN_1000ffe0`.
+
+The port runs this in `Simulation::place_teams_at_drop_navs` right after the orders
+load. AMY_SCN1's leaders land exactly where the former NAVP-slot heuristic put them;
+the wingmen now take their formation offsets. In RED_SCN1 one team has no navpoint
+drop target and starts at the origin, as in the original.
+

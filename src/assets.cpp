@@ -127,6 +127,23 @@ std::span<const std::uint8_t> Project::data(const Entry& entry) const {
     return slice(bytes_,entry.offset,entry.payload_size);
 }
 
+namespace {
+std::string loose_key(std::string name) {
+    if(const auto dot=name.find('.');dot!=std::string::npos)name.resize(dot);
+    for(auto& c:name)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return name;
+}
+} // namespace
+
+void Project::add_loose_document(const std::string& name,std::vector<std::uint8_t> bytes) {
+    loose_documents_[loose_key(name)]=std::move(bytes);
+}
+
+const std::vector<std::uint8_t>* Project::loose_document(const std::string& name) const {
+    const auto it=loose_documents_.find(loose_key(name));
+    return it==loose_documents_.end()?nullptr:&it->second;
+}
+
 std::vector<Chunk> parse_bwd(Bytes data) {
     magic(data,0,"BWD\0");
     if (u32(data,4)!=data.size()) invalid("BWD length mismatch");

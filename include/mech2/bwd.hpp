@@ -17,6 +17,7 @@ struct BwdSource {
     std::string name;
     const Entry* archive_entry{};
     std::filesystem::path loose_path;
+    const std::vector<std::uint8_t>* written{}; // Project::loose_document
 };
 struct BwdWalkResult {
     std::size_t documents{}, chunks{}, archive_documents{}, loose_documents{}, max_depth{};
@@ -26,4 +27,10 @@ struct BwdWalkResult {
 using BwdVisitor = std::function<void(const BwdSource&, const Chunk&, std::size_t depth)>;
 BwdWalkResult walk_bwd(const Project&, const Entry&, const BwdWalkOptions&, const BwdVisitor&);
 BwdWalkResult walk_bwd(const Project&, const BwdReference&, const BwdWalkOptions&, const BwdVisitor&);
+
+// MW2SHELL.DLL FUN_10001d73: the shell writes userstar.bwd (star 0, the player's lance)
+// and en01..05star.bwd (stars 1..5 at decreasing skill) before each mission.
+struct ShellStarPilot { std::string mek; std::string pilot; };
+[[nodiscard]] std::vector<std::uint8_t> native_shell_star(const Project& project,
+    const std::vector<ShellStarPilot>& pilots, std::int32_t star, std::int32_t skill);
 } // namespace mech2

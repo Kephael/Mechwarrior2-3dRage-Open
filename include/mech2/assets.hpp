@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -19,9 +20,14 @@ public:
     static Project load(const std::filesystem::path& path);
     const std::vector<Entry>& entries() const noexcept { return entries_; }
     std::span<const std::uint8_t> data(const Entry& entry) const;
+    // Files the front end writes into the game directory beside the archive (the shell's
+    // userstar.bwd). External (-2) BWD references read them by base name.
+    void add_loose_document(const std::string& name, std::vector<std::uint8_t> bytes);
+    [[nodiscard]] const std::vector<std::uint8_t>* loose_document(const std::string& name) const;
 private:
     std::vector<std::uint8_t> bytes_;
     std::vector<Entry> entries_;
+    std::map<std::string, std::vector<std::uint8_t>> loose_documents_;
 };
 // All spans in parsed records borrow their input buffer's lifetime.
 struct Chunk {

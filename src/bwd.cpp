@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstring>
 #include <fstream>
 #include <set>
 #include <stdexcept>
@@ -112,6 +113,8 @@ private:
             if (!reference.name.empty()) {
                 if (const auto path = loose_path(reference.name))
                     return {path->stem().string(), nullptr, *path};
+                if (const auto* written = project_.loose_document(reference.name))
+                    return {reference.name, nullptr, {}, written};
             } else if (reference.id == -2) {
                 fail("external BWD name is empty");
             }
@@ -137,10 +140,12 @@ private:
         if (result_.documents >= options_.max_documents) fail("document budget exceeded");
         const auto source = select(reference);
         const auto identity = source.archive_entry ? "archive:" + std::to_string(source.archive_entry->id)
-                                                   : "loose:" + source.loose_path.generic_string();
+                            : source.written ? "written:" + folded(source.name)
+                                             : "loose:" + source.loose_path.generic_string();
         if (!active_.insert(identity).second) fail("active reference cycle at " + source.name);
-        const auto loose = source.archive_entry ? std::vector<std::uint8_t>{} : read_loose(source.loose_path);
-        const Bytes bytes = source.archive_entry ? project_.data(*source.archive_entry) : Bytes(loose);
+        const auto loose = source.archive_entry || source.written ? std::vector<std::uint8_t>{} : read_loose(source.loose_path);
+        const Bytes bytes = source.archive_entry ? project_.data(*source.archive_entry)
+                          : source.written ? Bytes(*source.written) : Bytes(loose);
         if (text(slice(bytes, 0, 4)) != "BWD" || u32(bytes, 0) != 0x00445742u)
             fail("unexpected document signature");
         if (u32(bytes, 4) != bytes.size()) fail("document length mismatch");
@@ -204,5 +209,77 @@ BwdWalkResult walk_bwd(const Project& project, const Entry& entry,
                        const BwdWalkOptions& options, const BwdVisitor& visitor) {
     if (entry.category != "BWD" || entry.id > 32767) fail("root entry is not a supported BWD identifier");
     return walk_bwd(project, BwdReference{static_cast<std::int16_t>(entry.id), entry.name}, options, visitor);
+}
+} // namespace mech2
+
+namespace mech2 {
+namespace {
+void put16(std::vector<std::uint8_t>& out, std::size_t at, std::uint16_t value) {
+    out[at] = static_cast<std::uint8_t>(value);
+    out[at + 1] = static_cast<std::uint8_t>(value >> 8);
+}
+void put32(std::vector<std::uint8_t>& out, std::size_t at, std::uint32_t value) {
+    for (int i = 0; i < 4; ++i) out[at + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(value >> (8 * i));
+}
+std::int32_t resource_id(const Project& project, const char* category, const std::string& name) {
+    const auto query = folded(name);
+    for (const auto& entry : project.entries())
+        if (entry.category == category && folded(entry.name) == query) return entry.id;
+    return -1;
+}
+} // namespace
+
+std::vector<std::uint8_t> native_shell_star(const Project& project, const std::vector<ShellStarPilot>& pilots,
+                                            std::int32_t star, std::int32_t skill) {
+    // FUN_10001b41's 3-letter MEK prefix -> model table (0x10086484).
+    static constexpr std::array<std::pair<const char*, const char*>, 18> models{{
+        {"frm", "firemoth"}, {"ktf", "kitfox"}, {"jnr", "jenner"}, {"nva", "nova"}, {"stm", "strmcrow"},
+        {"mdg", "maddog"}, {"hlb", "hellbrgr"}, {"rfl", "rifleman"}, {"smn", "summoner"},
+        {"tbr", "timbrwlf"}, {"grg", "gargoyle"}, {"whm", "warhammr"}, {"mrd", "marauder"},
+        {"whk", "warhawk"}, {"drw", "direwolf"}, {"ele", "elementl"}, {"tar", "tarantul"},
+        {"btm", "btllmstr"}}};
+    // AI words by skill (0x10076130, ten bytes a row).
+    static constexpr std::array<std::array<std::uint16_t, 5>, 9> skills{{
+        {0, 0, 0, 0, 0}, {1, 850, 1, 850, 1}, {2, 700, 1, 700, 2}, {3, 650, 1, 650, 2},
+        {3, 550, 1, 550, 3}, {4, 450, 1, 450, 3}, {4, 350, 1, 350, 4}, {5, 300, 1, 300, 4},
+        {5, 250, 1, 250, 5}}};
+    // FUN_10001a14: BWD (length, largest chunk), REV "1.22" and an empty 0x1c DTBL.
+    std::vector<std::uint8_t> out(12 + 12 + 0x1c, 0);
+    std::copy_n("BWD", 4, out.begin());
+    std::copy_n("REV", 4, out.begin() + 12);
+    put32(out, 16, 0xc);
+    std::copy_n("1.22", 4, out.begin() + 20);
+    std::copy_n("DTBL", 4, out.begin() + 24);
+    put32(out, 28, 0x1c);
+    std::uint32_t largest = 0x1c;
+    for (std::size_t index = 0; index < pilots.size(); ++index) {
+        const auto& mek = pilots[index].mek;
+        const auto model = std::find_if(models.begin(), models.end(), [&](const auto& m) {
+            return mek.size() >= 3 && folded(mek.substr(0, 3)) == folded(m.first); });
+        if (model == models.end()) continue;
+        const auto level = star == 0 ? 0 : std::clamp(skill, 1, 8);
+        // FUN_10001b41: a 0x5a-byte GPS record, padded to 0x5c by FUN_1000198f.
+        std::vector<std::uint8_t> gps(0x5c, 0);
+        std::copy_n("GPS", 4, gps.begin());
+        put32(gps, 4, 0x5c);
+        const bool stock = mek.size() >= 8 && folded(mek.substr(5, 3)) == "std";
+        put16(gps, 8, static_cast<std::uint16_t>(stock ? resource_id(project, "MEK", mek) : -2));
+        put16(gps, 10, static_cast<std::uint16_t>(resource_id(project, "BWD", model->second)));
+        gps[12] = static_cast<std::uint8_t>(star);
+        gps[13] = index == 0;
+        gps[14] = index == 0 && star == 0 ? 0 : 2;
+        for (std::size_t w = 0; w < 5; ++w) put16(gps, 16 + 2 * w, skills[static_cast<std::size_t>(level)][w]);
+        put16(gps, 0x20, 6);
+        put16(gps, 0x22, 0x400);
+        std::copy_n(model->second, std::min<std::size_t>(8, std::strlen(model->second)), gps.begin() + 0x24);
+        std::copy_n(mek.begin(), std::min<std::size_t>(8, mek.size()), gps.begin() + 0x2d);
+        const auto& pilot = pilots[index].pilot;
+        std::copy_n(pilot.begin(), std::min<std::size_t>(15, pilot.size()), gps.begin() + 0x36);
+        out.insert(out.end(), gps.begin(), gps.end());
+        largest = std::max<std::uint32_t>(largest, 0x5c);
+    }
+    put32(out, 4, static_cast<std::uint32_t>(out.size()));
+    put32(out, 8, largest);
+    return out;
 }
 } // namespace mech2

@@ -395,7 +395,7 @@ int main(int argc, char** argv) try {
         return 0;
     }
     if (argc < 3) throw std::runtime_error("missing project path; see --help");
-    const auto project=mech2::Project::load(argv[2]);
+    auto project=mech2::Project::load(argv[2]);
     if (command == "validate" && argc == 3) { validate(project); return 0; }
     if (command == "info" && argc == 3) {
         std::map<std::string,std::pair<std::size_t,std::size_t>> counts;
@@ -448,6 +448,10 @@ int main(int argc, char** argv) try {
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
         const auto& mek_entry = select(project, mek_query);
+        // FUN_10001d73 (MW2SHELL.DLL): the shell writes the player's star, read by the
+        // missions' "UserStar" INCL. Without the front end it holds only the player.
+        project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
+            {{mek_entry.name, "Player"}}, 0, 0));
         mech2::ViewerOptions options;
         options.show_hud = true;
         // FUN_100023b0 only matches 320x200, 640x480 and 1024x768; other sizes keep

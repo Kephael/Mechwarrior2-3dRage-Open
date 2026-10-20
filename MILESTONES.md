@@ -229,7 +229,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] HUD message bars (`FUN_10002b20`/`FUN_10002cf0`): the two `FUN_10002c00` slots draw
   at the top and bottom edges over shape `0x4f`, carrying the CTRL-Q prompts, chat and
   every text-only radio, order and mission report (`FUN_10030230`).
-- Complete briefing, spawning, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
+- [x] Spawning: units start at their team's drop navpoint in formation (`FUN_1000a1c0`,
+  `FUN_10019190`, `FUN_10019280`), replacing the NAVP-slot heuristic. The shell's
+  `userstar.bwd` (`MW2SHELL.DLL` `FUN_10001d73`) is generated for the player, so the
+  34 UserStar missions load.
+- Complete briefing, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
 - [x] `FUN_10025140`: a NAVP inside a `BLK` takes the block's world matrix on x/z. It
   is the identity for every shipped mission (68 missions with navpoints, none inside a
   block).

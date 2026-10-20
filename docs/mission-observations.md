@@ -110,3 +110,23 @@ flags `0x100` set, `0x20` clear), copying "Unknown" in first when it is empty. T
 shipped texts are "Empty" and "Nothing". Unidentified mechs and navs keep their own
 fixed "Unknown" (`0x10181434`, `0x10181410`).
 
+## Shell-written stars (`userstar.bwd`)
+
+34 missions `INCL` the external (-2) document `UserStar`. `MW2SHELL.DLL`'s
+`FUN_10001d73` writes it, and `en01star..en05star.bwd`, before each mission.
+- **Header (`FUN_10001a14`).** `BWD` (length, largest chunk), `REV` "1.22", and a
+  zeroed `0x1c` `DTBL`.
+- **Records (`FUN_10001b41`).** One `GPS` per pilot, 0x5a bytes padded to 0x5c by
+  `FUN_1000198f`:
+  - MEK ID: `FUN_1002acc0(6, name)` when name[5..7] is "std", else -2 (a mech-lab file).
+  - Model BWD ID from the 3-letter prefix table at `0x10086484` (frm firemoth ...
+    btm btllmstr).
+  - Star, leader (first pilot), AI (0 only for the player).
+  - AI words from the skill rows at `0x10076130`; row 0 for the user star. Enemy stars
+    use `DAT_1007618c - 2` adjusted by MW2DIF.CFG and clamped to 1..8.
+  - Nav slot 6, object flags 0x400, and the model, MEK and pilot names.
+- **Port.** The shipped `EN0xSTAR.BWD` files on the disc are an older 0x64-byte layout.
+  `native_shell_star` builds the shell's format, and `mech2 play` writes a
+  player-only `userstar.bwd` into the project's loose documents
+  (`Project::add_loose_document`), where both BWD walkers find it.
+

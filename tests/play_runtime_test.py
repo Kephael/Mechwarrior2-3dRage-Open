@@ -61,10 +61,10 @@ def check_input(executable, project, directory):
 
 
 def check_exit(executable, project, directory):
-    # A stationary player in the mission's own Mad Dog is destroyed by the first star;
-    # FUN_100360a0's single-player path then exits 0x71c native ticks (about 10 s) later
-    # and the run stops early.
-    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y", mek="MDG00STD.MEK")
+    # A stationary player in a Kit Fox is destroyed by the first star; FUN_100360a0's
+    # single-player path then exits 0x71c native ticks (about 10 s) later and the run
+    # stops early.
+    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y", mek="KTF00STD.MEK")
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"

@@ -377,6 +377,7 @@ private:
         if (sound_runtime_) pending_sounds_.push_back(request);
     }
     void queue_lock_warning(const NativeNpcCombatState& state);
+    void place_teams_at_drop_navs(const Scene& scene, std::int32_t player_gps);
     void queue_jet_sound(bool player, std::int32_t fuel, std::int32_t elapsed, math::Vec3 position);
     void process_native_notifications();
     void dispatch_native_sounds();
