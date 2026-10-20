@@ -1,0 +1,464 @@
+// Clean-room ATI3DCIF.DLL replacement for running the original ATI MechWarrior 2
+// (MW2.DLL SHA-256 c0509cef...a739) under Wine. It implements only the eleven
+// entry points MW2.DLL imports, with a small software rasterizer that draws
+// into the 16-bit surface the game hands over through state 13. No ATI code,
+// headers or SDK text is used: every structure below was derived from the
+// MW2.DLL call sites documented in docs/original-capture.md.
+//
+// Freestanding: no CRT. Only KERNEL32 imports (environment, file output).
+using u8 = unsigned char;
+using u16 = unsigned short;
+using u32 = unsigned int;
+using i32 = int;
+static_assert(sizeof(void*) == 4, "32-bit PE only");
+
+extern "C" {
+int _fltused = 0;
+__declspec(dllimport) u32 __stdcall GetEnvironmentVariableA(const char*, char*, u32);
+__declspec(dllimport) void* __stdcall CreateFileA(const char*, u32, u32, void*, u32, u32, void*);
+__declspec(dllimport) i32 __stdcall WriteFile(void*, const void*, u32, u32*, void*);
+__declspec(dllimport) i32 __stdcall CloseHandle(void*);
+__declspec(dllimport) u32 __stdcall GetTickCount();
+}
+
+namespace {
+
+// ---- Observed MW2.DLL contract --------------------------------------------
+// Vertex (40 bytes, VTCF): x, y, z, s, t, w, r, g, b, a. x/y are screen pixels,
+// s/t are texture coordinates normalised to [0,1] and pre-multiplied by w when
+// perspective correction is requested; r/g/b/a are 0..255 floats.
+struct Vertex { float x, y, z, s, t, w, r, g, b, a; };
+static_assert(sizeof(Vertex) == 40);
+
+// Texture map descriptor passed to TextureReg (0x44 bytes, built at 0x100640e0).
+struct TexMap {
+    u32 size;        // 0x44
+    u32 mipmapped;   // 0/1
+    void* levels[11];
+    u32 log2_width, log2_height;
+    u32 format;      // 3 = 16-bit 1:5:5:5
+    u32 chroma_key;  // packed r | g<<8 | b<<16
+};
+static_assert(sizeof(TexMap) == 0x44);
+
+enum State : u32 {
+    kVertexType = 1, kPrimType = 2, kSolidColor = 3, kShadeMode = 4,
+    kTexEnable = 5, kTexSelect = 6, kTexLight = 7, kPerspective = 8,
+    kTexFilter = 9, kTexOp = 10, kAlphaSrc = 11, kAlphaDst = 12,
+    kDrawPtr = 13, kDrawPitch = 14, kDrawFormat = 15, kViewport = 16,
+    kStateCount = 32
+};
+enum Prim : u32 { kLine = 0, kTri = 1, kQuad = 2, kRect = 3, kPoint = 4 };
+
+struct Texture { bool used; TexMap map; };
+constexpr u32 kMaxTextures = 1024;
+Texture g_textures[kMaxTextures];
+
+struct Context {
+    u32 state[kStateCount];
+    i32 clip_top, clip_left, clip_bottom, clip_right;
+};
+Context g_context;
+bool g_context_live = false;
+bool g_initialised = false;
+
+// ---- Diagnostics ------------------------------------------------------------
+void* g_log = nullptr;
+char g_dump_dir[260];
+u32 g_dump_every = 0;
+u32 g_dump_first = 0;
+u32 g_frame = 0;
+u32 g_frame_tris = 0, g_frame_lines = 0, g_frame_calls = 0;
+u32 g_total_tris = 0;
+
+u32 length(const char* s) { u32 n = 0; while (s[n]) ++n; return n; }
+void append(char* out, u32& n, u32 cap, const char* s) { while (*s && n + 1 < cap) out[n++] = *s++; out[n] = 0; }
+void append_u(char* out, u32& n, u32 cap, u32 v, u32 base = 10, u32 width = 0) {
+    char tmp[16]; u32 k = 0;
+    do { u32 d = v % base; tmp[k++] = static_cast<char>(d < 10 ? '0' + d : 'a' + d - 10); v /= base; } while (v);
+    while (k < width && k < sizeof tmp) tmp[k++] = '0';
+    while (k && n + 1 < cap) out[n++] = tmp[--k];
+    out[n] = 0;
+}
+void log_line(const char* text) {
+    if (!g_log) return;
+    u32 written = 0;
+    WriteFile(g_log, text, length(text), &written, nullptr);
+    WriteFile(g_log, "\n", 1, &written, nullptr);
+}
+
+void read_environment() {
+    char path[260];
+    if (GetEnvironmentVariableA("MW2_CIF_LOG", path, sizeof path) - 1 < sizeof path - 1) {
+        g_log = CreateFileA(path, 0x40000000u /*GENERIC_WRITE*/, 1, nullptr, 2 /*CREATE_ALWAYS*/, 0x80, nullptr);
+        if (g_log == reinterpret_cast<void*>(-1)) g_log = nullptr;
+    }
+    if (GetEnvironmentVariableA("MW2_CIF_DUMP", g_dump_dir, sizeof g_dump_dir) - 1 >= sizeof g_dump_dir - 1)
+        g_dump_dir[0] = 0;
+    char number[32];
+    auto parse = [](const char* s) { u32 v = 0; while (*s >= '0' && *s <= '9') v = v * 10 + static_cast<u32>(*s++ - '0'); return v; };
+    if (GetEnvironmentVariableA("MW2_CIF_DUMP_EVERY", number, sizeof number) - 1 < sizeof number - 1)
+        g_dump_every = parse(number);
+    if (GetEnvironmentVariableA("MW2_CIF_DUMP_FIRST", number, sizeof number) - 1 < sizeof number - 1)
+        g_dump_first = parse(number);
+    if (g_dump_dir[0] && g_dump_every == 0) g_dump_every = 30;
+}
+
+// ---- Pixel formats ----------------------------------------------------------
+struct Rgb { i32 r, g, b; };  // 0..255
+
+Rgb unpack(u16 p, u32 format) {
+    if (format == 4) {  // 5:6:5
+        return {((p >> 11) & 31) * 255 / 31, ((p >> 5) & 63) * 255 / 63, (p & 31) * 255 / 31};
+    }
+    return {((p >> 10) & 31) * 255 / 31, ((p >> 5) & 31) * 255 / 31, (p & 31) * 255 / 31};
+}
+u16 pack(Rgb c, u32 format) {
+    auto clamp = [](i32 v) { return v < 0 ? 0 : (v > 255 ? 255 : v); };
+    const u32 r = static_cast<u32>(clamp(c.r)), g = static_cast<u32>(clamp(c.g)), b = static_cast<u32>(clamp(c.b));
+    if (format == 4) return static_cast<u16>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    return static_cast<u16>(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
+}
+Rgb unpack_color(u32 c) { return {static_cast<i32>(c & 255), static_cast<i32>((c >> 8) & 255), static_cast<i32>((c >> 16) & 255)}; }
+
+// ---- Surface ----------------------------------------------------------------
+struct Target {
+    u16* base; i32 pitch; u32 format;
+    i32 x0, y0, x1, y1;  // inclusive clip
+};
+bool target(Target& t) {
+    const auto& s = g_context.state;
+    t.base = reinterpret_cast<u16*>(s[kDrawPtr]);
+    t.pitch = static_cast<i32>(s[kDrawPitch]);
+    t.format = s[kDrawFormat];
+    if (!t.base || t.pitch <= 0) return false;
+    const i32 a = g_context.clip_top, b = g_context.clip_bottom;
+    const i32 c = g_context.clip_left, d = g_context.clip_right;
+    t.y0 = a < b ? a : b; t.y1 = a < b ? b : a;
+    t.x0 = c < d ? c : d; t.x1 = c < d ? d : c;
+    if (t.x0 < 0) t.x0 = 0;
+    if (t.y0 < 0) t.y0 = 0;
+    if (t.x1 > 1023) t.x1 = 1023;
+    if (t.y1 > 767) t.y1 = 767;
+    return t.x0 <= t.x1 && t.y0 <= t.y1;
+}
+
+i32 floor_i(float v) { i32 i = static_cast<i32>(v); return (static_cast<float>(i) > v) ? i - 1 : i; }
+i32 ceil_i(float v) { i32 i = static_cast<i32>(v); return (static_cast<float>(i) < v) ? i + 1 : i; }
+
+// ---- Triangle rasteriser ----------------------------------------------------
+void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Vertex& v2) {
+    const auto& s = g_context.state;
+    const float area = (v1.x - v0.x) * (v2.y - v0.y) - (v2.x - v0.x) * (v1.y - v0.y);
+    if (area == 0.0f || area != area) return;
+    float minx = v0.x, maxx = v0.x, miny = v0.y, maxy = v0.y;
+    const Vertex* others[2] = {&v1, &v2};
+    for (const Vertex* v : others) {
+        if (v->x < minx) minx = v->x;
+        if (v->x > maxx) maxx = v->x;
+        if (v->y < miny) miny = v->y;
+        if (v->y > maxy) maxy = v->y;
+    }
+    i32 x0 = ceil_i(minx - 0.5f), x1 = floor_i(maxx - 0.5f);
+    i32 y0 = ceil_i(miny - 0.5f), y1 = floor_i(maxy - 0.5f);
+    if (x0 < t.x0) x0 = t.x0;
+    if (y0 < t.y0) y0 = t.y0;
+    if (x1 > t.x1) x1 = t.x1;
+    if (y1 > t.y1) y1 = t.y1;
+    if (x0 > x1 || y0 > y1) return;
+    ++g_frame_tris;
+    ++g_total_tris;
+
+    const bool textured = s[kTexEnable] != 0 && s[kTexSelect] != 0 && s[kTexSelect] <= kMaxTextures &&
+                          g_textures[s[kTexSelect] - 1].used;
+    const TexMap* tex = textured ? &g_textures[s[kTexSelect] - 1].map : nullptr;
+    const u16* texels = tex ? static_cast<const u16*>(tex->levels[0]) : nullptr;
+    const u32 tw_log = tex ? tex->log2_width : 0, th_log = tex ? tex->log2_height : 0;
+    const i32 tw = 1 << tw_log, th = 1 << th_log;
+    const bool perspective = s[kPerspective] != 0;
+    const bool lit = s[kTexLight] != 0;
+    const bool keyed = s[kTexOp] != 0;
+    const u32 shade = s[kShadeMode];
+    const Rgb solid = unpack_color(s[kSolidColor]);
+    const u16 key = tex ? static_cast<u16>(pack(unpack_color(tex->chroma_key), 3) & 0x7fff) : 0;
+
+    const float inv = 1.0f / area;
+    // Barycentric weights as edge functions of the pixel centre.
+    for (i32 y = y0; y <= y1; ++y) {
+        const float py = static_cast<float>(y) + 0.5f;
+        u16* row = t.base + y * t.pitch;
+        for (i32 x = x0; x <= x1; ++x) {
+            const float px = static_cast<float>(x) + 0.5f;
+            float w0 = (v1.x - px) * (v2.y - py) - (v2.x - px) * (v1.y - py);
+            float w1 = (v2.x - px) * (v0.y - py) - (v0.x - px) * (v2.y - py);
+            float w2 = (v0.x - px) * (v1.y - py) - (v1.x - px) * (v0.y - py);
+            w0 *= inv; w1 *= inv; w2 *= inv;
+            if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) continue;
+            Rgb c;
+            if (shade == 3) {
+                c = {static_cast<i32>(w0 * v0.r + w1 * v1.r + w2 * v2.r),
+                     static_cast<i32>(w0 * v0.g + w1 * v1.g + w2 * v2.g),
+                     static_cast<i32>(w0 * v0.b + w1 * v1.b + w2 * v2.b)};
+            } else if (shade == 2) {
+                c = {static_cast<i32>(v0.r), static_cast<i32>(v0.g), static_cast<i32>(v0.b)};
+            } else {
+                c = solid;
+            }
+            if (tex && texels) {
+                float u = w0 * v0.s + w1 * v1.s + w2 * v2.s;
+                float v = w0 * v0.t + w1 * v1.t + w2 * v2.t;
+                if (perspective) {
+                    const float q = w0 * v0.w + w1 * v1.w + w2 * v2.w;
+                    if (q != 0.0f) { u /= q; v /= q; }
+                }
+                const i32 tx = floor_i(u * static_cast<float>(tw)) & (tw - 1);
+                const i32 ty = floor_i(v * static_cast<float>(th)) & (th - 1);
+                const u16 texel = texels[(ty << tw_log) + tx];
+                if (keyed && (texel & 0x7fff) == key) continue;
+                const Rgb tc = unpack(texel, tex->format == 4 ? 4 : 3);
+                c = lit ? Rgb{tc.r * c.r / 255, tc.g * c.g / 255, tc.b * c.b / 255} : tc;
+            }
+            row[x] = pack(c, t.format);
+        }
+    }
+}
+
+void draw_line(const Target& t, const Vertex& a, const Vertex& b) {
+    const auto& s = g_context.state;
+    const Rgb c = s[kShadeMode] >= 2 ? Rgb{static_cast<i32>(a.r), static_cast<i32>(a.g), static_cast<i32>(a.b)}
+                                     : unpack_color(s[kSolidColor]);
+    const u16 p = pack(c, t.format);
+    i32 x = floor_i(a.x), y = floor_i(a.y);
+    const i32 xe = floor_i(b.x), ye = floor_i(b.y);
+    const i32 dx = xe > x ? xe - x : x - xe, dy = ye > y ? ye - y : y - ye;
+    const i32 sx = x < xe ? 1 : -1, sy = y < ye ? 1 : -1;
+    i32 err = dx - dy;
+    ++g_frame_lines;
+    for (i32 guard = 0; guard < 4096; ++guard) {
+        if (x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1) t.base[y * t.pitch + x] = p;
+        if (x == xe && y == ye) break;
+        const i32 e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x += sx; }
+        if (e2 < dx) { err += dx; y += sy; }
+    }
+}
+
+void draw_point(const Target& t, const Vertex& a) {
+    const i32 x = floor_i(a.x), y = floor_i(a.y);
+    if (x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1)
+        t.base[y * t.pitch + x] = pack(unpack_color(g_context.state[kSolidColor]), t.format);
+}
+
+template<typename Fetch>
+void draw_primitives(Fetch fetch, u32 count, bool strip) {
+    Target t;
+    if (!target(t)) return;
+    const u32 prim = g_context.state[kPrimType];
+    if (prim == kTri) {
+        if (strip) {
+            for (u32 i = 2; i < count; ++i) draw_triangle(t, fetch(i - 2), fetch(i - 1), fetch(i));
+        } else {
+            for (u32 i = 0; i + 2 < count; i += 3) draw_triangle(t, fetch(i), fetch(i + 1), fetch(i + 2));
+        }
+    } else if (prim == kQuad || prim == kRect) {
+        for (u32 i = 0; i + 3 < count; i += 4) {
+            draw_triangle(t, fetch(i), fetch(i + 1), fetch(i + 2));
+            draw_triangle(t, fetch(i), fetch(i + 2), fetch(i + 3));
+        }
+    } else if (prim == kLine) {
+        if (strip) {
+            for (u32 i = 1; i < count; ++i) draw_line(t, fetch(i - 1), fetch(i));
+        } else {
+            for (u32 i = 0; i + 1 < count; i += 2) draw_line(t, fetch(i), fetch(i + 1));
+        }
+    } else {
+        for (u32 i = 0; i < count; ++i) draw_point(t, fetch(i));
+    }
+}
+
+// ---- Frame dump (3D layer at RenderEnd) -------------------------------------
+void dump_frame() {
+    Target t;
+    if (!g_dump_dir[0] || !target(t)) return;
+    if (g_frame < g_dump_first || (g_frame - g_dump_first) % g_dump_every != 0) return;
+    char path[320]; u32 n = 0;
+    append(path, n, sizeof path, g_dump_dir);
+    append(path, n, sizeof path, "\\cif_frame_");
+    append_u(path, n, sizeof path, g_frame, 10, 6);
+    append(path, n, sizeof path, ".bmp");
+    void* f = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
+    if (f == reinterpret_cast<void*>(-1)) return;
+    constexpr i32 W = 640, H = 480;
+    u8 header[54] = {};
+    auto put32 = [&](u32 off, u32 v) { for (u32 i = 0; i < 4; ++i) header[off + i] = static_cast<u8>(v >> (8 * i)); };
+    header[0] = 'B'; header[1] = 'M';
+    put32(2, 54 + W * H * 3); put32(10, 54); put32(14, 40); put32(18, W); put32(22, H);
+    header[26] = 1; header[28] = 24;
+    u32 written = 0;
+    WriteFile(f, header, sizeof header, &written, nullptr);
+    static u8 row[W * 3];
+    for (i32 y = H - 1; y >= 0; --y) {
+        const u16* src = t.base + y * t.pitch;
+        for (i32 x = 0; x < W; ++x) {
+            const Rgb c = unpack(src[x], t.format);
+            row[x * 3] = static_cast<u8>(c.b); row[x * 3 + 1] = static_cast<u8>(c.g); row[x * 3 + 2] = static_cast<u8>(c.r);
+        }
+        WriteFile(f, row, sizeof row, &written, nullptr);
+    }
+    CloseHandle(f);
+}
+
+void log_state(u32 id, u32 value) {
+    if (!g_log || g_frame > 3) return;
+    char line[96]; u32 n = 0;
+    append(line, n, sizeof line, "state ");
+    append_u(line, n, sizeof line, id);
+    append(line, n, sizeof line, " = 0x");
+    append_u(line, n, sizeof line, value, 16);
+    log_line(line);
+}
+
+}  // namespace
+
+// ---- Exports (stdcall; names match MW2.DLL's import table) ------------------
+extern "C" {
+
+int mw2_apply_compat();
+
+i32 __stdcall DllMain(void*, u32 reason, void*) {
+    if (reason == 1 /*DLL_PROCESS_ATTACH*/) mw2_apply_compat();
+    return 1;
+}
+
+u32 __stdcall ATI3DCIF_Init() {
+    if (!g_initialised) {
+        read_environment();
+        g_initialised = true;
+        log_line("ATI3DCIF_Init (clean-room software shim)");
+    }
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_Term() {
+    char line[96]; u32 n = 0;
+    append(line, n, sizeof line, "ATI3DCIF_Term frames=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " triangles=");
+    append_u(line, n, sizeof line, g_total_tris);
+    log_line(line);
+    if (g_log) { CloseHandle(g_log); g_log = nullptr; }
+    g_initialised = false;
+    return 0;
+}
+
+void* __stdcall ATI3DCIF_ContextCreate() {
+    if (g_context_live) return nullptr;
+    for (u32& v : g_context.state) v = 0;
+    g_context.clip_top = 0; g_context.clip_left = 0; g_context.clip_bottom = 479; g_context.clip_right = 639;
+    g_context_live = true;
+    log_line("ContextCreate");
+    return &g_context;
+}
+
+u32 __stdcall ATI3DCIF_ContextDestroy(void* context) {
+    if (context != &g_context) return 1;
+    g_context_live = false;
+    log_line("ContextDestroy");
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_ContextSetState(void* context, u32 id, const void* data) {
+    if (context != &g_context || !data || id >= kStateCount) return 1;
+    if (id == kViewport) {
+        const i32* r = static_cast<const i32*>(data);
+        g_context.clip_top = r[0]; g_context.clip_left = r[1];
+        g_context.clip_bottom = r[2]; g_context.clip_right = r[3];
+        g_context.state[id] = 1;
+    } else {
+        g_context.state[id] = *static_cast<const u32*>(data);
+    }
+    log_state(id, g_context.state[id]);
+    ++g_frame_calls;
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_RenderBegin(void* context) {
+    if (context != &g_context) return 1;
+    g_frame_tris = g_frame_lines = g_frame_calls = 0;
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_RenderEnd() {
+    if (g_log && (g_frame < 5 || g_frame % 100 == 0)) {
+        char line[160]; u32 n = 0;
+        append(line, n, sizeof line, "frame ");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tris=");
+        append_u(line, n, sizeof line, g_frame_tris);
+        append(line, n, sizeof line, " lines=");
+        append_u(line, n, sizeof line, g_frame_lines);
+        append(line, n, sizeof line, " states=");
+        append_u(line, n, sizeof line, g_frame_calls);
+        append(line, n, sizeof line, " surface=0x");
+        append_u(line, n, sizeof line, g_context.state[kDrawPtr], 16);
+        append(line, n, sizeof line, " pitch=");
+        append_u(line, n, sizeof line, g_context.state[kDrawPitch]);
+        append(line, n, sizeof line, " fmt=");
+        append_u(line, n, sizeof line, g_context.state[kDrawFormat]);
+        append(line, n, sizeof line, " tick=");
+        append_u(line, n, sizeof line, GetTickCount());
+        log_line(line);
+    }
+    dump_frame();
+    ++g_frame;
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_TextureReg(const TexMap* map, u32* handle) {
+    if (!map || !handle || map->size < sizeof(TexMap)) return 1;
+    for (u32 i = 0; i < kMaxTextures; ++i) {
+        if (!g_textures[i].used) {
+            g_textures[i].used = true;
+            g_textures[i].map = *map;
+            *handle = i + 1;
+            if (g_log && g_frame < 2) {
+                char line[128]; u32 n = 0;
+                append(line, n, sizeof line, "TextureReg #");
+                append_u(line, n, sizeof line, i + 1);
+                append(line, n, sizeof line, " log2=");
+                append_u(line, n, sizeof line, map->log2_width);
+                append(line, n, sizeof line, "x");
+                append_u(line, n, sizeof line, map->log2_height);
+                append(line, n, sizeof line, " fmt=");
+                append_u(line, n, sizeof line, map->format);
+                append(line, n, sizeof line, " mip=");
+                append_u(line, n, sizeof line, map->mipmapped);
+                append(line, n, sizeof line, " key=0x");
+                append_u(line, n, sizeof line, map->chroma_key, 16);
+                log_line(line);
+            }
+            return 0;
+        }
+    }
+    return 1;
+}
+
+u32 __stdcall ATI3DCIF_TextureUnreg(u32 handle) {
+    if (handle == 0 || handle > kMaxTextures || !g_textures[handle - 1].used) return 1;
+    g_textures[handle - 1].used = false;
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_RenderPrimList(const Vertex* const* list, u32 count) {
+    if (!list) return 1;
+    draw_primitives([list](u32 i) -> const Vertex& { return *list[i]; }, count, false);
+    return 0;
+}
+
+u32 __stdcall ATI3DCIF_RenderPrimStrip(const Vertex* strip, u32 count) {
+    if (!strip) return 1;
+    draw_primitives([strip](u32 i) -> const Vertex& { return strip[i]; }, count, true);
+    return 0;
+}
+
+}  // extern "C"
