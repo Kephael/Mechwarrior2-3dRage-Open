@@ -55,10 +55,8 @@ int run_scene_viewer(const Project& project, const Entry& entry, const ViewerOpt
 // 2D cockpit/HUD overlay, AI units, projectiles, and SDL2 audio mixer callback.
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
                      const ViewerOptions& options = {}, int max_ticks = 60, bool fire = true);
-class ShellMainMenu;
-struct ShellAction;
-// The shell's main menu in a 640 x 480 window: the mouse hovers and clicks hotspots.
-// Returns the chosen action, or nothing when the window closes.
-std::optional<ShellAction> run_shell_main_menu(const ShellMainMenu& menu);
+class ShellRunner;
+// The ported shell in a 640 x 480 window, from main menu on, until the window closes.
+void run_shell(ShellRunner& shell);
 
 } // namespace mech2

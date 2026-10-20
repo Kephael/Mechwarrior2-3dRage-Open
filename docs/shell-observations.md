@@ -112,3 +112,41 @@ hall that copies the mode into a new pilot's `+0x08`.
 - `mech2 shell <game directory>` opens the menu in a window and prints the clicked
   action. With `--mouse X,Y [--click] --screenshot out.ppm` it renders headless.
 - The window uses the system cursor; the shell's own cursor (ID `0x19`) is not drawn.
+
+## Screen messages (`ShellWindowProc`)
+
+Screens move by posting `0x4xx` messages. The message window's handler switches on
+`message - 0x406` through the table at `0x1001c1cc`; `0x402` is handled before the table.
+`DAT_1005f76c` is the mode, `DAT_1005f770` a flag and `DAT_1005f768` the mission.
+
+| Message | Handler | Does |
+| --- | --- | --- |
+| `0x406` | `0x1001be87` | `FUN_10007280(mode, mission)` |
+| `0x407` | `0x1001bcab` | Flag clear: the clan registration video (`aworgstr` / `ajfrgstr`, `FUN_10007c68`), then `0x412`. Flag set: `FUN_10004730` |
+| `0x409` | `0x1001bf21` | The mission return and debrief, `FUN_1000f159` |
+| `0x40b` | `0x1001bdc7` | `FUN_10021f10` |
+| `0x40d` | `0x1001bc85` | `FUN_10019d26(mission)`, Trials of Grievance |
+| `0x40e` | `0x1001bc3a` | The main menu, `FUN_10005190` |
+| `0x40f` | `0x1001be51` | `FUN_10015614` / `FUN_100065da` |
+| `0x411` | `0x1001be06` | `FUN_10019d26` |
+| `0x412` | `0x1001bd78` | `FUN_10017eb7(mode, &flag, &mission)` |
+| `0x413` | `0x1001be6e` | `FUN_100065da` / `FUN_10007280` |
+| `0x414` | `0x1001bde4` | `FUN_100218d0(mission)` |
+| `0x415` | `0x1001bf3f` | The landing movie: `mwoland` for Wolf (mode 0), `mjfland` for Jade Falcon (1), each falling back to the other. Then `0x407` |
+| `0x416` | `0x1001c004` | The ending movies (`mend`, `mend2`), then `0x407` |
+
+**Movie screens (`FUN_10007c68`, through `FUN_10007d35`).**
+- `FUN_10009178(slot 0, name, 0, 0, 0x1000, 0)` opens `smk\<name>.smk` in one of 32
+  Smacker slots (`0x10079a90`, stride `0x4c`). Flag `0x1000` makes the slot own the
+  screen palette.
+- A file that cannot open posts the next message at once.
+- Otherwise `FUN_10007b9e` runs each tick. It ends the movie when it is over, on a click
+  (`DAT_10087a0c + 0x10`) or on a key (`FUN_10016bd9`), then posts the next message.
+
+**Port.** `ShellRunner` (`shell_ui.{hpp,cpp}`) dispatches the ported messages, `0x40e`,
+`0x415`, `0x407` (flag clear) and `0x416`, and plays movies through `ShellMovie`. Notes:
+- The original's placement of the 320 x 200 movies (the `SmackOpen` imports are by
+  ordinal) is not traced. The port doubles them, centred at y = 40.
+- Movie sound plays through SDL in the window.
+- `mech2 shell <game directory>` runs it. A headless script of `--mouse X,Y`, `--click`,
+  `--key` and `--wait MS` steps, with `--screenshot`, prints the message log.

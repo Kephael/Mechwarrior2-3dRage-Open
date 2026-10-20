@@ -3,6 +3,11 @@
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
+#include "mech2/smacker.hpp"
+
+#include <deque>
+#include <filesystem>
+#include <memory>
 
 #include <array>
 #include <cstdint>
@@ -63,6 +68,67 @@ private:
     PcxImage background_;
     VfxFont font_;
     std::vector<ShellHotspot> hotspots_;
+};
+
+// FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
+// cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
+// the port doubles them, centred (640 x 400 at y = 40).
+class ShellMovie {
+public:
+    ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam);
+    // Advances by `ms`; true when the movie has ended.
+    bool advance(double ms);
+    [[nodiscard]] const ShellCanvas& canvas() const noexcept { return canvas_; }
+    [[nodiscard]] std::uint32_t next() const noexcept { return next_; }
+    [[nodiscard]] std::uint32_t wparam() const noexcept { return wparam_; }
+    [[nodiscard]] const SmackerVideo& video() const noexcept { return video_; }
+    // Audio of the frames shown since the last call (track 0).
+    std::vector<std::uint8_t> take_audio();
+
+private:
+    void show(const SmackerFrame& frame);
+    SmackerVideo video_;
+    ShellCanvas canvas_;
+    std::uint32_t next_, wparam_;
+    double clock_{};
+    std::uint32_t shown_{};
+    bool ended_{};
+    std::vector<std::uint8_t> audio_;
+};
+
+// ShellWindowProc's screen messages (the 0x406-based table at 0x1001c1cc) for the ported
+// screens: 0x40e main menu, 0x415 the clan's landing movie then 0x407, 0x407 its
+// registration video then 0x412 (flag clear), 0x416 the ending movies. Other messages
+// stop at a "not ported" screen. DAT_1005f76c is the mode, DAT_1005f770 the flag.
+class ShellRunner {
+public:
+    explicit ShellRunner(std::filesystem::path game_directory);
+    void post(std::uint32_t message, std::uint32_t wparam = 0);
+    // Runs `ms` of time with the mouse at (x, y), clicking first when `click`. A click or
+    // `key` ends a movie early (FUN_10007b9e).
+    void step(double ms, int mouse_x, int mouse_y, bool click, bool key = false);
+    [[nodiscard]] ShellCanvas frame(int mouse_x, int mouse_y) const;
+    [[nodiscard]] std::int32_t mode() const noexcept { return mode_; }
+    [[nodiscard]] std::uint32_t screen() const noexcept { return screen_; }   // The message that built it.
+    [[nodiscard]] bool stopped() const noexcept { return stopped_; }         // At an unported screen.
+    [[nodiscard]] const ShellMovie* movie() const noexcept { return movie_.get(); }
+    ShellMovie* movie() noexcept { return movie_.get(); }
+    std::vector<std::string> take_log();
+
+private:
+    void dispatch(std::uint32_t message, std::uint32_t wparam);
+    void play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam);
+
+    std::filesystem::path directory_;
+    MPackDatabase database_;
+    ShellMainMenu menu_;
+    std::unique_ptr<ShellMovie> movie_;
+    std::deque<std::pair<std::uint32_t, std::uint32_t>> queue_;
+    std::uint32_t screen_{};
+    std::int32_t mode_{};
+    std::uint8_t flag_{};
+    bool stopped_{};
+    std::vector<std::string> log_;
 };
 
 } // namespace mech2

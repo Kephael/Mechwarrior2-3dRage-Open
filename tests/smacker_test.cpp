@@ -145,5 +145,21 @@ int main(int argc, char** argv) {
         }
     check(label > 100, "hovering draws the centred label");
     std::cout << "[PASS] Shell main menu\n";
+
+    // ShellWindowProc: Jade Falcon hall -> 0x415 landing movie -> (key) 0x407 registration
+    // video -> (click) 0x412, not ported yet.
+    ShellRunner shell(directory);
+    shell.post(0x40e);
+    shell.step(0, -1, -1, false);
+    check(shell.screen() == 0x40e && !shell.movie(), "the shell starts at the main menu");
+    shell.step(0, 100, 300, true);
+    check(shell.screen() == 0x415 && shell.mode() == 1 && shell.movie() &&
+        shell.movie()->video().frame_count() == 692, "the Jade Falcon hall plays mjfland");
+    shell.step(1000, 100, 300, false);
+    shell.step(0, 100, 300, false, true);
+    check(shell.screen() == 0x407 && shell.movie() && shell.movie()->next() == 0x412, "a key skips to ajfrgstr");
+    for (int i = 0; i < 200 && shell.movie(); ++i) shell.step(10, -1, -1, false);
+    check(shell.screen() == 0x412 && shell.stopped(), "the registration video ends at 0x412");
+    std::cout << "[PASS] Shell message flow\n";
     return 0;
 }

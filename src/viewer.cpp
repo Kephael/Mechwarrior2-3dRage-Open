@@ -1309,7 +1309,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     write_mission_results();
     return 0;
 }
-std::optional<ShellAction> run_shell_main_menu(const ShellMainMenu& menu) {
+void run_shell(ShellRunner& shell) {
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
     struct VideoCleanup { ~VideoCleanup() { SDL_QuitSubSystem(SDL_INIT_VIDEO); } } video_cleanup;
     Window window(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -1322,23 +1322,55 @@ std::optional<ShellAction> run_shell_main_menu(const ShellMainMenu& menu) {
     Texture texture(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING,
         ShellCanvas::kWidth, ShellCanvas::kHeight), SDL_DestroyTexture);
     if (!texture) sdl_error("Create shell texture");
+    // Movie sound through a queued SDL device opened for each movie's format.
+    SDL_AudioDeviceID audio = 0;
+    const ShellMovie* audio_movie = nullptr;
+    const bool have_audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
     int mouse_x = -1, mouse_y = -1;
-    for (;;) {
+    auto last = SDL_GetTicks();
+    for (bool running = true; running;) {
+        bool click = false, key = false;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) return std::nullopt;
+            if (event.type == SDL_QUIT) running = false;
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
-                if (auto action = menu.click(event.button.x, event.button.y)) return action;
+                mouse_x = event.button.x; mouse_y = event.button.y; click = true;
+            }
+            if (event.type == SDL_KEYDOWN) key = true;
+        }
+        const auto now = SDL_GetTicks();
+        shell.step(static_cast<double>(now - last), mouse_x, mouse_y, click, key);
+        last = now;
+        for (const auto& line : shell.take_log()) std::cout << "shell: " << line << '\n';
+        if (have_audio && shell.movie() != audio_movie) {
+            if (audio) SDL_CloseAudioDevice(audio);
+            audio = 0;
+            audio_movie = shell.movie();
+            if (audio_movie && audio_movie->video().audio_tracks()[0].present) {
+                const auto& track = audio_movie->video().audio_tracks()[0];
+                SDL_AudioSpec want{};
+                want.freq = static_cast<int>(track.rate);
+                want.format = track.sixteen_bit ? AUDIO_S16LSB : AUDIO_U8;
+                want.channels = static_cast<Uint8>(track.stereo ? 2 : 1);
+                want.samples = 2048;
+                audio = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+                if (audio) SDL_PauseAudioDevice(audio, 0);
             }
         }
-        const auto rgb = menu.render(mouse_x, mouse_y).rgb();
+        if (auto* movie = shell.movie()) {
+            const auto pcm = movie->take_audio();
+            if (audio && !pcm.empty()) SDL_QueueAudio(audio, pcm.data(), static_cast<Uint32>(pcm.size()));
+        }
+        const auto rgb = shell.frame(mouse_x, mouse_y).rgb();
         SDL_UpdateTexture(texture.get(), nullptr, rgb.data(), ShellCanvas::kWidth * 3);
         SDL_RenderClear(renderer.get());
         SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
         SDL_RenderPresent(renderer.get());
-        SDL_Delay(16);
+        SDL_Delay(10);
     }
+    if (audio) SDL_CloseAudioDevice(audio);
+    if (have_audio) SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
 } // namespace mech2

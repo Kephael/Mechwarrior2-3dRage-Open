@@ -280,8 +280,10 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   table ([shell observations](docs/shell-observations.md)).
 - [x] Main menu: `DATABASE.MW2` ID 1 with its hotspots, hover labels in the shell's font
   and the Trials / Wolf / Jade Falcon actions (`mech2 shell`).
-- Not yet: the other screens (clan halls, trials setup, briefing, debrief rendering, the
-  mech lab) and the shell's cursor, which produce these files interactively.
+- [x] Shell message flow: `ShellWindowProc`'s screen table, the landing, registration and
+  ending movies with skip (`FUN_10007c68`/`FUN_10007b9e`), in `ShellRunner` / `mech2 shell`.
+- Not yet: the registry (`0x412`), clan hall, trials setup, briefing, debrief rendering
+  and mech lab screens, and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
