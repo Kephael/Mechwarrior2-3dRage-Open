@@ -200,6 +200,14 @@ std::vector<Mesh> parse_wtb(Bytes data) {
                 if (index>=vertex_count) invalid("WTBO vertex index outside mesh");
                 face.indices.push_back(index);
             }
+            if (!compact && (face.attr >> 12) == 4) {
+                for (const auto index : face.indices) {
+                    auto& vert = mesh.vertices[index];
+                    vert.r = record[3];
+                    vert.g = record[4];
+                    vert.b = record[5];
+                }
+            }
             mesh.faces.push_back(std::move(face)); o+=record.size();
         }
         mesh.raw=slice(data,start,o-start); result.push_back(std::move(mesh));

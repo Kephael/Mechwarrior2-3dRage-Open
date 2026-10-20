@@ -816,7 +816,7 @@ Remaining validation limits:
   intermediate; side-plane rejection remains conservative.
 - Hardware texture sampling, rasterization and synchronized original frames are
   unverified. Controlled component tests do not establish hardware pixel parity.
-- Layouts 1/2 hide the player's own GPS subtree, as the main view's LOD does.
+- Layouts 1/2 keep the main view's LOD: the player's REPR-4 cockpit in camera mode 0.
   `FUN_10026490`'s per-object LOD has no port counterpart.
 - x87 80-bit intermediates are reproduced with `long double` and float stores.
   Truncation matches, but a sum rounded differently by the original
@@ -895,3 +895,47 @@ The later camera/menu/sound recovery and original mission execution supersede th
 missing-provider and unported-overlay notes above. See
 [runtime integration](runtime-integration-observations.md) and
 [original capture](original-capture.md) for the current tested scope and limitations.
+
+## Cockpit window frames
+
+The grey struts and bands around the original's cockpit window are 3D geometry: the
+player's REPR-4 model. They are not 2D art.
+
+- `FUN_10026490` never drops the player's own mover. In camera mode 0
+  (`FUN_1002d0a0() == 0`) it calls `FUN_100260a0(obj, 4)`. For MADDOG.BWD, REPR 4 holds
+  `MD5_HEAD.WTB` (56 faces, all attr `0x44f0`: mode 4, Gouraud), `MD5_LARM`/`MD5_RARM`
+  (24 faces each) and leg fragments. The port used to skip the player's subtree in
+  mode 0; it now draws it (`render_options.ignored_scene_root = -1`).
+- `FUN_10025ef0` registers a part's offset (`DAT_100e543c..44`) only for variant 0.
+  Later REPRs only add a mesh ID, and `FUN_10026160` swaps the mesh under the existing
+  transform. REPR-4 meshes therefore sit on REPR-0 transforms. The port's
+  `bind_mover_representations` already swaps only meshes.
+- Mode-4 colour comes from the face record, not the palette. `FUN_1003fce0` writes
+  record bytes 3, 4, 5 into vertex `+0x2c/+0x30/+0x34` (R, G, B, 0..255) for each vertex
+  of every mode-4 face; a later face overwrites. `FUN_1002ac80` copies them to screen
+  vertex `+0x20..+0x28` and `FUN_1002ad40` interpolates them at the near plane.
+  `FUN_10027070` (from `FUN_10026b30`) outputs rgb × light (`+0x38`) and ignores the
+  face's colour index. It skips the light multiply when the vertex u (`+0x14`) is in
+  (0, 48). MADDOG's head faces are all (77, 94, 107), and the original's strut pixels
+  are (66, 81, 99).
+  - Before this fix the port took the palette entry for 0xf0, which is black in the
+    play palette (0xf0..0xff is a grey ramp starting at 0). The port now carries
+    `Vertex::r/g/b` (`parse_wtb`), `RasterVertex3D::vertex_color` and the u test in
+    `SoftwareFramebuffer::rasterize_polygon`.
+- The eye is the EYEO node's animated world position. `FUN_1002d240` takes the
+  position from `FUN_1002dca0(FUN_10010300(+0x44))`, where `+0x44` is the EYEO object
+  set at `0x1003c85d`. `FUN_1000fe40`/`FUN_1002e490` return the node's Euler angles,
+  not a position. While the player is alive (`DAT_101808e8 == 0`) the angles are mover
+  `+0x5c + +0x68`, `+0x60 + +0x6c` and roll × 0.5 (`DAT_1017b770`).
+  - `FUN_10019460` translates the model root up by the MGDF clearance (`0x100195b9`),
+    so the mover's y is the model origin. The port draws the subtree at
+    `pos_y - clearance`, but it used to place the eye at `pos_y + EYEO`. That put the
+    camera 550 units (the MADDOG clearance) too high, above the frames. The port now
+    reads the node (`Simulation::player_node_position`).
+- The world scene loads the chosen chassis model for the player's GPS unit
+  (`BwdWalkOptions::player_model`), so `--mek` gets its own cockpit and eye.
+- Verified against `shot002` of the original AMY_SCN1 capture, with MDG00STD and
+  60 ticks held still. The overhead band, the diagonal arm struts and the lower V frame
+  match in place and colour. The window's top edge is about 15 px lower in the port.
+  Hardware Gouraud interpolation is not reproduced bit for bit.
+

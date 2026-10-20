@@ -363,6 +363,29 @@ void test_screen_polygon_depth_weighting() {
 
 } // namespace
 
+void test_mode4_vertex_color() {
+    // FUN_1003fce0 stores each Gouraud face's record RGB in its vertices and FUN_10027070
+    // draws rgb * light, ignoring the face's palette index (the play palette's 0xf0 is black).
+    mech2::SceneMaterialContext ctx;
+    ctx.palette_floats = mech2::build_palette_float_table(ctx.palette);
+    mech2::SoftwareFramebuffer fb(64, 64);
+    const auto quad = [](float u, float shade) {
+        const mech2::RgbColor strut{77, 94, 107};
+        return std::vector<mech2::RasterVertex3D>{
+            {-0.8f, 0.8f, 2.0f, u, 0.0f, shade, strut}, {0.8f, 0.8f, 2.0f, u, 0.0f, shade, strut},
+            {0.8f, -0.8f, 2.0f, u, 0.0f, shade, strut}, {-0.8f, -0.8f, 2.0f, u, 0.0f, shade, strut}};
+    };
+    fb.clear(0, 0, 0);
+    fb.rasterize_polygon(0x44f0, quad(19712.0f, 0.5f), 32.0f, ctx, true);
+    auto c = fb.get_pixel(32, 32);
+    check(c.r >= 36 && c.r <= 40 && c.g >= 45 && c.g <= 49 && c.b >= 51 && c.b <= 55,
+          "Mode 4 draws the vertex RGB times the light");
+    fb.clear(0, 0, 0);
+    fb.rasterize_polygon(0x44f0, quad(10.0f, 0.5f), 32.0f, ctx, true);
+    c = fb.get_pixel(32, 32);
+    check(c.r >= 75 && c.g >= 92 && c.b >= 105, "Mode 4 skips the light when 0 < u < 48");
+}
+
 int main(int argc, char** argv) {
     try {
         test_c3d_vertex_and_clipper();
@@ -370,6 +393,7 @@ int main(int argc, char** argv) {
         test_software_rasterizer_modes();
         test_painter_order();
         test_screen_polygon_depth_weighting();
+        test_mode4_vertex_color();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
         }

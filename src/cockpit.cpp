@@ -270,7 +270,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                 const auto normal=vector_transform(object.world,{static_cast<float>(v.normal_x),static_cast<float>(v.normal_y),static_cast<float>(v.normal_z)});
                 world_positions.push_back(p);world_normals.push_back(normal);
                 const float shade=options.enable_lighting&&sun.light_flags!=0?native_vertex_light(sun,normal,p):1.0f;
-                vertices.push_back({cp.x,cp.y*culling.vertical_scale(),cp.z,static_cast<float>(v.u),static_cast<float>(v.v),shade});
+                vertices.push_back({cp.x,cp.y*culling.vertical_scale(),cp.z,static_cast<float>(v.u),static_cast<float>(v.v),shade,{v.r,v.g,v.b}});
             }
             std::vector<bool> held(vertices.size(),false);
             const auto use=[&](std::size_t k){if(!held[k]){held[k]=true;queue.vertex();}};
@@ -306,7 +306,11 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                     const auto& hi=in[a].cam_z<in[b].cam_z?in[b]:in[a];
                     const double t=(static_cast<double>(near_z)-lo.cam_z)/(static_cast<double>(hi.cam_z)-lo.cam_z);
                     const auto mix=[&](float x,float y){return static_cast<float>(x+(static_cast<double>(y)-x)*t);};
-                    emit({mix(lo.cam_x,hi.cam_x),mix(lo.cam_y,hi.cam_y),near_z,mix(lo.u,hi.u),mix(lo.v,hi.v),mix(lo.shade,hi.shade)});
+                    // FUN_1002ad40 interpolates the vertex color (+0x20..+0x28) too.
+                    const auto channel=[&](std::uint8_t x,std::uint8_t y){return static_cast<std::uint8_t>(mix(x,y));};
+                    emit({mix(lo.cam_x,hi.cam_x),mix(lo.cam_y,hi.cam_y),near_z,mix(lo.u,hi.u),mix(lo.v,hi.v),mix(lo.shade,hi.shade),
+                          {channel(lo.vertex_color.r,hi.vertex_color.r),channel(lo.vertex_color.g,hi.vertex_color.g),
+                           channel(lo.vertex_color.b,hi.vertex_color.b)}});
                 };
                 const auto near=[&](std::size_t k){return in[k].cam_z<near_z;};
                 if(!near(0)){use(face.indices[0]);emit(in[0]);}
@@ -581,8 +585,8 @@ private:
         for(const auto& o:world_->objects)by_id.emplace(o.id,&o);
         // Geometry nodes in list order. Hidden nodes (+0 & 0x1000: FUN_1000e3e0 relinks them
         // into 0x100712b0) are never walked: hidden objects and subtrees, and the subtype-0x70
-        // parts FUN_10026160 hides. Layouts 1/2 keep the main view's LOD, which hides the
-        // player's own mech; the map runs FUN_10026490 in camera mode 6, which keeps it.
+        // parts FUN_10026160 hides. Layouts 1/2 keep the main view's LOD (the player's
+        // REPR 4 cockpit in camera mode 0); the map runs FUN_10026490 in camera mode 6.
         struct Node {const SceneObject* o;std::uint16_t code;Mech owner;bool skip;math::Vec3 center;float radius;};
         std::vector<Node> nodes;
         std::vector<std::uint16_t> words;
@@ -807,7 +811,7 @@ private:
     const SunLight* sun_;
     const PlanetEnvironment* planet_;
     std::int32_t player_root_;
-    bool hide_player_{true}; // FUN_10026490 drops the player model only in camera mode 0.
+    bool hide_player_{true}; // Set only when the caller asks to skip the player's subtree.
     const CockpitRenderOptions& render_options_;
     const VfxFont* font_{};
     std::uint8_t text_color_{14}; // 0x10179520 is the identity map until a text color is set.

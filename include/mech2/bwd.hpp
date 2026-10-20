@@ -9,6 +9,9 @@ struct BwdWalkOptions {
     std::optional<std::filesystem::path> loose_directory;
     bool prefer_loose_files = false;
     std::size_t max_depth = 64, max_documents = 4096, max_chunks = 1000000;
+    // The player's chosen chassis model: the first non-AI GPS unit loads this BWD
+    // instead of the mission's own (the shell's mech choice).
+    std::optional<std::string> player_model;
 };
 struct BwdSource {
     std::string name;

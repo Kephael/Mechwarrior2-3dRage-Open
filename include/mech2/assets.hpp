@@ -33,6 +33,9 @@ struct Vertex {
     std::int32_t x{}, y{}, z{};
     double normal_x{}, normal_y{}, normal_z{};
     std::int16_t u{}, v{};
+    // FUN_1003fce0: every Gouraud (mode 4) face writes its record bytes 3, 4, 5 into the
+    // vertex color (+0x2c/+0x30/+0x34) of each of its vertices; later faces overwrite.
+    std::uint8_t r{}, g{}, b{};
 };
 struct Face {
     std::uint16_t attr{};

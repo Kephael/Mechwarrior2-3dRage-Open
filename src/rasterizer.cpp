@@ -759,10 +759,17 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
             sv.y = screen[i][1];
             sv.z = cv.cam_z;
             sv.w = 1.0f / cv.cam_z;
-            const float shade = (enable_lighting && mode != 0) ? std::clamp(cv.shade, 0.0f, 1.0f) : 1.0f;
-            sv.r = static_cast<float>(base_col.r) * shade;
-            sv.g = static_cast<float>(base_col.g) * shade;
-            sv.b = static_cast<float>(base_col.b) * shade;
+            float shade = (enable_lighting && mode != 0) ? std::clamp(cv.shade, 0.0f, 1.0f) : 1.0f;
+            RgbColor color = base_col;
+            if (mode == 4) {
+                // FUN_10027070 ignores the face color byte: each vertex carries the RGB its
+                // Gouraud faces set (FUN_1003fce0), times the light unless 0 < u < 48.
+                color = cv.vertex_color;
+                if (cv.u > 0.0f && cv.u < 48.0f) shade = 1.0f;
+            }
+            sv.r = static_cast<float>(color.r) * shade;
+            sv.g = static_cast<float>(color.g) * shade;
+            sv.b = static_cast<float>(color.b) * shade;
             sv.a = 255.0f;
             screen_verts.push_back(sv);
         }

@@ -820,7 +820,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         [&](const auto& object) { return object.id == player_scene.eye_object_id; });
     if (eye_node == player_scene.objects.end()) throw std::runtime_error("Chassis has no EYEO camera node");
     const auto eye_offset = eye_node->world.translation;
-    auto world_scene = load_world_scene(project, world_entry, options.representation);
+    // FUN_1002d240: the eye is the EYEO node's animated world position. The model origin
+    // stands at the mover's y (FUN_10019460 lifts it by the MGDF clearance, 0x100195b9),
+    // which the bound subtree draws at pos_y - clearance; the static offset is the fallback.
+    const auto player_eye = [&](const MechSimState& state) {
+        if (const auto node = sim.player_node_position(eye_node->raw_id)) return *node;
+        return math::make_transform({state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0},
+            {state.pos_x, state.pos_y - static_cast<float>(chassis.physics.ground_clearance), state.pos_z}).apply(eye_offset);
+    };
+    BwdWalkOptions walk;
+    walk.player_model = chassis.model->name;
+    auto world_scene = load_world_scene(project, world_entry, options.representation, walk);
     sim.bind_world_scene(&world_scene, project);
     auto materials = load_scene_materials(project, &world_entry);
     if (lighting_table) {
@@ -925,9 +935,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // in this internal cockpit view.
     auto update_listener = [&]() {
         const auto& state = sim.state();
-        const auto pose = math::make_transform({state.torso_pitch_deg,
-            state.heading_deg + state.torso_twist_deg, 0}, {state.pos_x, state.pos_y, state.pos_z});
-        sim.set_sound_listener({pose.apply(eye_offset), state.heading_deg + state.torso_twist_deg, true});
+        sim.set_sound_listener({player_eye(state), state.heading_deg + state.torso_twist_deg, true});
     };
     update_listener();
     render_options.overlays = &sim.native_overlays();
@@ -952,18 +960,18 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (!texture) sdl_error("Create cockpit framebuffer texture");
         }
         const auto& state = sim.state();
-        const auto pose = math::make_transform({state.torso_pitch_deg,
-            state.heading_deg + state.torso_twist_deg, 0}, {state.pos_x, state.pos_y, state.pos_z});
         // FUN_1002cde0 once per frame: the EYEO point is FUN_1002d240's subject eye (roll 0).
         auto& view = sim.native_hud().camera;
-        const NativeCameraPose eye{pose.apply(eye_offset), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
+        const NativeCameraPose eye{player_eye(state), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
         const std::int64_t now = sim.simulation_ticks();
         sim.update_native_camera(eye, now - camera_clock);
         camera_clock = now;
         CockpitCamera camera;
         camera.set_record(view.camera);
-        // FUN_10026490 drops the player's own model only in camera mode 0 (DAT_1018297c).
-        render_options.ignored_scene_root = view.mode == 0 ? render_options.player_scene_root : -1;
+        // FUN_10026490 never drops the player's own model: in camera mode 0 (FUN_1002d0a0) it
+        // selects REPR 4, the cockpit interior with the window frames (Simulation::
+        // update_render_representations), and every other mode uses the distance LOD.
+        render_options.ignored_scene_root = -1;
         auto& engine = sim.native_overlays().engine;
         engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] = sky_ground.textured_sky;
         engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] = sky_ground.textured_ground;

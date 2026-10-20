@@ -105,7 +105,7 @@ struct CockpitRenderOptions {
     bool enable_hud{true};
     float radar_range{175000.0f}; // native world units, not meters
     float near_z{1.0f};
-    std::int32_t ignored_scene_root{-1}; // player GPS subtree, hidden in camera mode 0 (FUN_10026490)
+    std::int32_t ignored_scene_root{-1}; // subtree to skip (FUN_10026490 keeps the player: REPR 4 in mode 0)
     std::int32_t player_scene_root{-1};  // player GPS subtree for the map codes; ignored_scene_root when unset
     std::int32_t only_scene_root{-1};    // render just this subtree (FUN_10029eb0 target view)
     bool clear_to_sky{true};

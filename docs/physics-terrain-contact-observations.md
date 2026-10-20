@@ -145,9 +145,9 @@ inside the structure. After 60 ticks the port's frame matches the original captu
 and the view through the opening. The original frame also shows grey struts from the
 lower corners and an overhead band. With the shim's display colors fixed
 ([ATI3DCIF reference](ati3dcif-reference.md)) they are Gouraud-shaded geometry drawn
-through ATI3DCIF, not 2D cockpit art; the port does not draw them. The nearby geometry
-is the platform, the `S_1DBRDG` box, `S_1WALLA` and the `S_1WCRNA` tower, so the next
-step is to find which object they belong to and why the port omits it.
+through ATI3DCIF, not 2D cockpit art. They are the player's own REPR-4 cockpit model
+(the window frames); see [cockpit-rendering-observations.md](cockpit-rendering-observations.md),
+"Cockpit window frames".
 
 The original has separate global scratch and cached selected-normal fields.
 The helper accepts an optional mutable scratch-normal pointer to preserve this

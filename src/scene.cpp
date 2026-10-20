@@ -677,6 +677,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         return std::nullopt;
     };
 
+    bool player_model_used=false;
     auto visit_doc=[&](auto& self,const BwdReference& ref,std::size_t depth)->void {
         if(depth>options.max_depth||visited_docs>=options.max_documents)return;
         const Entry* archive_entry=nullptr;
@@ -783,6 +784,9 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 if(b.size()>=46)unit.mek_name=cstr(b.subspan(37,9));
                 if(b.size()>=68)unit.callsign=cstr(b.subspan(46,22));
                 if(b.size()>=90)unit.pilot_name=cstr(b.subspan(68,22));
+                if(unit.is_ai==0&&options.player_model&&!player_model_used) {
+                    unit.bwd_id=-1;unit.bwd_name=*options.player_model;player_model_used=true;
+                }
 
                 const std::size_t obj_before=result.objects.size();
                 self(self,BwdReference{unit.bwd_id,unit.bwd_name},depth+1);

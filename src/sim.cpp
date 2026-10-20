@@ -836,6 +836,23 @@ void Simulation::update_render_representations(math::Vec3 eye,float camera_scale
     apply_mover_representations(*bound_scene_,eye,camera_scale,player_scene_root_,internal_camera);
 }
 
+std::optional<math::Vec3> Simulation::player_node_position(std::int16_t raw_id) const {
+    if(!bound_scene_||player_scene_root_<0)return std::nullopt;
+    std::unordered_map<std::int32_t,const SceneObject*> by_id;
+    for(const auto& object:bound_scene_->objects)by_id.emplace(object.id,&object);
+    for(const auto& object:bound_scene_->objects) {
+        if(object.raw_id!=raw_id)continue;
+        const SceneObject* node=&object;
+        for(std::size_t n=0;n<=bound_scene_->objects.size()&&node->id!=player_scene_root_;++n) {
+            const auto parent=by_id.find(node->parent_id);
+            if(parent==by_id.end()||parent->second==node){node=nullptr;break;}
+            node=parent->second;
+        }
+        if(node&&node->id==player_scene_root_)return object.world.translation;
+    }
+    return std::nullopt;
+}
+
 void Simulation::dispatch_command(CommandId command) {
     if (control_record_) { // FUN_10036440 writes the player's control record directly.
         const auto id = static_cast<int>(command);

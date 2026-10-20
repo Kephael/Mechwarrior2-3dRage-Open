@@ -189,6 +189,9 @@ public:
     NativeOverlayState& native_overlays() noexcept { return native_overlays_; }
     void refresh_native_menu();
     void update_render_representations(math::Vec3 eye,float camera_scale,bool internal_camera);
+    // FUN_1002d240 reads the eye from the EYEO node's animated world matrix
+    // (FUN_10010300/FUN_1002dca0): the player's subtree node with this raw OBJ ID.
+    [[nodiscard]] std::optional<math::Vec3> player_node_position(std::int16_t raw_id) const;
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
     // Service camera/menu sounds even while a single-player overlay pauses physics.
     void present_native_audio();
