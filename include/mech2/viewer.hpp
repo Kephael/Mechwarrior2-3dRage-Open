@@ -1,6 +1,7 @@
 #pragma once
 #include "mech2/input.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <vector>
@@ -22,6 +23,8 @@ struct ViewerOptions {
     bool jumpjets{false}; // Headless play harness: hold vertical jets.
     std::vector<CommandId> commands; // Headless play harness: dispatched before the first tick.
     bool night_vision{false}; // Headless play harness: press INFRARED before the first tick.
+    std::vector<std::int32_t> keys; // Headless play harness: native key codes for the menu, after the commands.
+    bool debug{false};        // DAT_10184838 debug mode (FREEEYE_VIEW, TRACK_NEXT/PREV).
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };

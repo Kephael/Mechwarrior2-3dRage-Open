@@ -3,6 +3,7 @@
 #include "mech2/gameplay.hpp"
 #include "mech2/input.hpp"
 #include "mech2/math.hpp"
+#include "mech2/native_camera.hpp"
 #include "mech2/native_damage.hpp"
 #include "mech2/native_random.hpp"
 
@@ -200,9 +201,9 @@ struct NativeHudState {
     bool death_latch{};                 // DAT_101808fc
     bool disable_latch{};               // DAT_10180900 (never cleared by FUN_100238a0).
     std::int64_t disable_until{};       // Player mover +0x8c: now + 0x389 at the first power-5 tick.
-    // DAT_1018297c as FUN_1002cde0 copies it to DAT_10182970 each frame: 0 cockpit, 1 external
-    // (FUN_1002d070 forces DAT_1018298c, 1, while DAT_101808e8 is set), 4 the power-5 wait camera.
-    std::int32_t camera_mode{};
+    // FUN_1002cde0's camera: `mode` is DAT_1018297c (FUN_1002d070 forces DAT_1018298c, 1, while
+    // DAT_101808e8 is set) and `frame_mode` DAT_10182970, the mode its last frame ran.
+    NativeCameraState camera;
 };
 // FUN_10002120: append an ANM2 record; returns its index or -1.
 std::int32_t native_hud_add_animation(NativeHudState& state, const NativeHudAnimationRecord& record) noexcept;
@@ -237,7 +238,7 @@ struct NativeRadarLayout {
 void native_radar_zoom(NativeHudState& state, int direction) noexcept;
 // FUN_100030b0: apply the requested layout. `forced_exit` is the map's own exit
 // test (DAT_101808e8, or player +0x14 & 6). Leaving the map requests voice 0x11 only
-// when DAT_10182970 (`state.camera_mode`) is 1. Returns true when a transition ran.
+// when DAT_10182970 (`state.camera.frame_mode`) is 1. Returns true when a transition ran.
 bool native_radar_update(NativeHudState& state, bool forced_exit = false);
 // FUN_1001b1a0 for the player: power state 4 sets DAT_101808e8 once (DAT_101808fc) and
 // selects camera 1; power state 5 arms +0x8c = now + 0x389 once (DAT_10180900), selects
@@ -487,6 +488,8 @@ public:
     // FUN_1005e2dc (width, height) and FUN_1005e2b9 origin low word; nullopt when absent.
     [[nodiscard]] virtual std::optional<std::array<std::int32_t, 2>> shape_size(std::int32_t id) const = 0;
     [[nodiscard]] virtual std::int32_t shape_origin_y(std::int32_t id) const = 0;
+    // FUN_1005e297(shape, 0): image 0's header bounds dword (xmax << 16 | height); nullopt when absent.
+    [[nodiscard]] virtual std::optional<std::uint32_t> shape_bounds(std::int32_t) const { return std::nullopt; }
     // FUN_1002ea50 into the full-window pane 0x10178ad0.
     [[nodiscard]] virtual NativeHudProjection project(const math::Vec3& world) const = 0;
     [[nodiscard]] virtual float focal_length() const = 0;                // Camera +0x8c

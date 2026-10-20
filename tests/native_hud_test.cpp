@@ -244,7 +244,7 @@ void map_state() {
     f.radar_request = 4;
     f.radar_previous = 2;
     f.map_view = true;
-    f.camera_mode = 1; // DAT_10182970 == 1 (0x10003259).
+    f.camera.frame_mode = 1; // DAT_10182970 == 1 (0x10003259).
     native_radar_update(f, true);
     check(f.radar_request == 2 && !f.map_view && f.events.size() == 2 && f.events[1].kind == NativeHudEvent::Kind::Voice &&
           f.events[1].id == 0x11, "a forced exit runs case 5; camera 1 requests FUN_10030660(0x11)");
@@ -643,20 +643,20 @@ void map_glitch() {
 void death_view() {
     NativeHudState d;
     native_hud_player_power(d, 4, 100);
-    check(d.death_view && d.death_latch && d.camera_mode == 1, "power 4: DAT_101808e8 and FUN_1002d070(1)");
-    d.camera_mode = 0;
+    check(d.death_view && d.death_latch && d.camera.mode == 1, "power 4: DAT_101808e8 and FUN_1002d070(1)");
+    d.camera.mode = 0;
     native_hud_player_power(d, 4, 101);
-    check(d.camera_mode == 0, "DAT_101808fc latches it once");
+    check(d.camera.mode == 0, "DAT_101808fc latches it once");
     NativeHudState e;
     native_hud_player_power(e, 5, 100);
-    check(!e.death_view && e.disable_until == 100 + 0x389 && e.camera_mode == 0, "power 5 arms +0x8c first");
+    check(!e.death_view && e.disable_until == 100 + 0x389 && e.camera.mode == 0, "power 5 arms +0x8c first");
     native_hud_player_power(e, 5, 1004);
-    check(!e.death_view && e.camera_mode == 4, "camera 4 until +0x8c");
+    check(!e.death_view && e.camera.mode == 4, "camera 4 until +0x8c");
     native_hud_player_power(e, 5, 1005);
-    check(e.death_view && e.camera_mode == 4, "then DAT_101808e8; the camera stays 4");
+    check(e.death_view && e.camera.mode == 4, "then DAT_101808e8; the camera stays 4");
     d.instrument_damage[3] = 2;
     native_hud_restart_player(d);
-    check(!d.death_view && !d.death_latch && d.camera_mode == 0 && d.instrument_damage[3] == 0,
+    check(!d.death_view && !d.death_latch && d.camera.mode == 0 && d.instrument_damage[3] == 0,
           "FUN_100238a0 clears DAT_101808e8/DAT_101808fc and the levels");
 
     // On the map, DAT_101808e8 forces case 5; camera 1 adds voice 0x11.
@@ -666,6 +666,7 @@ void death_view() {
     s.radar_previous = 2;
     s.map_view = true;
     native_hud_player_power(s, 4, 100);
+    s.camera.frame_mode = s.camera.mode; // FUN_1002cde0 ran the requested mode 1 (DAT_10182970).
     NativeHudInput in;
     in.power_state = 4;
     in.target = 0x1000;

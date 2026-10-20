@@ -1185,7 +1185,7 @@ bool native_radar_update(NativeHudState& s, bool forced_exit) {
         s.radar_request = s.radar_previous;
         if (map.leave_sound != -1) s.events.push_back({NativeHudEvent::Kind::Sound, map.leave_sound, 100});
         // 0x10003259: only while DAT_10182970 (FUN_1002cde0's camera mode) is 1.
-        if (s.camera_mode == 1) s.events.push_back({NativeHudEvent::Kind::Voice, 0x11, -1});
+        if (s.camera.frame_mode == 1) s.events.push_back({NativeHudEvent::Kind::Voice, 0x11, -1});
         break;
     default: break;
     }
@@ -1197,7 +1197,7 @@ void native_hud_player_power(NativeHudState& s, std::int32_t power_state, std::i
         if (s.death_latch) return;
         s.death_latch = true;
         s.death_view = true;
-        s.camera_mode = 1;
+        native_camera_request(s.camera, 1, true);
     } else if (power_state == 5) { // 0x1001b373
         if (!s.disable_latch) {
             s.disable_until = now + 0x389;
@@ -1205,8 +1205,7 @@ void native_hud_player_power(NativeHudState& s, std::int32_t power_state, std::i
         } else if (s.disable_until <= now) {
             s.death_view = true;
         } else {
-            // FUN_1002d070(4); DAT_1018298c (1) replaces it once DAT_101808e8 is set.
-            s.camera_mode = s.death_view ? 1 : 4;
+            native_camera_request(s.camera, 4, s.death_view); // FUN_1002d070(4)
         }
     }
 }
@@ -1215,7 +1214,10 @@ void native_hud_restart_player(NativeHudState& s) noexcept {
     native_hud_reset_damage(s);
     s.death_view = false;
     s.death_latch = false;
-    s.camera_mode = 0; // 0x10036350: FUN_1002d070(0) after FUN_100238a0.
+    // 0x10036350: FUN_1002d070(0) after FUN_100238a0, then DAT_1008de32/35/48 (look and zoom resets).
+    native_camera_request(s.camera, 0, false);
+    s.camera.look_pitch = s.camera.look_yaw = 0.0f;
+    s.camera.zoom_factor = 1.0f;
 }
 
 NativeHudRect native_rect_lerp(const NativeHudRect& from, const NativeHudRect& to, NativeHudRect out,

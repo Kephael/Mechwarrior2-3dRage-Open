@@ -18,6 +18,7 @@
 #include "mech2/npc_combat.hpp"
 #include "mech2/native_ai.hpp"
 #include "mech2/native_hud.hpp"
+#include "mech2/native_menu.hpp"
 #include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
@@ -145,6 +146,18 @@ public:
     NativeHudState& native_hud() noexcept { return native_hud_; }
     const NativeHudState& native_hud() const noexcept { return native_hud_; }
     [[nodiscard]] NativeHudInput native_hud_input() const;
+    // In-game overlays (FUN_100631d0); overlay 4 is the MAIN_MENU in-game menu.
+    NativeOverlayState& native_overlays() noexcept { return native_overlays_; }
+    const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
+    // FUN_10009f10: single player pauses the timer while overlay 4 is open.
+    [[nodiscard]] bool native_paused() const noexcept { return native_overlay_status(native_overlays_, 4) != 0; }
+    // Apply the menu's ABORT MISSION / FLEE TO WINDOWS result (0x10061930 / 0x10061990).
+    NativeMenuAction apply_menu_action();
+    [[nodiscard]] bool exit_requested() const noexcept { return exit_requested_; }
+    // DAT_10184838 debug mode (command-line switch at 0x10037500): FREEEYE_VIEW and TRACK_NEXT/PREV.
+    void set_native_debug(bool enabled) noexcept { native_debug_ = enabled; }
+    // FUN_1002cde0 inputs for the player's subject pose (`eye`, FUN_1002d240) and this frame's clock.
+    [[nodiscard]] NativeCameraInput native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const;
     // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
     NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
@@ -237,6 +250,9 @@ private:
     // FUN_10042060 aim state: object +0x98/+0xa8 per mover and the player's DAT_1018e95c pick.
     NativeConvergence player_convergence_;
     NativeHudState native_hud_;
+    NativeOverlayState native_overlays_; // FUN_10062a50 overlay records (overlay 4: MAIN_MENU).
+    bool native_debug_{};                // DAT_10184838
+    bool exit_requested_{};              // DAT_10195ae0 (FLEE TO WINDOWS)
     float hud_frame_heat_{};      // Player +0x94 of the latest update (including shot heat).
     float hud_cooling_{};         // Player +0x9c of the latest update.
     float frame_shot_heat_{};     // FUN_10040ff0 catalog +0x34 heat added this update.

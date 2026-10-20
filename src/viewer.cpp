@@ -14,6 +14,8 @@
 #include <array>
 #include <cmath>
 #include <cctype>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -694,10 +696,19 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     render_options.sky = &sky_ground;
     for (const auto& gps : world_scene.gps_units) {
         if (gps.is_ai == 0) {
-            render_options.ignored_scene_root = gps.root_object_id;
+            render_options.player_scene_root = gps.root_object_id;
             break;
         }
     }
+    render_options.overlays = &sim.native_overlays();
+    sim.set_native_debug(options.debug);
+    { // Menu getters read engine state: DAT_10182508/0c, and textures the port draws (0x10063a70 falls back to 1).
+        auto& engine = sim.native_overlays().engine;
+        engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)] = 1;
+        engine[static_cast<std::size_t>(NativeMenuSetting::ObjectTextmaps)] = 1;
+        engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)] = 1;
+    }
+    std::int64_t camera_clock = sim.simulation_ticks();
     std::optional<SoftwareFramebuffer> framebuffer;
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
@@ -710,10 +721,24 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         const auto& state = sim.state();
         const auto pose = math::make_transform({state.torso_pitch_deg,
             state.heading_deg + state.torso_twist_deg, 0}, {state.pos_x, state.pos_y, state.pos_z});
+        // FUN_1002cde0 once per frame: the EYEO point is FUN_1002d240's subject eye (roll 0).
+        auto& view = sim.native_hud().camera;
+        const NativeCameraPose eye{pose.apply(eye_offset), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
+        const std::int64_t now = sim.simulation_ticks();
+        native_camera_frame(view, sim.native_camera_input(eye, now - camera_clock));
+        camera_clock = now;
         CockpitCamera camera;
-        camera.update(pose.apply(eye_offset), state.heading_deg, state.torso_twist_deg, state.torso_pitch_deg, 0);
+        camera.set_record(view.camera); if(std::getenv("MECH2_CAMDBG"))std::fprintf(stderr,"mode %d frame %d pos %g %g %g yaw %g pitch %g dist %g h %g eye %g %g %g yaw %g\n",view.mode,view.frame_mode,view.camera.position.x,view.camera.position.y,view.camera.position.z,view.camera.yaw,view.camera.pitch,view.distance,view.height,eye.position.x,eye.position.y,eye.position.z,eye.yaw);
+        // FUN_10026490 drops the player's own model only in camera mode 0 (DAT_1018297c).
+        render_options.ignored_scene_root = view.mode == 0 ? render_options.player_scene_root : -1;
+        auto& engine = sim.native_overlays().engine;
+        engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] = sky_ground.textured_sky;
+        engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] = sky_ground.textured_ground;
         render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
                                    materials, planet, climate, sun, nullptr, render_options);
+        sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
+        sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
+        (void)sim.apply_menu_action();
         sdl_check(SDL_UpdateTexture(texture.get(), nullptr, framebuffer->rgb().data(), width * 3), "Update cockpit framebuffer");
         sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr), "Present cockpit framebuffer");
         SDL_RenderPresent(renderer);
@@ -737,16 +762,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             render_sim_frame(renderer.get(), options.width, options.height, texture);
             sim.dispatch_command(command);
         }
+        // Native key codes (DAT_1008de64) for the in-game menu, one per frame (FUN_10063020).
+        for (const auto key : options.keys) {
+            render_sim_frame(renderer.get(), options.width, options.height, texture);
+            (void)native_menu_key(sim.native_overlays(), key);
+        }
         for (int t = 0; t < max_ticks; ++t) {
+            if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             sim.step(0.05f, controls);
             advance_palette();
             controls.fire_primary = false;
+            // SimMain draws a frame per update; the camera filters (FUN_1002cde0) advance per
+            // frame, so command runs render each tick for the views to settle.
+            if (!options.commands.empty() || !options.keys.empty())
+                render_sim_frame(renderer.get(), options.width, options.height, texture);
         }
         // Verify software audio mixing produces valid PCM samples
         std::vector<std::uint8_t> audio_buf(512, 128);
         sim.sound_manager().mix_audio(audio_buf);
 
-        if (!options.commands.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);
+        if (!options.commands.empty() || !options.keys.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);
         render_sim_frame(renderer.get(), options.width, options.height, texture);
         if (SDL_SaveBMP(surface.get(), options.screenshot->string().c_str()) != 0) sdl_error("Save screenshot");
         return 0;
@@ -798,7 +833,30 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (event.type == SDL_QUIT) running = false;
             if (event.type == SDL_KEYDOWN) {
                 const auto key = event.key.keysym.sym;
-                if (key == SDLK_ESCAPE) running = false;
+                const bool shift = (event.key.keysym.mod & KMOD_SHIFT) != 0;
+                const bool ctrl = (event.key.keysym.mod & KMOD_CTRL) != 0;
+                // VK -> DAT_1008de64 codes (0x10185088); FUN_10063020 keeps the menu's keys.
+                std::int32_t code = 0;
+                if (key == SDLK_ESCAPE) code = 0x1b;
+                else if (key == SDLK_RETURN || key == SDLK_KP_ENTER) code = 0xd;
+                else if (key == SDLK_TAB) code = shift ? 0x209 : 9;
+                else if (key == SDLK_SPACE) code = 0x20;
+                else if (key >= SDLK_0 && key <= SDLK_9) code = 0x30 + (key - SDLK_0);
+                else if (key == SDLK_UP) code = 0xc6;
+                else if (key == SDLK_DOWN) code = 0xc7;
+                else if (key == SDLK_RIGHT) code = 0xc8;
+                else if (key == SDLK_LEFT) code = 0xc9;
+                if (code != 0 && event.key.repeat == 0 && native_menu_key(sim.native_overlays(), code)) continue;
+                // GAMEKEY.MAP: Esc MAIN_MENU, u USER_MENU, c COCKPIT_VIEW, F10 ORDINANCE_VIEW, CTRL+z COCKPIT_RESET_ZOOM.
+                if (event.key.repeat == 0) {
+                    if (key == SDLK_ESCAPE) sim.dispatch_command(CommandId::MainMenu);
+                    if (key == SDLK_u) sim.dispatch_command(CommandId::UserMenu);
+                    if (key == SDLK_c) sim.dispatch_command(CommandId::CockpitView);
+                    if (key == SDLK_F10) sim.dispatch_command(CommandId::OrdinanceView);
+                    if (key == SDLK_z && ctrl) sim.dispatch_command(CommandId::CockpitResetZoom);
+                }
+                // DAT_1018548c: an open overlay with flag 1 stops the INPUT.MAP controls.
+                if (!sim.native_overlays().input_enabled) continue;
                 if (key == SDLK_F1) render_options.view_mode = CockpitViewMode::Cockpit;
                 if (key == SDLK_F2) render_options.view_mode = CockpitViewMode::FullScreen;
                 if (key == SDLK_w || key == SDLK_UP) controls.throttle = std::clamp(controls.throttle + 0.2f, -1.0f, 1.0f);
@@ -808,7 +866,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (key == SDLK_q) controls.torso_yaw = -1.0f;
                 if (key == SDLK_e) controls.torso_yaw = 1.0f;
                 // Original INPUT.MAP / GAMEKEY.MAP defaults for the weapon and inspect bytes.
-                const bool shift = (event.key.keysym.mod & KMOD_SHIFT) != 0;
                 if (key == SDLK_SPACE) controls.fire_primary = true;
                 if (key == SDLK_RETURN && event.key.repeat == 0) controls.weapon_cycle = true;
                 if (key == SDLK_NUMLOCKCLEAR) controls.fire_group[0] = true;
@@ -843,8 +900,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (key == SDLK_END) controls.jet_backward = false;
             }
         }
-        sim.step(1.0f / 30.0f, controls);
-        advance_palette();
+        if (sim.exit_requested()) running = false; // FLEE TO WINDOWS (DAT_10195ae0).
+        if (!sim.native_paused()) { // FUN_10009f10: the in-game menu pauses the timer.
+            sim.step(1.0f / 30.0f, controls);
+            advance_palette();
+        }
         // Type-2 actions and GAMEKEY commands are one-update pulses.
         controls.weapon_cycle = controls.cycle_group = controls.toggle_group_fire = controls.designate = false;
         controls.add_to_group = -1;

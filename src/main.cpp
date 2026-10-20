@@ -377,7 +377,7 @@ void usage() {
               << "  mech2 trace-bwd <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--summary]\n"
               << "  mech2 textures-recursive <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--tick N]\n"
               << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]\n"
-              << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--night-vision]\n"
+              << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--night-vision] [--command NAME] [--key CODE] [--debug]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -441,7 +441,7 @@ int main(int argc, char** argv) try {
     }
     if (command == "play") {
 #ifdef MECH2_HAS_VIEWER
-        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--command NAME]");
+        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--command NAME] [--key CODE] [--debug]");
         const std::string world_query = argv[3];
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
@@ -474,6 +474,11 @@ int main(int argc, char** argv) try {
                 options.commands.push_back(command);
             } else if (opt == "--night-vision") {
                 options.night_vision = true;
+            } else if (opt == "--key") {
+                if (++i == argc) throw std::runtime_error("missing key code");
+                options.keys.push_back(static_cast<std::int32_t>(number(argv[i])));
+            } else if (opt == "--debug") {
+                options.debug = true;
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
