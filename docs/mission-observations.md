@@ -125,6 +125,10 @@ fixed "Unknown" (`0x10181434`, `0x10181410`).
   - AI words from the skill rows at `0x10076130`; row 0 for the user star. Enemy stars
     use `DAT_1007618c - 2` adjusted by MW2DIF.CFG and clamped to 1..8.
   - Nav slot 6, object flags 0x400, and the model, MEK and pilot names.
+- **Game directory.** External references read loose files from the game directory.
+  The disc ships `USERSTAR.BWD` and `EN00..07STAR.BWD` there, which Proving Grounds
+  (`PROVSCN1`) needs. `mech2 play` registers the directory's loose BWDs before writing
+  the player's star.
 - **Port.** The shipped `EN0xSTAR.BWD` files on the disc are an older 0x64-byte layout.
   `native_shell_star` builds the shell's format, and `mech2 play` writes a
   player-only `userstar.bwd` into the project's loose documents

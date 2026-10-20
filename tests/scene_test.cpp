@@ -2,6 +2,8 @@
 #include "mech2/scene.hpp"
 #include "scene_fixture.hpp"
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <set>
 #include <tuple>
@@ -267,6 +269,15 @@ void corpus(const std::filesystem::path& path) {
     const auto red=mech2::load_world_scene(shell,entry(shell,"RED_SCN1.BWD"),0);
     check(!red.gps_units.empty()&&red.gps_units[0].is_ai==0&&red.gps_units[0].mek_name=="MDG00STD"&&
           red.gps_units[0].bwd_name=="maddog","RED_SCN1 reads the generated UserStar");
+    // Proving Grounds reads the disc's loose EN0xSTAR.BWD enemy stars from the game directory.
+    for(const auto* name:{"EN01STAR.BWD","EN02STAR.BWD","EN03STAR.BWD","EN04STAR.BWD","EN05STAR.BWD"}) {
+        std::ifstream in(path.parent_path()/name,std::ios::binary);
+        if(in)shell.add_loose_document(name,std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)),{}));
+    }
+    if(shell.loose_document("EN01STAR.BWD")) {
+        const auto proving=mech2::load_world_scene(shell,entry(shell,"PROVSCN1.BWD"),0);
+        check(proving.gps_units.size()>=3&&proving.gps_units[0].is_ai==0,"PROVSCN1 loads the player and the disc's enemy stars");
+    }
     const auto prov_world=mech2::load_world_scene(project,entry(project,"PROVWLD1.BWD"),0);
     check(prov_world.objects.size()==65,"PROVWLD1.BWD 65 mountain/structure objects");
     const auto prov_plt=mech2::load_world_scene(project,entry(project,"PROVPLT1.BWD"),0);

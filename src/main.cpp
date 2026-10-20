@@ -448,8 +448,22 @@ int main(int argc, char** argv) try {
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
         const auto& mek_entry = select(project, mek_query);
-        // FUN_10001d73 (MW2SHELL.DLL): the shell writes the player's star, read by the
-        // missions' "UserStar" INCL. Without the front end it holds only the player.
+        // External (-2) BWD references read loose files from the game directory: the disc
+        // ships USERSTAR.BWD and EN00..07STAR.BWD there. FUN_10001d73 (MW2SHELL.DLL) then
+        // rewrites userstar.bwd for the chosen mech before the mission; without the front
+        // end it holds only the player.
+        {
+            std::error_code error;
+            const auto directory = std::filesystem::path(argv[2]).parent_path();
+            for (const auto& file : std::filesystem::directory_iterator(directory.empty() ? "." : directory, error)) {
+                auto extension = file.path().extension().string();
+                for (auto& c : extension) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                if (extension != ".BWD" || !file.is_regular_file()) continue;
+                std::ifstream in(file.path(), std::ios::binary);
+                project.add_loose_document(file.path().filename().string(),
+                    std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+            }
+        }
         project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
             {{mek_entry.name, "Player"}}, 0, 0));
         mech2::ViewerOptions options;
