@@ -714,6 +714,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         controls.rudder = options.jumpjets ? 0.0f : 0.1f;
         controls.jumpjets = options.jumpjets;
         controls.fire_primary = fire;
+        Surface surface(SDL_CreateRGBSurfaceWithFormat(0, options.width, options.height, 32, SDL_PIXELFORMAT_ARGB8888), SDL_FreeSurface);
+        if (!surface) sdl_error("Create screenshot surface");
+        Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+        if (!renderer) sdl_error("Create screenshot renderer");
+        Texture texture(nullptr, SDL_DestroyTexture);
+        // Cockpit display state machines (FUN_100030b0) advance once per rendered frame:
+        // render a frame before each command and after the ticks so requests take effect.
+        for (const auto command : options.commands) {
+            render_sim_frame(renderer.get(), options.width, options.height, texture);
+            sim.dispatch_command(command);
+        }
         for (int t = 0; t < max_ticks; ++t) {
             sim.step(0.05f, controls);
             advance_palette();
@@ -723,11 +734,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::vector<std::uint8_t> audio_buf(512, 128);
         sim.sound_manager().mix_audio(audio_buf);
 
-        Surface surface(SDL_CreateRGBSurfaceWithFormat(0, options.width, options.height, 32, SDL_PIXELFORMAT_ARGB8888), SDL_FreeSurface);
-        if (!surface) sdl_error("Create screenshot surface");
-        Renderer renderer(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
-        if (!renderer) sdl_error("Create screenshot renderer");
-        Texture texture(nullptr, SDL_DestroyTexture);
+        if (!options.commands.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);
         render_sim_frame(renderer.get(), options.width, options.height, texture);
         if (SDL_SaveBMP(surface.get(), options.screenshot->string().c_str()) != 0) sdl_error("Save screenshot");
         return 0;

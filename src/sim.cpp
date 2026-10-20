@@ -2093,6 +2093,8 @@ NativeHudInput Simulation::native_hud_input() const {
         static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size()) {
         const auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
         in.target = player.current;
+        in.player_flags = static_cast<std::uint16_t>((player.hidden ? 2 : 0) | (player.destroyed ? 4 : 0) |
+            (player.flag10 ? 0x10 : 0));
         in.target_distance = player.distance;
         in.target_alliance = native_ai_alliance(native_ai_, static_cast<std::uint16_t>(player.current));
         const auto index = static_cast<std::size_t>(player.current & 0xff);

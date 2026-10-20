@@ -23,6 +23,10 @@ struct Recorder final : NativeHudCanvas {
     std::vector<Text> texts;
     std::vector<Line> lines;
     std::vector<Shape> shapes;
+    struct Fill { NativeHudRect pane; std::uint8_t color; };
+    struct View { NativeHudView::Kind kind; NativeHudRect pane; float eye_y; };
+    std::vector<Fill> fills;
+    std::vector<View> views;
     void shape(std::int32_t id, std::int32_t x, std::int32_t y, const NativeHudRect&, std::int32_t recolor) override {
         shapes.push_back({id, x, y, recolor});
     }
@@ -42,7 +46,11 @@ struct Recorder final : NativeHudCanvas {
     NativeHudProjection project(const math::Vec3& p) const override { return {p.x, p.y, p.z, p.z > 0.0f}; }
     float focal_length() const override { return 160.0f; }
     std::int32_t viewport_width() const override { return 320; }
-    void fill(const NativeHudRect&, std::uint8_t) override {}
+    void fill(const NativeHudRect& p, std::uint8_t c) override { fills.push_back({p, c}); }
+    bool view(const NativeHudView& v, const NativeHudRect& p) override {
+        views.push_back({v.kind, p, v.eye.y});
+        return true;
+    }
     const Text* find(const std::string& s) const {
         for (const auto& t : texts) if (t.s == s) return &t;
         return nullptr;
@@ -150,7 +158,10 @@ void instruments() {
 
 void radar() {
     NativeHudState s;
-    check(s.radar_layout == 1 && s.radar_range[1] == 200000, "FUN_10003010 starts on layout 1 at 200000");
+    check(s.radar_layout == 0 && s.radar_request == 1 && s.radar_range[1] == 200000,
+        "FUN_10003010 starts on layout 0 with layout 1 requested, range 200000");
+    check(native_radar_update(s) && s.radar_layout == 1 && s.radar_previous == 0 && !native_radar_update(s),
+        "FUN_100030b0 applies the request once");
     native_hud_command(s, CommandId::RadarZoomIn);
     check(s.radar_range[1] == 100000, "zoom in halves");
     native_hud_command(s, CommandId::RadarZoomIn);
@@ -162,12 +173,15 @@ void radar() {
     check(s.radar_range[1] == 200000, "reset zoom");
     for (int expected : {2, 0, 1}) {
         native_hud_command(s, CommandId::NextRadarMode);
+        check(s.radar_request == expected && s.radar_layout != expected, "FUN_10003c40 only requests");
+        native_radar_update(s);
         check(s.radar_layout == expected, "NEXT_RADAR_MODE cycles layouts 0..2");
     }
     const auto layout = native_hud_layout(nullptr, 320, 200);
     NativeHudInput in;
     in.radar_contacts.push_back({{0.0f, 0.0f, 20000.0f}, 1}); // 20000 ahead -> 77 px * 0.2 above center.
     in.target = 0x1000;
+    s.radar_power = 4; // DAT_10178afc after FUN_10003070.
     Recorder r;
     draw_native_radar(s, layout, in, r);
     // Layout 1 pane: round16(319*1311)=6, round16(199*1311)=4, x1 83, y1 68 -> 78 x 65.
@@ -180,7 +194,165 @@ void radar() {
     }
     check(center, "player marker (SHP 178) at the pane center");
     check(enemy, "enemy contact (SHP 124) projected heading-up at range/width scale");
+    s.radar_power = 1;
+    Recorder quiet;
+    draw_native_radar(s, layout, in, quiet);
+    check(!quiet.find("R: 1.0km"), "FUN_10003ae0 needs DAT_10178afc == 4");
     std::cout << "[PASS] FUN_100032b0 radar layout, zoom and blips\n";
+}
+
+void map_state() {
+    NativeHudState s;
+    native_radar_update(s);
+    native_hud_command(s, CommandId::RadarMapToggle);
+    check(s.radar_request == 3, "FUN_10003c90 requests 3 from a panel");
+    native_radar_update(s);
+    check(s.radar_request == 4 && s.radar_layout == 1 && s.map_view, "case 3 installs FUN_10003290 first");
+    check(s.events.size() == 2 && s.events[0].kind == NativeHudEvent::Kind::Sound && s.events[0].id == 232 &&
+          s.events[0].volume == 100 && s.events[1].kind == NativeHudEvent::Kind::Voice && s.events[1].id == 0x12,
+          "entry requests sound 232 (layout 4 +0x0c) and FUN_10030660(0x12)");
+    native_radar_update(s);
+    check(s.radar_layout == 4 && s.radar_previous == 1 && !s.hud_reticle && !s.hud_target && s.map_saved,
+          "case 4 saves and clears DAT_101814a4/a8");
+    native_hud_command(s, CommandId::NextRadarMode);
+    check(s.radar_request == 4, "NEXT_RADAR_MODE is ignored on the map");
+    native_hud_command(s, CommandId::RadarZoomIn);
+    check(s.radar_range[4] == 50000, "zoom acts on the map layout");
+    for (int i = 0; i < 3; ++i) native_hud_command(s, CommandId::RadarZoomIn);
+    check(s.radar_range[4] == 6250, "map minimum 6250");
+    native_hud_command(s, CommandId::RadarZoomIn);
+    check(s.radar_range[4] == 100000, "below 6250 wraps to the 100000 maximum");
+    native_hud_command(s, CommandId::RadarZoomOut);
+    check(s.radar_range[4] == 6250, "above 100000 wraps to the minimum");
+    native_hud_command(s, CommandId::RadarMapToggle);
+    check(s.radar_request == 5, "FUN_10003c90 requests 5 on the map");
+    native_radar_update(s);
+    check(!s.map_view && s.radar_request == 1 && s.radar_layout == 4 && s.events.size() == 4 &&
+          s.events[2].id == 232 && s.events[3].id == 0x11, "case 5 restores the view and requests the old layout");
+    native_radar_update(s);
+    check(s.radar_layout == 1 && s.radar_previous == 4 && !s.hud_reticle, "the old layout returns a call later");
+    check(!native_radar_update(s) && s.hud_reticle && s.hud_target && !s.map_saved, "then the flags are restored");
+    NativeHudState f;
+    f.radar_layout = 4;
+    f.radar_request = 4;
+    f.radar_previous = 2;
+    f.map_view = true;
+    native_radar_update(f, true);
+    check(f.radar_request == 2 && !f.map_view, "a forced exit runs case 5");
+    std::cout << "[PASS] FUN_10003c90/FUN_100030b0 map state machine\n";
+}
+
+void transitions() {
+    const auto lerp = native_rect_lerp({0, 0, 0, 0}, {100, 50, 201, 150}, {7, 8, 9, 10}, 0x8000, 1);
+    check(lerp == NativeHudRect{50, 8, 101, 10}, "FUN_10001620 axis 1 moves x only, rounding on bit 15");
+    // Layout 1 at 320x200 is (6,4)-(83,68): FUN_10006840 places 32768 at (45,36).
+    const auto rects = native_panel_transition_rects({6, 4, 83, 68});
+    check(rects[0] == NativeHudRect{45, 36, 45, 36} && rects[1] == NativeHudRect{6, 4, 83, 68},
+          "transition from the pane center point to the whole pane");
+    NativePanelTransition t;
+    check(!t.step(false, false, 181, rects[0], rects[1], 10), "inactive transitions return nothing");
+    t.reset();
+    check(t.step(false, false, 181, rects[0], rects[1], 10) == rects[0], "the first step is the source rect");
+    // t = (10 << 16) / 181 = 3620: 45 + round16(3620 * -39) = 43, ...
+    check(t.step(false, false, 181, rects[0], rects[1], 10) == NativeHudRect{43, 34, 47, 38}, "FUN_10001700 lerp");
+    check(t.step(false, false, 181, rects[0], rects[1], 171) == rects[1] && t.active == 0, "ends on the target");
+    check(!t.step(false, false, 181, rects[0], rects[1], 10), "then stops");
+    // FUN_100017e0: 50 ticks -> t 18103 < 0x8001, x at 2t; 100 ticks -> t 36207, y at 2(t - 0x8000).
+    NativePanelTransition staged;
+    staged.reset();
+    staged.step(false, true, 181, rects[0], rects[1], 0);
+    check(staged.step(false, true, 181, rects[0], rects[1], 50) == NativeHudRect{23, 36, 66, 36}, "x opens first");
+    check(staged.step(false, true, 181, rects[0], rects[1], 50) == NativeHudRect{6, 33, 83, 39}, "then y");
+    NativePanelTransition closing;
+    closing.reset();
+    check(closing.step(true, true, 181, rects[0], rects[1], 0) == rects[1], "closing starts from the pane");
+    // 4 + round16(36206 * 32) = 22, 68 + round16(36206 * -32) = 50.
+    check(closing.step(true, true, 181, rects[0], rects[1], 50) == NativeHudRect{6, 22, 83, 50},
+          "closing moves y first");
+    std::cout << "[PASS] FUN_10001620/FUN_10001700/FUN_100017e0 panel transitions\n";
+}
+
+void map_hooks() {
+    check(native_map_face_attr(0x0800, 0x5a12, 0) == 0x40a0, "terrain: 0x4000 ramp on row (attr & 0xf00) >> 4");
+    check(native_map_face_attr(0x0000, 0x3123, 0) == 0x40f0, "sprite faces ramp on table[10] 240");
+    check(native_map_face_attr(0x04c0, 0x5a12, 0) == 2, "0x400 objects take color 2");
+    check(native_map_face_attr(0x0100, 0x5a12, 1) == 10 && native_map_face_attr(0x0200, 0x5a12, 2) == 245,
+          "mechs and GT objects take their alliance colors");
+    check(native_map_face_attr(0x0020, 0x5a12, 0) == 0x5a12, "subtype 0x20 keeps the face");
+    check(native_map_face_attr(0x0040, 0x5a12, 0) == 3 && native_map_face_attr(0x0080, 0, 0) == 255,
+          "subtypes 0x40/0x80 take colors 3/255");
+    check(native_map_face_attr(0x0400, 0, 0, true) == 0xf2, "DAT_10182528 adds bank 0xf0");
+    check(native_map_culled(0x0070, 0) && native_map_culled(0x0030, 0) && !native_map_culled(0x04c0, 0) &&
+          !native_map_culled(0x0130, 0) && native_map_culled(0x0100, 4), "FUN_10003d40 filters");
+    const auto ramp = native_map_ramp(0, 0);
+    check(ramp[0] == -1000 && ramp[1] == 7400, "defaults 0/6400, start - 1000");
+    check(native_map_ramp(20000, 500) == std::array<std::int32_t, 2>{-500, 20500}, "PLNT +36/+40");
+    check(native_map_shade(100000, 94000.7f, -1000, 7400) == 15, "7000 / 7400 * 16 = 15.1 -> 15");
+    check(native_map_shade(100000, 99000.0f, -1000, 7400) == 4, "2000 / 7400 * 16 = 4.3 -> 4");
+    check(native_map_shade(100000, 102000.0f, -1000, 7400) == 0, "below the ramp clamps to 0");
+    std::cout << "[PASS] FUN_10003d40/FUN_10003d90/FUN_100040d0 map hooks\n";
+}
+
+void map_draw() {
+    const auto layout = native_hud_layout(nullptr, 320, 200);
+    NativeHudState s;
+    native_radar_update(s);
+    native_hud_command(s, CommandId::RadarMapToggle);
+    NativeHudInput in;
+    in.heading = 45.0f;
+    in.target = 0x1000;
+    Recorder first;
+    draw_native_hud(s, layout, in, {}, first, true); // FUN_10003070 runs case 3; the panel still draws.
+    check(s.map_view && s.radar_layout == 1, "map requested");
+    Recorder r;
+    draw_native_hud(s, layout, in, {}, r, true);
+    check(s.radar_layout == 4, "the main view applies case 4");
+    check(!r.fills.empty() && r.fills[0].pane == NativeHudRect{0, 0, 319, 199} && r.fills[0].color == 0xef,
+          "the full-window pane is filled with DAT_10182728");
+    check(!r.views.empty() && r.views[0].kind == NativeHudView::Kind::Map && r.views[0].eye_y == 100000.0f,
+          "the map camera sits at height range 100000");
+    // Labels at round16(319*655)=3, round16(199*655)=2 and round16(199*3277)=10.
+    const auto* range = r.find("Range: 500.0m");
+    const auto* bearing = r.find("Bearing: 45.0");
+    check(range && range->x == 3 && range->y == 2 && bearing && bearing->x == 3 && bearing->y == 10,
+          "map range and bearing labels");
+    bool center = false;
+    for (const auto& sh : r.shapes) center |= sh.id == 178;
+    check(!center, "the map draws no center marker");
+    std::cout << "[PASS] FUN_100032b0 map layout 4\n";
+}
+
+void power_transitions() {
+    const auto layout = native_hud_layout(nullptr, 320, 200, true);
+    NativeHudState s;
+    s.damage_mode = 3;
+    NativeHudInput in;
+    in.power_state = 1;
+    in.elapsed_ticks = 10;
+    in.target = 0x1000;
+    Recorder first;
+    draw_native_hud(s, layout, in, {}, first, true);
+    check(s.radar_layout == 1 && s.radar_power == 1 && s.radar_transition.active == 1, "FUN_100041f0 arms");
+    // Instrument 2 (258,145)-(309,175) opens from (284,160).
+    bool opening = false;
+    for (const auto& v : first.views)
+        opening |= v.kind == NativeHudView::Kind::Rear && v.pane == NativeHudRect{284, 160, 284, 160};
+    check(opening, "FUN_10012000 draws the rear view into the transition rect");
+    check(s.damage_power == 1, "+0x3c records the power state");
+    Recorder second;
+    draw_native_hud(s, layout, in, {}, second, true);
+    bool center = false;
+    for (const auto& sh : second.shapes) center |= sh.id == 178 && sh.x == 43 + 2 && sh.y == 34 + 2;
+    check(center, "the radar draws into (43,34)-(47,38) after 10 ticks");
+    in.power_state = 3;
+    Recorder closing;
+    draw_native_hud(s, layout, in, {}, closing, true);
+    check(s.radar_power == 3 && s.radar_transition.active == 1 && s.radar_transition.previous == 1,
+          "FUN_10004460 re-arms on the power change");
+    bool full = false;
+    for (const auto& sh : closing.shapes) full |= sh.id == 178 && sh.x == 6 + 39 && sh.y == 4 + 32;
+    check(full, "power-down starts from the whole pane");
+    std::cout << "[PASS] FUN_100041f0/FUN_10004460/FUN_10012000 power transitions\n";
 }
 
 } // namespace
@@ -190,5 +362,10 @@ int main() {
     commands();
     instruments();
     radar();
+    map_state();
+    transitions();
+    map_hooks();
+    map_draw();
+    power_transitions();
     return 0;
 }

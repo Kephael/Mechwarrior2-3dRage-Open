@@ -82,6 +82,36 @@ struct NativeHudFilter {
     std::int32_t step(std::int32_t to) noexcept;
 };
 
+// FUN_10001620: lerp the rect pair by a 16.16 fraction, rounded on bit 15.
+// Axis 0 moves both axes, 1 only x0/x1 and 2 only y0/y1; other fields keep `out`.
+[[nodiscard]] NativeHudRect native_rect_lerp(const NativeHudRect& from, const NativeHudRect& to,
+    NativeHudRect out, std::int32_t t, int axis) noexcept;
+
+// Panel open/close transition state {+0 active, +4 previous, +8 elapsed} (0x1017e2b8,
+// 0x10180f10/0x10180f20). The data record {duration, A, B, out} is the caller's.
+struct NativePanelTransition {
+    std::int32_t active{}, previous{}, elapsed{};
+    // FUN_10001610: arm the transition (the next step starts from the source rect).
+    void reset() noexcept { previous = 0; active = 1; }
+    // FUN_10001700 (staged = false) moves both axes together; FUN_100017e0 (staged)
+    // moves x then y forward and y then x in reverse, each over half the duration.
+    // `reverse` runs B -> A. Returns the frame's rect while active, else nullopt.
+    std::optional<NativeHudRect> step(bool reverse, bool staged, std::int32_t duration,
+        const NativeHudRect& a, const NativeHudRect& b, std::int32_t ticks) noexcept;
+};
+// Transition data: 181 ticks from the pane center point (32768 fractions) to the
+// whole pane (0..65536), placed with FUN_10006840 (layouts 1/2: 0x1017e2c8/0x1017e328;
+// instruments 2/13: 0x10180fd8/0x10180f78 via DAT_10180ff0).
+inline constexpr std::int32_t kNativePanelTransitionTicks = 181;
+[[nodiscard]] std::array<NativeHudRect, 2> native_panel_transition_rects(const NativeHudRect& pane) noexcept;
+
+// Radar sound and voice requests (FUN_10031960 / FUN_10030660), recorded only.
+struct NativeHudEvent {
+    enum class Kind { Sound, Voice } kind{Kind::Sound};
+    std::int32_t id{};
+    std::int32_t volume{};
+};
+
 // Cockpit display state set by commands and the draw callbacks.
 struct NativeHudState {
     std::int32_t damage_mode{1};      // DAT_10184830: 0 off, 1 damage, 2 HTAL, 3 rear, 4 down, 5 ordnance.
@@ -95,28 +125,71 @@ struct NativeHudState {
     NativeHudFilter speed{0, 0, 1};     // 0x10180ba8
     NativeHudFilter heat_rate{0, 0, 4}; // 0x10180bb8
     NativeHudFilter jets{0, 0, 1};      // 0x10180bc8
-    // Radar panels (config +9): DAT_10178b7c layout 0 off, 1 small, 2 large, 4 map.
-    std::int32_t radar_layout{1};
-    std::array<std::int32_t, 3> radar_range{0, 200000, 200000}; // Layout +0x18.
+    // Radar panels (config +9), FUN_10003010 initial values: DAT_10178b7c current layout
+    // (0 off, 1 small, 2 large, 4 map), DAT_10178b88 requested layout (3 enter map,
+    // 5 leave map) and DAT_10178b04 the previous layout.
+    std::int32_t radar_layout{0};
+    std::int32_t radar_request{1};
+    std::int32_t radar_previous{0};
+    std::array<std::int32_t, 5> radar_range{0, 200000, 200000, 0, 100000}; // Layout +0x18.
+    std::int32_t radar_power{};          // DAT_10178afc: 4 powered, 1 power-up, 3 power-down.
+    std::int32_t radar_power_previous{}; // DAT_10178b74
+    bool map_view{};                     // DAT_1018253c == FUN_10003290 (saved in PTR_LAB_1017d744).
+    bool map_saved{};                    // DAT_1017d754
+    bool map_saved_reticle{true};        // DAT_1017d748
+    bool map_saved_target{true};         // DAT_1017d750
+    bool map_saved_hud{true};            // DAT_1017d74c
+    NativePanelTransition radar_transition; // 0x1017e2b8, shared by layouts 1 and 2.
+    NativePanelTransition damage_transition; // Instrument 2 +0x38 (0x10180f20).
+    NativePanelTransition target_transition; // Instrument 13 +0x38 (0x10180f10).
+    std::int32_t damage_power{};          // Instrument 2 +0x3c: power state at its last +0x78/+0x80.
+    std::int32_t target_power{};          // Instrument 13 +0x3c.
+    std::vector<NativeHudEvent> events;   // Requested radar sounds/voices, oldest first.
     std::uint32_t last_target{};        // DAT_101813d8
     std::int64_t message_until{};       // DAT_101813d4
     std::string target_label;           // Instrument 14 label (+0x10).
     float largest_armor{};              // DAT_101809a0: never reset by the original.
 };
-// FUN_10003010 radar layouts DAT_1017e5a8[1] and [2]: 16.16 window fractions,
-// default/min/max range (+0x20/+0x24/+0x28) and label origin (+0x60/+0x64).
+// FUN_10003010 radar layouts DAT_1017e5a8[1], [2] and [4] (0x1017e3c8, 0x1017e470,
+// 0x1017e518): 16.16 window fractions, default/min/max range (+0x20/+0x24/+0x28),
+// range label origin (+0x60/+0x64), bearing label origin (+0x68/+0x6c), the range
+// prefix (+0x3c) and the map sounds (+0x0c enter, +0x10 leave; -1 none).
 struct NativeRadarLayout {
     std::array<std::int32_t, 4> pane{};
     std::int32_t default_range{}, min_range{}, max_range{};
     std::array<std::int32_t, 2> label{};
+    std::array<std::int32_t, 2> bearing_label{};
+    std::string_view prefix;
+    std::int32_t enter_sound{-1}, leave_sound{-1};
 };
 [[nodiscard]] const NativeRadarLayout& native_radar_layout(std::int32_t layout) noexcept;
-// FUN_10003cd0: 0 resets, 1 halves (below the minimum wraps to the maximum),
-// 2 doubles (above the maximum wraps to the minimum).
+// FUN_10003cd0 on the current layout: 0 resets, 1 halves (below the minimum wraps
+// to the maximum), 2 doubles (above the maximum wraps to the minimum).
 void native_radar_zoom(NativeHudState& state, int direction) noexcept;
+// FUN_100030b0: apply the requested layout. `forced_exit` is the map's own exit
+// test (DAT_101808e8, or player +0x14 & 6). Returns true when a transition ran.
+bool native_radar_update(NativeHudState& state, bool forced_exit = false);
+
+// FUN_10003d40: the map skips mechs (code kind 0x100) whose +0x14 has 0x16 and other
+// nodes with subtype 0x30/0x70. `code` is the geometry node +2 (OBJ +0x34).
+[[nodiscard]] bool native_map_culled(std::uint16_t code, std::uint16_t mech_flags) noexcept;
+// FUN_10003d90: the map's face attribute for a node code. Mechs (0x100) and GT objects
+// (0x200) take the 0x1017e1f0 color of their alliance, 0x400 objects color 2, and
+// 0x800 terrain and unclassified nodes the 0x4000 height ramp of the face's light nibble.
+[[nodiscard]] std::uint16_t native_map_face_attr(std::uint16_t code, std::uint16_t attr,
+    std::int32_t alliance, bool high_bank = false) noexcept;
+// FUN_100040d0: ramp shade 0..15 of a vertex at camera depth `depth` under the map
+// camera at height `range`; `start`/`span` are DAT_1017d758/DAT_1017d760.
+[[nodiscard]] std::int32_t native_map_shade(std::int32_t range, float depth, std::int32_t start,
+    std::int32_t span) noexcept;
+// FUN_1003bb70 (PLNT +36/+40 into DAT_1017d75c/758, kept when both are zero) and
+// FUN_10003010 (start - 1000): {DAT_1017d758, DAT_1017d760}.
+[[nodiscard]] std::array<std::int32_t, 2> native_map_ramp(std::int32_t plnt36, std::int32_t plnt40) noexcept;
+inline constexpr std::uint8_t kNativeMapBackground = 0xef; // DAT_10182728 (FUN_10027b60).
 
 // FUN_10036440 cases MFD_CYCLE (FUN_10011c60), TOGGLE_HTAL..TOGGLE_DAMAGE_DISPLAY,
-// TOGGLE_TARGET_DISPLAY and TOGGLE_HUD. Returns true when the command changed the HUD.
+// TOGGLE_TARGET_DISPLAY, TOGGLE_HUD and the radar commands (FUN_10003c40, FUN_10003c90,
+// FUN_10003cd0). Returns true when the command changed the HUD.
 bool native_hud_command(NativeHudState& state, CommandId command) noexcept;
 
 // Catalog +0x50 instrument label (FUN_1001df90 passes it to instrument +0x58).
@@ -203,6 +276,8 @@ struct NativeHudInput {
     std::vector<NativeHudRadarContact> radar_contacts;
     std::vector<NativeHudRadarNav> radar_navs;
     bool target_sensor_visible{true};     // Mech +0x14 & 0x1400 and not 0x800.
+    std::uint16_t player_flags{};         // Player +0x14: 2 hidden, 4 destroyed, 0x10 shut down.
+    bool map_forced_exit{};               // DAT_101808e8 (untraced; also forces FUN_1002d070's camera).
     bool target_nav_designated{};
     // Selected weapon (FUN_100229d0).
     std::int32_t selected_kind{};   // Catalog +0x00
@@ -214,13 +289,15 @@ struct NativeHudInput {
 // FUN_1001bfe0 3D views drawn into an instrument pane: the camera record
 // {x, y, z, yaw, pitch, roll} with camera +0x18 (normalized focal) set to 2.0.
 struct NativeHudView {
-    enum class Kind { Rear, Down, Target, Radar } kind{Kind::Rear};
+    enum class Kind { Rear, Down, Target, Radar, Map } kind{Kind::Rear};
     math::Vec3 eye{};
     float yaw{}, pitch{}, roll{};
     float focal{2.0f};
     std::uint32_t target{};      // Kind::Target: the +0xdc code rendered alone (FUN_10029eb0).
     bool lit{};                  // DAT_1018251c (target view mode 1).
-    float range{};               // Kind::Radar: FUN_10001000 orthographic width in world units.
+    float range{};               // Kind::Radar/Map: FUN_10001000 orthographic width in world units.
+    // Kind::Map draws with the FUN_100032b0 map hooks (0x10003d40/0x10003d90/0x10003f70):
+    // the eye is {aim x, range, aim z}, north up, over a pane already filled with 0xef.
 };
 
 // Drawing services. Shape IDs are absolute SHP resource IDs; text color replaces
@@ -264,9 +341,10 @@ struct NativeHudPaperdoll {
 // `panels` is config byte +9, which enables the radar (FUN_10003070 / FUN_100032b0).
 void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
     const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels = false);
-// FUN_100032b0 for the current radar layout.
+// FUN_100032b0 for the current radar layout; `pane` replaces the layout's pane
+// while a FUN_10004140 transition runs (labels keep their original offsets).
 void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
-    NativeHudCanvas& canvas);
+    NativeHudCanvas& canvas, const std::optional<NativeHudRect>& pane = std::nullopt);
 
 // FUN_1001cc90: a horizontal bar of `rows` rows; rows are shaded color-1, color,
 // color-1, color-2 by quarter. FUN_1001cb40 is the vertical form, drawn upward from y.

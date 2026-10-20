@@ -81,9 +81,14 @@ Carried forward, not M5 reconstruction gaps:
   `SKYGND.PAR` tiling and per-frame cloud scroll, plus the PALG day clock and
   Bresenham palette fade (`FUN_10008260`, `FUN_1002a970`, `FUN_1005eb30`).
 - [x] Per-joint TSK:3 gait clocks (`FUN_1000e5b0`) for the player's aim/muzzle joints.
-- [ ] Radar map layout 4 (`FUN_10004280`, `FUN_10026490`), RADAR_MAP_TOGGLE and panel
-  open/close interpolation (`FUN_100017e0`, `FUN_10001620`).
-- [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`).
+- [x] Radar map layout 4 and RADAR_MAP_TOGGLE (`FUN_10003c90`, `FUN_100030b0`):
+  the layout state machine, map camera, `0x10003d40`/`0x10003d90`/`0x10003f70` hooks with
+  the `FUN_100040d0` height ramp, and range/bearing labels. Power-state panel transitions
+  (`FUN_10001700`/`FUN_100017e0`/`FUN_10001620`) for the radar and instruments 2/13.
+  Mech node codes are assigned per GPS subtree (runtime site untraced), and the sounds
+  are recorded but not played.
+- [ ] Instrument damage levels (`FUN_1001e940`) with flicker and static (`FUN_10002240`),
+  including the damaged-map glitch `FUN_10004280` (layout 4's 543-tick transition).
 - [ ] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
   PALG slots 12/16/17, polygon light color).
 - [ ] Mission objectives (instrument 15, `LAB_10017f40`) and remaining HUD strings

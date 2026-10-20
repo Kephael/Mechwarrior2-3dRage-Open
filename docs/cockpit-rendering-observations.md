@@ -225,11 +225,103 @@ The radar is not an instrument. With config byte `+9`, `FUN_1001e3c0` calls
 - 2: large radar, `(8520,0)-(57016,65536)`.
 - 4: full-screen map.
 
-Each layout holds range 200000 (min 50000, max 400000), a label origin and the
-shape table `0x1017e0e8`. NEXT_RADAR_MODE (`FUN_10003c40`) cycles layouts 0..2,
-where 0 is off. Zoom (`FUN_10003cd0`) halves or doubles the range and wraps at
-the limits. RADAR_MAP_TOGGLE enters the map. `FUN_10003070`/`FUN_100041f0` draw
-the radar before the instruments in power states 2/1.
+Layouts 1 and 2 (`0x1017e3c8`, `0x1017e470`) hold range 200000 (min 50000, max
+400000), the prefix "R: " and the shape table `0x1017e0e8`. Layout 4 (`0x1017e518`)
+holds range 100000 (min 6250, max 100000), "Range: " (`0x1017e0c8`), sound 232 at
+`+0x0c`/`+0x10`, the same shapes at `0x1017e198`, no ellipse or ellipse test
+(`[0x1f]`/`[0x20]` 0) and the rectangle clamps `FUN_100073e0`/`FUN_10007490`
+(`[0x21]`/`[0x22]`). Its labels sit at fractions (655,655) and (655,3277).
+`FUN_10003010` starts with layout 0 current, layout 1 requested, previous 0.
+
+**Layout state machine.** Commands only write the request `DAT_10178b88`:
+NEXT_RADAR_MODE (`FUN_10003c40`) requests `(current + 1) % 3` while neither value
+is above 2. RADAR_MAP_TOGGLE (`FUN_10003c90`, command 0x32) requests 3 from a panel
+or 5 from the map. Zoom (`FUN_10003cd0`) acts on the current layout, including the
+map, halving or doubling and wrapping at the limits. `FUN_100030b0` applies the
+request to `DAT_10178b7c`:
+- It first restores `DAT_101814a4/a8` from `DAT_1017d748/750` once a panel is
+  current again after the map (`DAT_10178b04 == 4`, `DAT_1017d754` set).
+- On the map, `DAT_101808e8` or player `+0x14 & 6` forces request 5.
+- 0..2 switch layouts, recording the previous one in `DAT_10178b04`.
+- 3 installs `FUN_10003290` as the main view callback `DAT_1018253c` (saving the
+  old one in `PTR_LAB_1017d744`), requests 4, plays sound 232 at volume 100
+  (`FUN_10031960`) and calls `FUN_10030660(0x12, -1)`.
+- 4 makes the map current and, once, saves the reticle and target-box flags and
+  clears them; `DAT_101814a0` goes to `DAT_1017d74c`.
+- 5 restores the main view callback, requests the previous layout, plays sound 232
+  and calls `FUN_10030660(0x11, -1)` when `DAT_10182970 == 1`.
+
+Each step takes one call, so entering costs two frames and leaving two more before
+the flags return. `FUN_10003070` (power state 2) sets `DAT_10178afc` to 4 and
+runs `FUN_10003290` for a panel, or only `FUN_100030b0` when the map has a pending
+panel request. On the map the main view runs `FUN_10003290` every frame, so the
+map replaces the 3D view whatever the power state.
+
+**Map (`FUN_100032b0` with layout 4).** The camera record is the aim node at height
+`range` (absolute y), heading 0 and pitch 90. `FUN_10001000` gets `range -
+DAT_1017d758` as its fourth value when that is negative. The map then:
+1. Installs `0x10003d40`/`0x10003d90`/`0x10003f70` in `DAT_10182540/548/54c`.
+2. Runs `FUN_10026490` (per-object LOD) in camera mode 6, which keeps the player's
+   own mech.
+3. Fills the pane with `DAT_10182728` = 0xef (set only by `FUN_10027b60`) and
+   renders without clearing (`FUN_10001180(0)`).
+4. Draws the view cone at heading + torso twist, to the pane edge, unless player
+   `+0x14 & 0x16`.
+5. Draws nav markers and the target clamped to the rectangle. `FUN_100034c0`
+   skips the center marker and `FUN_100035f0` contacts on the map.
+6. Draws `"%s%3.1lf%s"` "Range: " and, from `FUN_10003ae0`, `"%s%3.1lf"`
+   "Bearing: " with the heading wrapped to 0..360. Both need `DAT_10178afc == 4`
+   and `DAT_1017d740 < 2`.
+
+The hooks act on the geometry node code at `+2`, which `FUN_10040ac0` copies from
+OBJ `+0x34` (`SceneObject::flags` low word; AMY_SCN1 terrain is 0x0800, targets
+0x04b0/0x04c0, dummies 0x0070, mech parts 0):
+- `0x10003d40` skips kind 0x100 (mechs, `+0x14` indexes `DAT_10113e50`) when the
+  mech has `+0x14 & 0x16`, and other nodes with subtype 0x30 or 0x70.
+- `0x10003d90` recolors faces from table `0x1017e1f0`
+  `{14,10,6,15,11,245,2,3,249,255,240,1,2,0}`:
+  - 0x100: `[alliance]` (`FUN_10019400`); 0x200: `[3 + alliance]` (`FUN_10019420`).
+  - 0x400: `[6]`. Subtypes 0x40/0x50/0x80: `[7]/[8]/[9]`. Each is ORed with 0xf0
+    when `DAT_10182528` is set.
+  - Subtypes 0x10/0x20/0x60 keep the face.
+  - 0x800 and everything else become `0x4000 | ((attr & 0xf00) >> 4)`, or `[10]`
+    for 0x3000 sprite faces.
+- `0x10003f70` draws class 0 as a color-0 fill plus a `0x2000` outline in the
+  face color, class 0x3000 through `FUN_1002a530(..., -1, 1, clip)`, class 0x4000
+  through `FUN_10004020` and everything else through `FUN_10026b30`.
+- `FUN_10004020` is a Gouraud polygon (`FUN_10064930`) whose vertex color is
+  palette `shade | (attr & 0xf0)`. `FUN_100040d0` computes the shade as
+  `ftol((range - ftol(depth) - DAT_1017d758) / DAT_1017d760 * 16)`, clamped to
+  0..15. `FUN_1003bb70` stores PLNT +36/+40 in `DAT_1017d75c/758` unless both are
+  zero (defaults 6400/0), and `FUN_10003010` subtracts 1000 from the start and
+  stores the span in `DAT_1017d760`.
+
+**Panel transitions.** A transition is a state `{active, previous, elapsed}` with
+data `{duration, A, B, out}`. `FUN_10001610` arms it. `FUN_10001700` returns A on
+the first call, then lerps both axes with `t = (elapsed << 16) / duration`
+(`FUN_10001620`, rounded on bit 15) and returns B once when `t` reaches 0x10000.
+`FUN_100017e0` is staged:
+- Forward, it moves x with `2t` while `t < 0x8001`, then y with `2(t - 0x8000)`.
+- In reverse, it moves y then x.
+
+Users:
+- Layouts 1/2 share state `0x1017e2b8` with 181 ticks, A the pane center and B the
+  whole pane (`FUN_10006840`).
+  - `FUN_100041f0` (power state 1) sets `DAT_10178afc` 1. On a change it arms the
+    transition and draws the radar into the moving rect (`FUN_10004140`), then
+    normally.
+  - `FUN_10004460` (power states 0/3) sets 3, collapses B to A and then draws
+    nothing.
+- Instruments 2 and 13 use the staged form through `DAT_10180ff0` (181 ticks,
+  center to whole pane), keyed on `+0x3c`, the power state of their last call.
+  - `FUN_10012000`/`FUN_10021a00` (`+0x78`) open on power-up and then draw normally.
+  - `LAB_100120d0`/`FUN_10021ac0` (`+0x80`) close on power-down and then draw
+    nothing.
+  - Instrument 2 animates only in camera modes 3..5; instrument 13 only when
+    `DAT_101813cc` is nonzero.
+- Layout 4's own data (543 ticks, (0.35,0.35)-(0.65,0.65) to the window,
+  `FUN_100069f0` x319/y199*camera `+0x44`*1.2 then centered by `FUN_10006bc0`) is
+  used only by the damaged-instrument path `FUN_10004280` below.
 
 `FUN_100032b0` draws the radar:
 1. `FUN_10001000` sets an orthographic top-down camera at height `range` over
@@ -245,8 +337,8 @@ the radar before the instruments in power states 2/1.
    the edge.
 6. The ellipse with radii w/2-1 and (w/2-1) * camera `+0x44` (`FUN_10007800`,
    color 2).
-7. The label `"R: %3.1lfkm"` of half the range (`FUN_10003ae0`; `"m"` below
-   100000 units).
+7. The label `"%s%3.1lf%s"` ("R: ", half the range, "km"; `"m"` and x0.01 below
+   100000 units) from `FUN_10003ae0`, only while `DAT_10178afc == 4`.
 
 Blips are drawn only inside that ellipse (`FUN_10007870`). The shipped
 `MW2DIF.CFG` has byte 9 set, and its bytes 3..5 match the documented fall
@@ -254,12 +346,27 @@ damage/heat/difficulty uses of config `+3..+5`. The renderer therefore enables
 the panels by default.
 
 Approximations and gaps:
-- The orthographic radar camera is rendered with a distant perspective camera
-  (normalized focal 16).
-- The edge clamps use the ellipse rather than `FUN_10007b20`'s integer form.
-- Not reconstructed: the map layout 4 (`FUN_10004280`, `FUN_10026490`), panel
-  open/close interpolation (`FUN_100017e0`), and damage flicker and static
-  (`+0x06` levels, `FUN_1001e940`, `FUN_10002240`).
+- The orthographic radar camera of layouts 1/2 is rendered with a distant
+  perspective camera (normalized focal 16). The map is projected orthographically
+  in the canvas, with a z-buffer on `range - y`.
+- The edge clamps use the ellipse rather than `FUN_10007b20`'s integer form. The
+  map's rectangle clamps use the `FUN_100075a0` adapter, and its cone end points are
+  a far point clamped to the pane rather than `FUN_10007490`'s slope form.
+- Mech nodes get code kind 0x100 at runtime through an untraced `FUN_10010170`
+  call. The port assigns 0x100 to every AI unit and player GPS subtree, with the
+  alliance from `native_ai_alliance` and the culling bits from mover hidden,
+  destroyed and `flag10`.
+- Map 0x3000 sprites (`FUN_1002a530`) are skipped; no static world face uses them.
+  `FUN_10026490` LOD selection has no port counterpart. `DAT_10182528` (color bank)
+  is taken as 0.
+- The sound/voice requests are recorded in `NativeHudState::events` but not played.
+  The leave voice is recorded without its untraced `DAT_10182970 == 1` gate.
+  `DAT_101808e8` is an input (`map_forced_exit`) that nothing sets yet.
+- Not reconstructed: damage flicker and static (`+0x06` levels, `FUN_1001e940`,
+  `FUN_10002240`), including the damaged-map glitch `FUN_10004280` (random
+  `FUN_1003b6f0` shrink of the main view with layout 4's 543-tick data, HUD off
+  until `FUN_10004a20` restores `DAT_101814a0` from `DAT_1017d74c`). The `+0x84`
+  instrument callbacks (`FUN_10011fa0`/`FUN_100219e0`) have no traced caller.
 - Instruments 15/16 are not drawn: mission objectives (`DAT_1018038c`) and
   multiplayer text.
 - Mech names at object `+0xe8` and the designation contents strings are
@@ -275,6 +382,6 @@ horizon screen band, not a proven mountain mesh resource.
 Asset dimensions and decoded placement validate layout contracts and prevent
 regressions. A reconstruction screenshot is useful for review but is not an
 original-game reference. Whole-frame visual parity, full sky/backdrop texturing,
-native fog and weather and the map/panel animations listed above require
+native fog and weather and the damaged-instrument effects listed above require
 further original runtime or call-site evidence. They
 must not be marked complete from camera and framebuffer tests alone.

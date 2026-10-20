@@ -441,7 +441,7 @@ int main(int argc, char** argv) try {
     }
     if (command == "play") {
 #ifdef MECH2_HAS_VIEWER
-        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets]");
+        if (argc < 5) throw std::runtime_error("play requires <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--command NAME]");
         const std::string world_query = argv[3];
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
@@ -464,6 +464,11 @@ int main(int argc, char** argv) try {
                 fire = true;
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
+            } else if (opt == "--command") {
+                if (++i == argc) throw std::runtime_error("missing command name");
+                const auto command = mech2::string_to_command(argv[i]);
+                if (command == mech2::CommandId::Unknown) throw std::runtime_error("unknown command: " + std::string(argv[i]));
+                options.commands.push_back(command);
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }

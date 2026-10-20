@@ -909,7 +909,7 @@
     "Original ATI3DCIF dependency absent; full original renderer execution not observed",
     "Native fog and weather algorithms not recovered",
     "HRZM gouraud band (FUN_10064930) not reproduced",
-    "Radar map layout 4, panel open/close interpolation and instrument damage static not reproduced",
+    "Instrument damage static and the damaged-map glitch (FUN_10004280) not reproduced; map mech node codes (runtime FUN_10010170 site) and the 0x10003d40-0x10003f70 map sprite path are adapters",
     "Night vision command and palette slots 12/16/17 not wired",
     "Object shading modifier and positional polygon-first-vertex adaptation must be preserved when claiming native lighting"
   ],
@@ -1488,6 +1488,135 @@
           "0x10021ac0"
         ]
       }
+    },
+    {
+      "evidence_id": "ev_ebe28ad162fb7fedf23b51d44bf418b1e21cf74ea594399cf15c0516c4741099",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003c90",
+          "0x100030b0",
+          "0x10004140",
+          "0x10001700",
+          "0x100017e0",
+          "0x10001620"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_45d92d9dbfc4cf37a3978afe46f470108b6bbaa3ca82b37c1dc0afb3e71dcf72",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003010",
+          "0x10003070",
+          "0x100041f0",
+          "0x10003290",
+          "0x100032b0",
+          "0x10004280",
+          "0x100043a0",
+          "0x100040d0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cde2d087daa0302d2a49a778fd63c565f90c8b92e3971c1ac724984c51451056",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001610",
+          "0x10002ee0",
+          "0x10001000",
+          "0x10003ae0",
+          "0x10063960",
+          "0x1003b6f0",
+          "0x10001180",
+          "0x100011b0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_f72d4afc2399001b398cb241bae3757e8091eb101adb76862db8c913e21e2a8a",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017e5a8",
+        "length": 24
+      }
+    },
+    {
+      "evidence_id": "ev_7c92d52eb4a9fec152d8315da557bbf125021098afca021c887685c17d24d827",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e610",
+          "0x1001e3c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_1270348bc86e7f6998c595f533e296453fc9570f82bf66eb0188661a5b7eb27c",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10011fa0",
+          "0x100219e0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_cf3b0262e22b2e779e13999e6570680579f5a59be2459360f7983309b0bdccc2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e330",
+          "0x10006840",
+          "0x100069f0",
+          "0x10006bc0",
+          "0x10006790",
+          "0x10006980"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_4d9c719ed82b6700b7ffe1fec21887de31319d3c47095a36de2374636ecd8304",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10026490",
+          "0x10001220"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_ebaf7025ba5f2e8a40296b34ecbd9a0288d01d8b3675b181d98662d4c044c06a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10003c40",
+          "0x10003cd0",
+          "0x100039d0",
+          "0x100034c0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_076382ed958ccfcd9306d396908545794301ef0e589da7b578e122de9882c617",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10030660",
+          "0x1002d070",
+          "0x1002d0a0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_a621b37b2417329eb81764065b7be8351e32b61cce9dd5433402c369f033f38e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10040ac0"
+      }
     }
-  ]
+  ],
+  "m6_map_notes": "Hook bodies 0x10003d40/0x10003d90/0x10003f70/0x10004020/0x100040d0/0x10007490 and the 0x1017e198..0x1017e5bf layout/transition tables were read from /tmp/mw2.asm and MW2.DLL .data (raw = VA - 0x1017d000 + 0x70400); Ghidra has no procedures at those hook entries."
 }
