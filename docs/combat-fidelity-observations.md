@@ -110,8 +110,10 @@ projectile's age `+0x20` is the weapon record clock `+0x10` as it stands before 
 `+0x24` is the catalog lifetime minus that age.
 
 The sim uses these routines whenever the scene has BTHG pools; synthetic scenes without
-them keep the torso-axis adapter. Two inputs stay approximate: the `DAT_1018299c` y offset
-(cockpit structure `+0xc4`, applied to every mover's aim ray) is untraced and omitted, and
+them keep the torso-axis adapter. The aim-ray origin also rises by `*DAT_1018299c`, which
+cockpit setup `FUN_1001e3c0` points at the player's mover `+0xd0` (MGDF `+4`); every
+mover's aim ray uses the player's value, and the sim reproduces that. One input stays
+approximate:
 muzzle/aim joints are posed at gait phase 0 because the per-joint animation clocks belong
 to the milestone 6 animation runtime. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
 
@@ -442,8 +444,7 @@ checks player cycling through the sensor, mask, range, power-down and affiliatio
 the two-press reticle quirk, and NEXT/RESET target commands on AMY_SCN1;
 `collision_test` checks the Direwolf's 13 variant-1 wreck parts.
 
-Remaining before complete combat fidelity can be claimed: the omitted `DAT_1018299c`
-aim offset, gait-phase joint posing (milestone 6 animation runtime), unverified effect
+Remaining before complete combat fidelity can be claimed: gait-phase joint posing (milestone 6 animation runtime), unverified effect
 sound IDs and quantized-angle tables in a few metrics, and controlled original combat
 runtime comparisons, which are blocked because the target imports the absent ATI3DCIF.
 Passing tests does not close these gaps.

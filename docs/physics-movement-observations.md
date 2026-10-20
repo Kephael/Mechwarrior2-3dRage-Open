@@ -110,7 +110,7 @@ verified movement semantics.
 | Payload | Mover | Loader observation / consumer evidence |
 | --- | --- | --- |
 | `+0` | `+0xcc` | Standing model/ground clearance: reset translates model up by this amount; physics tests `object.y - field - terrain_height` and restores `y = terrain_height + field`. Legacy source calls this `mass`; mass semantics have not been established. |
-| `+4` | `+0xd0` | Integer-to-float only; legacy `max_forward_speed` label is unverified. |
+| `+4` | `+0xd0` | Aim-ray height offset: `FUN_100421a0` adds the player's value (via `DAT_1018299c`, set in `FUN_1001e3c0`) to every mover's aim origin. The legacy `max_forward_speed` name is wrong. |
 | `+8` | `+0xd4` | Integer-to-float only; legacy `max_reverse_speed` label is unverified. |
 | `+12` | `+0xd8` | Integer-to-float only; legacy `turn_rate` label is unverified. |
 | `+16` | `+0xdc` | Integer-to-float only; legacy `torso_twist_rate` label is unverified. |

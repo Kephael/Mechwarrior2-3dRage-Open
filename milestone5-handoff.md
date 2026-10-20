@@ -51,7 +51,6 @@ new query evidence is `scratch/rea-m5-targeting-firing-session.json` (ledger ent
 
 Status: the Milestone 5 reconstruction is complete. Carried forward, as listed in
 [MILESTONES.md](MILESTONES.md): gait-clock joint posing, the target MFD and HUD text slots
-(milestone 6); voice and effect sound playback (milestone 7); the untraced cockpit
-`+0xc4` aim offset. The original-game combat comparison remains blocked by the absent
+(milestone 6); voice and effect sound playback (milestone 7). The original-game combat comparison remains blocked by the absent
 ATI3DCIF runtime, so no parity claim is made. Mission NPCs use the reconstructed native
 interpreter; prototype fallback logic remains only for synthetic units without mission data.

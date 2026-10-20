@@ -206,6 +206,11 @@ private:
         std::int32_t self, std::uint16_t* picked) const;
     // FUN_10041510 pool search and FUN_10042130 / FUN_10042310 emission.
     bool native_pool_free(std::size_t kind) const;
+    // FUN_100421a0 adds *DAT_1018299c, which FUN_1001e3c0 points at the PLAYER's mover
+    // +0xd0 (MGDF +4), to every mover's aim-ray origin.
+    float aim_height_offset() const noexcept {
+        return player_model_.objects.empty() ? 0.0f : static_cast<float>(physics_.max_forward_speed);
+    }
     bool emit_native_projectile(const WeaponDef& def, const WeaponHardpoint& hp, std::int32_t shooter,
         const math::Vec3& mount, const math::Vec3& aim_origin, const math::Vec3& aim_direction,
         std::int32_t convergence, std::int32_t age_ticks, const TargetLockState& target);

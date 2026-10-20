@@ -59,7 +59,6 @@ Carried forward, not M5 reconstruction gaps:
 - Milestone 6: per-joint gait clocks for muzzle/aim joints (posed at gait phase 0), the
   target MFD (`FUN_10021110`) with designation/identification messages, HUD text slots.
 - Milestone 7: voice/sound asset mapping and playback for messages and effects.
-- Untraced: the cockpit `+0xc4` aim-ray y offset (`DAT_1018299c`), omitted.
 - Blocked: original-game combat comparison; the target imports the absent ATI3DCIF runtime.
   A 920-case controlled replay of selected original routines exists, but it is not a
   combat capture.

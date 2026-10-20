@@ -66,7 +66,7 @@ struct MechPhysics {
     // Legacy inferred names retained for source compatibility. MGDF +4..+16
     // have not been verified as speeds/rates; see physics-movement-observations.
     std::int32_t mass{};
-    std::int32_t max_forward_speed{};
+    std::int32_t max_forward_speed{}; // MGDF +4, mover +0xd0: the aim-ray height offset (FUN_100421a0).
     std::int32_t max_reverse_speed{};
     std::int32_t turn_rate{};
     std::int32_t torso_twist_rate{};

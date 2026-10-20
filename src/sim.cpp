@@ -400,8 +400,9 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
     const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
         {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
     if (native_projectile_pool_) {
-        const auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+        auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
+        origin.y += aim_height_offset();
         emit_native_projectile(*def, hp, -1, muzzle, origin, native_aim_direction(yaw, state_.torso_pitch_deg),
             player_convergence_.range.current, age_ticks, weapon_targets_[index]);
     } else {
@@ -783,8 +784,9 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     {
         // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
         // reticle pick DAT_1018e95c.
-        const auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+        auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg);
+        origin.y += aim_height_offset();
         const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
         update_native_convergence(player_convergence_,
             native_aim_hit(origin, direction, part_owner_player(), &reticle_pick_), simulation_ticks_);
@@ -1710,8 +1712,9 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     }
     target.locked = npc_slot_locked_[unit_index][slot_index];
     if (native_projectile_pool_ && unit_index < npc_models_.size()) {
-        const auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
+        auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
             unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation);
+        origin.y += aim_height_offset();
         const auto direction = native_aim_direction(unit.heading_deg + unit.torso_twist_deg, state.torso_elevation);
         // FUN_10041510 runs FUN_10042060 for a non-player shooter once a pool slot is free.
         const auto kind = static_cast<std::size_t>(slot.weapon->projectile_kind);
