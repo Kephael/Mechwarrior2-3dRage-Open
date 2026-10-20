@@ -31,6 +31,87 @@ Other command lines:
 - **Any other non-empty command line** goes straight to SimMain with no shell. This is
   the developer path that `mech2 play` mirrors.
 
+## Shell parameters (`mw2prm.cfg`)
+
+The shell keeps `0x218` bytes at `0x10061778`.
+- **Writing (`FUN_10021782(message, mode, flag, mission)`).** It sets `+0x00`, `+0x04` and
+  `+0x08`, builds the command line, records the pilot slot, and then calls:
+  - `FUN_100055d0`, which saves the stars;
+  - `FUN_10005ac1`, unless the message is `0x414` or `0x402`.
+  It then writes the file.
+- **Callers.** Leaving to fight (`0x1001bee8`) passes the selected mission
+  (`DAT_1005f768`) and exits the shell with `0x401`. Quitting (`0x1001c0df`) passes
+  `"exittos"` with message `0x402` and exits with `0x402`. MW2.DLL has no "exittos"
+  string, so how SimMain ends that run is not traced.
+- **Reading back (`FUN_10021640`, the shell's start).** It returns `+0x04`, `+0x08` and the
+  command line, cut at the first character ≤ space. It points `DAT_10087c48` at the pilot,
+  restores the stars (`FUN_1000562d`), and posts `0x410` with `+0x00` to resume the menu.
+
+| Offset | Field |
+| --- | --- |
+| `+0x000` | Shell message to resume |
+| `+0x004` | Mode (0/1 campaigns, 2 none) |
+| `+0x008` | A byte flag (`DAT_1005f770`) |
+| `+0x00c` | 1 when the current star (`DAT_10079760`) is the player's |
+| `+0x010` | Player star (`0x10079660`, `0x80` bytes) |
+| `+0x090` | Enemy star (`0x100796e0`) |
+| `+0x110` | `DAT_1005f148` (reset by message `0x40e`) |
+| `+0x114` | `MW2REG.CFG` slot, or -1 |
+| `+0x118` | Command line: `<mission> -b=xxxxxxxx.xxx`, `strcpy`'d so a longer old line's tail remains |
+
+**Star records:**
+- Header: `+0x04` (2 on the shipped enemy star), `+0x08` slots, `+0x0c` members in use,
+  `+0x10` tons per slot.
+- Three members of `0x24` bytes: chassis index (`0x10086484`, -1 empty), MEK name[16],
+  pilot name[16].
+- `FUN_10001d73(player count, members, enemy count, members)` writes `userstar.bwd` from
+  the player star and `en01..05star.bwd` from the enemy star. Skipped members are those
+  past the count or with chassis < 0.
+- The enemy skill row starts at `DAT_1007618c - 2` = 6. `MW2DIF +5` moves it: easy +1,
+  hard -1. Each star is one row lower.
+
+The shipped file is a quit (`exittos`). Its player star is one Mad Dog in three 100-ton
+slots. Its enemy star has count 0 and three stale members.
+
+**SimMain's parser (`FUN_100373e0`).** It `strtok`s the command line on `" ,"`. A token not
+starting with `/` or `-` is the mission (the last one wins). Options are keyed by their
+upper-cased second character:
+
+| Option | Effect |
+| --- | --- |
+| `1[=x]`/`2[=x]` | `DAT_10184320` 1/2, value `DAT_101842e0` |
+| `B=x` | `DAT_1017ecb8` (the shell's `-b=`) |
+| `C` | Caller flag 0 |
+| `D` | Debug (`DAT_10184838`) |
+| `E` | `mw2debug.txt` log |
+| `F[=n]` | `DAT_1017efb4 = 181 / n`, n default 10; n = 0 divides by zero |
+| `G=x` | `DAT_1017ecbc` |
+| `J[=x]` | `DAT_1018dbd8`, then as `L` |
+| `L` | `DAT_1018dc24` |
+| `M` | `FUN_1003a670` and debug |
+| `N[=n]` | Network `DAT_101842dc` (default 1) |
+| `OE=`/`OF=` | `DAT_1018e91c`/`DAT_1018e918` |
+| `P` | `DAT_1018e1a0` |
+| `Q` | `FUN_1000d8d0` |
+| `R` | `DAT_1017f0b4` |
+| `S` | Caller flag 1 cleared |
+| `VG[=name]` | `DAT_1008dea0` bit 1, a 12-character name |
+| `V=digit` | `DAT_1017d784` |
+| `X=F/M/S` | `FUN_10008670(4/1/2)`, then as `M` and `S` |
+
+Any other option raises error 10. `FUN_1003aae0` (given the mission) pads a local copy and
+does nothing else.
+
+**Port:**
+- `shell_params.{hpp,cpp}`: `decode_shell_params`/`encode_shell_params`,
+  `set_shell_command_line`, `shell_command_mission`, `shell_chassis_tons`, `debrief_star`
+  and `parse_sim_command_line`.
+- `mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options]` is MECH2.EXE's hand-over. It plays
+  the parsed mission with the player star's first MEK, the shell stars as `userstar.bwd` and
+  `en01..05star.bwd`, and `MW2DIF.CFG`'s skill shift.
+- `mech2 debrief --params mw2prm.cfg` takes the mode, pilot and underweight star from the
+  file.
+
 ## Mission results (`mw2msn.cfg`)
 
 SimMain calls `FUN_1000b3d0` as it exits (`0x10009b30`, after `FUN_1000b3b0` stores

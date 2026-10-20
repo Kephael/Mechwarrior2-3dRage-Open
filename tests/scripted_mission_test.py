@@ -54,11 +54,42 @@ def run(executable, project, directory, world, mek, star):
     print(f"{label}: success at tick {match.group(1)}, {count} orders, {end - start} s, honor {honor.group(1)}")
 
 
+def sim_main(executable, project, directory):
+    # MECH2.EXE's hand-over: a shell mw2prm.cfg (FUN_10021782) names the mission at +0x118
+    # and carries the player's star at +0x10.
+    data = bytearray(0x218)
+    struct.pack_into("<4i", data, 0, 0x401, 2, 0, 1)
+    struct.pack_into("<5i", data, 0x10, 0, 0, 3, 1, 100)
+    struct.pack_into("<i", data, 0x24, 5)
+    data[0x28:0x38] = b"mdg00std".ljust(16, b"\0")
+    data[0x38:0x48] = b"Tester".ljust(16, b"\0")
+    struct.pack_into("<5i", data, 0x90, 0, 0, 3, 0, 100)
+    struct.pack_into("<i", data, 0x114, -1)
+    line = b"amy_SCN1 -b=xxxxxxxx.xxx\0"
+    data[0x118:0x118 + len(line)] = line
+    params = Path(directory) / "mw2prm.cfg"
+    params.write_bytes(bytes(data))
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    out = subprocess.run([executable, "sim-main", project, str(params), "--screenshot",
+                          str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
+                          "--mission-results", str(Path(directory) / "mw2msn.cfg"),
+                          "--mission-stats", str(Path(directory) / "mw2car.cfg")],
+                         check=True, env=env, timeout=900, capture_output=True, text=True).stdout
+    assert "-> mission amy_SCN1" in out and re.search(r"\(mission over\) success", out), f"sim-main\n{out}"
+    debrief = subprocess.run([executable, "debrief", str(Path(directory) / "mw2msn.cfg"),
+                              str(Path(directory) / "mw2car.cfg"), "--params", str(params)],
+                             check=True, timeout=60, capture_output=True, text=True).stdout
+    # 3 x 100 tons less a 60-ton Mad Dog: 240 spare tons at 25.
+    assert "Star Underweight Bonus: 25 (x240 tons)" in debrief, debrief
+    print("sim-main amy_SCN1 from mw2prm.cfg: success, underweight bonus 6000")
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-scripted-") as directory:
         for world, mek, star in RUNS:
             run(executable, project, directory, world, mek, star)
+        sim_main(executable, project, directory)
     print("scripted mission test passed")
 
 

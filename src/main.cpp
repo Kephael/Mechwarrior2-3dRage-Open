@@ -3,6 +3,7 @@
 #include "mech2/core.hpp"
 #include "mech2/debrief.hpp"
 #include "mech2/shell_career.hpp"
+#include "mech2/shell_params.hpp"
 #include "mech2/bwd.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -387,14 +389,41 @@ void usage() {
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
               << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
-              << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]]\n"
+              << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
+              << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
 
 int main(int argc, char** argv) try {
     if (argc < 2 || std::string_view(argv[1]) == "--help") { usage(); return 0; }
-    const std::string command=argv[1];
+    std::string command=argv[1];
+    // sim-main: MECH2.EXE's hand-over. The shell's mw2prm.cfg names the mission at +0x118
+    // (SimMain's FUN_100373e0) and holds both stars; it becomes a play run.
+    std::optional<mech2::ShellParams> shell_params;
+    std::vector<std::string> sim_main_storage;
+    std::vector<char*> sim_main_argv;
+    if (command == "sim-main") {
+        if (argc < 4) throw std::runtime_error("sim-main needs <MW2.PRJ> <mw2prm.cfg>");
+        std::ifstream in(argv[3], std::ios::binary);
+        if (!in) throw std::runtime_error(std::string("cannot read ") + argv[3]);
+        shell_params = mech2::decode_shell_params(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        const std::string line(shell_params->command_line.data(),
+            strnlen(shell_params->command_line.data(), shell_params->command_line.size()));
+        const auto parsed = mech2::parse_sim_command_line(line);
+        const auto& player = shell_params->stars[0];
+        if (parsed.mission.empty() || player.count < 1 || player.members[0].chassis < 0)
+            throw std::runtime_error("mw2prm.cfg names no mission or player mech");
+        std::cout << "sim-main: \"" << line << "\" -> mission " << parsed.mission << '\n';
+        sim_main_storage = {argv[0], "play", argv[2], parsed.mission + ".BWD",
+            std::string(player.members[0].mek.data(), strnlen(player.members[0].mek.data(), 16)) + ".MEK"};
+        for (int i = 4; i < argc; ++i) sim_main_storage.emplace_back(argv[i]);
+        for (auto& arg : sim_main_storage) sim_main_argv.push_back(arg.data());
+        sim_main_argv.push_back(nullptr);
+        argc = static_cast<int>(sim_main_storage.size());
+        argv = sim_main_argv.data();
+        command = "play";
+    }
     if (command == "rng") {
         if (argc != 4) throw std::runtime_error("rng needs seed and count");
         mech2::LegacyRandom random(number(argv[2]));
@@ -429,6 +458,12 @@ int main(int argc, char** argv) try {
             else if (opt == "--pilot" && i + 1 < argc) pilot_index = static_cast<std::int32_t>(number(argv[++i]));
             else if (opt == "--mode" && i + 1 < argc) mode = static_cast<std::int32_t>(number(argv[++i]));
             else if (opt == "--write") write_career = true;
+            else if (opt == "--params" && i + 1 < argc) { // mw2prm.cfg: mode, pilot and the player's star
+                const auto params = mech2::decode_shell_params(read(argv[++i]));
+                mode = params.mode;
+                if (params.pilot >= 0) pilot_index = params.pilot;
+                star = mech2::debrief_star(params.stars[0]);
+            }
             else if (opt == "--star" && i + 1 < argc) { // SLOTS:TONS_PER_SLOT[:T1,T2,...]
                 std::string spec = argv[++i];
                 std::vector<std::int32_t> values;
@@ -547,11 +582,42 @@ int main(int argc, char** argv) try {
                     std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
             }
         }
-        project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
-            {{mek_entry.name, "Player"}}, 0, 0));
-        // --enemy-star: the enemy lance chosen in the shell. FUN_10001d73 writes it to
-        // en01..05star.bwd at skill rows DAT_1007618c - 2 (8 - 2; MW2DIF.CFG moves it by
-        // one) down to 2, one row lower per star.
+        // FUN_10001d73: the enemy lance goes to en01..05star.bwd at skill rows DAT_1007618c
+        // - 2 (8 - 2) down, one row lower per star. MW2DIF.CFG +5 moves the start: easy
+        // (0) +1, hard (2) -1.
+        std::int32_t enemy_skill = 8 - 2;
+        {
+            std::ifstream dif(std::filesystem::path(argv[2]).parent_path() / "MW2DIF.CFG", std::ios::binary);
+            std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(dif)), {});
+            if (bytes.size() >= 0x17) enemy_skill += bytes[5] == 0 ? 1 : bytes[5] == 2 ? -1 : 0;
+        }
+        const auto write_enemy_stars = [&](const std::vector<mech2::ShellStarPilot>& enemies) {
+            for (int star = 1; star <= 5; ++star) {
+                char name[16];
+                std::snprintf(name, sizeof name, "en%02dstar.bwd", star);
+                project.add_loose_document(name, mech2::native_shell_star(project, enemies, star, enemy_skill - (star - 1)));
+            }
+        };
+        if (shell_params) {
+            // The shell's two stars: members below each +0x0c count with a chassis >= 0.
+            const auto members = [](const mech2::ShellStarRecord& star) {
+                std::vector<mech2::ShellStarPilot> out;
+                for (std::int32_t i = 0; i < std::min<std::int32_t>(star.count, 3); ++i) {
+                    const auto& m = star.members[static_cast<std::size_t>(i)];
+                    if (m.chassis < 0) continue;
+                    out.push_back({std::string(m.mek.data(), strnlen(m.mek.data(), m.mek.size())),
+                                   std::string(m.pilot.data(), strnlen(m.pilot.data(), m.pilot.size()))});
+                }
+                return out;
+            };
+            project.add_loose_document("userstar.bwd", mech2::native_shell_star(project, members(shell_params->stars[0]), 0, 0));
+            const auto enemies = members(shell_params->stars[1]);
+            if (!enemies.empty()) write_enemy_stars(enemies);
+        } else {
+            project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
+                {{mek_entry.name, "Player"}}, 0, 0));
+        }
+        // --enemy-star: the enemy lance chosen in the shell.
         for (int i = 5; i + 1 < argc; ++i) {
             if (std::string_view(argv[i]) != "--enemy-star") continue;
             std::vector<mech2::ShellStarPilot> enemies;
@@ -563,11 +629,7 @@ int main(int argc, char** argv) try {
                 if (comma == std::string::npos) break;
                 start = comma + 1;
             }
-            for (int star = 1; star <= 5; ++star) {
-                char name[16];
-                std::snprintf(name, sizeof name, "en%02dstar.bwd", star);
-                project.add_loose_document(name, mech2::native_shell_star(project, enemies, star, 8 - 2 - (star - 1)));
-            }
+            write_enemy_stars(enemies);
         }
         mech2::ViewerOptions options;
         options.show_hud = true;

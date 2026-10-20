@@ -2,6 +2,7 @@
 // (FUN_1000dd8d). With a game directory argument, the shipped files are checked too.
 #include "mech2/debrief.hpp"
 #include "mech2/shell_career.hpp"
+#include "mech2/shell_params.hpp"
 #include "mech2/native_ai.hpp"
 
 #include <cstdlib>
@@ -195,6 +196,22 @@ void career() {
     std::cout << "[PASS] MW2REG.CFG pilots, campaign tables, FUN_1000f075 and FUN_1000f159\n";
 }
 
+void params() {
+    ShellParams p;
+    p.command_line.fill('Z');
+    set_shell_command_line(p, "amy_SCN1");
+    check(std::string(p.command_line.data()) == "amy_SCN1 -b=xxxxxxxx.xxx" && p.command_line[25] == 'Z',
+        "FUN_10021782's strcpy leaves the old tail");
+    check(shell_command_mission(p) == "amy_SCN1", "FUN_10021640 keeps the first word");
+    const auto line = parse_sim_command_line("amy_SCN1 -b=xxxxxxxx.xxx,/d -n=3 -F=20 -Q");
+    check(line.mission == "amy_SCN1" && line.briefing == "xxxxxxxx.xxx" && line.debug && line.network == 3 &&
+        line.frame_divisor == 9 && line.other == std::vector<std::string>{"-Q"}, "FUN_100373e0 tokens and options");
+    check(parse_sim_command_line("-N -F x").network == 1 && parse_sim_command_line("-F").frame_divisor == 18 &&
+        parse_sim_command_line("-F x").mission == "x", "-N defaults to 1, -F to 181 / 10");
+    check(shell_chassis_tons(0) == 20 && shell_chassis_tons(14) == 100 && shell_chassis_tons(18) == 0, "chassis tonnage");
+    std::cout << "[PASS] mw2prm.cfg command line and SimMain's parser\n";
+}
+
 void shipped(const std::filesystem::path& directory) {
     const auto car = read(directory / "MW2CAR.CFG");
     const auto msn = read(directory / "MW2MSN.CFG");
@@ -220,6 +237,21 @@ void shipped(const std::filesystem::path& directory) {
     check(toad.name[0] == 0 && std::string(toad.name.data() + 1) == "REEBIRTHTOAD", "a deleted pilot's cleared name");
     check(encode_career(pilots) == std::vector<std::uint8_t>(reg.begin(), reg.begin() + 1200), "shipped MW2REG.CFG round-trips");
     std::cout << "[PASS] Shipped MW2REG.CFG\n";
+    const auto prm = read(directory / "MW2PRM.CFG");
+    if (prm.size() < kShellParamsSize) return;
+    auto params = decode_shell_params(prm);
+    check(params.message == 0x402 && params.mode == 2 && params.pilot == -1, "shipped mw2prm.cfg header");
+    check(params.stars[0].slots == 3 && params.stars[0].count == 1 && params.stars[0].tons_per_slot == 100 &&
+        std::string(params.stars[0].members[0].mek.data()) == "mdg00std" && params.stars[0].members[0].chassis == 5,
+        "shipped player star: one Mad Dog in three 100-ton slots");
+    check(std::string(params.stars[1].members[2].mek.data()) == "ktf01std" && params.stars[1].field_04 == 2,
+        "shipped enemy star");
+    check(shell_command_mission(params) == "exittos", "the shell's quit command line");
+    check(encode_shell_params(params) == std::vector<std::uint8_t>(prm.begin(), prm.begin() + kShellParamsSize),
+        "mw2prm.cfg round-trips");
+    const auto star = debrief_star(params.stars[0]);
+    check(star.slots == 3 && star.member_tons == std::vector<std::int32_t>{60}, "a Mad Dog is 60 tons");
+    std::cout << "[PASS] Shipped mw2prm.cfg\n";
 }
 
 } // namespace
@@ -229,6 +261,7 @@ int main(int argc, char** argv) {
     counters();
     scoring();
     career();
+    params();
     if (argc > 1) shipped(argv[1]);
     return 0;
 }

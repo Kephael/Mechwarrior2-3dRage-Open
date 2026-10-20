@@ -268,8 +268,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   the mission return (`FUN_1000f159`: debrief table, career honor, rank gain
   `FUN_1000f075`, campaign advance) in `shell_career.{hpp,cpp}` and
   `mech2 debrief --career`. Which table is Wolf and which is Jade Falcon is unproven.
-- Not yet: the shell's screens (menus, briefing, debrief rendering, Smacker video), the
-  mech lab, `mw2prm.cfg` and launching missions from the shell.
+- [x] Shell hand-over: `mw2prm.cfg` (`FUN_10021782`/`FUN_10021640`: resume message, mode,
+  both stars, pilot, command line) and SimMain's command-line parser (`FUN_100373e0`).
+  `mech2 sim-main` launches a mission from a shell parameter file as MECH2.EXE does, and
+  the scripted test plays Amy that way through to the debrief.
+- Not yet: the shell's screens (menus, briefing, debrief rendering, Smacker video) and the
+  mech lab, which produce these files interactively.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
