@@ -966,6 +966,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         const NativeCameraPose eye{player_eye(state), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
         const std::int64_t now = sim.simulation_ticks();
         sim.update_native_camera(eye, now - camera_clock);
+        // FUN_1002cde0 ends with FUN_10011ad0: the SCRG ground follows the camera.
+        if (update_scrolling_ground(world_scene, sim.native_hud().camera.camera.position))
+            recompute_scene_world_transforms(world_scene);
         camera_clock = now;
         CockpitCamera camera;
         camera.set_record(view.camera);

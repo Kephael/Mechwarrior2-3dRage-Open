@@ -41,7 +41,7 @@ at `0x1018e7a0`. Every chunk tag corresponds to a specific engine subsystem:
 | `ENDB` | `0x1018e80c` + 4 | End block | Closes conditional block |
 | `OBJ\0` | `0x1018e80c` + 8 | 3D object / mesh node | Object ID, parent, scale, rotation, translation, POLY ID |
 | `ANIM` | `0x1018e818` + 0 | Animation script (.3DI) | Skeletal joint animation tracks (`FUN_1000ed20`) |
-| `SCRG` | `0x1018e818` + 4 | Script grid / trigger | Spatial bounding box collision/trigger grid (`FUN_10011950`) |
+| `SCRG` | `0x1018e81c` | Scrolling ground | Object that follows the camera on a grid (`FUN_10011950`, `FUN_10011ad0`); see mission-observations |
 | `THNG` | `0x1018e818` + 8 | Thing / prop entity | Interactive scenery / destructible building |
 | `GP\0\0` | `0x1018e824` | Group placement | Combat unit lance / star actor placement |
 | `CPTF` | `0x1018e828` + 0 | Cockpit layout (.CPI) | Viewport and MFD bounding rectangles (`FUN_1003e250`) |
@@ -72,7 +72,7 @@ at `0x1018e7a0`. Every chunk tag corresponds to a specific engine subsystem:
 | `VIEW` | `0x1018e880` + 16 | View definition | Active camera definition |
 | `POFO` | `0x1018e880` + 20 | Power / fire offset | Weapon projectile muzzle offset |
 | `AFFL` | `0x1018e880` + 28 | Affiliation | Clan Wolf (0) vs Jade Falcon (1) mission faction |
-| `ORDR` | `0x1018e880` + 36 | Mission orders | Mission briefing order ID |
+| `ORDR` | `0x1018e898` | Mission orders | Shell data: `FUN_1003bb70` never tests it |
 | `MUSI` | `0x1018e880` + 48 | Music track | CD-DA audio track assignment |
 
 ---

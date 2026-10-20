@@ -233,7 +233,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] `FUN_10025140`: a NAVP inside a `BLK` takes the block's world matrix on x/z. It
   is the identity for every shipped mission (68 missions with navpoints, none inside a
   block).
-- Navpoint progression and mission scripting hooks in `BWD` chunks not yet interpreted.
+- [x] Remaining simulation chunks: `SCRG` scrolling ground (`FUN_10011950`/`FUN_10011ad0`)
+  and the `HTXT` unidentified-installation label. `ORDR`, `PDSC`, `SDSC` and `SUPS` are
+  never read by `MW2.DLL` (shell data, milestone 9).
 - Exit: Amy and Proving Grounds missions playable start to finish.
 
 ### 9. Shell, mech lab and campaign

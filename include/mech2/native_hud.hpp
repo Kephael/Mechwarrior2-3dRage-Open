@@ -470,6 +470,9 @@ struct NativeHudInput {
     // GPS payload +0x44 -> mech +0xfe, GT +0x2e -> object +0x2a; nav +0x1a is never written.
     std::string target_contents;
     std::uint16_t target_flags{}; // Object +0x14 / nav or object record +0x00.
+    // 0x10112460: the mission's HTXT label for unidentified installations ("Unknown"
+    // written in when empty); mechs and navs use their own fixed "Unknown".
+    std::string unknown_object_label{"Unknown"};
     std::int32_t target_alliance{2}; // FUN_10019400 / FUN_10019420.
     float target_distance{};      // +0xc4
     math::Vec3 target_position{}; // +0xc8..+0xd0

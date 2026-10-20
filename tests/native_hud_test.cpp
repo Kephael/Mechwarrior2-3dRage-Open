@@ -148,6 +148,16 @@ void instruments() {
     check(outline, "the selected weapon's pane is outlined");
     const auto* name = r.find("Kit Fox");
     check(name && name->x == 10 && name->y == 183 && name->color == 10, "target label colored by alliance");
+    // 0x10021392: an unidentified installation shows the mission's HTXT text.
+    NativeHudState unknown_state;
+    unknown_state.damage_mode = 0;
+    NativeHudInput unidentified = in;
+    unidentified.target = 0x403;
+    unidentified.target_flags = 0x100;
+    unidentified.unknown_object_label = "Empty";
+    Recorder u;
+    draw_native_hud(unknown_state, layout, unidentified, {}, u);
+    check(u.find("Empty") && !u.find("Kit Fox"), "HTXT labels an unidentified installation");
     const auto* range = r.find("1.23k");
     check(range && range->x == 11 && range->y == 190, "range on the paragraph's second line");
     // Heat 50 at width 54: filter 0 -> 13; caps of 13 in color 3 around a 28-pixel middle.

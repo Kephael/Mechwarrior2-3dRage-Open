@@ -616,6 +616,30 @@ std::optional<Animation> load_scene_animation(const Project& project,const Scene
     return parse_3di(project.data(*match));
 }
 
+namespace {
+// FUN_10011950: the cell is the larger x/z extent of the node's mesh (its raw vertex
+// floats, the whole extent when the node has children, a third otherwise), rounded up
+// past a multiple of 0x4000; the recentre threshold is (size / 8 + size) / 2.
+void configure_scrolling_ground(Scene& scene) {
+    const auto it=std::find_if(scene.objects.begin(),scene.objects.end(),
+        [&](const SceneObject& o){return o.id==scene.scrolling_ground;});
+    if(it==scene.objects.end()||it->meshes.empty()||it->meshes.front().vertices.empty())return;
+    float min_x=3.4e38F,max_x=-3.4e38F,min_z=3.4e38F,max_z=-3.4e38F;
+    for(const auto& v:it->meshes.front().vertices) {
+        max_x=std::max(max_x,static_cast<float>(v.x));min_x=std::min(min_x,static_cast<float>(v.x));
+        max_z=std::max(max_z,static_cast<float>(v.z));min_z=std::min(min_z,static_cast<float>(v.z));
+    }
+    auto extent=std::max(static_cast<std::int32_t>(max_x-min_x),static_cast<std::int32_t>(max_z-min_z));
+    if(extent<=0)return;
+    const bool children=std::any_of(scene.objects.begin(),scene.objects.end(),
+        [&](const SceneObject& o){return o.parent_id==it->id&&&o!=&*it;});
+    if(!children)extent/=3;
+    scene.scrolling_by_distance=children;
+    scene.scrolling_cell_size=((extent>>14)+1)*0x4000;
+    scene.scrolling_threshold=((scene.scrolling_cell_size>>3)+scene.scrolling_cell_size)>>1;
+}
+} // namespace
+
 Scene load_world_scene(const Project& project,const Entry& entry,
                        std::size_t representation,const BwdWalkOptions& options) {
     if(entry.category!="BWD")throw std::invalid_argument("scene entry must be a BWD resource");
@@ -897,6 +921,14 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                     doc_name,0,0,std::vector<std::uint8_t>(b.begin(),b.end())});
                 continue;
             }
+            if(chunk.tag=="HTXT") {
+                result.unknown_object_text=cstr(b);
+                continue;
+            }
+            if(chunk.tag=="SCRG"&&b.size()>=2) {
+                result.scrolling_ground=mapped(base,i16(b,0)); // 0x1003c3ea: FUN_10040aa0 id
+                continue;
+            }
             if(chunk.tag=="NAVP"&&b.size()>=50) {
                 result.order_events.push_back({SceneOrderEvent::Kind::Navpoint,doc_name,
                     target_mask(u16(b,26)),result.navpoints.size(),{}});
@@ -1055,9 +1087,37 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         }
     }
 
+    configure_scrolling_ground(result);
     recompute_scene_world_transforms(result);
     resolve_footstep_sound(project,result);
     return result;
+}
+
+bool update_scrolling_ground(Scene& scene,math::Vec3 camera) {
+    if(scene.scrolling_cell_size<=0)return false;
+    const auto size=scene.scrolling_cell_size;
+    const auto x=static_cast<std::int32_t>(camera.x),z=static_cast<std::int32_t>(camera.z); // __ftol
+    std::int32_t cx=scene.scrolling_cell_x,cz=scene.scrolling_cell_z;
+    if(!scene.scrolling_by_distance) {
+        cx=x/size;cz=z/size;
+    } else if(std::abs(x-scene.scrolling_origin_x)>scene.scrolling_threshold ||
+              std::abs(z-scene.scrolling_origin_z)>scene.scrolling_threshold) {
+        cx=((x<0?-size:size)/2+x)/size;
+        cz=((z<0?-size:size)/2+z)/size;
+    }
+    if(cx==scene.scrolling_cell_x&&cz==scene.scrolling_cell_z)return false;
+    scene.scrolling_cell_x=cx;scene.scrolling_cell_z=cz;
+    scene.scrolling_origin_x=cx*size;scene.scrolling_origin_z=cz*size;
+    for(auto& object:scene.objects) {
+        if(object.id!=scene.scrolling_ground)continue;
+        // FUN_1000fec0(node, x, 0, z): the node's translation.
+        object.local.translation={static_cast<float>(scene.scrolling_origin_x),0.0F,
+                                  static_cast<float>(scene.scrolling_origin_z)};
+        object.base_local.translation=object.local.translation;
+        native_scene_relink(scene,object);
+        return true;
+    }
+    return false;
 }
 
 // ============================================================================

@@ -3037,6 +3037,9 @@ NativeHudInput Simulation::native_hud_input() const {
         const auto index = static_cast<std::size_t>(player.current & 0xff);
         const auto kind = player.current & 0xf00;
         const auto* text = kind == 0x200 ? &hud_mover_text_ : kind == 0x100 ? &hud_nav_text_ : kind == 0x400 ? &hud_object_text_ : nullptr;
+        // FUN_10021110 (0x10021392): an empty HTXT buffer gets "Unknown" copied in.
+        if (bound_scene_ && !bound_scene_->unknown_object_text.empty())
+            in.unknown_object_label = bound_scene_->unknown_object_text;
         if (text && index < text->size()) {
             in.target_name = (*text)[index][0];
             in.target_contents = (*text)[index][1];

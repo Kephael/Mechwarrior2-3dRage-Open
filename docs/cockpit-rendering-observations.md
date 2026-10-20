@@ -206,7 +206,8 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
   radius along its bearing (power state 2 only). Without a scene object it shows
   NULLSEG (absolute SHP 0x5e).
 - `FUN_10021110` labels the target: "Unknown" when `flags & 0x20` is clear and
-  `0x100` is set, else the name or "Nav Point"/"Mech"/"Installation". The color
+  `0x100` is set (for an installation, the mission's `HTXT` text when there is one),
+  else the name or "Nav Point"/"Mech"/"Installation". The color
   is 0xe/10/6 by alliance, or 1/2 for navs. A designation shows "Out of range"
   or the contents text ("Contents unknown") for 362 ticks; `DAT_10180c2c` is
   zeroed by every `FUN_1001d840` validation.

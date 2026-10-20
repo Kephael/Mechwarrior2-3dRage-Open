@@ -259,7 +259,22 @@ void corpus(const std::filesystem::path& path) {
     check(prov_plt.objects.size()==65,"PROVPLT1.BWD companion PROVWLD1.BWD fallback assembly");
 }
 }
+// FUN_10011ad0: a node with children recentres once the camera is past the threshold.
+void scrolling_ground() {
+    mech2::Scene scene;
+    mech2::SceneObject node;node.id=7;scene.objects.push_back(node);
+    scene.scrolling_ground=7;scene.scrolling_cell_size=0x4000;scene.scrolling_threshold=9216;
+    scene.scrolling_by_distance=true;
+    check(!mech2::update_scrolling_ground(scene,{9000,0,0}),"inside the threshold the ground stays");
+    check(mech2::update_scrolling_ground(scene,{9300,0,-20000}),"past it the ground recentres");
+    check(scene.scrolling_cell_x==1&&scene.scrolling_cell_z==-1,"cells round half away from zero");
+    near(scene.objects[0].local.translation,{16384,0,-16384});
+    scene.scrolling_by_distance=false;
+    check(mech2::update_scrolling_ground(scene,{40000,0,-100}),"a childless node snaps every update");
+    check(scene.scrolling_cell_x==2&&scene.scrolling_cell_z==0,"childless cells truncate toward zero");
+}
+
 int main(int argc,char** argv) {
-    try {synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
+    try {scrolling_ground();synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

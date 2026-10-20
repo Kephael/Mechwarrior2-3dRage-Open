@@ -78,3 +78,35 @@ The reconstruction includes `MissionManager`:
 - Tracks countdown timer decrements via delta time.
 - Manages dynamic completion and failure of primary, defend, and secondary objectives.
 - Computes overall mission victory (`is_success()`) and failure (`is_failed()`).
+
+## BWD chunks `MW2.DLL` handles outside the order runtime
+
+`FUN_1003bb70` compares each chunk tag with the table at `0x1018e7a0`. Mission BWDs
+also carry `ORDR`, `PDSC`, `SDSC` and `SUPS`, which it never tests: they are shell
+(`MW2SHELL.DLL`) data. Two more chunks matter to the simulation.
+
+**`SCRG` (`0x1003c3dc`, twelve TNJ/TNW training missions).** The payload's object ID
+(mapped through `FUN_10040aa0`) names a ground object that follows the viewer.
+- **Setup (`FUN_10011950`).** It takes the larger x/z extent of the node's mesh,
+  using the raw vertex floats at `+0x1c`/`+0x18`, stride 0x50.
+  - With children (node `+4`), the cell (`DAT_1017f7ac`) is
+    `((extent >> 14) + 1) * 0x4000`.
+  - Without children it uses a third of the extent.
+  - The threshold (`DAT_100712f8`) is `(size / 8 + size) / 2`.
+- **Per frame (`FUN_10011ad0`, end of `FUN_1002cde0`).** It truncates the camera's x
+  and z.
+  - A childless node snaps to the camera's cell (`x / size`, `z / size`).
+  - A node with children recentres only when the camera is more than the threshold
+    from the current origin (`DAT_10071308`/`0c`), rounding half away from zero.
+  - On a change, `FUN_1000fec0(node, cell x * size, 0, cell z * size)` moves it.
+- **Training missions.** `TNJ1SCRI.BWD` (or `TNW1SCRI`) holds a 3 x 3 grid of
+  `TNJ1SCR1.WTB` tiles at 16384 spacing. The mesh extent is 16070, so the cell is
+  16384 and the threshold 9216.
+- **Port.** `update_scrolling_ground`, called after the camera update.
+
+**`HTXT` (`0x1003bcde`, ten missions' `*PLT1.BWD`).** A C string copied to
+`0x10112460`. `FUN_10021110` labels an unidentified installation with it (object
+flags `0x100` set, `0x20` clear), copying "Unknown" in first when it is empty. The
+shipped texts are "Empty" and "Nothing". Unidentified mechs and navs keep their own
+fixed "Unknown" (`0x10181434`, `0x10181410`).
+

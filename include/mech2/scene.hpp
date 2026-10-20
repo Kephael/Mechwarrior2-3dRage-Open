@@ -141,6 +141,16 @@ struct Scene {
     std::vector<PtblPath> paths;
     std::vector<FtblFormation> formations;
     std::vector<SceneOrderEvent> order_events;
+    // SCRG (FUN_10011950): the scrolling ground object, its grid cell size (DAT_1017f7ac,
+    // 0 when unset) and recentre threshold (DAT_100712f8); a node with children
+    // (DAT_1017f7bc) recentres by distance, one without snaps to the camera's cell.
+    std::string unknown_object_text; // HTXT (0x1003bcde): strcpy into 0x10112460.
+    std::int32_t scrolling_ground{-1};
+    std::int32_t scrolling_cell_size{};
+    std::int32_t scrolling_threshold{};
+    bool scrolling_by_distance{};
+    std::int32_t scrolling_cell_x{}, scrolling_cell_z{}; // DAT_10071300/04
+    std::int32_t scrolling_origin_x{}, scrolling_origin_z{}; // DAT_10071308/0c
 };
 
 // FUN_1003fce0 / FUN_10029120 / FUN_10029b30: WTBOs without 0x1000 append
@@ -277,6 +287,9 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
 
 // Recomputes world transforms from local transforms across the parent-child graph (0x10010290).
 void recompute_scene_world_transforms(Scene& scene);
+// FUN_10011ad0, once per camera update: moves the SCRG object to the camera's ground cell.
+// Returns true when it moved (world transforms then need recomputing).
+bool update_scrolling_ground(Scene& scene, math::Vec3 camera);
 
 // FUN_10025c20: the SNDTABLE (TABL 11) ID of a sound name, compared case-insensitively;
 // -1 when absent. Used by the ASND handler (0x1003bdf8) when the ASND word is -1.

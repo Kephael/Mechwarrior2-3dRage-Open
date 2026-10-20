@@ -436,7 +436,7 @@ void draw_target_text(const Context& c) {
         const bool unknown = (c.in.target_flags & 0x20) == 0 && (c.in.target_flags & 0x100) != 0;
         if (kind == 0x100) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Nav Point" : c.in.target_name);
         else if (kind == 0x200) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Mech" : c.in.target_name);
-        else if (kind == 0x400) s.target_label = unknown ? "Unknown" : (c.in.target_name.empty() ? "Installation" : c.in.target_name);
+        else if (kind == 0x400) s.target_label = unknown ? c.in.unknown_object_label : (c.in.target_name.empty() ? "Installation" : c.in.target_name);
         else s.target_label.clear();
     }
     std::uint8_t color = 0x0e;
