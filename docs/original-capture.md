@@ -19,8 +19,13 @@ Reproduce with the existing prefix:
 bash tools/ati3dcif_shim/build.sh scratch/original-runtime/shim-build
 MW2_SCRATCH="$PWD/scratch/original-runtime" \
   bash tools/ati3dcif_shim/run_original.sh --seconds 20 --interval 3 \
-  --shots "$PWD/scratch/original-comparison" -- AMY_SCN1 -s
+  --shots "$PWD/scratch/original-comparison" -- amy_scn1 -s
 ```
+
+Give the mission in lower case. `FUN_10027460` matches SKYGND.PAR's lower-case
+`mission=` keys with a case-sensitive `strncmp`. With `AMY_SCN1` no line matches, the
+sky quad keeps zero UVs, and the sky is drawn as one flat texel
+([terrain-observations.md](terrain-observations.md)).
 
 For a new prefix, set `MW2_SCRATCH` to a new scratch directory and run
 `bash tools/ati3dcif_shim/setup_prefix.sh`, then the build and launch commands
@@ -116,7 +121,7 @@ bash tools/ati3dcif_shim/setup_prefix.sh
 bash tools/ati3dcif_shim/build.sh "$MW2_SCRATCH/shim-build"
 WINEPREFIX="$MW2_SCRATCH/wineprefix" wine reg add 'HKCU\Software\Wine\Drivers' /v Audio /d alsa /f
 ALSA_CONFIG_PATH=/path/to/file-sink.conf \
-  bash tools/ati3dcif_shim/run_original.sh --seconds 45 -- AMY_SCN1
+  bash tools/ati3dcif_shim/run_original.sh --seconds 45 -- amy_scn1
 ```
 
 where the ALSA configuration defines only `pcm.!default` as a `file` plugin (`format

@@ -67,7 +67,9 @@ matches the port closely: sky (74,49,107) against the port's (66,49,99), the gro
 the HUD colors and the radar ring. Remaining visible differences: the original draws
 grey Gouraud-shaded struts and an overhead band through ATI3DCIF (3D geometry, so not
 the XYC cockpit art, which `MW2.DLL` never uses) that the port does not draw; its sky
-is flat where the port's is a textured gradient; and its radar shows no terrain image
+is flat where the port's is a textured gradient (an artefact of launching with an upper-case
+mission name, see [terrain-observations.md](terrain-observations.md)); and its radar shows
+no terrain image
 at that moment. The struts have since been traced to the player's REPR-4 cockpit model
 and are drawn by the port ([cockpit-rendering-observations.md](cockpit-rendering-observations.md)).
 

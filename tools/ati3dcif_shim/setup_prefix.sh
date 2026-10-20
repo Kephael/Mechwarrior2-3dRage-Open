@@ -23,4 +23,4 @@ print('Prepared game and CD copies at', scratch)
 PY
 WINEPREFIX="$PREFIX" WINEDLLOVERRIDES='mscoree,mshtml=' wineboot -u
 ln -s ../../cdroot "$PREFIX/dosdevices/d:"
-echo "Ready: build.sh, then run_original.sh -- AMY_SCN1 -s"
+echo "Ready: build.sh, then run_original.sh -- amy_scn1 -s"

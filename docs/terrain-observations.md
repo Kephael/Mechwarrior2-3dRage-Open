@@ -153,6 +153,20 @@ color, or the night-vision light color when `DAT_101827a8` is set.
 (`mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f`). The first line whose
 4-byte `strncmp` matches the mission name is used, e.g. `amy_` gives 5 / 30000 /
 0.000275. The defaults are 12 / 50 / scroll 0.0012.
+- The defaults apply only when the file is missing.
+- The comparison (`FUN_10066fa8`) is case-sensitive, and every key is lower case.
+- With no matching line, the loop ends at EOF (`0x1002750e`).
+  - `sscanf` has already written each line's tiles into `DAT_10182428`/`DAT_10182430`,
+    so the last line's values stay (2.0 / 40000 for `dobe`).
+  - `DAT_1018242c` keeps its image value 2.4.
+  - `DAT_10182434`, `DAT_100e4edc` and `DAT_100e5170` keep their zero initial values.
+  - The sky quad's four UVs are therefore all 0. It samples texel (0, 0) of binding
+    0x18c, which gives a flat sky; the skirts are still textured.
+- This is why the original launched with `AMY_SCN1` drew a flat sky (74, 52, 106)
+  where `amy_scn1` draws the cloud texture. The shim logged the submitted sky
+  vertices as s = t = 0.
+- `parse_skygnd_par` reproduces the unmatched case. The port matches the lower-cased
+  world name, as a lower-case launch does.
 
 **Settings.** The "Sky" and "Ground" settings (`FUN_1003ba10`, default 1) enable
 the textured sky and ground. When disabled, `FUN_10027930` instead fills the

@@ -133,15 +133,19 @@ NativeSkyGround parse_skygnd_par(std::string_view text,std::string_view mission)
         const auto eol=text.find('\n',pos);
         const std::string line(text.substr(pos,eol==std::string_view::npos?std::string_view::npos:eol-pos));
         pos=eol==std::string_view::npos?text.size():eol+1;
-        char name[5]{};float sky=0,ground=0,rate=0;
-        // "mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f", then a 4-byte strncmp.
-        if(std::sscanf(line.c_str()," mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f",name,&sky,&ground,&rate)!=4)continue;
+        char name[5]{};float rate=0;
+        // "mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f" straight into DAT_10182428 and
+        // DAT_10182430, then a case-sensitive 4-byte strncmp (FUN_10066fa8).
+        if(std::sscanf(line.c_str()," mission=%4s tile_sky=%f tile_ground=%f anim_rate=%f",name,&out.tile_sky,&out.tile_ground,&rate)!=4)continue;
         if(key.size()<4||std::string_view(name,4)!=key)continue;
-        out.tile_sky=sky;out.tile_ground=ground;
-        out.skirt_v=sky*0.2f;out.scroll=sky*rate;
-        out.u0=0.0f;out.u1=sky;
+        out.skirt_v=out.tile_sky*0.2f;out.scroll=out.tile_sky*rate;
+        out.u0=0.0f;out.u1=out.tile_sky;
         return out;
     }
+    // No line matched (0x1002750e falls out at EOF): the tiles keep the last line's values,
+    // DAT_1018242c keeps its image value 2.4, and u1 and the scroll stay at their zero
+    // initial values, so the sky quad samples one texel (a flat sky).
+    if(!text.empty()){out.u0=out.u1=out.scroll=0.0f;}
     return out;
 }
 

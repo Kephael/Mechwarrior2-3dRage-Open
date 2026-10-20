@@ -97,8 +97,14 @@ void render_tests(){
         "mission=amy_ tile_sky=9.0 tile_ground=1.0 anim_rate=0.1\n","amy_scn1.bwd");
     check(close(par.tile_sky,5)&&close(par.tile_ground,30000)&&close(par.skirt_v,1)&&close(par.u1,5)&&
           std::abs(par.scroll-5*0.000275f)<1e-7f,"SKYGND.PAR tiles and per-frame scroll");
-    const auto none=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0 anim_rate=0.0\n","AMY_SCN1");
-    check(close(none.tile_sky,12)&&close(none.tile_ground,50),"strncmp is case-sensitive; defaults 12/50");
+    // strncmp is case-sensitive. Without a match the last line's tiles stay, and the sky
+    // UVs and scroll stay zero (the flat sky of an upper-case "AMY_SCN1" launch).
+    const auto none=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0 anim_rate=0.0\n"
+        "mission=dobe tile_sky=2.0 tile_ground=40000.0  anim_rate=0.0004\r\n\r\n","AMY_SCN1");
+    check(close(none.tile_sky,2)&&close(none.tile_ground,40000)&&close(none.skirt_v,2.4f)&&
+          close(none.u0,0)&&close(none.u1,0)&&close(none.scroll,0),"unmatched SKYGND.PAR mission");
+    const auto missing=mech2::parse_skygnd_par("","amy_scn1");
+    check(close(missing.tile_sky,12)&&close(missing.tile_ground,50)&&close(missing.u1,12),"missing SKYGND.PAR defaults");
     // MW2.DLL never addresses the XYC category: no canopy artwork is composited.
     mech2::CockpitResources resources;mech2::XycTable xyc;xyc.width=2;xyc.height=1;xyc.x=10;xyc.y=20;xyc.pixels={1,0};resources.topline_xyc=xyc;
     mech2::SoftwareFramebuffer large(640,400);large.clear(9,9,9);
