@@ -239,9 +239,73 @@
         "0x1001a530",
         "0x10008ac0",
         "0x10008c10",
-        "0x10009040"
+        "0x10009040",
+        "0x1003bb70",
+        "0x10024c10",
+        "0x10024c50",
+        "0x10024cc0",
+        "0x10040ac0"
       ],
-      "conclusion": "FUN_1001a530 calls FUN_1000bb10 for every mover (control +0x2f is the reverse byte), reverses the speed target on current gait +0x84 == 2 and stores 90.5 ticks in +0x30 under animation gate +0x80 bit2. FUN_10008ac0 pushes tasks at the list head and FUN_10008c10 runs from the head, so later TSK:3 records run before the master. Mover tasks on the global list run before FUN_10018bc0 (inferred: mover objects are assumed absent from the FUN_10024c10 chunk table)."
+      "conclusion": "FUN_1001a530 calls FUN_1000bb10 for every mover (control +0x2f is the reverse byte), reverses the speed target on current gait +0x84 == 2 and stores 90.5 ticks in +0x30 under animation gate +0x80 bit2. FUN_10008ac0 pushes tasks at the list head and FUN_10008c10 runs from the head, so later TSK:3 records run before the master. FUN_1003bb70 puts a TSK on a chunk list only when FUN_10024c10 finds its object; the chunk table is filled only by GT chunks and BLK-nested OBJs (FUN_10024cc0), while GPS/REPR OBJs go to the part registry DAT_10181e1c. Mover tasks therefore run on the global list before FUN_10018bc0, every frame, with elapsed = DAT_1017ef94 - task +0x1c."
+    },
+    {
+      "id": "mover_gait_request_timing",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x100196a0",
+        "0x1003a280",
+        "0x1001a530",
+        "0x1000bac0"
+      ],
+      "conclusion": "FUN_100196a0 smooths the throttle response +0x44/+0x4c at the start of physics; the controller then writes +0x48 and FUN_1000bb10 reads the physics-stage +0x4c. Outside power state 2 the controller still calls FUN_1000bb10 and then FUN_1000bac0 (neutral request, tier 0)."
+    },
+    {
+      "id": "mover_gait_running_clear",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1001a1a2",
+        "0x1001aa29",
+        "0x1000e5b0"
+      ],
+      "conclusion": "A gap above clearance (FUN_100196a0) and the controller thrust branch clear object +0x80 bit 0; the next scheduler pass restarts the master and returns, holding the pose without lost ticks."
+    },
+    {
+      "id": "destroyed_mover_tasks",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10016690",
+        "0x100260a0",
+        "0x10026160",
+        "0x1000bd10",
+        "0x100238a0"
+      ],
+      "conclusion": "Destruction swaps part geometry under the same part objects and never removes or resets TSK records; the tasks keep running under the neutral request. The +0x80 |= 0x10 reset FUN_1000bd10 is called only by multiplayer reincarnation FUN_100238a0."
+    },
+    {
+      "id": "mover_footstep_sounds",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x1000bbee",
+        "0x1000bae0",
+        "0x100319f0",
+        "0x1000bc50",
+        "0x1017f638",
+        "0x1003bdd2",
+        "0x1000ba90",
+        "0x10019460"
+      ],
+      "conclusion": "FUN_1000bb10 clears world flag 8 and plays object +0x90 at eyepoint minus object position when +0x90 != -1; +0x90 is the model ASND word for the player and 0x103 for other movers (FUN_1000ba90 from class init FUN_10019460). The player also gets FUN_1000bc50 transition sounds from table 0x1017f638."
+    },
+    {
+      "id": "mover_map_node_codes",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x10026160",
+        "0x10029490",
+        "0x10010170",
+        "0x100260a0"
+      ],
+      "conclusion": "Each GPS model part node gets (variant OBJ +0x34 & 0xf0) | 0x100 with owner +0x14 and OBJL location +0x16. FUN_10010170 recursion applies only to subtype-0xa0 parts (0x1a0), debris, flagged chunk objects, BTHG and XPLO models; for shipped models the per-part code is exact."
     }
   ],
   "queries": [
@@ -1689,7 +1753,168 @@
       "parameters": {
         "procedure": "0x10009040"
       }
+    },
+    {
+      "evidence_id": "ev_6aba4b11e2971c4b6e0a0f49300cb2f4346989a7b27f60a9f38046fc493d0bdd",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10008ab0",
+          "0x10008ac0",
+          "0x10008c00",
+          "0x10008c10",
+          "0x10010170",
+          "0x10024c10",
+          "0x10025230",
+          "0x10024be0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_009a1beb7b260a85e62503413ea4780605dc7cef03468ae53d6e907bc2fae9ee",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1003ce74",
+          "0x100158e5",
+          "0x1002589a",
+          "0x100263c1",
+          "0x1003cabb"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_16cf81d2c0d9487ec534541a2490e7dfa3c19b784fdfc43a14ad74c377c44eb0",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10024c50",
+          "0x10024ba0",
+          "0x10024a90",
+          "0x10040aa0",
+          "0x10008b40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_4a0f3a8b337d511b9ee1c81fd9102ea013127b9af991c8a31ec2b22e56871c56",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10024cc0",
+          "0x10040c62"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_080f8892d85ad35bb7b615c6018af7e3c2d60f226e2a4a186cd856d723007389",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1000e5b0"
+      }
+    },
+    {
+      "evidence_id": "ev_184e114069a6fe9436804f515f56f7ccb5f4fdc5b695af340a8ce057b63a1445",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001a1a5"
+      }
+    },
+    {
+      "evidence_id": "ev_1360e382323dee6418ad4044bc0c5aeaccf04fb23be1313e74ade8740431cfec",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000bb10",
+          "0x1000bae0",
+          "0x1000bd10",
+          "0x1000bac0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_eee97371cd5a4e4c45396ff5c0daa4114de598617b0778832d022c3fb330e64f",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000bc50",
+          "0x100319f0",
+          "0x10019460"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_653df1ac7bf3f47478916fe660e5edca5c30d1281cf44e769a01038f2ab7ffe6",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10023b17"
+      }
+    },
+    {
+      "evidence_id": "ev_1fe75285d9d2c25b25cd6ef9270162c764e367a460c979342fb848f9bf9f78f2",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100238a0",
+          "0x100260a0",
+          "0x10016690"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_b5b150c3630037b8b3d5737cb30fb325498588856c0a9f78eba2b19254a70345",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10018bc0",
+          "0x10018c00",
+          "0x10009040"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_e189fa86f904fe4b0a4cfd51bf8c15d4e3b3f191581337a56f4350b1730cd11d",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000e3e0",
+          "0x1000e420",
+          "0x1000e390",
+          "0x10029490",
+          "0x10010530",
+          "0x10003d40"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_817d5275c0a31dde557dd59d8ee372ba15ff60139cba21d778db2b96ab8367bc",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10036349"
+      }
+    },
+    {
+      "evidence_id": "ev_010877a149f6544d7549e5ddc08c09b3e6066f9110e401ed355251d691c4e6a2",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10033c95"
+      }
+    },
+    {
+      "evidence_id": "ev_f193c50a92e74c301fb9bb2b4375a381298d0ecbf0694a4acc7797118447b25c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100360a0"
+      }
+    },
+    {
+      "evidence_id": "ev_f705eb34efabca2464cf91e52bfe828009a279df809e2187fb996a85675fdc9e",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10018b80"
+      }
     }
   ],
-  "m6_map_notes": "Hook bodies 0x10003d40/0x10003d90/0x10003f70/0x10004020/0x100040d0/0x10007490 and the 0x1017e198..0x1017e5bf layout/transition tables were read from /tmp/mw2.asm and MW2.DLL .data (raw = VA - 0x1017d000 + 0x70400); Ghidra has no procedures at those hook entries."
+  "m6_map_notes": "Hook bodies 0x10003d40/0x10003d90/0x10003f70/0x10004020/0x100040d0/0x10007490 and the 0x1017e198..0x1017e5bf layout/transition tables were read from /tmp/mw2.asm and MW2.DLL .data (raw = VA - 0x1017d000 + 0x70400); Ghidra has no procedures at those hook entries.",
+  "m6_gait_notes": "0x10003d40 has no Ghidra procedure (the batch item failed); objdump supplied the FUN_10008ac0/FUN_10008c10 ECX message convention, BLK/ENDB depth 0x10024dc0/0x10025080, 0x1001a19a..0x1001a1df, 0x1001aa23..0x1001aa3b, 0x1000bbe3..0x1000bc42, 0x1003bdbe..0x1003be03 and 0x10018de0. Table 0x1017f638 and the FUN_10019460 class pointers (file 0x73ad8..0x73bb8) were read from MW2.DLL bytes; BWD scans of MW2.PRJ are not retained."
 }

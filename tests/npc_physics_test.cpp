@@ -25,8 +25,11 @@ NativeMoverCollisionPeer absent_player() {
 }
 void response_and_heading() {
     NativeRandomSequence random;
-    auto npc=unit();npc.target_speed=1810;npc.target_yaw_rate=90;
+    auto npc=unit();npc.target_speed=1810;npc.target_yaw_rate=90;npc.throttle_target=0.5f;
     const auto events=advance_native_npc_physics({&npc,1},absent_player(),{},18,1,random);
+    // 0x1001972f smooths the controller's +0x48 into +0x4c: 0.5 * (18/181)/0.2.
+    near(npc.smoothed_throttle,0.2486188f,1e-6f);
+    check(!npc.airborne && !npc.running_cleared,"standing NPC keeps gait running bit");
     check(events.empty(),"ordinary ground motion produces no damage events");
     const float speed=movement_response(0,1810,18.0f/181,0.2f);
     const float yaw=movement_response(0,90,18.0f/181,0.3f);
@@ -58,6 +61,7 @@ void free_fall_and_landing() {
     advance_native_npc_physics({&npc,1},absent_player(),{},10,1,random);
     near(npc.position.x,20);near(npc.position.y,68.52f);near(npc.native_velocity.y,-3.296f);
     check(!npc.grounded,"falling NPC retains positive ground gap");
+    check(npc.airborne && npc.running_cleared,"gap above clearance clears gait running bit 0 (0x1001a1a2)");
     npc.position={0,10.5f,0};npc.native_velocity={0,-20,0};npc.grounded=false;
     const auto events=advance_native_npc_physics({&npc,1},absent_player(),{},1,1,random);
     near(npc.position.y,10);near(npc.native_velocity.y,0);check(npc.grounded,"NPC landing snaps to actual clearance");

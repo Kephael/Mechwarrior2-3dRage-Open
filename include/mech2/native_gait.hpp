@@ -18,6 +18,16 @@ bool native_masc_equipped(std::span<const std::uint16_t> critical_slots);
 // FUN_1001b1a0: retained malfunction timestamp is unaffected by a toggle.
 bool native_toggle_masc(NativeMascState& state, bool equipped, bool operational);
 
+// FUN_1000ba90 (FUN_10019460 class init): every mover except the player plays
+// footstep sound 0x103; the player keeps its model's ASND word (FUN_1003bb70).
+inline constexpr std::int32_t kNativeNpcFootstepSound = 0x103;
+// FUN_1000bc50 (player only, after FUN_1000bb10's footstep): gait transition sound
+// from the 16-word table 0x1017f638, indexed 5 + request + current * 4 (current 0
+// after previous 2 uses word 1). `previous` is DAT_1013bbc0[player], -2 at load
+// (FUN_1000ba70); returns -1 when nothing plays.
+std::int32_t native_gait_transition_sound(std::int32_t& previous, std::int32_t current_gait,
+                                          std::int32_t requested_gait);
+
 struct NativeGaitStep {
     float delta{}; // This update's applied translation/rotation for the master track.
     bool command_changed{};
@@ -39,6 +49,14 @@ public:
     void request(NativeGaitRequest request);
     NativeGaitStep advance(int elapsed_ticks);
     void reset(); // Native world flag0x10 reset, preserving the current request.
+    // FUN_100196a0 (gap above clearance, 0x1001a1a2) and the FUN_1001a530 thrust
+    // branch (0x1001aa38) clear running bit 0: the next master update restarts it and
+    // returns, the other tasks return, so the pose holds for that update.
+    void pause() { world_flags_ &= ~1U; }
+    // FUN_1000bb10 (0x1000bbee): with a footstep sound (+0x90 != -1) the controller
+    // clears world flag 8 and plays it; otherwise the bit stays until the next command.
+    bool footstep_pending() const { return (world_flags_ & 8) != 0; }
+    bool take_footstep() { const bool set = footstep_pending(); world_flags_ &= ~8U; return set; }
     bool speed_gate() const { return (world_flags_ & 2) != 0; }
     bool running() const { return (world_flags_ & 1) != 0; }
     int current_gait() const { return current_gait_; }

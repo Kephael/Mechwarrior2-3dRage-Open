@@ -457,10 +457,28 @@ Approximations and gaps:
 - The edge clamps use the ellipse rather than `FUN_10007b20`'s integer form. The
   map's rectangle clamps use the `FUN_100075a0` adapter, and its cone end points are
   a far point clamped to the pane rather than `FUN_10007490`'s slope form.
-- Mech nodes get code kind 0x100 at runtime through an untraced `FUN_10010170`
-  call. The port assigns 0x100 to every AI unit and player GPS subtree, with the
-  alliance from `native_ai_alliance` and the culling bits from mover hidden,
-  destroyed and `flag10`.
+- Mech node codes are traced. `FUN_10026160` gives every part of a GPS model
+  (`DAT_100e5410` table, registered by `FUN_10040ac0` in REPR mode) the code
+  `(variant OBJ +0x34 & 0xf0) | 0x100` through `FUN_10029490`, plus owner `+0x14` and
+  OBJL location `+0x16`. `FUN_100260a0` re-runs it with the variant-1 codes when the
+  mover is destroyed.
+  - `FUN_10010170` (`obj, code`) writes the code recursively into object `+0x6c`
+    nodes and their children. It is called only for subtype-0xa0 parts (`0x1a0`),
+    debris (`FUN_10015820`, 0x50), chunk objects flagged 0x400 (`FUN_10025620`),
+    BTHG models (0x400) and XPLO models with subtype 0 (0x20).
+  - Shipped REPR OBJs have subtypes 0, 0x70 and 0xa0. No 0xa0 part comes after any
+    of its descendants, so the 0x1a0 pass equals the per-part code.
+  - The map uses `native_mover_part_code(object.flags)` for each node of a GPS
+    subtree. The subtree walk only finds the owner: the alliance from
+    `native_ai_alliance` and the culling bits from mover hidden, destroyed and
+    `flag10`.
+  - The world scene keeps the variant-0 objects of destroyed mechs. Their codes
+    therefore reflect variant 0, whose shipped subtypes match.
+  - Evidence: `ev_6aba4b11e2971c4b6e0a0f49300cb2f4346989a7b27f60a9f38046fc493d0bdd`
+    (`FUN_10010170`), `ev_009a1beb7b260a85e62503413ea4780605dc7cef03468ae53d6e907bc2fae9ee`
+    (its callers), `ev_4a0f3a8b337d511b9ee1c81fd9102ea013127b9af991c8a31ec2b22e56871c56`
+    (`FUN_10040ac0`), `ev_e189fa86f904fe4b0a4cfd51bf8c15d4e3b3f191581337a56f4350b1730cd11d`
+    (`FUN_10029490`, node helpers).
 - Map 0x3000 sprites (`FUN_1002a530`) are skipped; no static world face uses them.
   `FUN_10026490` LOD selection has no port counterpart. `DAT_10182528` (color bank)
   is taken as 0.

@@ -216,6 +216,13 @@ bool native_radar_update(NativeHudState& state, bool forced_exit = false);
 // FUN_10003d40: the map skips mechs (code kind 0x100) whose +0x14 has 0x16 and other
 // nodes with subtype 0x30/0x70. `code` is the geometry node +2 (OBJ +0x34).
 [[nodiscard]] bool native_map_culled(std::uint16_t code, std::uint16_t mech_flags) noexcept;
+// FUN_10026160: each GPS model part node gets (OBJ +0x34 & 0xf0) | 0x100 of its loaded
+// REPR variant (FUN_10029490), owner +0x14 and OBJL location +0x16. Its subtype-0xa0
+// FUN_10010170(obj, 0x1a0) subtree pass precedes the later parts' own codes, so it
+// yields the same per-part code for shipped models (no 0xa0 part follows a child).
+[[nodiscard]] constexpr std::uint16_t native_mover_part_code(std::uint16_t object_code) noexcept {
+    return static_cast<std::uint16_t>(0x100 | (object_code & 0xf0));
+}
 // FUN_10003d90: the map's face attribute for a node code. Mechs (0x100) and GT objects
 // (0x200) take the 0x1017e1f0 color of their alliance, 0x400 objects color 2, and
 // 0x800 terrain and unclassified nodes the 0x4000 height ramp of the face's light nibble.
