@@ -197,10 +197,21 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
         SceneObject object;
         object.raw_id=i16(b,0);object.raw_parent_id=i16(b,2);
         object.id=mapped(base,object.raw_id);
+        // WARHAWK.BWD's root names itself as parent; FUN_10026160 finds no parent node
+        // for it either, so it is a root like -1.
+        if(object.raw_parent_id==object.raw_id)object.raw_parent_id=-1;
         object.parent_id=object.raw_parent_id==-2?-2:mapped(base,object.raw_parent_id);
         object.type=i16(b,4);object.selector=i16(b,42);object.flags=u32(b,44);
         object.node_word=native_node_word(object.selector);
-        if(objects.contains(object.id))throw std::runtime_error("duplicate scene object ID "+std::to_string(object.id));
+        // FUN_10025ef0 keys variants by the REPR counter, so an OBJ group that follows
+        // another without a REPR marker (TURRETB.BWD's fourth) re-registers the same
+        // variant: the later record wins.
+        std::optional<std::size_t> replaced;
+        if(objects.contains(object.id)) {
+            if(!in_representations)throw std::runtime_error("duplicate scene object ID "+std::to_string(object.id));
+            replaced=objects.at(object.id);
+            objects.erase(object.id);
+        }
         const auto signed_mesh_id=i16(b,48);
         if(signed_mesh_id<0)throw std::runtime_error("external or negative OBJ mesh reference is unsupported");
         object.mesh_id=static_cast<std::uint16_t>(signed_mesh_id);
@@ -228,6 +239,11 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
                 // explicit instead of presenting the resulting shape as assembled.
                 throw std::runtime_error("missing or forward scene parent "+std::to_string(object.parent_id));
             }
+        }
+        if(replaced) {
+            objects.emplace(object.id,*replaced);
+            result.objects[*replaced]=std::move(object);
+            continue;
         }
         objects.emplace(object.id,result.objects.size());
         result.objects.push_back(std::move(object));

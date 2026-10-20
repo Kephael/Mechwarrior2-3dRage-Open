@@ -233,7 +233,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   `FUN_10019190`, `FUN_10019280`), replacing the NAVP-slot heuristic. The shell's
   `userstar.bwd` (`MW2SHELL.DLL` `FUN_10001d73`) is generated for the player, so the
   34 UserStar missions load. Loose game-directory BWDs (the disc's `EN0xSTAR.BWD`)
-  are read too, so Proving Grounds (`PROVSCN1`) loads and plays.
+  are read too, so Proving Grounds (`PROVSCN1`) loads and plays. Every single-player
+  mission now loads (54 of 68; the rest are NetMech arenas needing session stars), after
+  accepting WARHAWK's self-parented root and TURRETB's repeated REPR group.
 - Complete briefing, triggers and debrief around the reconstructed MTBL orders and mission outcome runtime. BWD `OBJL` records bind mech-part damage locations.
 - [x] `FUN_10025140`: a NAVP inside a `BLK` takes the block's world matrix on x/z. It
   is the identity for every shipped mission (68 missions with navpoints, none inside a

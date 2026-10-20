@@ -100,3 +100,23 @@ Standalone warning-enabled C++20 compilation and all synthetic/corpus tests
 passed. This is static binary-informed validation, not an original-runtime
 differential test. Integrated CMake and sanitizer status belongs to the root
 validation report rather than being inferred from this standalone result.
+
+## Model irregularities the original tolerates
+
+- **Self-parented root.** `WARHAWK.BWD`'s root OBJ names itself as parent (0, 0)
+  instead of -1. `FUN_10026160` finds no parent node for it, so it is a root. The
+  loaders treat a self parent as -1.
+- **Repeated REPR group.** `TURRETB.BWD` has three `REPR` markers but four OBJ groups;
+  the fourth follows the third without a marker. `FUN_10025ef0` keys variants by the
+  `REPR` counter, so the fourth group re-registers variant 2 for the same parts and the
+  later records win. `load_scene` replaces an object whose ID repeats inside the
+  representations; outside them a repeat is still an error.
+
+With these, every single-player mission loads in `mech2 play` (54 of 68 `*SCN1` BWDs).
+The 14 that do not are the NetMech arenas (APAC, CALI, COLL, DOBE, HUSK, IROQ, NAVA,
+OSAG, PERS, SHEP, SIAM, SIOU, TABB, TERR). They `INCL` `en00star`, which the shell
+never writes. The disc's `EN00STAR.BWD` carries MEK IDs from an older PRJ (105 for
+tbr00STD). `FUN_1003efc0` tries `<name>.MEK` on disk (empty `MEK\` directory), then
+the ID, so the original would also stop with error 0x21 there; in a network game the
+stars come from the session.
+

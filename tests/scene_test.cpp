@@ -256,6 +256,12 @@ void corpus(const std::filesystem::path& path) {
     near(amy_world.gps_units[0].spawn_position,{80858.0F,5750.0F,-83068.0F});
     near(amy_world.gps_units[1].spawn_position,{37955.0F,2000.0F,-29233.0F});
 
+    // WARHAWK.BWD's root is its own parent; TURRETB.BWD's fourth OBJ group repeats REPR 2.
+    const auto warhawk=mech2::load_scene(project,entry(project,"WARHAWK.BWD"));
+    check(!warhawk.objects.empty()&&warhawk.objects.front().raw_parent_id==-1,"a self-parented root loads as a root");
+    const auto turret=mech2::load_scene(project,entry(project,"TURRETB.BWD"),2);
+    check(turret.representation_count==3&&turret.objects.size()==8&&turret.objects[1].mesh_id==4182,
+          "a repeated REPR group replaces the variant's records");
     // MW2SHELL.DLL FUN_10001b41: the player's userstar.bwd lets the UserStar missions load.
     auto shell=mech2::Project::load(path);
     const auto star=mech2::native_shell_star(shell,{{"MDG00STD","Player"},{"nva00std","Wing"}},0,0);
