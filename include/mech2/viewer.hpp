@@ -12,6 +12,7 @@ class Project;
 struct Entry;
 struct ViewerOptions {
     std::optional<std::string> resource;
+    bool ai_pilot{}; // Simulation::set_ai_pilot: the native AI flies the player (test harness).
     // A screenshot renders once with no window or display server and exits.
     std::optional<std::filesystem::path> screenshot;
     int width{960};

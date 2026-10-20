@@ -1140,6 +1140,108 @@ void Simulation::set_mover_collision_peers(std::int32_t self_id,
 }
 
 void Simulation::step(float delta_time, const AnalogControlState& controls) {
+    if (ai_pilot_ && native_ai_bound_) step_controls(delta_time, ai_pilot_controls(controls));
+    else step_controls(delta_time, controls);
+}
+
+AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manual) {
+    // The player's mover runs FUN_100121b0 as an AI mover would; its control record
+    // (+0x4c) is translated into the player's analog controls.
+    auto& m = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    native_ai_.now = simulation_ticks_;
+    // The fields sync_native_ai keeps for NPC movers.
+    m.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+    m.heading_deg = state_.heading_deg;
+    m.heat = state_.current_heat;
+    m.grounded = state_.grounded;
+    m.blocked = player_blocked_;
+    m.movable = native_power_is_active(thermal_power_);
+    m.jump_fuel = state_.jump.fuel_ticks;
+    m.jet_thrust = state_.jump.vertical_acceleration;
+    m.torso_limit = static_cast<float>(physics_.torso_twist_limit_deg);
+    m.collision_radius = static_cast<float>(physics_.collision_radius);
+    m.jump_table = state_.jump.fuel_ticks != -2;
+    // When the target is gone (+0xdc & 0x1000, or destroyed) the pilot attacks the
+    // nearest live enemy mech, wherever it is.
+    const auto target_index = static_cast<std::size_t>(m.current & 0xff);
+    const bool target_gone = (m.current & 0x1000) || (m.current & 0xf00) != 0x200 ||
+        target_index >= native_ai_.movers.size() || native_ai_.movers[target_index].destroyed;
+    if (m.movable && target_gone) {
+        float best = 3.4e38f;
+        std::int32_t pick = -1;
+        for (const auto& other : native_ai_.movers) {
+            if (other.id == m.id || other.destroyed || other.hidden ||
+                native_ai_alliance(native_ai_, static_cast<std::uint16_t>(other.id | 0x200)) != 1) continue;
+            const float dx = other.position.x - m.position.x, dz = other.position.z - m.position.z;
+            if (dx * dx + dz * dz < best) { best = dx * dx + dz * dz; pick = other.id; }
+        }
+        if (pick >= 0) {
+            const auto code = static_cast<std::uint16_t>(pick | 0x200);
+            native_ai_transition(native_ai_, m, 3, code, false);
+            m.current = code;
+        }
+    }
+    native_ai_think(native_ai_, m);
+    AnalogControlState out = manual;
+    // Aim the torso at the current mech or object and fire while it bears with a clear line.
+    m.controls.trigger = false;
+    const auto index = static_cast<std::size_t>(m.current & 0xff);
+    const math::Vec3* target = nullptr;
+    if ((m.current & 0x1000) == 0) {
+        if ((m.current & 0xf00) == 0x200 && index < native_ai_.movers.size() && !native_ai_.movers[index].destroyed)
+            target = &native_ai_.movers[index].position;
+        else if ((m.current & 0xf00) == 0x400 && index < native_ai_.objects.size() && !native_ai_.objects[index].destroyed)
+            target = &native_ai_.objects[index].position;
+    }
+    if (target && native_ai_alliance(native_ai_, static_cast<std::uint16_t>(m.current & 0xfff)) == 1) {
+        const float dx = target->x - state_.pos_x, dz = target->z - state_.pos_z;
+        const float distance = std::sqrt(dx * dx + dz * dz);
+        float relative = std::atan2(dx, dz) * kRadToDeg - state_.heading_deg;
+        relative = std::remainder(relative, 360.0f);
+        const float limit = static_cast<float>(physics_.torso_twist_limit_deg);
+        m.controls.azimuth = std::clamp(relative, -limit, limit);
+        m.controls.elevation = -std::atan2(target->y - state_.pos_y, std::max(distance, 1.0f)) * kRadToDeg;
+        const auto hit = native_ai_ray(m.position, *target, m.id);
+        // Hold fire above the critical heat (65) so the pilot never cooks itself.
+        m.controls.trigger = distance < 60000.0f && std::fabs(relative - state_.torso_twist_deg) < 6.0f &&
+            (!hit.hit || hit.target == (m.current & 0xfff)) && state_.current_heat < kThermalCriticalHeat - 15.0f;
+    }
+    const float throttle = std::clamp(m.controls.throttle * 64.0f, -1.0f, 1.0f);
+    out.throttle = m.controls.hold ? -throttle : throttle; // +0x2f is the AI's reverse byte.
+    out.rudder = std::clamp(m.controls.rudder / 1024.0f, -1.0f, 1.0f);
+    // Beyond sensor range FUN_100121b0 marks the target lost (0x1000) and stops
+    // closing on it; the pilot then walks straight at the enemy it picked.
+    if (m.movable && (m.current & 0x1000) && (m.current & 0xf00) == 0x200 && index < native_ai_.movers.size() &&
+        !native_ai_.movers[index].destroyed &&
+        native_ai_alliance(native_ai_, static_cast<std::uint16_t>(m.current & 0xfff)) == 1) {
+        const auto& far = native_ai_.movers[index].position;
+        const float bearing = std::remainder(
+            std::atan2(far.x - state_.pos_x, far.z - state_.pos_z) * kRadToDeg - state_.heading_deg, 360.0f);
+        out.rudder = std::clamp(bearing / 30.0f, -1.0f, 1.0f);
+        out.throttle = std::fabs(bearing) < 45.0f ? 1.0f : 0.3f;
+    }
+    // A blocked walk turns away for three seconds before resuming.
+    if (m.movable && player_blocked_ && out.throttle > 0.0f) ai_pilot_detour_until_ = simulation_ticks_ + 540;
+    if (simulation_ticks_ < ai_pilot_detour_until_) {
+        out.rudder = 1.0f;
+        out.throttle = 0.6f;
+    }
+    out.torso_pan_deg = m.controls.azimuth;
+    out.torso_tilt_deg = m.controls.elevation;
+    out.jumpjets = m.controls.jump;
+    out.jet_left = m.controls.jet_left;
+    out.jet_right = m.controls.jet_right;
+    out.jet_forward = m.controls.jet_forward;
+    out.jet_backward = m.controls.jet_backward;
+    // The trigger latches until released (native_player_weapon_controls), so it is
+    // pulsed on alternate updates; group fire then fires the selected weapon's group
+    // as it recycles.
+    ai_pilot_pulse_ = m.controls.trigger && !ai_pilot_pulse_;
+    out.fire_primary = ai_pilot_pulse_;
+    return out;
+}
+
+void Simulation::step_controls(float delta_time, const AnalogControlState& controls) {
     if (!std::isfinite(delta_time) ||
         static_cast<double>(delta_time) * kMovementTicksPerSecond > std::numeric_limits<int>::max()) {
         throw std::invalid_argument("simulation delta time is not a finite tick interval");
@@ -1272,6 +1374,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
                                 collision.velocity.z*kMovementTicksPerSecond};
         state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
     }
+    player_blocked_=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
     // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
     // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
     // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
@@ -2148,9 +2251,14 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     native_ai_.ait_tables = ai_.ait_tables();
     native_ai_.random = &random_;
     native_ai_.now = simulation_ticks_;
+    if (ai_pilot_) { // Harness: the player's mover takes AI tables and state.
+        native_ai_.pilot_player = true;
+        native_ai_.movers[static_cast<std::size_t>(player_gps)].ai = true;
+    }
     for (std::size_t i = 0; i < scene.gps_units.size(); ++i)
         native_ai_initialize(native_ai_, native_ai_.movers[i], std::span<const std::uint16_t, 8>(scene.gps_units[i].ai_words));
     native_ai_.fire_attempt = [this](NativeAiMover& m, float relative) {
+        if (m.id == native_ai_.player) return; // The harness pilot aims and fires each update.
         const auto unit = mover_unit_[static_cast<std::size_t>(m.id)];
         auto& state = npc_combat_states_[static_cast<std::size_t>(unit)];
         state.next_attempt_tick = m.next_attempt;

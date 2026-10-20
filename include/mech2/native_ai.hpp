@@ -154,6 +154,9 @@ struct NativeAiWorld {
     std::int32_t elapsed{};                // DAT_1017ef9c ticks this update.
     bool player_lance_ordered{};           // DAT_1017ffb0
     bool reticle_target{};                 // DAT_10180c30: set by FUN_1001db40, cleared by cycling.
+    // Test harness only (no original counterpart): the player's mover thinks like an AI
+    // mover so scripted runs can play a mission through.
+    bool pilot_player{};
     NativeRandomSequence* random{};
     // FUN_10023460, given the relative-bearing argument. The callee owns cadence.
     std::function<void(NativeAiMover&, float)> fire_attempt;

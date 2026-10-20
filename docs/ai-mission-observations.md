@@ -284,3 +284,42 @@ load. AMY_SCN1's leaders land exactly where the former NAVP-slot heuristic put t
 the wingmen now take their formation offsets. In RED_SCN1 one team has no navpoint
 drop target and starts at the origin, as in the original.
 
+
+## Scripted playthroughs (port harness, not an original feature)
+
+`mech2 play --ai-pilot` lets the native AI fly the player so a mission can be played
+start to finish headless. The original has no such mode. `bind_native_ai` marks the
+player's mover as AI-driven. `native_ai_think` then runs `FUN_100121b0` for it as it
+would for an NPC, and `Simulation::ai_pilot_controls` translates the mover's control
+record (`+0x4c`) into the player's analog controls:
+- throttle ×64, negated by the `+0x2f` reverse byte;
+- rudder /1024;
+- jets;
+- torso azimuth/elevation toward the current target.
+
+The player's own weapon path then fires. The trigger is pulsed because
+`native_player_weapon_controls` latches it. It fires only when the target bears within
+6°, the ray is clear and the heat is below critical − 15.
+
+The harness adds three things that are not in `FUN_100121b0`:
+- a retarget to the nearest live enemy mech once the target is destroyed or lost
+  (`0x1000`);
+- a direct walk toward a lost target beyond sensor range;
+- a three-second right turn when the walk is blocked.
+
+`--enemy-star MEK[,MEK]` writes the shell's enemy lance (`en01..05star.bwd`, skill 6..2)
+the way `MW2SHELL.DLL` `FUN_10001d73` does. The disc's `EN0xSTAR.BWD` carry stale MEK
+ids, and with them Proving Grounds has no enemies.
+
+`tests/scripted_mission_test.py` plays four runs to a "(mission over) success" exit
+within 40000 ticks, with the player alive:
+
+| Mission | Player mech | Enemy lance | Result |
+| --- | --- | --- | --- |
+| AMY_SCN1 | MDG00STD | mission stars | success at tick ~1220 |
+| AMY_SCN1 | TBR00STD | mission stars | success at tick ~1160 |
+| PROVSCN1 | MDG00STD | `jnr00std` | five sequential waves; success at tick ~4450 |
+| PROVSCN1 | DRW00STD | `ktf00std` | five sequential waves; success at tick ~8660 |
+
+These runs are deterministic. Some fights are lost. A Mad Dog against the
+`mdg00std,nva00std` lance is destroyed in wave 3, as a human pilot might be.

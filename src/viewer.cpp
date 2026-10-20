@@ -804,6 +804,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     Simulation sim;
     sim.attach_sound(&sound);
     sim.set_mission_power_up(true);
+    sim.set_ai_pilot(options.ai_pilot);
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
@@ -1070,6 +1071,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                           << std::dec << ' ' << sound.sound_name(ch.sound) << (ch.voice ? " voice" : "") << '\n';
             }
         };
+        std::size_t reported_events = 0;
+        bool player_dead_reported = false;
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
@@ -1084,8 +1087,31 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             advance_palette();
             controls.fire_primary = false;
             if (options.audio_wav) record_audio(t);
+            // Mission progress for scripted runs: each order and mission result once.
+            {
+                const auto& events = sim.native_orders().events();
+                static constexpr const char* kinds[] = {"order succeeded", "order failed", "mission succeeded",
+                                                        "mission failed", "mission time exceeded"};
+                for (; reported_events < events.size(); ++reported_events) {
+                    const auto& event = events[reported_events];
+                    std::cout << "tick " << t << ": team " << event.team << ' '
+                              << kinds[static_cast<std::size_t>(event.kind)];
+                    if (event.order >= 0) std::cout << " order " << event.order;
+                    std::cout << '\n';
+                }
+                if (!player_dead_reported && sim.player_health().is_destroyed()) {
+                    std::cout << "tick " << t << ": player destroyed\n";
+                    player_dead_reported = true;
+                }
+            }
             if (sim.net_flow().exit || sim.exit_requested()) {
-                std::cout << "exit at tick " << t << (sim.net_flow().mission_over ? " (mission over)" : "") << '\n';
+                std::cout << "exit at tick " << t << (sim.net_flow().mission_over ? " (mission over)" : "");
+                // The player team's +0x38: 2 success, 3 failure, 4 time exceeded.
+                if (const auto* team = sim.native_orders().team(sim.native_orders().player_team())) {
+                    static constexpr const char* results[] = {"", "", " success", " failure", " time exceeded"};
+                    if (team->mission_status < 5) std::cout << results[team->mission_status];
+                }
+                std::cout << '\n';
                 break;
             }
             // SimMain draws a frame per update; the camera filters (FUN_1002cde0) advance per

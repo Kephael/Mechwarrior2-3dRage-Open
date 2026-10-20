@@ -1707,7 +1707,7 @@ void native_ai_start_mission(NativeAiWorld& world) {
 }
 
 void native_ai_think(NativeAiWorld& world, NativeAiMover& m) {
-    if (m.id == world.player || m.state == kAiInactiveState) return;
+    if ((m.id == world.player && !world.pilot_player) || m.state == kAiInactiveState) return;
     if (leader_of(world, m.team) == m.id) lance_orders(world, m.team);
     if (!m.ai) return;
     if (!run_rules(world, m)) handle_state(world, m, m.state_target);

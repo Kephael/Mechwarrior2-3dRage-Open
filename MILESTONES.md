@@ -243,6 +243,14 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Remaining simulation chunks: `SCRG` scrolling ground (`FUN_10011950`/`FUN_10011ad0`)
   and the `HTXT` unidentified-installation label. `ORDR`, `PDSC`, `SDSC` and `SUPS` are
   never read by `MW2.DLL` (shell data, milestone 9).
+- [x] Scripted playthroughs: `mech2 play --ai-pilot` lets the native AI (`FUN_100121b0`)
+  fly the player, and `--enemy-star` writes the shell's enemy lance. Amy (`AMY_SCN1`)
+  and Proving Grounds (`PROVSCN1`, five sequential waves) play from power-up to the
+  mission's own success exit (`tests/scripted_mission_test.py`, see
+  [AI observations](docs/ai-mission-observations.md#scripted-playthroughs-port-harness-not-an-original-feature)).
+  The pilot is a test harness, not an original feature.
+- Not yet verified: a hands-on human playthrough of either mission, and an original
+  run of the same missions to compare the outcome against.
 - Exit: Amy and Proving Grounds missions playable start to finish.
 
 ### 9. Shell, mech lab and campaign

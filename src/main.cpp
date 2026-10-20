@@ -379,6 +379,8 @@ void usage() {
               << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]\n"
               << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--night-vision]\n"
               << "             [--command NAME] [--network-loopback] [--type TEXT] [--send] [--key CODE] [--debug]\n"
+              << "             [--ai-pilot] (scripted playthrough: the native AI flies the player)\n"
+              << "             [--enemy-star MEK[,MEK...]] (the shell's enemy lance: en01..05star.bwd)\n"
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
               << "  mech2 rng <seed> <count>\n";
 }
@@ -466,6 +468,26 @@ int main(int argc, char** argv) try {
         }
         project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
             {{mek_entry.name, "Player"}}, 0, 0));
+        // --enemy-star: the enemy lance chosen in the shell. FUN_10001d73 writes it to
+        // en01..05star.bwd at skill rows DAT_1007618c - 2 (8 - 2; MW2DIF.CFG moves it by
+        // one) down to 2, one row lower per star.
+        for (int i = 5; i + 1 < argc; ++i) {
+            if (std::string_view(argv[i]) != "--enemy-star") continue;
+            std::vector<mech2::ShellStarPilot> enemies;
+            std::string list = argv[i + 1];
+            for (std::size_t start = 0; start <= list.size();) {
+                const auto comma = list.find(',', start);
+                const auto name = list.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+                if (!name.empty()) enemies.push_back({name, "Enemy" + std::to_string(enemies.size() + 1)});
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            for (int star = 1; star <= 5; ++star) {
+                char name[16];
+                std::snprintf(name, sizeof name, "en%02dstar.bwd", star);
+                project.add_loose_document(name, mech2::native_shell_star(project, enemies, star, 8 - 2 - (star - 1)));
+            }
+        }
         mech2::ViewerOptions options;
         options.show_hud = true;
         // FUN_100023b0 only matches 320x200, 640x480 and 1024x768; other sizes keep
@@ -487,6 +509,10 @@ int main(int argc, char** argv) try {
                 fire = true;
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
+            } else if (opt == "--ai-pilot") {
+                options.ai_pilot = true;
+            } else if (opt == "--enemy-star") {
+                if (++i == argc) throw std::runtime_error("missing enemy MEK list");
             } else if (opt == "--command") {
                 if (++i == argc) throw std::runtime_error("missing command name");
                 const auto command = mech2::string_to_command(argv[i]);

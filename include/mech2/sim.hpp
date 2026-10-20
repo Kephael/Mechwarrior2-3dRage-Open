@@ -106,6 +106,10 @@ public:
 
     // Advances the simulation by delta_time seconds
     void step(float delta_time, const AnalogControlState& controls);
+    // Test harness for scripted playthroughs (not an original feature): the native AI
+    // pilots the player's mech, running its lance orders and AIT combat rules. Set
+    // before bind_world_scene.
+    void set_ai_pilot(bool enabled) noexcept { ai_pilot_ = enabled; }
     // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
     void dispatch_command(CommandId command);
     // INFRARED (0xa6) presses since the last call. FUN_10036440 toggles night vision
@@ -372,6 +376,12 @@ private:
     std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
     std::int32_t power_sound_phase_{}; // DAT_101810d0
     bool mission_power_up_{};
+    bool ai_pilot_{};
+    bool player_blocked_{}; // Mover +0xa4 for the AI pilot.
+    bool ai_pilot_pulse_{};
+    std::uint32_t ai_pilot_detour_until_{}; // Pilot walk: turn away from an obstacle until this tick.
+    AnalogControlState ai_pilot_controls(const AnalogControlState& manual);
+    void step_controls(float delta_time, const AnalogControlState& controls);
     std::size_t notified_damage_events_{}, notified_hud_events_{};
     void queue_sound(const NativeSoundRequest& request) {
         if (sound_runtime_) pending_sounds_.push_back(request);
