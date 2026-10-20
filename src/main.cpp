@@ -403,9 +403,8 @@ void usage() {
               << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
               << "  mech2 rng <seed> <count>\n";
 }
-}
 
-int main(int argc, char** argv) try {
+int run(int argc, char** argv) {
     if (argc < 2 || std::string_view(argv[1]) == "--help") { usage(); return 0; }
     std::string command=argv[1];
     // sim-main: MECH2.EXE's hand-over. The shell's mw2prm.cfg names the mission at +0x118
@@ -448,7 +447,8 @@ int main(int argc, char** argv) try {
         std::filesystem::path save_directory;
         for (int i = 3; i + 1 < argc; ++i)
             if (std::string_view(argv[i]) == "--save") save_directory = argv[i + 1];
-        mech2::ShellRunner shell(argv[2], save_directory);
+        auto runner = std::make_unique<mech2::ShellRunner>(argv[2], save_directory);
+        auto& shell = *runner;
         bool resume = false;
         for (int i = 3; i < argc; ++i)
             if (std::string_view(argv[i]) == "--resume") resume = true;
@@ -500,8 +500,22 @@ int main(int argc, char** argv) try {
             return 0;
         }
 #ifdef MECH2_HAS_VIEWER
-        mech2::run_shell(shell);
-        return 0;
+        // MECH2.EXE's loop (FUN_0040161d): the shell, then SimMain with mw2prm.cfg's command
+        // line, then the shell again from mw2prm.cfg, until the shell is closed.
+        for (;;) {
+            mech2::run_shell(*runner);
+            if (!runner->launch()) return 0;
+            const std::filesystem::path game = argv[2];
+            const auto save = save_directory.empty() ? game : save_directory;
+            std::vector<std::string> args{argv[0], "sim-main", (game / "MW2.PRJ").string(), (save / "mw2prm.cfg").string(),
+                "--mission-results", (save / "mw2msn.cfg").string(), "--mission-stats", (save / "MW2CAR.CFG").string()};
+            std::vector<char*> pointers;
+            for (auto& arg : args) pointers.push_back(arg.data());
+            pointers.push_back(nullptr);
+            if (run(static_cast<int>(args.size()), pointers.data()) != 0) return 1;
+            runner = std::make_unique<mech2::ShellRunner>(game, save_directory);
+            runner->resume();
+        }
 #else
         throw std::runtime_error("this build has no SDL window; use --screenshot");
 #endif
@@ -1016,6 +1030,12 @@ int main(int argc, char** argv) try {
         if (argc == 5 && command == "mipmap") { export_mipmap(project,entry,argv[4]); return 0; }
     }
     throw std::runtime_error("unknown command or incorrect arguments; see --help");
+}
+
+} // namespace
+
+int main(int argc, char** argv) try {
+    return run(argc, argv);
 } catch (const std::exception& error) {
     std::cerr << "mech2: " << error.what() << '\n';
     return 1;

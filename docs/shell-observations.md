@@ -455,4 +455,8 @@ mission ready, 0x410 re-posts it, so a briefing launch comes back to 0x409.
   from the save directory, then the game directory, in either case.
 - Without MW2DIF.CFG the port assumes medium with heat tracking.
 - `mech2 shell <dir> --save DIR --resume` starts there.
+- The interactive `mech2 shell` runs MECH2.EXE's loop (`FUN_0040161d`): when the shell
+  launches, its window closes. `sim-main` then runs in the same process with the save
+  directory's `mw2prm.cfg`, writing `mw2msn.cfg` and `MW2CAR.CFG` there, and a new shell
+  resumes from them.
 

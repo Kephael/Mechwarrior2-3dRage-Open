@@ -1351,6 +1351,7 @@ void run_shell(ShellRunner& shell) {
         shell.step(static_cast<double>(now - last), mouse_x, mouse_y, click, key);
         last = now;
         for (const auto& line : shell.take_log()) std::cout << "shell: " << line << '\n';
+        if (shell.launch()) running = false; // ShellMain returns 0x401: SimMain's turn.
         if (have_audio && shell.movie() != audio_movie) {
             if (audio) SDL_CloseAudioDevice(audio);
             audio = 0;
