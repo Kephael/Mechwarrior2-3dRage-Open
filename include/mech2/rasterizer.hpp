@@ -179,6 +179,15 @@ public:
         const SceneMaterialContext& materials,
         bool enable_lighting = true,
         float near_z = 0.05f);
+    // The same dispatch for vertices already projected (the orthographic LAB_100013a0 path):
+    // `screen` holds each vertex's pixel position, and cam_z its depth (+8), from which
+    // FUN_1002bd20 still takes w = camera +0x8c / depth.
+    void rasterize_screen_polygon(
+        std::uint16_t face_attr,
+        std::span<const RasterVertex3D> vertices,
+        std::span<const std::array<float, 2>> screen,
+        const SceneMaterialContext& materials,
+        bool enable_lighting = true);
 
 private:
     int width_{0};

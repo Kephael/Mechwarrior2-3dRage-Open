@@ -897,9 +897,35 @@ std::array<std::int32_t, 2> NativeOrthoCamera::project(const math::Vec3& world, 
     return p;
 }
 
+std::int32_t NativeOrthoCamera::cull_sphere(const math::Vec3& center, float radius, float& depth) const noexcept {
+    const auto& r = math::make_transform({90.0f, yaw, 0.0f}, eye).rotation;
+    using L = long double;
+    const float dx = center.x - eye.x, dy = center.y - eye.y, dz = center.z - eye.z;
+    // Rows of FUN_1002e640: right r[0,3,6] (DAT_10092f0c..14), up r[1,4,7] (f18..20) and
+    // forward r[2,5,8] (f24, f2c, f30), summed in x87 order.
+    const L forward = (static_cast<L>(dz) * r[8] + static_cast<L>(dy) * r[5]) + static_cast<L>(dx) * r[2];
+    depth = static_cast<float>(forward);
+    if (forward + radius < near_z) return 4;            // fst keeps ST0 unrounded.
+    if (static_cast<L>(depth) - radius > far_z) return 5;
+    const auto outside = [&](L along, float positive, float negative) {
+        const auto a = static_cast<float>(along);
+        const auto e = std::signbit(a) ? static_cast<float>(static_cast<L>(negative) - a)
+                                       : static_cast<float>(static_cast<L>(a) - positive);
+        return e > radius;
+    };
+    const auto half_x = static_cast<float>(static_cast<L>(range) * 0.5L);              // DAT_10179854
+    const auto half_y = static_cast<float>(static_cast<L>(height) * scale * 0.5L);     // DAT_10179858
+    if (outside((static_cast<L>(r[6]) * dz + static_cast<L>(r[3]) * dy) + static_cast<L>(r[0]) * dx, half_x, -half_x))
+        return 6;
+    if (outside((static_cast<L>(r[4]) * dy + static_cast<L>(r[1]) * dx) + static_cast<L>(dz) * r[7], half_y, -half_y))
+        return 7;
+    return 0;
+}
+
 NativeOrthoCamera native_ortho_camera(const math::Vec3& origin, std::int32_t range, float yaw, std::int32_t width,
     std::int32_t height, float vertical, float normalized_focal, std::int32_t ramp_start) noexcept {
     NativeOrthoCamera c;
+    c.range = range;
     c.eye = {origin.x, static_cast<float>(range), origin.z};
     c.yaw = yaw;
     c.width = std::max(width, 1);
@@ -1323,6 +1349,151 @@ std::array<std::int32_t, 2> native_map_ramp(std::int32_t plnt36, std::int32_t pl
     return {start, end - start};
 }
 
+NativeEllipse native_vfx_ellipse(const NativeHudRect& pane, std::int32_t cx, std::int32_t cy, std::int32_t a,
+    std::int32_t b, std::int32_t limit_x, std::int32_t limit_y) {
+    NativeEllipse out;
+    if (a == 0 || b == 0) { // FUN_1005ee13(pane, cx - a, cy - b, cx + a, cy + b, 0, color).
+        out.line = std::array<std::int32_t, 4>{cx - a, cy - b, cx + a, cy + b};
+        return out;
+    }
+    if (limit_x + 1 <= 0 || limit_y + 1 <= 0) return out; // -1
+    const auto x0 = std::max(pane.x0, 0), y0 = std::max(pane.y0, 0);
+    const auto x1 = std::min(pane.x1, limit_x), y1 = std::min(pane.y1, limit_y);
+    if (x1 < x0 || y1 < y0) return out; // -2
+    const auto ox = cx + pane.x0, oy = cy + pane.y0;
+    const auto plot = [&](std::int32_t x, std::int32_t y) {
+        const std::array<std::array<std::int32_t, 2>, 4> p{{{ox + x, oy + y}, {ox + x, oy - y}, {ox - x, oy + y},
+            {ox - x, oy - y}}};
+        for (const auto& q : p)
+            if (q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1) out.points.push_back(q);
+    };
+    // 32-bit unsigned products (mul) and signed tests, as the original.
+    using U = std::uint32_t;
+    const auto s = [](U v) { return static_cast<std::int32_t>(v); };
+    const U a2 = static_cast<U>(a) * static_cast<U>(a), b2 = static_cast<U>(b) * static_cast<U>(b);
+    const U ta2 = a2 << 1, tb2 = b2 << 1;
+    U px = 0, py = ta2 * static_cast<U>(b), d = (a2 >> 2) + b2 - a2 * static_cast<U>(b);
+    std::int32_t x = 0, y = b;
+    while (s(px - py) < 0) {
+        plot(x, y);
+        if (s(d) >= 0) {
+            --y;
+            py -= ta2;
+            d -= py;
+        }
+        ++x;
+        px += tb2;
+        d += px + b2;
+    }
+    const auto t = s(a2 - b2);
+    d += static_cast<U>(((t >> 1) + t - s(px) - s(py)) >> 1);
+    do {
+        plot(x, y);
+        if (s(d) < 0) {
+            ++x;
+            px += tb2;
+            d += px;
+        }
+        --y;
+        py -= ta2;
+        d -= py - a2;
+    } while (y >= 0);
+    return out;
+}
+
+float native_sort_key(std::uint16_t node_word, std::span<const float> depths) noexcept {
+    float key = 0.0f;
+    if ((node_word & 2) != 0) {
+        float sum = 0.0f;
+        for (const auto d : depths) sum = d + sum;
+        key = static_cast<float>(static_cast<double>(sum) / static_cast<double>(static_cast<std::int32_t>(depths.size())));
+    } else if ((node_word & 4) != 0) {
+        key = 3.4e38f; // 0x7f7fc99e
+        for (const auto d : depths) if (d < key) key = d;
+    } else {
+        for (const auto d : depths) if (d > key) key = d;
+    }
+    if ((node_word & 1) != 0) key = static_cast<float>(static_cast<double>(key) + 268435456.0); // 0x1017b6e0
+    return key;
+}
+
+namespace {
+void queue_sort(std::span<NativeQueueEntry> e, std::ptrdiff_t l, std::ptrdiff_t r) noexcept {
+    while (l < r) {
+        const float pivot = e[static_cast<std::size_t>(l)].key;
+        std::ptrdiff_t i = l, j = r + 1;
+        const auto key = [&](std::ptrdiff_t k) { return e[static_cast<std::size_t>(k)].key; };
+        for (;;) {
+            // The original reads past r when every key exceeds the pivot; j <= r < i then ends
+            // the pass whatever it reads.
+            do ++i; while (i <= r && key(i) > pivot);
+            do --j; while (key(j) < pivot);
+            if (j <= i) break;
+            std::swap(e[static_cast<std::size_t>(i)], e[static_cast<std::size_t>(j)]);
+        }
+        std::swap(e[static_cast<std::size_t>(l)], e[static_cast<std::size_t>(j)]);
+        if (j - 1 > l) queue_sort(e, l, j - 1);
+        l = j + 1;
+    }
+}
+} // namespace
+
+void native_queue_sort(std::span<NativeQueueEntry> entries) noexcept {
+    if (entries.size() > 1) queue_sort(entries, 0, static_cast<std::ptrdiff_t>(entries.size()) - 1);
+}
+
+void NativeDrawQueue::vertex() noexcept {
+    if (high - 0x104 <= low) go = false;
+    high -= 0x3c;
+}
+
+bool NativeDrawQueue::polygon(std::int32_t item, std::span<const float> depths) {
+    low += 0x10; // FUN_10025be0
+    if (low + 0xc8 >= high) go = false;
+    low += 4 * static_cast<std::int64_t>(depths.size());
+    const float key = native_sort_key(node_word, depths);
+    if (entries.size() >= kNativeQueueCapacity) {
+        go = false;
+        return false;
+    }
+    if (depths.size() > 1) ++multi;
+    entries.push_back({item, key});
+    return true;
+}
+
+std::vector<NativeQueueEntry> native_draw_order(std::span<const std::uint16_t> node_words,
+    const std::function<bool(std::size_t, float&)>& cull,
+    const std::function<void(std::size_t, float, NativeDrawQueue&)>& walk) {
+    NativeDrawQueue q; // FUN_10025b90 resets the arena; DAT_100e4ea8 = 1.
+    for (std::size_t n = 0; n < node_words.size(); ++n) {
+        float depth = 0.0f;
+        if (cull(n, depth)) continue;
+        q.node_word = node_words[n];
+        if ((node_words[n] & 0x100) == 0) {
+            walk(n, depth, q);
+            if (!q.go || q.multi >= kNativeQueueMultiLimit) break;
+        } else { // Queued whole without a capacity check; +0 keeps its 0x8000.
+            q.entries.push_back({~static_cast<std::int32_t>(n), depth});
+        }
+    }
+    // FUN_10029da0: sort, then copy into DAT_10181ea0 while expanding node entries in place.
+    auto first = std::move(q.entries);
+    native_queue_sort(first);
+    q.entries.clear();
+    for (const auto& e : first) {
+        if (e.item >= 0) {
+            q.entries.push_back(e);
+        } else if (q.go) {
+            const auto start = q.entries.size();
+            walk(static_cast<std::size_t>(~e.item), e.key, q);
+            if (!q.go) break;
+            if (q.entries.size() - start > 1) native_queue_sort(std::span(q.entries).subspan(start));
+        }
+        if (q.multi >= kNativeQueueMultiLimit) break;
+    }
+    return std::move(q.entries);
+}
+
 void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
     NativeHudCanvas& canvas, const std::optional<NativeHudRect>& transition) {
     const auto mode = state.radar_layout;
@@ -1418,15 +1589,10 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     // [0x1f] FUN_10007800: FUN_1006003a ellipse at (w >> 1, h >> 1), radii w/2-1 and
     // ftol((w/2-1) * +0x44), color table[12] (null for the map).
     if (!map) {
-        const auto rx = w / 2 - 1, ry = std::max(ftol_ld(static_cast<long double>(rx) * vs), 1);
-        std::int32_t px = rx, py = 0;
-        for (int step = 0; step <= 720; ++step) {
-            const double a = step * 3.14159265358979323846 / 360.0;
-            const auto x = cx + ftol(std::cos(a) * rx), y = cy - ftol(std::sin(a) * ry);
-            if (step > 0) line(cx + px, cy - py, x, y, 2);
-            px = x - cx;
-            py = cy - y;
-        }
+        const auto rx = w / 2 - 1, ry = ftol_ld(static_cast<long double>(rx) * vs);
+        const auto e = native_vfx_ellipse(pane, cx, cy, rx, ry, layout.width - 1, layout.height - 1);
+        if (e.line) line((*e.line)[0], (*e.line)[1], (*e.line)[2], (*e.line)[3], 2);
+        for (const auto& p : e.points) canvas.pixel(p[0], p[1], 2, pane);
     }
     // FUN_10003ae0 only while DAT_10178afc is 4 (FUN_10003070) and, on the map, DAT_1017d740
     // (the FUN_10004280 glitch phase) is below 2. Offsets were scaled by FUN_10002ee0 against

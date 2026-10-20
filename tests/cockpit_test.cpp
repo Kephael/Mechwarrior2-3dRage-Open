@@ -1,5 +1,6 @@
 #include "mech2/cockpit.hpp"
 #include "mech2/chassis.hpp"
+#include "mech2/scene.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -97,6 +98,13 @@ void render_tests(){
     mech2::render_cockpit_canopy_frame(large,resources,material);
     check(large.get_pixel(20,40).r==9&&large.get_pixel(10,20).r==9,"XYC artwork is not drawn in missions");
 }
+// FUN_10029250 (0x8000 | DAT_10182710, which is 0) then FUN_100295f0 with OBJ +0x32 & 0x10f.
+void node_word_tests(){
+    check(mech2::native_node_word(0)==0x8000&&mech2::native_node_word(1)==0x8001&&mech2::native_node_word(2)==0x8002&&
+          mech2::native_node_word(4)==0x8004,"shipped selectors 0/1/2/4 keep their key bits");
+    check(mech2::native_node_word(0x0130)==0x8100&&mech2::native_node_word(-1)==static_cast<std::uint16_t>(0x810f),
+          "only bits 0x10f reach the node word");
+}
 void asset_tests(const char* path){
     const auto project=mech2::Project::load(path);
     const auto resources=mech2::load_cockpit_resources(project,"TBR00STD.MEK");
@@ -123,6 +131,16 @@ void asset_tests(const char* path){
         check(close(camera.eye_position().y,object.world.translation.y),"actual EYE anchor stays in BWD world units");eye_found=true;
     }
     check(eye_found,"actual chassis EYE node resolved");
+    for(const auto& object:scene.objects)check(object.node_word==mech2::native_node_word(object.selector),"loaded node words");
+    const mech2::Entry* world=nullptr;
+    for(const auto& entry:project.entries())if(entry.category=="BWD"&&entry.filename=="GREYARE1.BWD")world=&entry;
+    check(world,"GREYARE1.BWD exists");
+    bool average=false,minimum=false; // OBJ +0x32 is 2 or 4 there.
+    for(const auto& object:mech2::load_world_scene(project,*world).objects){
+        check(object.node_word==mech2::native_node_word(object.selector),"world node words");
+        average|=object.node_word==0x8002;minimum|=object.node_word==0x8004;
+    }
+    check(average&&minimum,"GREYARE1.BWD carries the average and minimum key selectors");
     const auto materials=mech2::load_scene_materials(project);
     mech2::SoftwareFramebuffer fb(320,200);mech2::Simulation sim;mech2::CockpitCamera camera;
     mech2::render_first_person_cockpit(fb,camera,resources,sim,nullptr,materials,{},{},{});
@@ -130,4 +148,4 @@ void asset_tests(const char* path){
     check(nonzero>100,"decoded artwork and native font produce headless cockpit frame");
 }
 }
-int main(int argc,char** argv){try{camera_tests();render_tests();if(argc>1)asset_tests(argv[1]);std::cout<<"cockpit camera, culling, resource layout, and headless rendering passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(int argc,char** argv){try{camera_tests();render_tests();node_word_tests();if(argc>1)asset_tests(argv[1]);std::cout<<"cockpit camera, culling, resource layout, and headless rendering passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

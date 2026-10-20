@@ -639,8 +639,6 @@ void SoftwareFramebuffer::rasterize_polygon(
     if (poly_verts.size() < 2) return;
 
     const std::uint16_t mode = face_attr >> 12;
-    const std::uint8_t low_byte = static_cast<std::uint8_t>(face_attr & 0xffu);
-    const std::uint16_t light_nib = (face_attr >> 8) & 0x0fu;
 
     // 1. Near-plane clipping in camera space (cam_z >= near_z)
     std::vector<RasterVertex3D> cam_clipped;
@@ -680,6 +678,24 @@ void SoftwareFramebuffer::rasterize_polygon(
     // FUN_1002e820 stores integer viewport centers before converting to float.
     const float half_w = static_cast<float>(width_ / 2);
     const float half_h = static_cast<float>(height_ / 2);
+    std::vector<std::array<float, 2>> screen;
+    screen.reserve(cam_clipped.size());
+    for (const auto& cv : cam_clipped)
+        screen.push_back({half_w + focal_length * (cv.cam_x / cv.cam_z), half_h - focal_length * (cv.cam_y / cv.cam_z)});
+    rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting);
+}
+
+void SoftwareFramebuffer::rasterize_screen_polygon(
+    std::uint16_t face_attr,
+    std::span<const RasterVertex3D> cam_clipped,
+    std::span<const std::array<float, 2>> screen,
+    const SceneMaterialContext& materials,
+    bool enable_lighting) {
+    if (cam_clipped.size() != screen.size() || cam_clipped.size() < 2) return;
+    const std::uint16_t mode = face_attr >> 12;
+    const std::uint8_t low_byte = static_cast<std::uint8_t>(face_attr & 0xffu);
+    const std::uint16_t light_nib = (face_attr >> 8) & 0x0fu;
+    if (mode != 2 && cam_clipped.size() < 3) return;
     const float max_x = static_cast<float>(width_ - 1);
     const float max_y = static_cast<float>(height_ - 1);
 
@@ -688,10 +704,10 @@ void SoftwareFramebuffer::rasterize_polygon(
         const RgbColor pal_col = materials.palette_floats.lookup(low_byte, 1.0f);
         std::vector<C3dVertex> screen_verts;
         screen_verts.reserve(cam_clipped.size());
-        for (const auto& cv : cam_clipped) {
+        for (std::size_t i = 0; i < cam_clipped.size(); ++i) {
             C3dVertex sv{};
-            sv.x = half_w + focal_length * (cv.cam_x / cv.cam_z);
-            sv.y = half_h - focal_length * (cv.cam_y / cv.cam_z);
+            sv.x = screen[i][0];
+            sv.y = screen[i][1];
             sv.z = 1.0f;
             sv.r = static_cast<float>(pal_col.r);
             sv.g = static_cast<float>(pal_col.g);
@@ -728,10 +744,11 @@ void SoftwareFramebuffer::rasterize_polygon(
 
         std::vector<C3dVertex> screen_verts;
         screen_verts.reserve(cam_clipped.size());
-        for (const auto& cv : cam_clipped) {
+        for (std::size_t i = 0; i < cam_clipped.size(); ++i) {
+            const auto& cv = cam_clipped[i];
             C3dVertex sv{};
-            sv.x = half_w + focal_length * (cv.cam_x / cv.cam_z);
-            sv.y = half_h - focal_length * (cv.cam_y / cv.cam_z);
+            sv.x = screen[i][0];
+            sv.y = screen[i][1];
             sv.z = cv.cam_z;
             sv.w = 1.0f / cv.cam_z;
             const float shade = (enable_lighting && mode != 0) ? std::clamp(cv.shade, 0.0f, 1.0f) : 1.0f;
@@ -764,11 +781,14 @@ void SoftwareFramebuffer::rasterize_polygon(
     const float tex_h = (tex && tex->height > 0) ? static_cast<float>(tex->height) : 64.0f;
 
     // Determine exact FUN_1002bd20 flags from mode:
-    // param_6 (perspective_uv): 1 for Modes 5, 6, 9, 10, 11; 0 for Modes 3, 7, 8
+    // param_6: 1 for Modes 5, 6, 9, 10, 11; 0 for Modes 3, 7, 8. The w = +0x8c / depth path
+    // needs param_6 and DAT_10182534 == 0, so Modes 6 and 10 (which set DAT_10182534 = 1
+    // around the call) take w = 1. The texture-perspective option (0x10062a00 sets
+    // DAT_10182534 = (value == 0)) is taken as on.
     // DAT_10182534 (color_key_black): 1 for Modes 6, 10
     // param_8 (bilinear_filter): 1 for Modes 3, 8, 9, 10, 11; 0 for Modes 5, 6, 7
     const bool color_key_black = (mode == 6 || mode == 10);
-    const bool perspective_uv = (mode == 5 || mode == 6 || mode == 9 || mode == 10 || mode == 11);
+    const bool perspective_uv = (mode == 5 || mode == 9 || mode == 11);
     const bool bilinear_filter = (mode == 3 || mode == 8 || mode == 9 || mode == 10 || mode == 11);
     const bool is_canopy_mode7 = (mode == 7);
     const bool unlit_mode = (!enable_lighting || mode == 8 || mode == 11 ||
@@ -790,10 +810,11 @@ void SoftwareFramebuffer::rasterize_polygon(
 
     std::vector<C3dVertex> screen_verts;
     screen_verts.reserve(cam_clipped.size());
-    for (const auto& cv : cam_clipped) {
+    for (std::size_t i = 0; i < cam_clipped.size(); ++i) {
+        const auto& cv = cam_clipped[i];
         C3dVertex sv{};
-        sv.x = half_w + focal_length * (cv.cam_x / cv.cam_z);
-        sv.y = half_h - focal_length * (cv.cam_y / cv.cam_z);
+        sv.x = screen[i][0];
+        sv.y = screen[i][1];
         sv.z = cv.cam_z;
 
         float u_norm = cv.u / tex_w;

@@ -72,6 +72,13 @@ polygon by inspecting the high nibble `face_attr & 0xf000`:
      - `pf[5] = w = *(float*)(camera_ctx + 0x8c) / z_eye`
      - `pf[3] = s = (u * w) / (float)width`
      - `pf[4] = t = (v * w) / (float)height`
+   - Modes 6 and 10 therefore take the affine path: `DAT_10182534` is 1 for their call.
+     Outside those calls `DAT_10182534` is the texture-perspective option (`0x10062a00`
+     stores `value == 0`), and `FUN_10011f50` forces it to 1 for some instrument views.
+     The port takes the option as on, so modes 5, 9 and 11 are perspective-weighted and
+     the others affine. The orthographic radar/map path keeps this rule
+     (`rasterize_screen_polygon`): w comes from the true vertex depth, though the screen
+     points are orthographic. See cockpit-rendering-observations.md.
 
 ---
 

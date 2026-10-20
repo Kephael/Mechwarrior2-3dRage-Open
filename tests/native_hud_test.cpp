@@ -201,6 +201,19 @@ void radar() {
     }
     check(center, "player marker (SHP 178) at the pane center");
     check(enemy, "enemy contact (SHP 124) projected heading-up at range/width scale");
+    // FUN_10007800 ring: FUN_1006003a at (39, 32) with radii 38 and ftol(38 * 1.0), color 2,
+    // one pixel per point. Rows 74 and -6 fall outside the pane (4..68).
+    std::size_t ring = 0;
+    bool left = false, right = false, outside = false;
+    for (const auto& l : r.lines) {
+        if (l.color != 2 || l.x0 != l.x1 || l.y0 != l.y1) continue;
+        ++ring;
+        left |= l.x0 == 6 + 39 - 38 && l.y0 == 4 + 32;
+        right |= l.x0 == 6 + 39 + 38 && l.y0 == 4 + 32;
+        outside |= l.y0 < 4 || l.y0 > 68 || l.x0 < 6 || l.x0 > 83;
+    }
+    check(ring == native_vfx_ellipse({6, 4, 83, 68}, 39, 32, 38, 38, 319, 199).points.size() && left && right && !outside,
+          "the radar ring is the clipped VFX ellipse");
     s.radar_power = 1;
     Recorder quiet;
     draw_native_radar(s, layout, in, quiet);
@@ -573,6 +586,115 @@ void ortho_camera() {
     const auto map = native_ortho_camera({0.0f, 0.0f, 0.0f}, 100000, 0.0f, 320, 200, 1.0f, 1.0f, -1000);
     check(map.project({0.0f, 0.0f, 0.0f}, visible) == P{160, 99}, "the map's center row is 199 - 100");
     std::cout << "[PASS] FUN_10001000/LAB_100013a0/FUN_100014b0 orthographic radar camera\n";
+
+    // FUN_10001220 on the map camera: depth 100000 - y, near 1 * 160 * 0.5 + 1 = 81, far
+    // 101000, x extent 100000 / 2 and y extent 200 * 312.5 / 2 = 31250 (up row unscaled).
+    float depth = 0.0f;
+    check(map.cull_sphere({0.0f, 0.0f, 0.0f}, 10.0f, depth) == 0 && depth == 100000.0f, "inside: depth DAT_100e4ea4");
+    check(map.cull_sphere({60000.0f, 0.0f, 0.0f}, 9999.0f, depth) == 6 &&
+          map.cull_sphere({60000.0f, 0.0f, 0.0f}, 10000.0f, depth) == 0, "x: 60000 - 50000 must exceed the radius");
+    check(map.cull_sphere({0.0f, 0.0f, 31260.0f}, 9.0f, depth) == 7 &&
+          map.cull_sphere({0.0f, 0.0f, -31260.0f}, 9.0f, depth) == 7 &&
+          map.cull_sphere({0.0f, 0.0f, -31260.0f}, 10.0f, depth) == 0, "y: -31250 - (-31260) = 10");
+    check(map.cull_sphere({0.0f, 99990.0f, 0.0f}, 5.0f, depth) == 4, "depth 10 + 5 below near 81");
+    check(map.cull_sphere({0.0f, -1500.0f, 0.0f}, 400.0f, depth) == 5 &&
+          map.cull_sphere({0.0f, -1500.0f, 0.0f}, 500.0f, depth) == 0, "101500 - r beyond far 101000");
+    std::cout << "[PASS] FUN_10001220 node sphere cull\n";
+}
+
+void vfx_ellipse() {
+    using P = std::array<std::int32_t, 2>;
+    // FUN_1006003a, a 3 x 2: a2 9, b2 4, d0 = (9 >> 2) + 4 - 18 = -12. Region 1 plots (0,2),
+    // (1,2) and (2,1) (d -12 -> 0 -> -18 + 20 = 2 -> 2 - 0 + 28 = 30); region 2 starts at d
+    // 30 + ((5 >> 1) + 5 - 24 - 0 >> 1) = 21 and plots (3,0).
+    const auto e = native_vfx_ellipse({0, 0, 20, 20}, 10, 10, 3, 2, 639, 479);
+    const std::vector<P> expected{{10, 12}, {10, 8}, {10, 12}, {10, 8}, {11, 12}, {11, 8}, {9, 12}, {9, 8},
+        {12, 11}, {12, 9}, {8, 11}, {8, 9}, {13, 10}, {13, 10}, {7, 10}, {7, 10}};
+    check(!e.line && e.points == expected, "midpoint ellipse points in plotting order");
+    const auto clipped = native_vfx_ellipse({100, 50, 111, 70}, 10, 10, 3, 2, 639, 479);
+    const std::vector<P> kept{{110, 62}, {110, 58}, {110, 62}, {110, 58}, {111, 62}, {111, 58}, {109, 62},
+        {109, 58}, {108, 61}, {108, 59}, {107, 60}, {107, 60}};
+    check(clipped.points == kept, "pane origin added, x clipped to the pane's x1");
+    check(native_vfx_ellipse({0, 0, 20, 20}, 10, 10, 3, 2, 11, 479).points.size() == 12, "buffer limit clips too");
+    check(native_vfx_ellipse({30, 0, 20, 20}, 10, 10, 3, 2, 639, 479).points.empty(), "x1 < x0 returns -2");
+    const auto flat = native_vfx_ellipse({0, 0, 20, 20}, 10, 10, 3, 0, 639, 479);
+    check(flat.points.empty() && flat.line == std::array<std::int32_t, 4>{7, 10, 13, 10},
+          "a zero radius is the FUN_1005ee13 line (cx - a, cy - b) .. (cx + a, cy + b)");
+    std::cout << "[PASS] FUN_1006003a VFX ellipse\n";
+}
+
+void draw_queue() {
+    // FUN_1002b370 keys: max from 0, bit 2 the float average, bit 4 the minimum, bit 1 + 2^28.
+    const std::vector<float> d{10.0f, 30.0f, 20.0f};
+    check(native_sort_key(0x8000, d) == 30.0f && native_sort_key(0x8002, d) == 20.0f &&
+          native_sort_key(0x8004, d) == 10.0f && native_sort_key(0x8006, d) == 20.0f, "deepest, average, minimum");
+    check(native_sort_key(0x8001, d) == 268435488.0f, "2^28 + 30 rounds to the float step of 32");
+    check(native_sort_key(0x8000, {}) == 0.0f && native_sort_key(0x8004, {}) == 3.4e38f, "empty keys");
+
+    // FUN_10029c20 on keys [5 9 5 7 5]: first pass swaps 2/4 and puts the pivot at 3, the left
+    // part [7 9 5] swaps 0/1. The equal keys end as items 4, 0, 2 (stable would be 0, 2, 4).
+    std::vector<NativeQueueEntry> q{{0, 5.0f}, {1, 9.0f}, {2, 5.0f}, {3, 7.0f}, {4, 5.0f}};
+    native_queue_sort(q);
+    std::vector<std::int32_t> items;
+    for (const auto& e : q) items.push_back(e.item);
+    check(items == std::vector<std::int32_t>{1, 3, 4, 0, 2}, "unstable quicksort tie order");
+    // A minimum pivot scans past the end; the pass still ends there: [1 5 3] -> items 1 2 0.
+    std::vector<NativeQueueEntry> m{{0, 1.0f}, {1, 5.0f}, {2, 3.0f}};
+    native_queue_sort(m);
+    check(m[0].item == 1 && m[1].item == 2 && m[2].item == 0, "minimum pivot");
+
+    // FUN_10029cb0 + FUN_10029da0: node 1 (0x100) is queued whole at its depth 25 and walked
+    // in place after sorting, with node 2's word (the last walked, 0x8004: minimum keys).
+    const std::vector<std::uint16_t> words{0x8000, 0x8100, 0x8004};
+    const std::array<float, 3> depths{50.0f, 25.0f, 70.0f};
+    std::int32_t next = 0;
+    const auto cull = [&](std::size_t n, float& depth) { depth = depths[n]; return false; };
+    const auto walk = [&](std::size_t n, float, NativeDrawQueue& queue) {
+        const auto push = [&](std::vector<float> v) { (void)queue.polygon(next++, v); };
+        if (n == 0) { push({10.0f, 40.0f}); push({60.0f}); }    // A 40, B 60
+        if (n == 1) { push({5.0f, 100.0f}); push({30.0f, 31.0f}); } // C 5, D 30 (0x8004)
+        if (n == 2) push({80.0f, 20.0f});                       // E 20
+    };
+    const auto order = native_draw_order(words, cull, walk);
+    // Items: A 0, B 1, E 2, then C 3, D 4. B 60, A 40, node 25 -> D 30, C 5, then E 20.
+    items.clear();
+    for (const auto& e : order) items.push_back(e.item);
+    check(items == std::vector<std::int32_t>{1, 0, 4, 3, 2}, "whole-node entries expand in place");
+
+    // DAT_10181eb4: the 3001st polygon is dropped and stops the walk.
+    const std::vector<std::uint16_t> one{0x8000, 0x8000};
+    std::size_t walked = 0;
+    const auto flood = [&](std::size_t, float, NativeDrawQueue& queue) {
+        ++walked;
+        const std::vector<float> v{1.0f};
+        for (int k = 0; k < 3001 && queue.go; ++k) (void)queue.polygon(k, v);
+    };
+    check(native_draw_order(one, cull, flood).size() == kNativeQueueCapacity && walked == 1, "3000 entries");
+    // DAT_1018271c: 1400 two-vertex polygons per node stop the list after the second node.
+    // FUN_10029da0 tests the same (unreset) count after every entry it copies, so only the
+    // first sorted entry is drawn (0x10029e61).
+    walked = 0;
+    const std::vector<std::uint16_t> three{0x8000, 0x8000, 0x8000};
+    const auto pairs = [&](std::size_t, float, NativeDrawQueue& queue) {
+        ++walked;
+        const std::vector<float> v{1.0f, 2.0f};
+        for (int k = 0; k < 1400; ++k) (void)queue.polygon(k, v);
+    };
+    check(native_draw_order(three, cull, pairs).size() == 1 && walked == 2, "multi-vertex limit 0xaf0");
+    // FUN_10025bb0: the arena top starts at 0x50000 - 0x30 = 327632 and drops 0x3c a vertex;
+    // call m stops once 327632 - 60 (m - 1) - 0x104 <= 0, i.e. m = 5458.
+    NativeDrawQueue arena;
+    for (int k = 0; k < 5457; ++k) arena.vertex();
+    check(arena.go, "5457 screen vertices fit");
+    arena.vertex();
+    check(!arena.go, "the 5458th exhausts the arena");
+    // FUN_10025be0: the record whose end + 0xc8 reaches the top stops the walk but queues.
+    NativeDrawQueue tight;
+    tight.high = 0x100;
+    const std::vector<float> v{1.0f};
+    check(tight.polygon(0, v) && tight.go && tight.polygon(1, v) && tight.go, "records at 16 and 36");
+    check(tight.polygon(2, v) && !tight.go && tight.entries.size() == 3, "56 + 200 reaches 256");
+    std::cout << "[PASS] FUN_1002b370 keys, FUN_10029c20 quicksort, FUN_10029da0 node entries and limits\n";
 }
 
 void map_glitch() {
@@ -829,6 +951,8 @@ int main() {
     objectives();
     radar_math();
     ortho_camera();
+    vfx_ellipse();
+    draw_queue();
     map_glitch();
     death_view();
     resolution_variants();

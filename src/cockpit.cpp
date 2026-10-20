@@ -354,6 +354,7 @@ public:
             if(twice<=dx){err+=dx;y0+=sy;}
         }
     }
+    void pixel(std::int32_t x,std::int32_t y,std::uint8_t color,const NativeHudRect& clip) override { put(x,y,color,clip); }
     std::int32_t font_height() const override { return font_?static_cast<std::int32_t>(font_->point_height):7; }
     std::int32_t char_width(char c) const override {
         const auto ch=static_cast<unsigned char>(c);
@@ -426,14 +427,15 @@ public:
     }
 private:
     // FUN_100032b0 -> FUN_10001000 + FUN_10001180(0): the orthographic top-down render.
-    // FUN_10029cb0 culls nodes (FUN_10001220; the map's 0x10003d40 first), FUN_1002b370
-    // back-face tests against the camera point, rejects polygons wholly nearer than +0x3c or
-    // beyond +0x40, clips at the near plane (FUN_1002ad40), projects with LAB_100013a0 to
-    // integer pane points and queues each polygon keyed by its deepest vertex. FUN_10029da0
-    // sorts the queue far to near and FUN_10029fa0 draws it in order through DAT_1018254c:
-    // no clear (the pane keeps the frame or the map's 0xef fill) and no depth test (ATI3DCIF
-    // has no Z state). The map adds 0x10003d90 (face colors) and 0x10003f70 (class 0 fill and
-    // outline, class 0x4000 FUN_10004020 height ramp).
+    // FUN_10029cb0 walks the geometry node list (FUN_1000e520 links at the head, so newest
+    // first) through the cull hook (FUN_10001220; the map's 0x10003d40 first). FUN_10029b30
+    // runs FUN_1002b370 per face: back-face test against the camera point, reject polygons
+    // wholly nearer than +0x3c or beyond +0x40, clip at the near plane (FUN_1002ad40),
+    // project with LAB_100013a0 to integer pane points and queue with the node word's sort
+    // key. FUN_10029da0 quicksorts far to near, expands whole-node entries and draws through
+    // DAT_1018254c: no clear (the pane keeps the frame or the map's 0xef fill) and no depth
+    // test (ATI3DCIF has no Z state). The map adds 0x10003d90 (face colors) and 0x10003f70
+    // (class 0 fill and outline, class 0x4000 FUN_10004020 height ramp).
     void render_ortho(const NativeHudView& v,const NativeOrthoCamera& cam,const NativeHudRect& pane) {
         const bool map=v.kind==NativeHudView::Kind::Map;
         const int w=pane.width(),h=pane.height();
@@ -445,43 +447,81 @@ private:
         // (DAT_10113e50 index, alliance FUN_10019400); the subtree walk finds that owner.
         struct Mech {std::int32_t alliance;std::uint16_t flags;};
         std::unordered_map<std::int32_t,Mech> mechs;
-        if(map){
-            const auto& ai=sim_.native_ai();
-            const auto mech=[&](std::int32_t mover)->Mech{
-                for(const auto& m:ai.movers)if(m.id==mover)
-                    return {native_ai_alliance(ai,static_cast<std::uint16_t>(0x200|(mover&0xff))),
-                            static_cast<std::uint16_t>((m.hidden?2:0)|(m.destroyed?4:0)|(m.flag10?0x10:0))};
-                return {2,0};
-            };
-            for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
-                mechs[sim_.ai_manager().units()[u].scene_root_id]=mech(sim_.npc_mover_id(u));
-            if(player_root_>=0)mechs[player_root_]=mech(ai.player);
-        }
+        const auto& ai=sim_.native_ai();
+        const auto mech=[&](std::int32_t mover)->Mech{
+            for(const auto& m:ai.movers)if(m.id==mover)
+                return {native_ai_alliance(ai,static_cast<std::uint16_t>(0x200|(mover&0xff))),
+                        static_cast<std::uint16_t>((m.hidden?2:0)|(m.destroyed?4:0)|(m.flag10?0x10:0))};
+            return {2,0};
+        };
+        for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
+            mechs[sim_.ai_manager().units()[u].scene_root_id]=mech(sim_.npc_mover_id(u));
+        if(player_root_>=0)mechs[player_root_]=mech(ai.player);
         std::unordered_map<std::int32_t,const SceneObject*> by_id;
         for(const auto& o:world_->objects)by_id.emplace(o.id,&o);
-        struct Vtx {math::Vec3 c;float u,v,shade;std::array<std::int32_t,2> p{};};
-        struct Poly {float key;std::uint16_t attr;std::vector<Vtx> v;};
-        std::vector<Poly> queue;
-        for(const auto& object:world_->objects){
-            if(object.hidden)continue;
-            std::uint16_t code=static_cast<std::uint16_t>(object.flags&0xffffu);
-            Mech owner{2,0};
-            bool skip=false;
+        // Geometry nodes in list order. Hidden nodes (+0 & 0x1000: FUN_1000e3e0 relinks them
+        // into 0x100712b0) are never walked: hidden objects and subtrees, and the subtype-0x70
+        // parts FUN_10026160 hides. Layouts 1/2 keep the main view's LOD, which hides the
+        // player's own mech; the map runs FUN_10026490 in camera mode 6, which keeps it.
+        struct Node {const SceneObject* o;std::uint16_t code;Mech owner;bool skip;math::Vec3 center;float radius;};
+        std::vector<Node> nodes;
+        std::vector<std::uint16_t> words;
+        for(auto it=world_->objects.rbegin();it!=world_->objects.rend();++it){
+            const auto& object=*it;
+            if(object.meshes.empty())continue;
+            Node n{&object,static_cast<std::uint16_t>(object.flags&0xffffu),{2,0},object.hidden,{},0.0f};
+            bool part=false;
             const SceneObject* node=&object;
-            for(std::size_t n=0;n<=world_->objects.size()&&node;++n){
-                // Layouts 1/2 keep the main view's LOD, which hides the player's own mech;
-                // the map runs FUN_10026490 in camera mode 6, which keeps it.
-                if(!map&&player_root_>=0&&node->id==player_root_){skip=true;break;}
-                if(map)if(const auto m=mechs.find(node->id);m!=mechs.end()){
-                    code=native_mover_part_code(static_cast<std::uint16_t>(object.flags&0xffffu));
-                    owner=m->second;break;
+            for(std::size_t k=0;k<=world_->objects.size()&&node&&!n.skip;++k){
+                if(!map&&player_root_>=0&&node->id==player_root_){n.skip=true;break;}
+                if(const auto m=mechs.find(node->id);m!=mechs.end()){
+                    n.code=native_mover_part_code(static_cast<std::uint16_t>(object.flags&0xffffu));
+                    n.owner=m->second;part=true;break;
                 }
                 const auto parent=by_id.find(node->parent_id);
                 if(parent==by_id.end()||parent->second==node)break;
                 node=parent->second;
-                if(node->hidden){skip=true;break;}
+                if(node->hidden)n.skip=true;
             }
-            if(skip||(map&&native_map_culled(code,owner.flags)))continue;
+            if(part&&(n.code&0xf0)==0x70)n.skip=true;
+            // FUN_10028d20 over the head LOD (the first WTBO and the ones merged into it): the
+            // local AABB centre and the farthest vertex; FUN_10029840 moves the centre.
+            math::Vec3 lo{std::numeric_limits<float>::max(),std::numeric_limits<float>::max(),std::numeric_limits<float>::max()};
+            math::Vec3 hi{std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest(),std::numeric_limits<float>::lowest()};
+            std::vector<math::Vec3> local;
+            for(std::size_t m=0;m<object.meshes.size();++m){
+                if(m>0&&(object.meshes[m].flags&0x1000u)!=0)break;
+                for(const auto& vtx:object.meshes[m].vertices){
+                    const math::Vec3 p{static_cast<float>(vtx.x)*object.scale.x,static_cast<float>(vtx.y)*object.scale.y,static_cast<float>(vtx.z)*object.scale.z};
+                    lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+                    hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+                    local.push_back(p);
+                }
+            }
+            if(!local.empty()){
+                const math::Vec3 c{(hi.x+lo.x)*0.5f,(hi.y+lo.y)*0.5f,(hi.z+lo.z)*0.5f};
+                float r2=0.0f;
+                for(auto k=local.size();k-->0;){
+                    const float dx=local[k].x-c.x,dy=local[k].y-c.y,dz=local[k].z-c.z;
+                    r2=std::max(r2,dx*dx+dz*dz+dy*dy);
+                }
+                n.center=object.world.apply(c);n.radius=std::sqrt(r2);
+            }
+            nodes.push_back(n);
+            words.push_back(object.node_word);
+        }
+        struct Vtx {math::Vec3 c;float u,v,shade;std::array<std::int32_t,2> p{};};
+        struct Poly {std::uint16_t attr;std::vector<Vtx> v;};
+        std::vector<Poly> polys;
+        const auto cull=[&](std::size_t i,float& depth){
+            const auto& n=nodes[i];
+            if(n.skip||(map&&native_map_culled(n.code,n.owner.flags)))return true; // 0x10003d40
+            return cam.cull_sphere(n.center,n.radius,depth)!=0;
+        };
+        // FUN_10029b30. The port has no LOD selection: every WTBO of the node is walked.
+        const auto walk=[&](std::size_t i,float,NativeDrawQueue& q){
+            const auto& object=*nodes[i].o;
+            const auto code=nodes[i].code;
             for(const auto& mesh:object.meshes){
                 std::vector<math::Vec3> world;world.reserve(mesh.vertices.size());
                 std::vector<Vtx> verts;verts.reserve(mesh.vertices.size());
@@ -493,6 +533,9 @@ private:
                     world.push_back(p);
                     verts.push_back({cam.to_camera(p),static_cast<float>(vtx.u),static_cast<float>(vtx.v),shade});
                 }
+                // Vertex +0x24: a screen vertex (FUN_10025bb0) is taken on first use per call.
+                std::vector<bool> held(mesh.vertices.size(),false);
+                const auto use=[&](std::size_t idx){if(!held[idx]){held[idx]=true;q.vertex();}};
                 for(const auto& face:mesh.faces){
                     const std::size_t minimum=!map&&face.render_mode()==2?2u:3u;
                     if(face.indices.size()<minimum)continue;
@@ -504,8 +547,7 @@ private:
                         const auto n=vector_transform(object.world,{static_cast<float>(face.normal_x),static_cast<float>(face.normal_y),static_cast<float>(face.normal_z)});
                         if(!std::signbit((p0.y-cam.eye.y)*n.y+(p0.x-cam.eye.x)*n.x+(p0.z-cam.eye.z)*n.z))continue;
                     }
-                    const auto attr=map?native_map_face_attr(code,face.attr,owner.alliance):face.attr;
-                    if(map&&(attr>>12)==3)continue; // FUN_1002a530 sprites: no static world face uses them.
+                    const auto attr=map?native_map_face_attr(code,face.attr,nodes[i].owner.alliance):face.attr;
                     std::vector<Vtx> in;in.reserve(face.indices.size());
                     std::uint32_t all=3;
                     for(const auto idx:face.indices){
@@ -529,26 +571,33 @@ private:
                         return Vtx{{mix(lo.c.x,hi.c.x),mix(lo.c.y,hi.c.y),cam.near_z},mix(lo.u,hi.u),mix(lo.v,hi.v),mix(lo.shade,hi.shade)};
                     };
                     std::vector<Vtx> out;out.reserve(in.size()+2);
-                    const auto near=[&](const Vtx& x){return x.c.z<cam.near_z;};
-                    if(!near(in[0]))out.push_back(in[0]);
-                    for(std::size_t i=1;i<in.size();++i){
-                        if(near(in[i-1])!=near(in[i]))out.push_back(clip(in[i-1],in[i]));
-                        if(!near(in[i]))out.push_back(in[i]);
-                    }
-                    if(near(in.back())!=near(in[0]))out.push_back(clip(in.back(),in[0]));
                     std::uint32_t outside=0x0f;
-                    float key=0.0f;
-                    for(auto& x:out){
+                    // LAB_100013a0: every vertex joins the outcodes; a 21st is dropped and stops the walk.
+                    const auto emit=[&](Vtx x){
                         x.p=cam.to_screen(x.c);
                         outside&=(x.p[0]<0?1u:0u)|(x.p[0]>w-1?2u:0u)|(x.p[1]<0?4u:0u)|(x.p[1]>h-1?8u:0u);
-                        key=std::max(key,x.c.z);
+                        if(out.size()<20)out.push_back(x);else q.go=false;
+                    };
+                    const auto near=[&](const Vtx& x){return x.c.z<cam.near_z;};
+                    const auto index=[&](std::size_t k){return static_cast<std::size_t>(face.indices[k]);};
+                    // FUN_1002ad40 takes both end points (FUN_1002ac80) and one new vertex.
+                    const auto cross=[&](std::size_t a,std::size_t b){use(index(a));use(index(b));q.vertex();emit(clip(in[a],in[b]));};
+                    if(!near(in[0])){use(index(0));emit(in[0]);}
+                    for(std::size_t k=1;k<in.size();++k){
+                        if(near(in[k-1])!=near(in[k]))cross(k-1,k);
+                        if(!near(in[k])){use(index(k));emit(in[k]);}
                     }
-                    if(outside!=0||(out.size()<3&&face.indices.size()>=3))continue;
-                    queue.push_back({key,attr,std::move(out)});
+                    if(near(in.back())!=near(in[0]))cross(in.size()-1,0);
+                    if(outside==0&&(out.size()>2||face.indices.size()<3)){
+                        std::vector<float> depths;depths.reserve(out.size());
+                        for(const auto& x:out)depths.push_back(x.c.z);
+                        if(q.polygon(static_cast<std::int32_t>(polys.size()),depths))polys.push_back({attr,std::move(out)});
+                    }
+                    if(!q.go)return;
                 }
             }
-        }
-        std::stable_sort(queue.begin(),queue.end(),[](const Poly& a,const Poly& b){return a.key>b.key;});
+        };
+        const auto order=native_draw_order(words,cull,walk);
         SoftwareFramebuffer sub(w,h);
         for(int y=0;y<h;++y)for(int x=0;x<w;++x){
             const int fx=pane.x0+x,fy=pane.y0+y;
@@ -581,20 +630,27 @@ private:
             }
             for(std::size_t k=1;k+1<c.size();++k)sub.rasterize_triangle(c[0],c[k],c[k+1],nullptr,false,false,false,false);
         };
-        for(const auto& poly:queue){
+        for(const auto& entry:order){
+            if(entry.item<0||static_cast<std::size_t>(entry.item)>=polys.size())continue;
+            const auto& poly=polys[static_cast<std::size_t>(entry.item)];
             const auto mode=poly.attr>>12;
+            if(map&&mode==3)continue; // FUN_1002a530 sprites: no static world face uses them.
             if(map&&(mode==0||mode==2)){
                 if(mode==0)fan(poly.v,poly.attr,false);
                 outline(poly.v,materials_->palette_floats.lookup(static_cast<std::uint8_t>(poly.attr&0xffu)));
             } else if(map&&mode==4){
                 fan(poly.v,poly.attr,true);
             } else {
-                // FUN_10026b30 unchanged: the integer pane point becomes a camera point at depth 1
-                // that its projection maps back onto itself (constant w: affine, as orthographic).
+                // FUN_10026b30 on the integer pane points. FUN_1002bd20 still takes w = +0x8c /
+                // depth (camera +0x8c is 1), so perspective-textured classes weight their UVs
+                // by the true depth.
                 std::vector<RasterVertex3D> c;c.reserve(poly.v.size());
-                for(const auto& x:poly.v)
-                    c.push_back({static_cast<float>(x.p[0]-w/2),static_cast<float>(h/2-x.p[1]),1.0f,x.u,x.v,x.shade});
-                sub.rasterize_polygon(poly.attr,c,1.0f,*materials_,!map,0.5f);
+                std::vector<std::array<float,2>> s;s.reserve(poly.v.size());
+                for(const auto& x:poly.v){
+                    c.push_back({0.0f,0.0f,x.c.z,x.u,x.v,x.shade});
+                    s.push_back({static_cast<float>(x.p[0]),static_cast<float>(x.p[1])});
+                }
+                sub.rasterize_screen_polygon(poly.attr,c,s,*materials_,!map);
             }
         }
         blit(sub,pane);

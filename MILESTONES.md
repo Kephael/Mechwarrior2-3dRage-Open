@@ -97,13 +97,27 @@ Carried forward, not M5 reconstruction gaps:
   The overlay manager itself is not ported, and the partial present is recorded but
   the host presents whole frames.
 - [x] Exact radar geometry: the `FUN_10001000`/`LAB_100013a0` orthographic render for
-  layouts 1/2 and the map. It has no clear and no depth test (painter's order by
-  deepest vertex), near/far planes and the `FUN_100014b0` blip projection. Also the
+  layouts 1/2 and the map. It has no clear and no depth test (painter's order), near/far
+  planes and the `FUN_100014b0` blip projection. Also the
   integer edge and cone points (`FUN_100073e0`/`FUN_100075a0`, `FUN_100078f0`/
   `FUN_10007b20`, `FUN_100079f0`, `FUN_10007490`) with the `FUN_1002f090` table sine,
   the forward-HUD off-screen clamp, `DAT_101808e8` from `FUN_1001b1a0` and the
-  `DAT_10182970 == 1` leave-voice gate. Node `+0` sort-key variants and the external
-  camera command remain unported.
+  `DAT_10182970 == 1` leave-voice gate. The external camera command remains unported.
+- [x] Radar/map draw queue. Geometry node words come from OBJ `+0x32`
+  (`FUN_1003fcd0`/`FUN_100295f0`) into `SceneObject::node_word`, and the
+  `FUN_1002b370` keys (deepest, average, minimum, +2^28) apply. Other ported pieces:
+  - the `FUN_10001220` sphere cull and the hidden (0x1000) list;
+  - whole-node entries expanded in place by `FUN_10029da0`;
+  - the 3000-entry, 0xaf0 multi-vertex and 320 KiB arena limits (`FUN_10025af0`,
+    `FUN_10025bb0`, `FUN_10025be0`);
+  - the unstable `FUN_10029c20` quicksort.
+
+  Textures under the orthographic camera follow `FUN_1002bd20`: w = +0x8c / depth for
+  classes 5/9/0xb, and affine 6/0xa in all views. The range ring is the pixel-exact
+  `FUN_1006003a` midpoint ellipse. Remaining approximations: list order (reversed
+  scene order, no run-time relinks), LOD selection (`FUN_10029b30`, camera `+0xa0`
+  untraced) and the main view's z-buffer. The main view uses the same queue natively;
+  see the audit.
 - [x] HRZM gouraud horizon band (`FUN_10064930`) and night vision (`FUN_100083b0`,
   PALG slots 12/16/17, polygon light color). The band is gated off by
   `FUN_10027930`'s own flag writes, so it is never drawn, and that gate is what is
