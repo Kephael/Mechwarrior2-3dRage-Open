@@ -14,14 +14,14 @@ def bitmap(path):
     offset = struct.unpack_from("<I", data, 10)[0]
     width, height = struct.unpack_from("<ii", data, 18)
     bits = struct.unpack_from("<H", data, 28)[0]
-    assert (width, height, bits) == (960, 600, 32), "Unexpected cockpit dimensions"
+    assert (width, height, bits) == (640, 480, 32), "Unexpected cockpit dimensions"
     assert len(data) >= offset + width * height * 4, "Truncated screenshot"
     pixels = data[offset:offset + width * height * 4]
-    # Native 320x200 layout is presented at exactly 3x pixel scale. Exclude
-    # borders and HUD when checking that world geometry reaches the viewport.
+    # The native 640x480 mode (FUN_100023b0 entry 1). Exclude borders and HUD
+    # when checking that world geometry reaches the viewport.
     center_colors = set()
-    for y in range(200, 400):
-        for x in range(150, 600):
+    for y in range(160, 320):
+        for x in range(100, 400):
             center_colors.add(pixels[(y * width + x) * 4:(y * width + x) * 4 + 3])
     assert len(center_colors) > 8, "Mission world is missing from the pilot view"
     return pixels

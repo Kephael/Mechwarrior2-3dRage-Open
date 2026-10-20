@@ -448,7 +448,10 @@ int main(int argc, char** argv) try {
         const auto& mek_entry = select(project, mek_query);
         mech2::ViewerOptions options;
         options.show_hud = true;
-        options.height = 600; // Integer 3x scaling of the original 320x200 layout.
+        // FUN_100023b0 only matches 320x200, 640x480 and 1024x768; other sizes keep
+        // resolution index 0. Default to the native 640x480 mode.
+        options.width = 640;
+        options.height = 480;
         options.game_directory = std::filesystem::path(argv[2]).parent_path();
         int ticks = 60;
         bool fire = true;
