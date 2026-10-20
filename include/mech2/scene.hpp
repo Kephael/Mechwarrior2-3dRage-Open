@@ -45,7 +45,7 @@ struct GpsUnitPlacement {
     std::string bwd_name;
     std::string mek_name;
     std::string callsign;
-    std::string pilot_name;
+    std::string pilot_name; // Payload +0x44: object +0xfe, the HUD designation contents.
     std::int32_t root_object_id{-1};
     math::Vec3 spawn_position{};
     float spawn_yaw_deg{};
@@ -61,6 +61,7 @@ struct SceneGroundTarget {
     std::uint16_t flags{};   // Payload +0x14: the same sensor bits as GPS objects.
     std::int32_t team{-1};   // Preceding AFFL in the document; -1 is neutral.
     std::string name;        // Payload +0x18, 0x16 bytes.
+    std::string contents;    // Payload +0x2e, 0x16 bytes: designation text (object +0x2a).
     bool destroyed{false};
 };
 

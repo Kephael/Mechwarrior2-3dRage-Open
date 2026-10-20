@@ -4,11 +4,13 @@
 #include "mech2/input.hpp"
 #include "mech2/math.hpp"
 #include "mech2/native_damage.hpp"
+#include "mech2/native_random.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -82,6 +84,24 @@ struct NativeHudFilter {
     std::int32_t step(std::int32_t to) noexcept;
 };
 
+// FUN_10002120 animation records DAT_101791f0 (at most 7, DAT_1017d290 counts them).
+// The only ANM2 chunk is in MW2PIT.BWD (BWD:2, the PITF of every mech BWD):
+// {flags 0, period 18, kind 1, SHP 181 SNOWCLR}, so record 0 is the static.
+struct NativeHudAnimation {
+    std::int32_t state{};      // +0x00: 0 new, 2 playing, 1 finished, 3 held on the last frame.
+    std::int32_t frames{};     // +0x04: FUN_1005e417 shape count, set on first use.
+    std::int32_t period{1};    // +0x08: DAT_1017ef94 ticks per frame.
+    std::int64_t start{};      // +0x0c: first-draw time; 0 is unset.
+    std::int32_t flags{};      // +0x10: 1 play once, 2 hold the last frame, 8 free when finished.
+    std::int32_t shape{};      // +0x14: base SHP ID; drawn as base + DAT_101791e8.
+};
+// ANM2 payload words {flags, period, kind, shape}; FUN_10002120 accepts kind 1 and shape >= 1.
+struct NativeHudAnimationRecord {
+    std::int16_t flags{}, period{}, kind{}, shape{};
+};
+// Every ANM2 chunk of a BWD document (payload +0x00..+0x07).
+[[nodiscard]] std::vector<NativeHudAnimationRecord> native_hud_animation_records(std::span<const std::uint8_t> bwd);
+
 // Cockpit display state set by commands and the draw callbacks.
 struct NativeHudState {
     std::int32_t damage_mode{1};      // DAT_10184830: 0 off, 1 damage, 2 HTAL, 3 rear, 4 down, 5 ordnance.
@@ -102,13 +122,37 @@ struct NativeHudState {
     std::int64_t message_until{};       // DAT_101813d4
     std::string target_label;           // Instrument 14 label (+0x10).
     float largest_armor{};              // DAT_101809a0: never reset by the original.
+    bool objectives{};                  // DAT_1018038c: DISPLAY_OBJECTIVES (instrument 15).
+    // Instrument +0x06 damage levels (+0x6c setter): FUN_1001e940 increments, FUN_1001e5a0 clears.
+    std::array<std::int16_t, kNativeInstrumentCount> instrument_damage{};
+    bool damage_flicker{};              // DAT_1017f7c4 (instrument 2)
+    bool target_flicker{};              // DAT_101813dc (instrument 13)
+    bool radar_static{};                // DAT_1017d768 (radar panel, instrument 0 level)
+    std::array<std::optional<NativeHudAnimation>, 7> animations{}; // DAT_101791f0
+    std::int32_t animation_count{};     // DAT_1017d290
+    bool animations_loaded{};           // PITF -> MW2PIT.BWD ANM2 replayed into `animations`.
 };
+// FUN_10002120: append an ANM2 record; returns its index or -1.
+std::int32_t native_hud_add_animation(NativeHudState& state, const NativeHudAnimationRecord& record) noexcept;
+// FUN_10002240 frame selection: the frame to draw, or nullopt when nothing is drawn.
+// `frames` is the shape count (FUN_1005e417); 0 frees the record (FUN_100021d0).
+[[nodiscard]] std::optional<std::int32_t> native_hud_animation_frame(std::optional<NativeHudAnimation>& animation,
+    std::int64_t now, std::int32_t frames) noexcept;
+// FUN_1001e940 for the player: one draw RNG(10) per instrument; below 2 (edx 0) or 5
+// (edx 1) increments that instrument's level. native_damage.cpp emits the same draws
+// as CockpitInstrumentDisabled events; this applies one of them.
+void native_hud_damage_instrument(NativeHudState& state, std::int32_t instrument) noexcept;
+// FUN_1001e5a0 (FUN_100238a0 restart): every level back to 0.
+void native_hud_reset_damage(NativeHudState& state) noexcept;
 // FUN_10003010 radar layouts DAT_1017e5a8[1] and [2]: 16.16 window fractions,
 // default/min/max range (+0x20/+0x24/+0x28) and label origin (+0x60/+0x64).
 struct NativeRadarLayout {
     std::array<std::int32_t, 4> pane{};
     std::int32_t default_range{}, min_range{}, max_range{};
     std::array<std::int32_t, 2> label{};
+    // +0x78 -> +0x08 animation index for damage static (FUN_100043a0); -1 (none) in both
+    // shipped layouts (0x1017e228, 0x1017e240), and nothing writes it.
+    std::int32_t static_animation{-1};
 };
 [[nodiscard]] const NativeRadarLayout& native_radar_layout(std::int32_t layout) noexcept;
 // FUN_10003cd0: 0 resets, 1 halves (below the minimum wraps to the maximum),
@@ -116,7 +160,9 @@ struct NativeRadarLayout {
 void native_radar_zoom(NativeHudState& state, int direction) noexcept;
 
 // FUN_10036440 cases MFD_CYCLE (FUN_10011c60), TOGGLE_HTAL..TOGGLE_DAMAGE_DISPLAY,
-// TOGGLE_TARGET_DISPLAY and TOGGLE_HUD. Returns true when the command changed the HUD.
+// TOGGLE_TARGET_DISPLAY, TOGGLE_HUD and DISPLAY_OBJECTIVES (0x41). STARMATE_MENU..
+// STARMATE_SEVEN_MENU (0x42..0x49) hide the objectives but return false so their own
+// handling still runs. Returns true when the command was a HUD command.
 bool native_hud_command(NativeHudState& state, CommandId command) noexcept;
 
 // Catalog +0x50 instrument label (FUN_1001df90 passes it to instrument +0x58).
@@ -144,6 +190,14 @@ struct NativeHudRadarNav {
     math::Vec3 position{};
     bool designated{};           // FUN_100036c0: nav +0x24 & 0x20.
 };
+// Mission objective rows (LAB_10017f40 / FUN_10017a90): the player team's order table
+// DAT_1013bdd0 + team * 0x3c0a, records of 0x13f bytes from +0x3a.
+struct NativeHudObjective {
+    std::uint8_t status{};       // +0x3a: 5 succeeded, 6 failed, else in progress.
+    std::uint8_t priority{};     // +0x3b (MTBL +0x2e): 1 primary, 2 secondary, 4 tertiary, 8 return.
+    bool visible{};              // +0xae (MTBL +0x04 'V').
+    std::string text;            // +0xe7 (MTBL +0x57), 0x40 bytes; drawn as two 32-byte lines.
+};
 
 // Player and target state read by the instruments, in native units.
 struct NativeHudInput {
@@ -164,6 +218,11 @@ struct NativeHudInput {
     bool masc{};                  // DAT_101808d4
     std::uint16_t flags{};        // +0x10c: 4 shutdown scheduled, 8 overridden, 0x80 lock, 0x8000 in cone.
     std::int32_t kills{-1};       // DAT_101842dc count when enabled, else -1.
+    bool config_10{};             // Difficulty config byte +10 (FUN_10017a90).
+    // Objectives (instrument 15): the player's team record (+0x04/+0x08/+0x0c seconds, +0x38 status).
+    std::vector<NativeHudObjective> objectives;
+    std::uint8_t mission_status{}; // 0 running, 2 success, 3 failure, 4 time exceeded.
+    std::int32_t mission_start{}, mission_end{-1}, mission_time_limit{-1};
     // Weapons.
     std::array<NativeHudWeapon, 10> weapons{};
     std::int32_t selected{-1};    // +0xac
@@ -173,8 +232,10 @@ struct NativeHudInput {
     float armor_scale{1.0f};      // DAT_10180344
     // Target (+0xdc and its FUN_1001dc40 metrics).
     std::uint32_t target{0x1000};
-    std::string target_name;      // Mech +0xe8, nav +0x04, object +0x14.
-    std::string target_contents;  // Designation text: mech +0xfe, nav +0x1a, object +0x2a.
+    // GPS payload +0x2e -> mech +0xe8, NAVP +0x1c -> nav +0x04, GT +0x18 -> object +0x14.
+    std::string target_name;
+    // GPS payload +0x44 -> mech +0xfe, GT +0x2e -> object +0x2a; nav +0x1a is never written.
+    std::string target_contents;
     std::uint16_t target_flags{}; // Object +0x14 / nav or object record +0x00.
     std::int32_t target_alliance{2}; // FUN_10019400 / FUN_10019420.
     float target_distance{};      // +0xc4
@@ -251,6 +312,13 @@ public:
     virtual void fill(const NativeHudRect& pane, std::uint8_t color) = 0;
     // FUN_1001bfe0; returns false when the view cannot be rendered.
     virtual bool view(const NativeHudView&, const NativeHudRect&) { return false; }
+    // FUN_1005e417: images in a shape table (0 when absent).
+    [[nodiscard]] virtual std::int32_t shape_frames(std::int32_t id) const { return shape_size(id) ? 1 : 0; }
+    // FUN_1005f8f1 with an image index.
+    virtual void shape_frame(std::int32_t id, std::int32_t frame, std::int32_t x, std::int32_t y,
+        const NativeHudRect& clip) {
+        if (frame == 0) shape(id, x, y, clip);
+    }
 };
 
 // Paperdoll resources: HUD file integer 0 (DAT_101125a0) and its 15 zone rectangles.
@@ -262,8 +330,15 @@ struct NativeHudPaperdoll {
 // FUN_1001e610 for one frame: the power state selects the callback set, then
 // FUN_10022500 draws the forward HUD. Gauge filters and labels advance in `state`.
 // `panels` is config byte +9, which enables the radar (FUN_10003070 / FUN_100032b0).
+// `random` is the shared FUN_1003b6f0 stream; the damage flicker draws from it. Without
+// it, level-1 instruments keep their current flicker flag.
 void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
-    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels = false);
+    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels = false,
+    NativeRandomSequence* random = nullptr);
+// FUN_10017960: ticks as "%2.2d:%2.2d:%05.2f" (hours, minutes, ticks / 181 seconds).
+[[nodiscard]] std::string native_objective_clock(std::int32_t ticks);
+// FUN_100179f0: seconds as "%2.2d:%2.2d:%2.2d".
+[[nodiscard]] std::string native_objective_time(std::int32_t seconds);
 // FUN_100032b0 for the current radar layout.
 void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
     NativeHudCanvas& canvas);

@@ -1,4 +1,5 @@
 #include "mech2/native_hud.hpp"
+#include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
 
 #include <algorithm>
@@ -46,6 +47,7 @@ struct Context {
     const NativeHudLayout& layout;
     const NativeHudInput& in;
     NativeHudCanvas& canvas;
+    NativeRandomSequence* random{};
     [[nodiscard]] const NativeHudRect& pane(std::size_t i) const { return layout.panes[i]; }
     [[nodiscard]] std::int32_t id(std::int32_t base) const { return base + layout.resolution; }
     [[nodiscard]] NativeHudRect window() const { return {0, 0, layout.width - 1, layout.height - 1}; }
@@ -77,6 +79,32 @@ struct Context {
         return canvas.shape_size(id(base)).value_or(std::array<std::int32_t, 2>{0, 0});
     }
 };
+
+// FUN_10002240(pane, index, 0, 0): an animation frame at the pane origin; the shape
+// is record +0x14 + DAT_101791e8 (the resolution index outside 512x384).
+void draw_animation(const Context& c, const NativeHudRect& pane, std::int32_t index) {
+    if (index < 0 || index >= 7) return;
+    auto& slot = c.state.animations[static_cast<std::size_t>(index)];
+    if (!slot) return;
+    const auto id = slot->shape + c.layout.resolution;
+    if (const auto frame = native_hud_animation_frame(slot, c.in.now, c.canvas.shape_frames(id)))
+        c.canvas.shape_frame(id, *frame, pane.x0, pane.y0, pane);
+}
+
+// FUN_10011c80 / FUN_100215d0 prologue: at level 1 the static flickers on when
+// RNG(10) < 3 and off when RNG(10) < 7; above level 2 it stays. Level 2 draws normally.
+bool damage_static(const Context& c, std::size_t instrument, bool& flicker) {
+    const auto level = c.state.instrument_damage[instrument];
+    if (level == 1) {
+        if (flicker) {
+            if (c.random && c.random->next(10) < 7) flicker = false;
+            return true;
+        }
+        if (c.random && c.random->next(10) < 3) flicker = true;
+        return false;
+    }
+    return level > 2;
+}
 
 std::string format_int(const char* format, long value) {
     char buffer[64];
@@ -314,6 +342,13 @@ void draw_damage_display(const Context& c, const NativeHudPaperdoll& doll) {
         c.outline(kInstrumentDamage, 6);
         c.pane_shape(kInstrumentDamage, shape, p.width() >> 1, 2);
     };
+    if (c.state.damage_mode == 0) return;
+    // FUN_10011c80: paperdoll (1) and HTAL (2) ignore the level; FUN_10011fa0 draws the static.
+    if (c.state.damage_mode != 1 && c.state.damage_mode != 2 &&
+        damage_static(c, kInstrumentDamage, c.state.damage_flicker)) {
+        draw_animation(c, p, 0);
+        return;
+    }
     switch (c.state.damage_mode) {
     case 0: return;
     case 1: draw_paperdoll(c, doll); return;
@@ -343,6 +378,10 @@ void draw_damage_display(const Context& c, const NativeHudPaperdoll& doll) {
 void draw_target_view(const Context& c) {
     if (c.state.target_view_mode == 0) return;
     const auto& p = c.pane(kInstrumentTargetView);
+    if (damage_static(c, kInstrumentTargetView, c.state.target_flicker)) { // FUN_100219e0
+        draw_animation(c, p, 0);
+        return;
+    }
     const auto code = c.in.target;
     const auto kind = code & 0xf00;
     if (kind == 0 || (code & 0x1000) != 0) {
@@ -419,6 +458,90 @@ void draw_target_text(const Context& c) {
 }
 
 // FUN_10022dd0: compass tape, torso-twist bar and center marker (instrument 24).
+std::int32_t text_width(const Context& c, std::string_view s) { // FUN_10017a60
+    std::int32_t w = 0;
+    for (const char ch : s) w += c.canvas.char_width(ch);
+    return w;
+}
+
+// FUN_10017a90: every visible objective of one priority. A lone visible secondary
+// objective is labelled "Primary: " when DAT_101842dc is set and config +10 is clear.
+void draw_objective_rows(const Context& c, std::array<std::int32_t, 2>& at, std::uint8_t priority) {
+    const auto& p = c.pane(kInstrumentObjectives);
+    const auto h = c.canvas.font_height();
+    bool lone_secondary = false;
+    if (c.in.kills >= 0 && !c.in.config_10) {
+        int visible = 0;
+        bool secondary = false;
+        for (const auto& o : c.in.objectives) {
+            visible += o.visible ? 1 : 0;
+            secondary = secondary || (o.visible && o.priority == 2);
+        }
+        lone_secondary = secondary && visible == 1;
+    }
+    for (const auto& o : c.in.objectives) {
+        if (!o.visible || o.priority != priority) continue;
+        at[0] = c.layout.text[kInstrumentObjectives][0];
+        const char* label = "Tertiary: ";
+        switch (priority) {
+        case 1: label = "Primary: "; break;
+        case 2: label = lone_secondary ? "Primary: " : "Secondary: "; break;
+        case 8: label = "Return: "; break;
+        default: break;
+        }
+        c.pane_text(kInstrumentObjectives, at[0], at[1], label, 6);
+        at[0] += text_width(c, "Secondary: ");
+        // Text of 32 or more characters continues from +0x20 on the next line.
+        const std::string_view text = o.text;
+        const bool two_lines = text.size() >= 0x20;
+        c.pane_text(kInstrumentObjectives, at[0], at[1], two_lines ? text.substr(0, 0x20) : text, 0x0e);
+        if (two_lines) c.pane_text(kInstrumentObjectives, at[0], at[1] + h, text.substr(0x20), 0x0e);
+        const char* status = o.status == 5 ? "Successful" : o.status == 6 ? "Failed" : "In progress";
+        const std::uint8_t color = o.status == 5 ? 7 : o.status == 6 ? 0x0b : 0x0e;
+        at[0] = (p.x1 - p.x0) - text_width(c, status);
+        c.pane_text(kInstrumentObjectives, at[0], at[1], status, color);
+        at[1] += two_lines ? 2 * h : h;
+    }
+}
+
+// LAB_10017f40: the MISSION OBJECTIVES overlay (instrument 15, DAT_1018038c).
+void draw_objectives(const Context& c) {
+    if (!c.state.objectives) return;
+    const auto& p = c.pane(kInstrumentObjectives);
+    const auto h = c.canvas.font_height();
+    const auto half = h / 2;
+    const auto origin = c.layout.text[kInstrumentObjectives];
+    auto at = origin;
+    constexpr std::string_view title = "MISSION OBJECTIVES";
+    c.pane_text(kInstrumentObjectives, at[0], at[1], title, 6);
+    // FUN_10006ea0: underline one font height below, color 6.
+    c.canvas.line(p.x0 + at[0], p.y0 + at[1] + h, p.x0 + at[0] + text_width(c, title) - 1, p.y0 + at[1] + h, 6, p);
+    at[1] += h + half;
+    draw_objective_rows(c, at, 1);
+    at[1] += half;
+    draw_objective_rows(c, at, 2);
+    at[1] += half;
+    draw_objective_rows(c, at, 4);
+    draw_objective_rows(c, at, 0);
+    at[1] += half;
+    draw_objective_rows(c, at, 8);
+    at = {origin[0], at[1] + h + half};
+    std::string line;
+    const auto now = static_cast<std::int32_t>(c.in.now);
+    switch (c.in.mission_status) { // Team +0x38, jump table 0x100181b0.
+    case 0:
+        line = c.in.mission_time_limit > 0
+            ? "Time Remaining: " + native_objective_clock((c.in.mission_start + c.in.mission_time_limit) * 181 - now)
+            : "Elapsed Time: " + native_objective_clock(now - c.in.mission_start * 181);
+        break;
+    case 2: line = "Successful at " + native_objective_time(c.in.mission_end); break;
+    case 3: line = "Failed at " + native_objective_time(c.in.mission_end); break;
+    case 4: line = "Out of time at " + native_objective_time(c.in.mission_end); break;
+    default: return; // Status 1 and above 4 print an uninitialized stack buffer.
+    }
+    c.pane_text(kInstrumentObjectives, at[0], at[1], line, 6);
+}
+
 void draw_compass(const Context& c, const std::array<std::int32_t, 2>& center, float pixels_per_degree,
     std::int32_t marker_origin) {
     const auto& p = c.pane(kInstrumentCompass);
@@ -684,6 +807,13 @@ bool native_hud_command(NativeHudState& state, CommandId command) noexcept {
         if (++state.target_view_mode > 2) state.target_view_mode = 0;
         return true;
     case CommandId::ToggleHud: state.hud = !state.hud; return true;
+    // Case 0x41 (0x1003691a) also clears DAT_10180388; 0x42..0x49 clear DAT_1018038c.
+    case CommandId::DisplayObjectives: state.objectives = !state.objectives; return true;
+    case CommandId::StarmateMenu: case CommandId::StarmateOneMenu: case CommandId::StarmateTwoMenu:
+    case CommandId::StarmateThreeMenu: case CommandId::StarmateFourMenu: case CommandId::StarmateFiveMenu:
+    case CommandId::StarmateSixMenu: case CommandId::StarmateSevenMenu:
+        state.objectives = false;
+        return false;
     // FUN_10003c40: layouts 0..2 cycle while neither is a map layout.
     case CommandId::NextRadarMode:
         if (state.radar_layout < 3) state.radar_layout = (state.radar_layout + 1) % 3;
@@ -858,9 +988,88 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     canvas.text(f.pane.x0 + at[0], f.pane.y0 + at[1], label, 0x0e, f.pane);
 }
 
+std::vector<NativeHudAnimationRecord> native_hud_animation_records(std::span<const std::uint8_t> bwd) {
+    std::vector<NativeHudAnimationRecord> out;
+    const auto word = [](std::span<const std::uint8_t> b, std::size_t o) {
+        return static_cast<std::int16_t>(b[o] | b[o + 1] << 8);
+    };
+    for (const auto& chunk : parse_bwd(bwd)) {
+        if (chunk.tag != "ANM2" || chunk.payload.size() < 8) continue;
+        out.push_back({word(chunk.payload, 0), word(chunk.payload, 2), word(chunk.payload, 4), word(chunk.payload, 6)});
+    }
+    return out;
+}
+
+std::int32_t native_hud_add_animation(NativeHudState& state, const NativeHudAnimationRecord& r) noexcept {
+    if (state.animation_count >= 7 || r.kind != 1 || r.shape < 1) return -1;
+    auto& slot = state.animations[static_cast<std::size_t>(state.animation_count)];
+    slot = NativeHudAnimation{};
+    slot->flags = r.flags;
+    slot->period = r.period;
+    slot->shape = r.shape;
+    return state.animation_count++;
+}
+
+std::optional<std::int32_t> native_hud_animation_frame(std::optional<NativeHudAnimation>& slot, std::int64_t now,
+    std::int32_t frames) noexcept {
+    if (!slot || slot->state == 1) return std::nullopt;
+    auto& a = *slot;
+    if (a.frames == 0) { // +0x18 shape load; a missing shape frees the record (FUN_100021d0).
+        if (frames <= 0) {
+            slot.reset();
+            return std::nullopt;
+        }
+        a.frames = frames;
+    }
+    if (a.state == 0) a.state = 2;
+    std::int64_t frame = 0;
+    if (a.start == 0) a.start = now;
+    else frame = std::max<std::int64_t>(0, (now - a.start) / std::max(a.period, 1)); // Period 0 would fault.
+    if ((a.flags & 1) == 0) frame = (frame % a.frames) & 0xffff;
+    else if (frame >= a.frames) {
+        if ((a.flags & 2) != 0) {
+            frame = a.frames - 1;
+            a.state = 3;
+        } else {
+            a.state = 1;
+        }
+    }
+    if (a.state != 1) return static_cast<std::int32_t>(frame);
+    if ((a.flags & 8) != 0) slot.reset();
+    return std::nullopt;
+}
+
+void native_hud_damage_instrument(NativeHudState& state, std::int32_t instrument) noexcept {
+    if (instrument < 0 || instrument >= static_cast<std::int32_t>(kNativeInstrumentCount)) return;
+    auto& level = state.instrument_damage[static_cast<std::size_t>(instrument)];
+    level = static_cast<std::int16_t>(level + 1); // movsx, inc, then +0x6c stores the word.
+}
+
+void native_hud_reset_damage(NativeHudState& state) noexcept {
+    state.instrument_damage.fill(0);
+}
+
+std::string native_objective_clock(std::int32_t ticks) {
+    const auto hours = ticks / 651600;                     // 3600 * 181
+    const auto minutes = (ticks - hours * 651600) / 10860; // 60 * 181
+    const auto rest = ticks - 10860 * (hours * 60 + minutes);
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%2.2d:%2.2d:%05.2f", hours, minutes,
+        static_cast<double>(rest) * 0.0055248618784530384); // 0x1017b2f0
+    return buffer;
+}
+
+std::string native_objective_time(std::int32_t seconds) {
+    const auto hours = seconds / 3600;
+    const auto minutes = (seconds - hours * 3600) / 60;
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%2.2d:%2.2d:%2.2d", hours, minutes, seconds - 60 * (hours * 60 + minutes));
+    return buffer;
+}
+
 void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& in,
-    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels) {
-    const Context c{state, layout, in, canvas};
+    const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels, NativeRandomSequence* random) {
+    const Context c{state, layout, in, canvas, random};
     if (state.largest_armor <= 0.0f)
         for (const auto& z : in.zone_initial) state.largest_armor = std::max(state.largest_armor, z[0]);
     // FUN_1001e610: power state 2 runs every +0x7c callback; 4 and 5 draw nothing.
@@ -869,7 +1078,24 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
     if (in.power_state == 4 || in.power_state == 5 || !state.hud) return;
     const auto shown = [&](std::size_t i) { return layout.visible[i]; };
     // FUN_10003070 (power state 2) and FUN_100041f0 (1) draw the radar before the instruments.
-    if (panels && (in.power_state == 1 || in.power_state == 2)) draw_native_radar(state, layout, in, canvas);
+    if (panels && (in.power_state == 1 || in.power_state == 2)) {
+        draw_native_radar(state, layout, in, canvas);
+        // FUN_10003290 -> FUN_100043a0 when instrument 0 is damaged. The layout's static
+        // animation is -1 in both shipped layouts, so the original makes no RNG draw.
+        const auto mode = state.radar_layout;
+        const auto& l = native_radar_layout(mode);
+        const auto level = state.instrument_damage[kInstrumentPanel];
+        if (level != 0 && mode >= 1 && mode <= 2 && l.static_animation >= 0) {
+            if (level == 1 && random) state.radar_static = random->next(10) < (state.radar_static ? 7u : 3u);
+            else if (level == 2) state.radar_static = true;
+            if (state.radar_static) {
+                const std::int64_t ex = layout.width - 1, ey = layout.height - 1;
+                const NativeHudRect pane{round16(ex * l.pane[0]), round16(ey * l.pane[1]),
+                    round16(ex * l.pane[2]), round16(ey * l.pane[3])};
+                draw_animation(c, pane, l.static_animation);
+            }
+        }
+    }
     if (in.power_state != 2) {
         // +0x78 (power-up) redraws instrument 2's camera modes; +0x78/+0x80 redraw
         // instrument 13 without its 3D view (FUN_1001bfe0 requires power state 2).
@@ -883,6 +1109,7 @@ void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const
         if (shown(i)) draw_weapon(c, i);
     if (shown(kInstrumentTargetView)) draw_target_view(c);
     if (shown(kInstrumentTargetText)) draw_target_text(c);
+    if (shown(kInstrumentObjectives)) draw_objectives(c);
     if (shown(kInstrumentAutopilot) && (in.autopilot == 1 || in.autopilot == 2))
         c.origin_text(kInstrumentAutopilot, "AUTOPILOT", 0x0e);
     const auto geometry = gauge_geometry(layout);

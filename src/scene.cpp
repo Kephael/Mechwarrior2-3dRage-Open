@@ -647,6 +647,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 sgt.flags=b.size()>=0x16?u16(b,0x14):0;       // GT runtime +0x00 (0x1003c8f7).
                 sgt.team=affiliation;                        // GT runtime +0x0c.
                 if(b.size()>0x18) sgt.name=cstr(b.subspan(0x18,std::min<std::size_t>(0x16,b.size()-0x18)));
+                if(b.size()>0x2e) sgt.contents=cstr(b.subspan(0x2e,std::min<std::size_t>(0x16,b.size()-0x2e)));
                 result.ground_targets.push_back(sgt);
                 continue;
             }

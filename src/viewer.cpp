@@ -668,6 +668,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
     CockpitRenderOptions render_options;
     render_options.hud_state = &sim.native_hud();
+    render_options.hud_random = &sim.native_random();
     // FUN_10027460: SKYGND.PAR is a loose file keyed by the mission name's first 4 bytes.
     NativeSkyGround sky_ground;
     if (options.game_directory) {

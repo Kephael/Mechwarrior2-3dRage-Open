@@ -20,7 +20,9 @@ struct Recorder final : NativeHudCanvas {
     struct Text { std::int32_t x, y; std::string s; std::uint8_t color; };
     struct Line { std::int32_t x0, y0, x1, y1; std::uint8_t color; };
     struct Shape { std::int32_t id, x, y, recolor; };
+    struct Frame { std::int32_t id, frame, x, y; };
     std::vector<Text> texts;
+    std::vector<Frame> frames;
     std::vector<Line> lines;
     std::vector<Shape> shapes;
     void shape(std::int32_t id, std::int32_t x, std::int32_t y, const NativeHudRect&, std::int32_t recolor) override {
@@ -43,6 +45,10 @@ struct Recorder final : NativeHudCanvas {
     float focal_length() const override { return 160.0f; }
     std::int32_t viewport_width() const override { return 320; }
     void fill(const NativeHudRect&, std::uint8_t) override {}
+    std::int32_t shape_frames(std::int32_t id) const override { return id == 181 ? 4 : 1; }
+    void shape_frame(std::int32_t id, std::int32_t frame, std::int32_t x, std::int32_t y, const NativeHudRect&) override {
+        frames.push_back({id, frame, x, y});
+    }
     const Text* find(const std::string& s) const {
         for (const auto& t : texts) if (t.s == s) return &t;
         return nullptr;
@@ -183,6 +189,145 @@ void radar() {
     std::cout << "[PASS] FUN_100032b0 radar layout, zoom and blips\n";
 }
 
+void animations() {
+    // MW2PIT.BWD layout: REV, DTBL, then ANM2 {flags 0, period 18, kind 1, SHP 181}.
+    std::vector<std::uint8_t> bwd{'B', 'W', 'D', 0, 36, 0, 0, 0, 20, 0, 0, 0,
+        'R', 'E', 'V', 0, 12, 0, 0, 0, '1', '.', '2', '2',
+        'A', 'N', 'M', '2', 20, 0, 0, 0, 0, 0, 18, 0, 1, 0, 181, 0, 0, 0, 0, 0};
+    bwd[4] = static_cast<std::uint8_t>(bwd.size());
+    const auto records = native_hud_animation_records(bwd);
+    check(records.size() == 1 && records[0].flags == 0 && records[0].period == 18 && records[0].kind == 1 &&
+          records[0].shape == 181, "ANM2 payload words");
+    NativeHudState s;
+    check(native_hud_add_animation(s, records[0]) == 0, "first FUN_10002120 record is index 0");
+    check(native_hud_add_animation(s, {0, 18, 2, 181}) == -1 && native_hud_add_animation(s, {0, 18, 1, 0}) == -1,
+          "kind other than 1 and shape below 1 are rejected");
+    // Looping: the first draw stamps the start; later frames are (now - start) / 18 mod 4.
+    check(native_hud_animation_frame(s.animations[0], 100, 4) == 0 && s.animations[0]->start == 100 &&
+          s.animations[0]->state == 2, "first draw starts at frame 0");
+    check(native_hud_animation_frame(s.animations[0], 190, 4) == 1, "(190 - 100) / 18 = 5 -> frame 1");
+    check(native_hud_animation_frame(s.animations[0], 50, 4) == 0, "negative elapsed clamps to 0");
+    std::optional<NativeHudAnimation> once = NativeHudAnimation{0, 0, 10, 0, 1, 5};
+    check(native_hud_animation_frame(once, 1, 3) == 0 && native_hud_animation_frame(once, 31, 3) == std::nullopt &&
+          once->state == 1 && native_hud_animation_frame(once, 2, 3) == std::nullopt, "flag 1 plays once");
+    std::optional<NativeHudAnimation> hold = NativeHudAnimation{0, 0, 10, 0, 3, 5};
+    check(native_hud_animation_frame(hold, 1, 3) == 0 && native_hud_animation_frame(hold, 100, 3) == 2 &&
+          hold->state == 3, "flag 2 holds the last frame");
+    std::optional<NativeHudAnimation> freed = NativeHudAnimation{0, 0, 10, 0, 9, 5};
+    (void)native_hud_animation_frame(freed, 1, 3);
+    check(native_hud_animation_frame(freed, 100, 3) == std::nullopt && !freed, "flag 8 frees a finished record");
+    std::optional<NativeHudAnimation> missing = NativeHudAnimation{};
+    check(native_hud_animation_frame(missing, 1, 0) == std::nullopt && !missing, "a missing shape frees the record");
+    for (int i = 1; i < 7; ++i) (void)native_hud_add_animation(s, records[0]);
+    check(s.animation_count == 7 && native_hud_add_animation(s, records[0]) == -1, "at most 7 records");
+    std::cout << "[PASS] FUN_10002120/FUN_10002240 ANM2 animation records\n";
+}
+
+void instrument_damage() {
+    NativeHudState s;
+    native_hud_damage_instrument(s, 2);
+    native_hud_damage_instrument(s, 2);
+    native_hud_damage_instrument(s, 26);
+    native_hud_damage_instrument(s, -1);
+    check(s.instrument_damage[2] == 2 && s.instrument_damage[0] == 0, "FUN_1001e940 increments one level");
+    native_hud_reset_damage(s);
+    check(s.instrument_damage[2] == 0, "FUN_1001e5a0 clears levels");
+
+    const auto layout = native_hud_layout(nullptr, 320, 200);
+    const auto& pane = layout.panes[kInstrumentDamage]; // {258, 145, 309, 175}
+    s.damage_mode = 3;
+    s.target_view_mode = 0;
+    (void)native_hud_add_animation(s, {0, 18, 1, 181});
+    s.instrument_damage[kInstrumentDamage] = 1;
+    NativeHudInput in;
+    in.jump_fuel = -1;
+    NativeRandomSequence random;
+    // Seed 0 RNG(10): 8 9 8 7 5 7 5 5 0 2 3 0. The flag turns on at the 0 (frame 9),
+    // the static shows on frame 10 and the 2 (< 7) turns it off again.
+    std::vector<int> static_frames;
+    for (int frame = 1; frame <= 12; ++frame) {
+        Recorder r;
+        in.now = 1000 + frame;
+        draw_native_hud(s, layout, in, {}, r, false, &random);
+        if (!r.frames.empty()) {
+            check(r.frames[0].id == 181 && r.frames[0].x == pane.x0 && r.frames[0].y == pane.y0,
+                  "SNOWCLR at the pane origin");
+            static_frames.push_back(frame);
+        }
+    }
+    check(static_frames == std::vector<int>{10}, "level-1 flicker follows FUN_1003b6f0");
+    check(s.damage_flicker && random.next(32768) == 1142, "12 draws consumed (13th CRT value 1142); flag left on by the last 0");
+    // Level 2 draws normally and level 3 is static, neither drawing from the RNG.
+    s.damage_flicker = false;
+    s.instrument_damage[kInstrumentDamage] = 2;
+    NativeRandomSequence untouched;
+    Recorder level2;
+    draw_native_hud(s, layout, in, {}, level2, false, &untouched);
+    s.instrument_damage[kInstrumentDamage] = 3;
+    Recorder level3;
+    in.now = 1010 + 18 * 2; // The static started at frame 10 (now 1010).
+    draw_native_hud(s, layout, in, {}, level3, false, &untouched);
+    check(level2.frames.empty() && level3.frames.size() == 1 && level3.frames[0].frame == 2 &&
+          untouched.next(32768) == 38, "level 2 normal, level 3 static at (now - start) / 18");
+    s.damage_mode = 1;
+    Recorder paperdoll;
+    draw_native_hud(s, layout, in, {}, paperdoll, false, &untouched);
+    check(paperdoll.frames.empty(), "the paperdoll ignores the damage level");
+    s.target_view_mode = 1;
+    s.instrument_damage[kInstrumentTargetView] = 5;
+    Recorder target;
+    draw_native_hud(s, native_hud_layout(nullptr, 320, 200, true), in, {}, target, false, &untouched);
+    check(target.frames.size() == 1 && target.frames[0].x == 10 && target.frames[0].y == 145,
+          "FUN_100219e0 static on the target camera");
+    std::cout << "[PASS] FUN_1001e940 levels, FUN_10011c80/FUN_100215d0 flicker and static\n";
+}
+
+void objectives() {
+    check(native_objective_clock(651600 + 10860 * 2 + 181 * 3 + 90) == "01:02:03.50", "FUN_10017960 clock");
+    check(native_objective_time(3723) == "01:02:03", "FUN_100179f0 time");
+    NativeHudState s;
+    s.damage_mode = 0;
+    check(native_hud_command(s, CommandId::DisplayObjectives) && s.objectives, "DISPLAY_OBJECTIVES toggles on");
+    check(!native_hud_command(s, CommandId::StarmateMenu) && !s.objectives, "STARMATE_MENU hides them");
+    native_hud_command(s, CommandId::DisplayObjectives);
+    const auto layout = native_hud_layout(nullptr, 320, 200); // Instrument 15: {30, 70, 300, 170}.
+    NativeHudInput in;
+    in.jump_fuel = -1;
+    in.objectives = {{0, 1, true, "Destroy First Mech Star"}, {5, 2, true, "Secondary"},
+        {0, 1, false, "Hidden"}, {6, 8, true, "0123456789012345678901234567890123456789"}};
+    in.mission_time_limit = 1500;
+    in.now = 181 * 65 + 90;
+    Recorder r;
+    draw_native_hud(s, layout, in, {}, r);
+    const auto at = [&](const char* text, std::int32_t x, std::int32_t y, std::uint8_t color) {
+        const auto* t = r.find(text);
+        return t && t->x == x && t->y == y && t->color == color;
+    };
+    // Font height 7 (half 3), glyphs 6 wide: "Secondary: " indents 66, the status is right-aligned in 270.
+    check(at("MISSION OBJECTIVES", 30, 70, 6), "title at the instrument origin");
+    bool underline = false;
+    for (const auto& l : r.lines) underline |= l.x0 == 30 && l.y0 == 77 && l.x1 == 137 && l.y1 == 77 && l.color == 6;
+    check(underline, "FUN_10006ea0 underline");
+    check(at("Primary: ", 30, 80, 6) && at("Destroy First Mech Star", 96, 80, 0x0e) && at("In progress", 234, 80, 0x0e),
+          "primary row after h + h/2");
+    check(at("Secondary: ", 30, 90, 6) && at("Secondary", 96, 90, 0x0e) && at("Successful", 240, 90, 7),
+          "secondary row after a half line");
+    check(!r.find("Hidden"), "hidden objectives are skipped");
+    check(at("Return: ", 30, 103, 6) && at("01234567890123456789012345678901", 96, 103, 0x0e) &&
+          at("23456789", 96, 110, 0x0e) && at("Failed", 264, 103, 0x0b), "32-byte split on two lines");
+    // (0 + 1500) * 181 - 11855 = 259645 ticks: 23 minutes and 9865 / 181 = 54.50 seconds.
+    check(at("Time Remaining: 00:23:54.50", 30, 127, 6), "time line below the rows");
+    in.mission_status = 2;
+    in.mission_end = 250;
+    in.kills = 0;
+    in.objectives = {{0, 2, true, "Only"}};
+    Recorder done;
+    draw_native_hud(s, layout, in, {}, done);
+    check(done.find("Successful at 00:04:10") && done.find("Primary: ") && !done.find("Secondary: "),
+          "mission result; a lone networked secondary is labelled primary");
+    std::cout << "[PASS] LAB_10017f40/FUN_10017a90 mission objectives\n";
+}
+
 } // namespace
 
 int main() {
@@ -190,5 +335,8 @@ int main() {
     commands();
     instruments();
     radar();
+    animations();
+    instrument_damage();
+    objectives();
     return 0;
 }

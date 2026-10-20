@@ -133,6 +133,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
         hud_zone_initial_[z] = {native_damage_.zones[z].front_armor, native_damage_.zones[z].rear_armor};
     native_hud_.last_target = 0;
     native_hud_.message_until = 0;
+    native_hud_reset_damage(native_hud_); // FUN_100238a0 -> FUN_1001e5a0
     // FUN_1001e3c0 -> FUN_1001df90 after FUN_1003efc0 built the records.
     {
         std::vector<NativeWeaponRecordInfo> records;
@@ -322,6 +323,10 @@ void Simulation::sync_native_damage_input() {
 
 void Simulation::apply_native_damage_result(const NativeDamageResult& result) {
     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+    // FUN_1001e940 (player only): each accepted RNG(10) draw raises one instrument level.
+    for (const auto& event : result.events)
+        if (event.kind == NativeDamageEventKind::CockpitInstrumentDisabled)
+            native_hud_damage_instrument(native_hud_, event.value);
     player_health_.read_native_health(native_damage_);
     state_.movement_damage_multiplier=native_damage_.movement_multiplier;
     state_.jump=native_damage_.jump;
@@ -1269,6 +1274,9 @@ void Simulation::reset_npc_combat() {
 void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     native_ai_ = NativeAiWorld{};
     native_orders_ = NativeOrderSystem{};
+    hud_mover_text_.clear();
+    hud_nav_text_.clear();
+    hud_object_text_.clear();
     mover_unit_.assign(scene.gps_units.size(), -1);
     for (std::size_t i = 0; i < unit_mover_.size(); ++i)
         mover_unit_[static_cast<std::size_t>(unit_mover_[i])] = static_cast<std::int32_t>(i);
@@ -1333,6 +1341,17 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         record.flags = nav.native_flags;
         native_ai_.navs.push_back(record);
     }
+    // FUN_10021110 strings, each copied with strncpy(0x16) and a 22nd-byte terminator.
+    const auto hud_text = [](const std::string& text, std::size_t limit) { return text.substr(0, std::min(text.size(), limit)); };
+    hud_mover_text_.clear();
+    for (const auto& gps : scene.gps_units) // 0x1003d152/0x1003d172: payload +0x2e -> +0xe8, +0x44 -> +0xfe.
+        hud_mover_text_.push_back({hud_text(gps.callsign, 21), hud_text(gps.pilot_name, 21)});
+    hud_nav_text_.clear();
+    for (const auto& nav : scene.navpoints) // 0x1003cc8c: payload +0x1c -> nav +0x28 (HUD +0x04); +0x3e unwritten.
+        hud_nav_text_.push_back({hud_text(nav.name, 21), {}});
+    hud_object_text_.clear();
+    for (const auto& gt : scene.ground_targets) // 0x1003c921/0x1003c937: payload +0x18 -> +0x14, +0x2e -> +0x2a.
+        hud_object_text_.push_back({hud_text(gt.name, 21), hud_text(gt.contents, 21)});
     for (const auto& gt : scene.ground_targets) {
         NativeAiObject object;
         for (const auto& o : scene.objects)
@@ -2097,6 +2116,11 @@ NativeHudInput Simulation::native_hud_input() const {
         in.target_alliance = native_ai_alliance(native_ai_, static_cast<std::uint16_t>(player.current));
         const auto index = static_cast<std::size_t>(player.current & 0xff);
         const auto kind = player.current & 0xf00;
+        const auto* text = kind == 0x200 ? &hud_mover_text_ : kind == 0x100 ? &hud_nav_text_ : kind == 0x400 ? &hud_object_text_ : nullptr;
+        if (text && index < text->size()) {
+            in.target_name = (*text)[index][0];
+            in.target_contents = (*text)[index][1];
+        }
         if (kind == 0x200 && index < native_ai_.movers.size()) {
             const auto& m = native_ai_.movers[index];
             in.target_position = m.position;
@@ -2146,6 +2170,18 @@ NativeHudInput Simulation::native_hud_input() const {
                 in.radar_navs.push_back({n.position, (n.flags & 0x20) != 0});
     }
     in.radar_origin = hud_aim_origin_.value_or(in.position);
+    // LAB_10017f40: the player's team order table (DAT_101807f8).
+    if (const auto* team = native_ai_bound_ ? native_orders_.team(native_orders_.player_team()) : nullptr) {
+        in.mission_status = team->mission_status;
+        in.mission_start = team->start;
+        in.mission_end = team->end;
+        in.mission_time_limit = team->data.time_limit;
+        for (std::size_t i = 0; i < team->orders.size() && i < team->data.orders.size(); ++i) {
+            const auto& data = team->data.orders[i];
+            in.objectives.push_back({team->orders[i].status, data.field_2e, team->orders[i].visible,
+                data.text.substr(0, std::min<std::size_t>(data.text.size(), 0x40))});
+        }
+    }
     return in;
 }
 
