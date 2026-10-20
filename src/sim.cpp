@@ -166,6 +166,10 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     native_hud_restart_player(native_hud_); // FUN_100238a0 -> FUN_1001e5a0, DAT_101808e8/DAT_101808fc
     spawn_loadout_ = loadout_;
     spawn_pose_ = {state_.pos_x, state_.pos_y, state_.pos_z, state_.heading_deg};
+    native_hud_.camera = {};
+    native_camera_reset(native_hud_.camera, simulation_ticks_, 0, true, false); // FUN_1002ccc0 (0x100094fd)
+    native_overlays_ = {}; // SimMain registers overlays 4, 5, 1, 7, 8, 3 (0x10009533).
+    exit_requested_ = false;
     // FUN_1001e3c0 -> FUN_1001df90 after FUN_1003efc0 built the records.
     {
         std::vector<NativeWeaponRecordInfo> records;
@@ -618,7 +622,73 @@ NativeNetMechState Simulation::network_state() const {
     return s;
 }
 
+NativeCameraInput Simulation::native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const {
+    NativeCameraInput in;
+    in.now = simulation_ticks_;
+    in.elapsed = static_cast<std::int32_t>(elapsed);
+    in.destroyed = native_hud_.death_view;
+    in.clearance = static_cast<float>(physics_.ground_clearance);
+    const bool bound = native_ai_bound_ && native_ai_.player >= 0 &&
+        static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size();
+    in.player_slot = bound ? native_ai_.player : 0;
+    in.mech_count = bound ? static_cast<std::int32_t>(native_ai_.movers.size()) : 1;
+    in.radius = static_cast<float>(physics_.collision_radius); // Mover +0xe8 (MGDF); slot 0 is the player here.
+    // FUN_1002d240: the player's eye (the EYEO node); another mover has no eye node, so its
+    // position (+0x50..) and heading (+0x60) are used.
+    in.pose = [this, eye, slot = in.player_slot, bound](std::int32_t s) -> std::optional<NativeCameraPose> {
+        if (s == slot) return eye;
+        if (!bound || s < 0 || static_cast<std::size_t>(s) >= native_ai_.movers.size()) return std::nullopt;
+        const auto& m = native_ai_.movers[static_cast<std::size_t>(s)];
+        return NativeCameraPose{m.position, 0.0f, m.heading_deg, 0.0f};
+    };
+    in.ground = [this](const math::Vec3& at) {
+        const auto g = terrain_collider_.sample_height(at.x, at.z, at.y);
+        return g.hit ? g.ground_y : 0.0f;
+    };
+    return in;
+}
+
+NativeMenuAction Simulation::apply_menu_action() {
+    const auto action = std::exchange(native_overlays_.action, NativeMenuAction::None);
+    if (action == NativeMenuAction::AbortMission) {
+        // 0x10061930: EJECT (0x3b) with DAT_1017ee04 = 0 -> FUN_100178f0(player, 1): power state 5
+        // and sound 0xc5 unless already 4/5. FUN_10016690 (destruction bookkeeping) is not ported.
+        if (thermal_power_.terminal_state != 4 && thermal_power_.terminal_state != 5) {
+            thermal_power_.terminal_state = 5;
+            thermal_power_.transition_tick = simulation_ticks_;
+            state_.power_phase = native_power_phase(thermal_power_);
+            NativeSoundRequest request; request.sound=0xc5; queue_sound(request);
+        }
+    } else if (action == NativeMenuAction::FleeToWindows) {
+        exit_requested_ = true; // 0x10061990: DAT_10195ae0 = 1, read by FUN_100360a0.
+    }
+    return action;
+}
+
 void Simulation::dispatch_command(CommandId command) {
+    switch (command) {
+    case CommandId::MainMenu: native_overlay_open(native_overlays_, 4); return;   // 0x100367f4: FUN_10062ab0(4)
+    case CommandId::UserMenu: native_overlay_toggle(native_overlays_, 5); return; // 0x10036803: FUN_10062ae0(5)
+    default: break;
+    }
+    {
+        NativeCameraCommandContext context;
+        const bool bound = native_ai_bound_ && native_ai_.player >= 0 &&
+            static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size();
+        context.player_hidden = bound && native_ai_.movers[static_cast<std::size_t>(native_ai_.player)].hidden;
+        context.map_active = native_hud_.radar_layout == 4;
+        context.debug = native_debug_;
+        context.destroyed = native_hud_.death_view;
+        context.player_slot = bound ? native_ai_.player : 0;
+        context.mech_count = bound ? static_cast<std::int32_t>(native_ai_.movers.size()) : 1;
+        context.blocked = [this](std::int32_t slot) { // Object +0x15 & 0x48.
+            return native_ai_bound_ && slot >= 0 && static_cast<std::size_t>(slot) < native_ai_.movers.size() &&
+                (native_ai_.movers[static_cast<std::size_t>(slot)].sensor_flags & 0x4800) != 0;
+        };
+        const auto r = native_camera_command(native_hud_.camera, command, context);
+        if (r.leave_map) native_hud_command(native_hud_, CommandId::RadarMapToggle);
+        if (r.handled) return;
+    }
     if (native_hud_command(native_hud_, command)) return;
     // FUN_10036440 target bytes (+0x30..+0x3b) are consumed by FUN_1001a530.
     if (native_ai_bound_) switch (command) {
@@ -1673,6 +1743,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     reported_order_events_ = 0;
     native_ai_start_mission(native_ai_);
     native_ai_bound_ = true;
+    native_hud_.camera.tracked = native_hud_.camera.subject = native_ai_.player; // FUN_1002ccc0: DAT_1017f0a8.
     for (auto& unit : ai_.units()) unit.native_controlled = true;
 }
 
@@ -2402,6 +2473,8 @@ void Simulation::sync_npc_scene_transforms() {
 NativeHudInput Simulation::native_hud_input() const {
     NativeHudInput in;
     in.power_state = static_cast<std::int32_t>(state_.power_phase);
+    in.cockpit_camera = native_hud_.camera.cockpit;                       // DAT_10182984
+    in.main_menu_open = native_overlay_status(native_overlays_, 4) != 0; // FUN_10063960(4)
     in.now = simulation_ticks_;
     in.map_ramp_start = native_map_ramp(static_cast<std::int32_t>(planet_.max_clip_distance),
         static_cast<std::int32_t>(planet_.min_clip_distance))[0]; // DAT_1017d758 (FUN_1003bb70, FUN_10003010)

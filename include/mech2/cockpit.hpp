@@ -2,6 +2,7 @@
 
 #include "mech2/hud2d.hpp"
 #include "mech2/native_hud.hpp"
+#include "mech2/native_menu.hpp"
 #include "mech2/rasterizer.hpp"
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
@@ -24,6 +25,8 @@ public:
     CockpitCamera() noexcept;
     void update(const math::Vec3& position, float heading_deg, float torso_twist_deg,
                 float torso_pitch_deg, float eye_height = 0.0f) noexcept;
+    // A native camera record: FUN_1002e150 mode 0 {pitch, heading, roll} and focal (+0x18).
+    void set_record(const NativeCameraRecord& record) noexcept;
     math::Vec3 world_to_camera(const math::Vec3& point) const noexcept;
     math::Vec3 direction_to_camera(const math::Vec3& direction) const noexcept;
     std::optional<math::Vec3> camera_to_screen(const math::Vec3& point,
@@ -98,7 +101,8 @@ struct CockpitRenderOptions {
     bool enable_hud{true};
     float radar_range{175000.0f}; // native world units, not meters
     float near_z{1.0f};
-    std::int32_t ignored_scene_root{-1}; // player GPS subtree in first person
+    std::int32_t ignored_scene_root{-1}; // player GPS subtree, hidden in camera mode 0 (FUN_10026490)
+    std::int32_t player_scene_root{-1};  // player GPS subtree for the map codes; ignored_scene_root when unset
     std::int32_t only_scene_root{-1};    // render just this subtree (FUN_10029eb0 target view)
     bool clear_to_sky{true};
     // Persistent cockpit display state; the simulation's copy is used when null.
@@ -110,6 +114,8 @@ struct CockpitRenderOptions {
     bool hud_panels{true};
     // FUN_10027930 textured sky/ground quads; flat fills only when null.
     NativeSkyGround* sky{};
+    // FUN_100631d0 in-game overlays (MAIN_MENU), drawn over the frame when set.
+    NativeOverlayState* overlays{};
 };
 
 void render_sky_and_horizon(SoftwareFramebuffer&, const CockpitCamera&,

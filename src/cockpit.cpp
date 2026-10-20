@@ -31,6 +31,11 @@ void CockpitCamera::update(const math::Vec3& position,float heading,float twist,
     yaw_=heading+twist;pitch_=pitch;
     transform_=math::make_transform({pitch,yaw_,0},{position.x,position.y+eye_height,position.z});
 }
+void CockpitCamera::set_record(const NativeCameraRecord& r) noexcept {
+    yaw_=r.yaw;pitch_=r.pitch;
+    transform_=math::make_transform({r.pitch,r.yaw,r.roll},r.position);
+    set_projection_scale(r.focal,vertical_scale_);
+}
 math::Vec3 CockpitCamera::direction_to_camera(const math::Vec3& v) const noexcept {
     const auto& r=transform_.rotation;
     return {r[0]*v.x+r[3]*v.y+r[6]*v.z,r[1]*v.x+r[4]*v.y+r[7]*v.z,r[2]*v.x+r[5]*v.y+r[8]*v.z};
@@ -308,9 +313,9 @@ public:
     FramebufferHudCanvas(SoftwareFramebuffer& fb,const CockpitResources& res,const Palette& palette,
                          const CockpitCamera& camera,int resolution,const Simulation& sim,const Scene* world,
                          const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet,
-                         std::int32_t player_root)
+                         std::int32_t player_root,bool hide_player)
         :fb_(fb),res_(res),palette_(palette),camera_(camera),sim_(sim),world_(world),materials_(materials),
-         sun_(sun),planet_(planet),player_root_(player_root) {
+         sun_(sun),planet_(planet),player_root_(player_root),hide_player_(hide_player) {
         const auto index=static_cast<std::size_t>(std::clamp(resolution,0,2));
         font_=res.hud_fonts[index]?&*res.hud_fonts[index]:res.hud_fonts[0]?&*res.hud_fonts[0]:res.font?&*res.font:nullptr;
         camera_.set_viewport(fb.width(),fb.height());
@@ -374,6 +379,11 @@ public:
         if(it==res_.hud_shapes.end()||frame<0||static_cast<std::size_t>(frame)>=it->second.shapes.size())return;
         draw(it->second.shapes[static_cast<std::size_t>(frame)],x,y,clip,-1);
     }
+    std::optional<std::uint32_t> shape_bounds(std::int32_t id) const override {
+        const auto* s=find(id);
+        if(!s)return std::nullopt;
+        return s->bounds;
+    }
     std::int32_t shape_origin_y(std::int32_t id) const override {
         const auto* s=find(id);
         return s?static_cast<std::int32_t>(s->origin&0xffffu):0;
@@ -407,7 +417,7 @@ public:
                 if(sim_.npc_mover_id(u)==index&&(v.target&0xf00u)==0x200u)options.only_scene_root=sim_.ai_manager().units()[u].scene_root_id;
             if(options.only_scene_root<0)return false;
         } else {
-            options.ignored_scene_root=player_root_;
+            if(hide_player_)options.ignored_scene_root=player_root_;
         }
         SoftwareFramebuffer sub(w,h);
         CockpitCamera camera;
@@ -473,7 +483,7 @@ private:
             bool part=false;
             const SceneObject* node=&object;
             for(std::size_t k=0;k<=world_->objects.size()&&node&&!n.skip;++k){
-                if(!map&&player_root_>=0&&node->id==player_root_){n.skip=true;break;}
+                if(!map&&hide_player_&&player_root_>=0&&node->id==player_root_){n.skip=true;break;}
                 if(const auto m=mechs.find(node->id);m!=mechs.end()){
                     n.code=native_mover_part_code(static_cast<std::uint16_t>(object.flags&0xffffu));
                     n.owner=m->second;part=true;break;
@@ -681,12 +691,13 @@ private:
     const SunLight* sun_;
     const PlanetEnvironment* planet_;
     std::int32_t player_root_;
+    bool hide_player_{true}; // FUN_10026490 drops the player model only in camera mode 0.
     const VfxFont* font_{};
 };
 } // namespace
 
 void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const CockpitRenderOptions& options,const Palette* palette,const Scene* world,const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet) {
-    if(!options.enable_hud)return;
+    if(!options.enable_hud&&!options.overlays)return;
     Palette fallback;
     for(std::size_t i=0;i<fallback.colors.size();++i){
         const auto v=static_cast<std::uint8_t>(i);
@@ -699,8 +710,12 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
         for(const auto& record:resources.hud_animations)(void)native_hud_add_animation(state,record);
         state.animations_loaded=true;
     }
-    FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,options.ignored_scene_root);
-    draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
+    const auto player=options.player_scene_root>=0?options.player_scene_root:options.ignored_scene_root;
+    FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,
+                                player,options.ignored_scene_root>=0);
+    if(options.enable_hud)draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
+    // FUN_100631d0 runs after the main view and FUN_10018c70; DAT_10178af0 is this frame's glitch shrink.
+    if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,fb.width(),fb.height(),layout.variant);
 }
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment& climate,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());

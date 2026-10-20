@@ -1,6 +1,7 @@
 #pragma once
 #include "mech2/input.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <vector>
@@ -27,6 +28,8 @@ struct ViewerOptions {
     bool network_loopback{false};
     std::string typed;  // Headless play harness: native keys typed after the commands.
     bool send{false};   // Headless play harness: Enter after `typed`.
+    std::vector<std::int32_t> keys; // Headless play harness: native key codes for the menu, after the commands.
+    bool debug{false};        // DAT_10184838 debug mode (FREEEYE_VIEW, TRACK_NEXT/PREV).
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).
     std::optional<std::filesystem::path> game_directory;
 };
