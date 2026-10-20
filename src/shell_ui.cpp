@@ -1040,14 +1040,16 @@ void edge(ShellCanvas& canvas, int x, int y, int w, int h, std::uint8_t light, s
     fill(canvas, x + w - 1, y, 1, h, dark);
 }
 
-// MS Sans Serif 8's dialog base units (6 x 13): MapDialogRect.
-int dialog_x(int units) { return (units * 6 + 2) / 4; }
-int dialog_y(int units) { return (units * 13 + 4) / 8; }
+// MapDialogRect: MulDiv by the dialog font's base units (MS Sans Serif 8: 6 x 13).
+int mul_div(int value, int numerator, int denominator) {
+    return (value * numerator + denominator / 2) / denominator;
+}
 
 } // namespace
 
-ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll)
-    : font_(font) {
+ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll,
+    std::optional<WinFont> dialog_font)
+    : font_(font), dialog_font_(std::move(dialog_font)) {
     // FUN_10002c19: up to '#', lines split at '|'.
     std::size_t at = 0;
     std::vector<std::string> lines;
@@ -1066,10 +1068,14 @@ ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, s
         ++buttons;
     }
     yes_no_ = buttons == 2;
-    // The DIALOG templates 0x80 and 0x81 (MS Sans Serif 8 and 9; both drawn here with 8's
-    // base units).
+    // The DIALOG templates 0x80 and 0x81 ask for MS Sans Serif 8 and 9; at 96 dpi GDI gives
+    // both the 13-pixel face, so they share its base units.
+    const int unit_x = dialog_font_ ? dialog_font_->average_width() : 6;
+    const int unit_y = dialog_font_ ? dialog_font_->height : 13;
+    const auto dialog_x = [&](int units) { return mul_div(units, unit_x, 4); };
+    const auto dialog_y = [&](int units) { return mul_div(units, unit_y, 8); };
     const std::array<int, 4> box = yes_no_ ? std::array{125, 90, 172, 85} : std::array{125, 90, 171, 84};
-    const auto rect = [](const std::array<int, 4>& r) { return Rect{dialog_x(r[0]), dialog_y(r[1]), dialog_x(r[2]), dialog_y(r[3])}; };
+    const auto rect = [&](const std::array<int, 4>& r) { return Rect{dialog_x(r[0]), dialog_y(r[1]), dialog_x(r[2]), dialog_y(r[3])}; };
     const auto client = rect(box);
     // DS_MODALFRAME's 3-pixel frame and the 18-pixel caption around the client area.
     window_ = {client.x, client.y, client.w + 6, client.h + 6 + 18};
@@ -1144,15 +1150,32 @@ void ShellMessageBox::draw(ShellCanvas& canvas) const {
     edge(canvas, window_.x + 1, window_.y + 1, window_.w - 2, window_.h - 2, white, shadow);
     fill(canvas, window_.x + 2, window_.y + 2, window_.w - 4, window_.h - 4, face);
     fill(canvas, window_.x + 3, window_.y + 3, window_.w - 6, 17, caption);
-    std::array<std::uint8_t, 256> ink{};
-    ink.fill(0xff);
-    ink[1] = white;
-    draw_shell_text(canvas, font_, window_.x + 6, window_.y + 3 + (17 - static_cast<int>(font_.point_height)) / 2,
-        "MECHWARRIOR 2", ink);
-    ink[1] = black;
+    const int text_height = dialog_font_ ? dialog_font_->height : static_cast<int>(font_.point_height);
+    const auto width_of = [&](const std::string& t) {
+        return dialog_font_ ? dialog_font_->text_width(t) : shell_text_width(font_, t);
+    };
+    // Text in MS Sans Serif when there is one; `bold` is GDI's simulation (one pixel over).
+    const auto text_at = [&](int x, int y, const std::string& t, std::uint8_t colour, bool bold = false) {
+        if (!dialog_font_) {
+            std::array<std::uint8_t, 256> ink{};
+            ink.fill(0xff);
+            ink[1] = colour;
+            draw_shell_text(canvas, font_, x, y, t, ink);
+            return;
+        }
+        for (const char ch : t) {
+            const auto& g = dialog_font_->glyph(static_cast<unsigned char>(ch));
+            for (int gy = 0; gy < dialog_font_->height; ++gy)
+                for (int gx = 0; gx < g.width; ++gx)
+                    if (g.bits[static_cast<std::size_t>(gy * g.width + gx)])
+                        fill(canvas, x + gx, y + gy, bold ? 2 : 1, 1, colour);
+            x += g.width + (bold ? 1 : 0);
+        }
+    };
+    text_at(window_.x + 5, window_.y + 3 + (17 - text_height) / 2, "MECHWARRIOR 2", white, true);
     for (const auto& c : controls_) {
         if (c.id >= 1000) { // SS_LEFT statics.
-            draw_shell_text(canvas, font_, c.rect.x, c.rect.y, c.text, ink);
+            text_at(c.rect.x, c.rect.y, c.text, black);
             continue;
         }
         const auto& r = c.rect;
@@ -1171,12 +1194,13 @@ void ShellMessageBox::draw(ShellCanvas& canvas) const {
             if (ch == '&') { underline = static_cast<int>(label.size()); continue; }
             label += ch;
         }
-        const int text_w = shell_text_width(font_, label);
-        const int tx = r.x + (r.w - text_w) / 2, ty = r.y + (r.h - static_cast<int>(font_.point_height)) / 2;
-        draw_shell_text(canvas, font_, tx, ty, label, ink);
+        // DT_CENTER | DT_VCENTER; the mnemonic is underlined below the baseline.
+        const int tx = r.x + (r.w - width_of(label)) / 2, ty = r.y + (r.h - text_height) / 2;
+        text_at(tx, ty, label, black);
         if (underline >= 0) {
-            const int ux = tx + shell_text_width(font_, label.substr(0, static_cast<std::size_t>(underline)));
-            fill(canvas, ux, ty + static_cast<int>(font_.point_height), shell_text_width(font_, label.substr(static_cast<std::size_t>(underline), 1)), 1, black);
+            const int ux = tx + width_of(label.substr(0, static_cast<std::size_t>(underline)));
+            const int uy = ty + (dialog_font_ ? dialog_font_->ascent + 1 : text_height);
+            fill(canvas, ux, uy, width_of(label.substr(static_cast<std::size_t>(underline), 1)), 1, black);
         }
     }
     if (!icon_.empty()) // SS_ICON draws the icon at its size, from the control's corner.
@@ -1277,6 +1301,7 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
       random_(static_cast<std::uint32_t>(std::time(nullptr))) {
     for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
+    dialog_font_ = find_ms_sans_serif(directory_, 8);
     // FUN_10020060: a missing MW2REG.CFG leaves the default career.
     for (const auto& folder : {save_directory_, directory_}) {
         std::ifstream in(folder / "MW2REG.CFG", std::ios::binary);
@@ -1307,7 +1332,7 @@ ShellParams ShellRunner::hand_over(std::int32_t message, const std::string& miss
 }
 
 void ShellRunner::message_box(const std::string& text, std::function<void(int)> done) {
-    box_ = std::make_unique<ShellMessageBox>(text, parse_vfx_font(database_.raw(0x20)), shell_dll_);
+    box_ = std::make_unique<ShellMessageBox>(text, parse_vfx_font(database_.raw(0x20)), shell_dll_, dialog_font_);
     box_done_ = std::move(done);
     notice_ = text;
     log_.push_back("notice: " + text);

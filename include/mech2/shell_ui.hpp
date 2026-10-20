@@ -6,6 +6,7 @@
 #include "mech2/shell_career.hpp"
 #include "mech2/shell_params.hpp"
 #include "mech2/smacker.hpp"
+#include "mech2/winfont.hpp"
 
 #include <deque>
 #include <filesystem>
@@ -289,7 +290,11 @@ public:
 class ShellMessageBox {
 public:
     // `shell_dll` is MW2SHELL.DLL's bytes, for the dialog's icon (empty: none drawn).
-    ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll = {});
+    // `dialog_font` is MS Sans Serif 8 (find_ms_sans_serif); without it the text falls back
+    // to the shell's `font` and 6 x 13 base units.
+    ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll = {},
+        std::optional<WinFont> dialog_font = std::nullopt);
+    [[nodiscard]] bool system_font() const noexcept { return dialog_font_.has_value(); }
     [[nodiscard]] const std::array<std::string, 3>& lines() const noexcept { return lines_; }
     [[nodiscard]] bool yes_no() const noexcept { return yes_no_; }
     // A click on a button: its EndDialog value.
@@ -305,6 +310,7 @@ private:
     std::array<std::string, 3> lines_;
     bool yes_no_{};
     VfxFont font_;
+    std::optional<WinFont> dialog_font_;
     Rect window_, client_;
     std::vector<Control> controls_;
     Rect icon_rect_;
@@ -399,6 +405,7 @@ private:
     std::unique_ptr<ShellMessageBox> box_;
     std::function<void(int)> box_done_;
     std::vector<std::uint8_t> shell_dll_;
+    std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};
     // FUN_10002c19: a modal box; `done` gets its result.
     void message_box(const std::string& text, std::function<void(int)> done = {});

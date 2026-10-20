@@ -501,11 +501,17 @@ Group icon 103 names RT_ICON 1, a 32 × 32 4-bit DIB with an AND mask.
 - The mech lab and cockpit-control errors.
 
 **Port (`ShellMessageBox`, `ShellRunner::message_box`):**
-- Parses the text the same way, places the dialog with MS Sans Serif 8's base units (6 × 13)
-  for both templates, and draws a Windows 95 frame and caption, the buttons with the
+- Parses the text the same way, places the dialog by its template, and draws a Windows 95 frame and caption, the buttons with the
   default outline, and icon 103 from MW2SHELL.DLL.
 - Colours are the shell palette's nearest to the Windows system colours.
-- Text uses the shell's font 0x20, not MS Sans Serif.
+- Text is MS Sans Serif 8 (`winfont.{hpp,cpp}`). At 96 dpi both templates' sizes (8 and 9)
+  resolve to its 13-pixel face, and its metrics give the base units, 6 × 13.
+  - It reads the FNT 3.0 raster fonts in a `.FON` file.
+  - `find_ms_sans_serif` looks for `sserife.fon` in `$MECH2_FONT_DIR`, the game directory,
+    Windows' Fonts folder (Microsoft's own font) and Wine's font folders (Wine's
+    metric-compatible LGPL font).
+  - The caption is bold by GDI's simulation (each glyph drawn twice, one pixel apart).
+  - Without the font, the shell's font 0x20 stands in. No font file is committed.
 - The box is modal: the screens do not advance while it is open.
 - Enter, space, Y and N answer; Escape does not.
 - The window's close button stands in for "Flee to Windows".

@@ -219,6 +219,16 @@ int main(int argc, char** argv) {
             parse_vfx_font(MPackDatabase(read(directory / "DATABASE.MW2")).raw(0x20)));
         check(!ok.yes_no() && ok.lines()[2] == "Prepare for Trial!" && ok.key('\r') == 0 && !ok.key('y'),
             "dialog 0x81: three lines and OK");
+        // MS Sans Serif 8 (Wine's sserife.fon or Windows'), when installed: 13 pixels high,
+        // dialog base units 6 x 13.
+        if (const auto sans = find_ms_sans_serif(directory, 8)) {
+            check(sans->face == "MS Sans Serif" && sans->points == 8 && sans->height == 13 && sans->average_width() == 6,
+                "MS Sans Serif 8: 13 pixels, 6-pixel base unit");
+            const ShellMessageBox drawn("Are you Sure?#Yes|No",
+                parse_vfx_font(MPackDatabase(read(directory / "DATABASE.MW2")).raw(0x20)), {}, sans);
+            check(drawn.system_font() && drawn.window().w == 264 && drawn.window().h == 162, "the 0x80 dialog's size");
+            std::cout << "  message box font: MS Sans Serif " << sans->points << '\n';
+        } else std::cout << "  message box font: none installed (shell font fallback)\n";
         ShellRunner quitting(directory, save);
         quitting.post(0x40e);
         quitting.step(0, -1, -1, false);
