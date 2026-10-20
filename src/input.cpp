@@ -521,9 +521,9 @@ KeyCombo KeyCombo::parse(std::string_view sequence) {
 }
 
 InputMap::InputMap() : keycode_table_(2048, CommandId::Unknown) {
-    // Hardcoded MW2.DLL initialization (FUN_10038850):
-    // Space (0x0020) -> TargetAtReticle / fire default
-    keycode_table_[0x0020] = CommandId::TargetAtReticle;
+    // Hardcoded MW2.DLL initialization (FUN_10038850): DAT_1018c218 (key 0x20) = 0x4f
+    // and DAT_1018c369 (CTRL+q, 0x171) = 0x59.
+    keycode_table_[0x0020] = CommandId::Spacebar;
     // CTRL+q (0x0171) -> ExitSim
     keycode_table_[0x0171] = CommandId::ExitSim;
 }

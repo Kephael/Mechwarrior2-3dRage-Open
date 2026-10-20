@@ -378,6 +378,7 @@ void usage() {
               << "  mech2 textures-recursive <MW2.PRJ> <resource.BWD> [--loose-dir DIR] [--prefer-loose] [--tick N]\n"
               << "  mech2 sim <MW2.PRJ> <world.BWD> <chassis.MEK> [--ticks N] [--fire] [--jumpjets] [--hud-ppm output.ppm]\n"
               << "  mech2 play <MW2.PRJ> <world.BWD> <chassis.MEK> [--screenshot output.bmp] [--ticks N] [--fire] [--jumpjets] [--night-vision]\n"
+              << "             [--command NAME] [--network-loopback] [--type TEXT] [--send]\n"
               << "  mech2 rng <seed> <count>\n";
 }
 }
@@ -474,6 +475,13 @@ int main(int argc, char** argv) try {
                 options.commands.push_back(command);
             } else if (opt == "--night-vision") {
                 options.night_vision = true;
+            } else if (opt == "--network-loopback") {
+                options.network_loopback = true;
+            } else if (opt == "--type") {
+                if (++i == argc) throw std::runtime_error("missing typed text");
+                options.typed = argv[i];
+            } else if (opt == "--send") {
+                options.send = true;
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }

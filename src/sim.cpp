@@ -160,6 +160,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     native_hud_.last_target = 0;
     native_hud_.message_until = 0;
     native_hud_restart_player(native_hud_); // FUN_100238a0 -> FUN_1001e5a0, DAT_101808e8/DAT_101808fc
+    spawn_loadout_ = loadout_;
+    spawn_pose_ = {state_.pos_x, state_.pos_y, state_.pos_z, state_.heading_deg};
     // FUN_1001e3c0 -> FUN_1001df90 after FUN_1003efc0 built the records.
     {
         std::vector<NativeWeaponRecordInfo> records;
@@ -270,6 +272,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
                 state_.heading_deg=gps.spawn_yaw_deg;
                 player_scene_root_=gps.root_object_id;
+                spawn_pose_={state_.pos_x,state_.pos_y,state_.pos_z,state_.heading_deg};
                 placed_player=true;
             }
             continue;
@@ -512,6 +515,94 @@ void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
                     : static_cast<float>(cycle.remaining_shots*def->burst_interval_ticks)/181.0f
                 : 0.0f;
     }
+}
+
+void Simulation::set_network(bool network, std::int32_t role, const NativeGameConfig& config,
+    std::int32_t player_slot, std::int32_t mech_count) {
+    native_hud_.network = network;
+    net_role_ = network ? role : 0;
+    game_config_ = config;
+    net_player_slot_ = player_slot;
+    net_mech_count_ = std::clamp(mech_count, 0, static_cast<std::int32_t>(net_mechs_.size()));
+    net_flow_ = {};
+    net_flow_.tracked = player_slot; // FUN_1002ccc0
+    net_score_ = {};
+}
+
+NativeNetFrameResult Simulation::native_frame(std::uint16_t key, CommandId command) {
+    NativeNetFrameInput in;
+    in.now = simulation_ticks_;
+    in.network = native_hud_.network;
+    in.role = net_role_;
+    in.regenerate = game_config_.regenerate();
+    in.player_destroyed = native_hud_.death_view;
+    in.player_slot = net_player_slot_;
+    const auto& self = net_mechs_[static_cast<std::size_t>(std::clamp(net_player_slot_, 0, 7))];
+    in.player_name = self.name;
+    in.mechs = std::span<const NativeHudInput::Mech>(net_mechs_.data(), static_cast<std::size_t>(net_mech_count_));
+    in.key = key;
+    in.command = command;
+    auto out = native_net_frame(net_flow_, native_hud_, in);
+    for (const auto& notice : out.notices)
+        hud_text_.show(notice.text, 1, notice.ticks, notice.priority, simulation_ticks_);
+    if (out.chat) hud_text_.show(out.chat->echo, 1, 0x2d4, 0x32, simulation_ticks_); // FUN_10035ed0 echo.
+    if (out.respawn) respawn_player();
+    if (out.command) dispatch_command(*out.command);
+    return out;
+}
+
+void Simulation::respawn_player() {
+    loadout_ = spawn_loadout_;
+    const auto projectiles = std::move(state_.projectiles);
+    state_ = MechSimState{};
+    state_.projectiles = projectiles;
+    state_.pos_x = spawn_pose_[0];
+    state_.pos_y = spawn_pose_[1];
+    state_.pos_z = spawn_pose_[2];
+    state_.heading_deg = spawn_pose_[3];
+    state_.jump = initialize_native_jump(loadout_.jump_jets, static_cast<float>(loadout_.walk_mp));
+    state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
+    thermal_power_ = {};
+    masc_ = {};
+    leg_center_ = {};
+    cooling_damage_delta_ = 0;
+    override_requested_ = false;
+    yaw_rate_deg_ = throttle_ = throttle_target_ = speed_target_ = yaw_target_ = 0.0f;
+    torso_yaw_target_ = torso_pitch_target_ = 0.0f;
+    weapon_cycles_.assign(loadout_.weapons.size(), {});
+    weapon_targets_.assign(loadout_.weapons.size(), {});
+    player_weapons_ = {};
+    player_weapon_controls_ = {};
+    pending_victim_heat_ = 0.0f;
+    player_health_.init_from_loadout(loadout_);
+    native_damage_ = initialize_native_damage(loadout_);
+    player_health_.write_native_health(native_damage_);
+    native_hud_restart_player(native_hud_);
+    // FUN_100238a0 rebuilds the mover from its variant-0 model; undo the wreck parts.
+    if (bound_scene_ && player_scene_root_ >= 0 && player_wreck_shown_) {
+        apply_wreck_subtree(*bound_scene_, player_scene_root_, player_model_);
+        player_wreck_shown_ = false;
+    }
+}
+
+NativeNetMechState Simulation::network_state() const {
+    NativeNetMechState s;
+    const auto fixed = [](float v) { return static_cast<std::int32_t>(std::clamp(v * 65536.0f, -2.1e9f, 2.1e9f)); };
+    s.slot = static_cast<std::uint8_t>(net_player_slot_);
+    s.target = static_cast<std::int16_t>(native_hud_input().target);
+    s.attacker = -1;
+    s.flags = static_cast<std::uint16_t>(static_cast<std::int32_t>(state_.power_phase) & 0xf);
+    if (hud_reverse_) s.flags |= 0x10;
+    for (std::size_t z = 0; z < native_damage_.zones.size() && z < 8; ++z) {
+        s.front[z] = fixed(native_damage_.zones[z].front_armor);
+        s.internal[z] = fixed(native_damage_.zones[z].internal_structure);
+        if (z >= 1 && z <= 3) s.rear[z - 1] = fixed(native_damage_.zones[z].rear_armor);
+    }
+    s.tick = simulation_ticks_;
+    s.position = {static_cast<std::int32_t>(state_.pos_x), static_cast<std::int32_t>(state_.pos_y),
+        static_cast<std::int32_t>(state_.pos_z)};
+    s.orientation = {fixed(state_.torso_pitch_deg), fixed(state_.heading_deg), 0};
+    return s;
 }
 
 void Simulation::dispatch_command(CommandId command) {
@@ -953,6 +1044,7 @@ void Simulation::step(float delta_time, const AnalogControlState& controls) {
     state_.power_phase=native_power_phase(thermal_power_);
     // FUN_1001b1a0 power states 4/5: DAT_101808e8 (forced map exit) and the camera mode.
     native_hud_player_power(native_hud_, static_cast<std::int32_t>(state_.power_phase), simulation_ticks_);
+    hud_text_.update(simulation_ticks_); // FUN_10002cf0 expiry.
 
     // Update targeting system with current aim direction
     const float aim_yaw_deg = state_.heading_deg + state_.torso_twist_deg;
@@ -2329,6 +2421,14 @@ NativeHudInput Simulation::native_hud_input() const {
                 data.text.substr(0, std::min<std::size_t>(data.text.size(), 0x40))});
         }
     }
+    // Instruments 16 and 25 (network only): FUN_100360a0/SimMain view, FUN_1002d1c0 slot,
+    // DAT_10113e50 names and flags, DAT_1018034c and config +10.
+    in.net_view = net_flow_.view;
+    in.tracked = net_flow_.tracked;
+    in.player_slot = net_player_slot_;
+    in.mechs = net_mechs_;
+    in.kills = net_score_.kills;
+    in.config_10 = game_config_.team_play();
     return in;
 }
 

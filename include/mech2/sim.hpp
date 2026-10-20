@@ -18,6 +18,7 @@
 #include "mech2/npc_combat.hpp"
 #include "mech2/native_ai.hpp"
 #include "mech2/native_hud.hpp"
+#include "mech2/native_net.hpp"
 #include "mech2/mission_orders.hpp"
 
 #include "mech2/ai.hpp"
@@ -145,6 +146,29 @@ public:
     NativeHudState& native_hud() noexcept { return native_hud_; }
     const NativeHudState& native_hud() const noexcept { return native_hud_; }
     [[nodiscard]] NativeHudInput native_hud_input() const;
+    // Network play: SimMain sets DAT_101842dc only for a session (0x1000928d) and loads
+    // MW2NET.CFG; `role` is DAT_10184320 (1 master, 2 slave). Mech slots are DAT_10113e50.
+    void set_network(bool network, std::int32_t role, const NativeGameConfig& config, std::int32_t player_slot,
+        std::int32_t mech_count);
+    [[nodiscard]] bool network() const noexcept { return native_hud_.network; }
+    void set_network_role(std::int32_t role) noexcept { net_role_ = role; }
+    // FUN_100360a0 for this frame with the native key word (0: none) and its FUN_10038fa0
+    // command. Commands, the respawn and the notices are applied; the chat request is
+    // returned for the transport.
+    NativeNetFrameResult native_frame(std::uint16_t key, CommandId command);
+    // FUN_100238a0 for the player (regenerate): armor, ammunition, heat, power and controls
+    // reset; the spawn placement is the bound GPS start (see network-observations.md).
+    void respawn_player();
+    // FUN_10032c00's DA record of the player.
+    [[nodiscard]] NativeNetMechState network_state() const;
+    NativeNetFlow& net_flow() noexcept { return net_flow_; }
+    NativeNetScore& net_score() noexcept { return net_score_; }
+    [[nodiscard]] const NativeNetScore& net_score() const noexcept { return net_score_; }
+    std::array<NativeHudInput::Mech, 8>& net_mechs() noexcept { return net_mechs_; }
+    [[nodiscard]] const NativeGameConfig& game_config() const noexcept { return game_config_; }
+    // FUN_10002c00 text slots (chat, kills, prompts).
+    NativeHudText& hud_text() noexcept { return hud_text_; }
+    [[nodiscard]] const NativeHudText& hud_text() const noexcept { return hud_text_; }
     // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
     NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
@@ -237,6 +261,16 @@ private:
     // FUN_10042060 aim state: object +0x98/+0xa8 per mover and the player's DAT_1018e95c pick.
     NativeConvergence player_convergence_;
     NativeHudState native_hud_;
+    NativeGameConfig game_config_{native_game_config({}, 0)};
+    NativeNetFlow net_flow_;
+    NativeNetScore net_score_;
+    NativeHudText hud_text_;
+    std::array<NativeHudInput::Mech, 8> net_mechs_{};
+    std::int32_t net_mech_count_{};
+    std::int32_t net_role_{};
+    std::int32_t net_player_slot_{};
+    MechLoadout spawn_loadout_;       // FUN_1003efc0 rebuilds the records from the MEK.
+    std::array<float, 4> spawn_pose_{}; // GPS start x, y, z and heading.
     float hud_frame_heat_{};      // Player +0x94 of the latest update (including shot heat).
     float hud_cooling_{};         // Player +0x9c of the latest update.
     float frame_shot_heat_{};     // FUN_10040ff0 catalog +0x34 heat added this update.

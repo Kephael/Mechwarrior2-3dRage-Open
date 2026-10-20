@@ -92,6 +92,9 @@ enum class CommandId : std::uint8_t {
     NextTarget = 0x4c,
     PrevTarget = 0x4d,
     ResetTarget = 0x4e,
+    // FUN_10038850 binds SPACE (0x20) to 0x4f, which has no GAMEKEY.MAP name; FUN_100360a0
+    // reads it as regenerate / advance viewpoint.
+    Spacebar = 0x4f,
     TargetNearestEnemy = 0x50,
     TargetFriendly = 0x51,
     TargetAtReticle = 0x52,

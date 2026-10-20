@@ -114,7 +114,18 @@ Carried forward, not M5 reconstruction gaps:
 - [x] Instrument 16 network text (`FUN_100181d0`), kills (`FUN_100186f0`), config `+10`
   and the `DAT_101791e8` paperdoll/static variant (`FUN_100023b0`). All three
   instruments/labels need `DAT_101842dc` (network session), so single player draws
-  none of them. The message editor and network death flow are documented only.
+  none of them.
+- [x] Network game side behind `NativeNetSession` ([network audit](docs/network-observations.md)):
+  - the `FUN_10035ed0` message editor (40-byte buffer, SHIFT row, CTRL-E/F, Enter/Esc,
+    targets -3..7) with `FUN_100330e0` sends;
+  - the `FUN_100360a0` death flow (tracking camera, regenerate prompt, SPACEBAR respawn
+    through `FUN_100238a0`) and the SimMain "Waiting for remote players" gate;
+  - ElectMaster/GO start (`FUN_10034b40`, `FUN_10034150`) and `FUN_10032700` dispatch;
+  - the DA/WE/CO/GO/SN/SU/SS/CH packet layouts;
+  - `FUN_10016690` kill counting and the `FUN_1000a6a0` free-for-all ranking.
+
+  `mech2 play --network-loopback` runs it against a scripted loopback peer. Remote
+  mech rendering and the WE/CO/SN effects are not ported.
 - [x] NPC gait runtimes (`FUN_1000bb10` request, current-gait reverse, gate response)
   and skeletal animation of NPC world joints in `mech2 play`; tasks run head-first
   (`FUN_10008c10`) on the global list before physics, which is traced: GPS/REPR objects
@@ -160,6 +171,15 @@ Carried forward, not M5 reconstruction gaps:
 
 ### 10. Multiplayer (stretch)
 - Reverse the DirectPlay (`DPLAY`) session and state-sync logic; reimplement over a modern transport.
+- Done in milestone 6: the game side runs behind `NativeNetSession`, with an in-process
+  loopback. Packet layouts, election and the timers are in
+  [network-observations.md](docs/network-observations.md).
+- Remaining:
+  - a real transport for `NativeNetSession` (DirectPlay over IPX, or a modern replacement
+    carrying the same packets);
+  - the `NETMECHW.DLL` `Launcher` lobby that builds the session record;
+  - remote mech simulation and rendering from `DA`;
+  - the WE/CO/SN effects.
 
 ### 11. Packaging and quality
 - Cross-platform builds (Linux/macOS/Windows), CI with ASan/UBSan, asset-optional test gating.
