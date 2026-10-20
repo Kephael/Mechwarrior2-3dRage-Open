@@ -8,6 +8,13 @@
 // reading [EBX+0x12] right after the callback (observed: read of 0x00000022 in
 // winmm's timer thread). The thunk below calls the original callback and
 // restores ESP and every callee-saved register itself.
+//
+// WAIL32 also duplicates its starting (main) thread's handle (0x20001ad8) and its
+// waveOut callback (0x20008e6d) SuspendThread()s that thread while it services the
+// device. Windows 95 never ran that callback on the main thread; Wine's winmm
+// delivers WOM_OPEN synchronously inside waveOutOpen, on the main thread, which then
+// suspends itself and the game hangs on the drop screen. The waveOutOpen hook below
+// hands every callback message to a dedicated thread instead.
 using u8 = unsigned char;
 using u16 = unsigned short;
 using u32 = unsigned int;
@@ -17,6 +24,13 @@ __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
 __declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
 __declspec(dllimport) int __stdcall VirtualProtect(void*, u32, u32, u32*);
 __declspec(dllimport) u32 __stdcall GetEnvironmentVariableA(const char*, char*, u32);
+__declspec(dllimport) void* __stdcall CreateThread(void*, u32, u32(__stdcall*)(void*), void*, u32, u32*);
+__declspec(dllimport) void* __stdcall CreateSemaphoreA(void*, int, int, const char*);
+__declspec(dllimport) int __stdcall ReleaseSemaphore(void*, int, int*);
+__declspec(dllimport) u32 __stdcall WaitForSingleObject(void*, u32);
+__declspec(dllimport) void __stdcall InitializeCriticalSection(void*);
+__declspec(dllimport) void __stdcall EnterCriticalSection(void*);
+__declspec(dllimport) void __stdcall LeaveCriticalSection(void*);
 
 using TimeProc = void(__stdcall*)(u32, u32, u32, u32, u32);
 using TimeSetEvent = u32(__stdcall*)(u32, u32, TimeProc, u32, u32);
@@ -27,7 +41,36 @@ TimeSetEvent mw2_real_time_set_event = nullptr;
 
 // Called by winmm as TimeProc(id, msg, user, dw1, dw2); `user` is the slot index.
 void __stdcall mw2_timer_thunk(u32, u32, u32, u32, u32);
+
+using WaveProc = void(__stdcall*)(void*, u32, u32, u32, u32);
+using WaveOutOpen = u32(__stdcall*)(void**, u32, const void*, u32, u32, u32);
+WaveOutOpen mw2_real_wave_out_open = nullptr;
+// Calls proc(hwo, msg, instance, p1, p2), restoring ESP and EBX/ESI/EDI/EBP itself.
+void __stdcall mw2_call_wave(WaveProc proc, void* hwo, u32 msg, u32 instance, u32 p1, u32 p2);
 }
+
+asm(R"(
+    .text
+    .globl _mw2_call_wave@24
+_mw2_call_wave@24:
+    pushl %ebp
+    movl %esp, %ebp
+    pushl %ebx
+    pushl %esi
+    pushl %edi
+    pushl 28(%ebp)
+    pushl 24(%ebp)
+    pushl 20(%ebp)
+    pushl 16(%ebp)
+    pushl 12(%ebp)
+    calll *8(%ebp)
+    leal -12(%ebp), %esp
+    popl %edi
+    popl %esi
+    popl %ebx
+    popl %ebp
+    retl $24
+)");
 
 asm(R"(
     .text
@@ -65,6 +108,56 @@ u32 __stdcall time_set_event_hook(u32 delay, u32 resolution, TimeProc callback, 
     const u32 slot = g_next_slot++;
     mw2_timer_slots[slot] = {callback, user};
     return mw2_real_time_set_event(delay, resolution, &mw2_timer_thunk, slot, flags);
+}
+
+// waveOut callback messages, queued for the delivery thread.
+struct WaveMessage { void* hwo; u32 msg, slot, p1, p2; };
+struct WaveSlot { WaveProc proc; u32 instance; };
+WaveSlot g_wave_slots[8];
+u32 g_wave_count = 0;
+WaveMessage g_wave_queue[256];
+u32 g_wave_head = 0, g_wave_tail = 0;
+alignas(4) u8 g_wave_lock[64];    // CRITICAL_SECTION (24 bytes on x86)
+void* g_wave_ready = nullptr;      // Counting semaphore of queued messages.
+
+u32 __stdcall wave_delivery(void*) {
+    for (;;) {
+        WaitForSingleObject(g_wave_ready, 0xffffffffu);
+        EnterCriticalSection(g_wave_lock);
+        const WaveMessage m = g_wave_queue[g_wave_tail];
+        g_wave_tail = (g_wave_tail + 1) & 255;
+        LeaveCriticalSection(g_wave_lock);
+        const WaveSlot& s = g_wave_slots[m.slot];
+        mw2_call_wave(s.proc, m.hwo, m.msg, s.instance, m.p1, m.p2);
+    }
+}
+
+void __stdcall wave_thunk(void* hwo, u32 msg, u32 slot, u32 p1, u32 p2) {
+    EnterCriticalSection(g_wave_lock);
+    if (((g_wave_head + 1) & 255) != g_wave_tail) {
+        g_wave_queue[g_wave_head] = {hwo, msg, slot, p1, p2};
+        g_wave_head = (g_wave_head + 1) & 255;
+        LeaveCriticalSection(g_wave_lock);
+        ReleaseSemaphore(g_wave_ready, 1, nullptr);
+        return;
+    }
+    LeaveCriticalSection(g_wave_lock); // Full: drop rather than block the caller.
+}
+
+u32 __stdcall wave_out_open_hook(void** hwo, u32 device, const void* format, u32 callback, u32 instance, u32 flags) {
+    // CALLBACK_FUNCTION (0x30000) only, and not WAVE_FORMAT_QUERY (1).
+    if ((flags & 0x70000u) != 0x30000u || (flags & 1u) || !callback || g_wave_count >= 8)
+        return mw2_real_wave_out_open(hwo, device, format, callback, instance, flags);
+    if (!g_wave_ready) {
+        InitializeCriticalSection(g_wave_lock);
+        g_wave_ready = CreateSemaphoreA(nullptr, 0, 256, nullptr);
+        u32 id = 0;
+        if (!g_wave_ready || !CreateThread(nullptr, 0, &wave_delivery, nullptr, 0, &id))
+            return mw2_real_wave_out_open(hwo, device, format, callback, instance, flags);
+    }
+    const u32 slot = g_wave_count++;
+    g_wave_slots[slot] = {reinterpret_cast<WaveProc>(callback), instance};
+    return mw2_real_wave_out_open(hwo, device, format, reinterpret_cast<u32>(&wave_thunk), slot, flags);
 }
 
 u32 word(const u8* p) { return *reinterpret_cast<const u32*>(p); }
@@ -110,5 +203,7 @@ extern "C" int mw2_apply_compat() {
     if (!patch_import(wail, "WINMM.dll", "timeSetEvent", reinterpret_cast<void*>(&time_set_event_hook), &original))
         return 0;
     mw2_real_time_set_event = reinterpret_cast<TimeSetEvent>(original);
+    if (patch_import(wail, "WINMM.dll", "waveOutOpen", reinterpret_cast<void*>(&wave_out_open_hook), &original))
+        mw2_real_wave_out_open = reinterpret_cast<WaveOutOpen>(original);
     return 1;
 }

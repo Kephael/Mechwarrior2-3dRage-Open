@@ -88,11 +88,41 @@ the original's mix without an audio device, Wine was pointed at its ALSA driver
 `file` plugin over a `null` slave. Including the system `alsa.conf` does not work:
 its `conf.d` hooks (PipeWire/Pulse) override `default` afterwards.
 
-Result with `AMY_SCN1` and sound enabled (`+winmm,+mmtime,+alsa` traces): WAIL32 calls
-`waveOutOpen` once (`CALLBACK_FUNCTION`, format at `0x10071b28`), Wine opens the ALSA
-`default` stream (110-frame period) and `timeSetEvent(5, ...)` registers through the
-shim's compat thunk, but no `waveOutPrepareHeader`/`waveOutWrite` ever follows. The game
-holds the "DROP PROCEDURE INITIATED" screen and exits after about 40 s without an
-error. No original audio was captured; why WAIL32 never services its buffers under
-Wine is open. The port's own mix is checked by `tests/play_runtime_test.py`.
+Result with `AMY_SCN1` and sound enabled: WAIL32 calls `waveOutOpen` once
+(`CALLBACK_FUNCTION`, format at `0x10071b28`) and the game then held the "DROP PROCEDURE
+INITIATED" screen. `-s` does not avoid this: WAIL32 still opens `waveOut`. Thread
+backtraces (`winedbg bt all`) showed a deadlock, not a missing device:
 
+- WAIL32 duplicates its starting thread's handle at startup (`0x20001ad8`:
+  `DuplicateHandle(GetCurrentThread())` into `0x2001c598`).
+- Its `waveOut` callback (`0x20008e6d`) begins with `SuspendThread` on that handle and
+  resumes it when done. Windows 95 delivered these callbacks on another context.
+- Wine's winmm delivers `WOM_OPEN` synchronously inside `waveOutOpen`, on the main
+  thread, so the main thread suspended itself inside the game's sound start-up
+  (`MW2.DLL` `0x10030d9f`). MW2's own timer kept animating the drop screen
+  (`0x100080e4` -> `0x10059d14`).
+
+The M6 capture only got past this because `waveOutOpen` failed in that environment. The
+shim's compat layer now also hooks WAIL32's `waveOutOpen` import: `CALLBACK_FUNCTION`
+messages are queued to a dedicated delivery thread, and the original callback is called
+through a register-restoring thunk. With it the original reaches the mission with `-s`
+and with sound. Reproduce the sound capture with a fresh prefix:
+
+```sh
+export MW2_SCRATCH="$PWD/scratch/original-fresh"
+bash tools/ati3dcif_shim/setup_prefix.sh
+bash tools/ati3dcif_shim/build.sh "$MW2_SCRATCH/shim-build"
+WINEPREFIX="$MW2_SCRATCH/wineprefix" wine reg add 'HKCU\Software\Wine\Drivers' /v Audio /d alsa /f
+ALSA_CONFIG_PATH=/path/to/file-sink.conf \
+  bash tools/ati3dcif_shim/run_original.sh --seconds 45 -- AMY_SCN1
+```
+
+where the ALSA configuration defines only `pcm.!default` as a `file` plugin (`format
+"wav"`) over a `null` slave, so nothing reaches real audio devices. A 46 s run produced
+an 11025 Hz, 8-bit, stereo stream (the WAIL32 format `FUN_10030d50` requests) with about
+1.8 MB of non-silent samples. The `null` slave has no clock, so buffers complete at once
+and the file holds more silence than real time (117 s of samples); sample content, not
+timing, is comparable. `MW2_DLL_OVERRIDES` (for example `winepulse.drv,winealsa.drv=d`)
+adds Wine DLL overrides to the launcher for silent runs. The captured stream is a local,
+ignored artifact (`scratch/original-audio/`); it has not yet been compared with the
+port's mix.

@@ -41,7 +41,7 @@ if [[ -f "$SCRATCH/shim-build/ATI3DCIF.DLL" ]]; then
     cp "$SCRATCH/shim-build/ATI3DCIF.DLL" "$GAME/ATI3DCIF.DLL"
 fi
 export DISPLAY="$DISPLAY_NUM" WINEPREFIX="$PREFIX" WINEDEBUG="$DEBUG"
-export WINEDLLOVERRIDES="mscoree,mshtml=;ati3dcif=n"
+export WINEDLLOVERRIDES="mscoree,mshtml=;ati3dcif=n${MW2_DLL_OVERRIDES:+;$MW2_DLL_OVERRIDES}"
 export MW2_CIF_LOG="${MW2_CIF_LOG:-C:\\MW2\\cif.log}"
 export WINEDEBUG="$DEBUG"
 [[ -n "$SHOTS" ]] && mkdir -p "$SHOTS"

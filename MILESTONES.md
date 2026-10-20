@@ -204,9 +204,10 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   0.05 s per tick) and names every sample started; on AMY_SCN1 the gait transition
   (`STOP2WLK`), weapon fire (`MECBLASR`), footsteps (`MECFSMED`) and NPC impacts
   (`MECWIMP2/4`) play (`tests/play_runtime_test.py`).
-- Original WAIL output is not compared: with sound enabled the original under Wine
-  opens `waveOut` and starts WAIL32's 5 ms timer but never submits a buffer, holds the
-  drop screen and exits after about 40 s (see [capture status](docs/original-capture.md)).
+- Original WAIL output is captured but not yet compared: WAIL32 deadlocked under Wine
+  (its `waveOut` callback suspends the thread Wine delivers it on); the shim now moves
+  those callbacks to their own thread, and the original's 11025 Hz 8-bit stereo mix is
+  recorded through an ALSA file sink (see [capture status](docs/original-capture.md)).
 - Not yet verified: hands-on interactive play (only headless `--hold` runs and an
   ASan/UBSan smoke run of the window loop under SDL's dummy driver), a real gamepad
   (the shipped INPUT.MAP names no joystick, as in the original; use `--input-map`),

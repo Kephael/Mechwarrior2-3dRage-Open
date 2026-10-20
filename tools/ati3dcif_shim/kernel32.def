@@ -8,3 +8,10 @@ EXPORTS
     GetModuleHandleA@4
     VirtualProtect@16
     GetProcAddress@8
+    CreateThread@24
+    CreateSemaphoreA@16
+    ReleaseSemaphore@12
+    WaitForSingleObject@8
+    InitializeCriticalSection@4
+    EnterCriticalSection@4
+    LeaveCriticalSection@4
