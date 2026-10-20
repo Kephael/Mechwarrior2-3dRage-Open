@@ -68,5 +68,45 @@ the HUD colors and the radar ring. Remaining visible differences: the original d
 grey Gouraud-shaded struts and an overhead band through ATI3DCIF (3D geometry, so not
 the XYC cockpit art, which `MW2.DLL` never uses) that the port does not draw; its sky
 is flat where the port's is a textured gradient; and its radar shows no terrain image
-at that moment. The remaining state handlers (shading, blending, fog, filtering,
-perspective) are still to be read.
+at that moment. The struts have since been traced to the player's REPR-4 cockpit model
+and are drawn by the port ([cockpit-rendering-observations.md](cockpit-rendering-observations.md)).
+
+## The remaining states MW2 sets
+
+MW2 sets states 1 = 3, 2, 4, 5, 6, 7 = 1, 8, 9, 10, 11 = 1, 12 = 0 and 13..16
+(`FUN_10063af0`, `FUN_10063c40`, the submitters at `0x10064930..0x10064d30`).
+
+- **8, perspective** (`0x100071b0`): 0 is off and 1..9 select the correction quality;
+  the value is a subdivision factor (1.9 down to 1.1, `DAT_1002a0ec`). Context
+  `+0x1c0` = value != 0. MW2 sets 0, or 3 for faces with attr `& 0x600`
+  (`FUN_10064b60`). The shim divides per pixel for any nonzero value.
+- **9, texture filter** (`0x10007300`): a jump table at `0x100073dc` calls two
+  methods (`+0x88` min, `+0x8c` mag) with these values: 0 → (0, 0); 1, 2 → (2, 1);
+  3 → (1, 0); 4 → (1, 1); 5 → (3, 1), Rage Pro (chip >= 0x401) only; 6 → (2, 0).
+  This matches the SDK names point/2x2 magnification and point/2x2/mip-linear/
+  trilinear minification. MW2 sets 4 at start (`0x10063bc1`), then
+  `FUN_100648a0(0|1|2)` from its filter setting. The AMY capture uses 1. The shim
+  bilinear-filters magnification for 1, 2, 4 and 5 and minification for every value
+  except 0 and 3. For 3, 4 and 5 on mipmapped textures it selects the nearest level by
+  the per-pixel footprint, without the trilinear blend.
+- **10, texture op** (`0x10007400`, table `0x100075a0`): 1 enables the chroma key
+  (method `+0xd4`). 2 enables the texel alpha (`+0x94`). 3 enables it plus the alpha
+  mask (`+0x9c`) and clears bit 29 of `SCALE_3D_CNTL` (register `0x7f`). MW2 uses 3
+  for faces with flag 1 (`FUN_10064b60`) and 0 otherwise. Its chroma key is always
+  `0xffffff`, so it is never used for transparency.
+  - Measured in the AMY run: transparent texels have alpha bit 0 (one texture had
+    1000 opaque texels and 3096 clear ones, all black). Opaque black keeps bit 15
+    set.
+  - Before this, the shim treated any nonzero state 10 as a chroma key and drew these
+    texels black. It now masks on the alpha bit.
+  - The compat layer keeps that bit in the low green bit of Wine's 5:6:5 surfaces.
+    The 5→6-bit expansion only repeats the top bit there, so the round trip is
+    lossless.
+- **11/12, alpha blend source/destination** (`0x100075b0` writes bits 16..18 of
+  `SCALE_3D_CNTL`). MW2 only sets 1 and 0 (one, zero: no blending), which the shim
+  matches by writing opaquely.
+- **4, shading**: MW2 uses 3 (Gouraud) for triangles and 1 (solid colour, state 3)
+  for its line strips, as the shim does. **7** = 1 is modulate (above).
+
+Hardware details the shim does not model: subpixel and fill rules, dithering, the Rage's
+texel-centre convention and perspective subdivision error.

@@ -180,7 +180,18 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const i32 tw = 1 << tw_log, th = 1 << th_log;
     const bool perspective = s[kPerspective] != 0;
     const bool lit = s[kTexLight] != 0;
-    const bool keyed = s[kTexOp] != 0;
+    // State 10 (the reference driver's 0x10007400): 1 enables the chroma key; 2 and 3
+    // turn it off and enable the texel alpha. MW2 uses 3 for its transparent textures,
+    // whose clear texels have alpha bit 0 (their chroma key, white, never matches).
+    const bool keyed = s[kTexOp] == 1;
+    const bool alpha_masked = s[kTexOp] == 2 || s[kTexOp] == 3;
+    // State 9: the driver's table at 0x100073dc gives (min, mag) filters per value:
+    // 0 (point, point), 1/2 (2x2, 2x2), 3 (mip, point), 4 (mip, 2x2), 5 (mip trilinear,
+    // 2x2), 6 (2x2, point). MW2 sets 4 at start and 0/1/2 from its filter option.
+    const u32 filter = s[kTexFilter];
+    const bool mag_bilinear = filter == 1 || filter == 2 || filter == 4 || filter == 5;
+    const bool min_bilinear = filter != 0 && filter != 3;
+    const bool mipmap = tex && tex->mipmapped && (filter == 3 || filter == 4 || filter == 5);
     const u32 shade = s[kShadeMode];
     const Rgb solid = unpack_color(s[kSolidColor]);
     const u16 key = !tex ? 0 : texture565 ? pack(unpack_color(tex->chroma_key), 4)
@@ -188,6 +199,8 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const u16 key_mask = texture565 ? 0xffff : 0x7fff;
 
     const float inv = 1.0f / area;
+    const float dw0 = (v1.y - v2.y) * inv, dw1 = (v2.y - v0.y) * inv;  // per +1 in x
+    const float ew0 = (v2.x - v1.x) * inv, ew1 = (v0.x - v2.x) * inv;  // per +1 in y
     // Barycentric weights as edge functions of the pixel centre.
     for (i32 y = y0; y <= y1; ++y) {
         const float py = static_cast<float>(y) + 0.5f;
@@ -210,17 +223,65 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
                 c = solid;
             }
             if (tex && texels) {
-                float u = w0 * v0.s + w1 * v1.s + w2 * v2.s;
-                float v = w0 * v0.t + w1 * v1.t + w2 * v2.t;
-                if (perspective) {
-                    const float q = w0 * v0.w + w1 * v1.w + w2 * v2.w;
-                    if (q != 0.0f) { u /= q; v /= q; }
+                const auto coords = [&](float a, float b, float& u, float& v) {
+                    const float c0 = w0 + dw0 * a + ew0 * b, c1 = w1 + dw1 * a + ew1 * b, c2 = 1.0f - c0 - c1;
+                    u = c0 * v0.s + c1 * v1.s + c2 * v2.s;
+                    v = c0 * v0.t + c1 * v1.t + c2 * v2.t;
+                    if (perspective) {
+                        const float q = c0 * v0.w + c1 * v1.w + c2 * v2.w;
+                        if (q != 0.0f) { u /= q; v /= q; }
+                    }
+                };
+                float u, v, ux, vx, uy, vy;
+                coords(0.0f, 0.0f, u, v);
+                coords(1.0f, 0.0f, ux, vx);
+                coords(0.0f, 1.0f, uy, vy);
+                // Texels per pixel along the larger screen axis selects magnification,
+                // minification and (with mipmaps) the level.
+                const float fx = (ux - u) * (ux - u) * static_cast<float>(tw * tw) + (vx - v) * (vx - v) * static_cast<float>(th * th);
+                const float fy = (uy - u) * (uy - u) * static_cast<float>(tw * tw) + (vy - v) * (vy - v) * static_cast<float>(th * th);
+                const float footprint = fx > fy ? fx : fy;
+                u32 level = 0;
+                if (mipmap) {
+                    for (float f = footprint; f >= 4.0f && level + 1 < 11 && tex->levels[level + 1] &&
+                         (tw_log > level + 1 || th_log > level + 1); f *= 0.25f)
+                        ++level;
                 }
-                const i32 tx = floor_i(u * static_cast<float>(tw)) & (tw - 1);
-                const i32 ty = floor_i(v * static_cast<float>(th)) & (th - 1);
-                const u16 texel = texels[(ty << tw_log) + tx];
-                if (keyed && (texel & key_mask) == key) continue;
-                const Rgb tc = unpack(texel, tex->format == 4 || texture565 ? 4 : 3);
+                const u32 lw_log = tw_log > level ? tw_log - level : 0, lh_log = th_log > level ? th_log - level : 0;
+                const u16* map = static_cast<const u16*>(tex->levels[level]);
+                const i32 lw = 1 << lw_log, lh = 1 << lh_log;
+                const bool bilinear = footprint <= 1.0f ? mag_bilinear : min_bilinear;
+                const u32 fmt = tex->format == 4 || texture565 ? 4 : 3;
+                const auto fetch = [&](i32 x, i32 y) { return map[((y & (lh - 1)) << lw_log) + (x & (lw - 1))]; };
+                const auto clear = [&](u16 texel) {
+                    if (keyed) return (texel & key_mask) == key;
+                    if (alpha_masked) return (texture565 ? (texel >> 5) & 1 : texel >> 15) == 0;
+                    return false;
+                };
+                Rgb tc;
+                if (!bilinear) {
+                    const u16 texel = fetch(floor_i(u * static_cast<float>(lw)), floor_i(v * static_cast<float>(lh)));
+                    if (clear(texel)) continue;
+                    tc = unpack(texel, fmt);
+                } else {
+                    const float su = u * static_cast<float>(lw) - 0.5f, sv = v * static_cast<float>(lh) - 0.5f;
+                    const i32 bx = floor_i(su), by = floor_i(sv);
+                    const float ax = su - static_cast<float>(bx), ay = sv - static_cast<float>(by);
+                    const u16 q[4] = {fetch(bx, by), fetch(bx + 1, by), fetch(bx, by + 1), fetch(bx + 1, by + 1)};
+                    const float wq[4] = {(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay};
+                    // A clear texel drops out of the blend; the pixel is clear when the
+                    // nearest texel is.
+                    const u32 nearest = (ax < 0.5f ? 0u : 1u) + (ay < 0.5f ? 0u : 2u);
+                    if (clear(q[nearest])) continue;
+                    float r = 0, g = 0, b = 0, total = 0;
+                    for (u32 k = 0; k < 4; ++k) {
+                        if (clear(q[k])) continue;
+                        const Rgb e = unpack(q[k], fmt);
+                        r += wq[k] * static_cast<float>(e.r); g += wq[k] * static_cast<float>(e.g);
+                        b += wq[k] * static_cast<float>(e.b); total += wq[k];
+                    }
+                    tc = {static_cast<i32>(r / total), static_cast<i32>(g / total), static_cast<i32>(b / total)};
+                }
                 c = lit ? Rgb{tc.r * c.r / 255, tc.g * c.g / 255, tc.b * c.b / 255} : tc;
             }
             row[x] = pack(c, t.format);

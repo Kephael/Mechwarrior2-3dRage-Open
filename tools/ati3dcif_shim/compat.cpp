@@ -207,11 +207,13 @@ void convert(u8* bits, i32 pitch, i32 width, i32 height, bool to555) {
         u16* row = reinterpret_cast<u16*>(bits + y * pitch);
         for (i32 x = 0; x < width; ++x) {
             const u32 p = row[x];
+            // The low green bit of 5:6:5 carries the 1:5:5:5 alpha bit, so the round trip
+            // is lossless and the shim can still read the texel alpha (state 10 = 3).
             if (to555) {
-                row[x] = static_cast<u16>(((p >> 11) << 10) | (((p >> 6) & 31) << 5) | (p & 31));
+                row[x] = static_cast<u16>(((p & 0x20) << 10) | ((p >> 11) << 10) | (((p >> 6) & 31) << 5) | (p & 31));
             } else {
                 const u32 g = (p >> 5) & 31;
-                row[x] = static_cast<u16>((((p >> 10) & 31) << 11) | (((g << 1) | (g >> 4)) << 5) | (p & 31));
+                row[x] = static_cast<u16>((((p >> 10) & 31) << 11) | (((g << 1) | (p >> 15)) << 5) | (p & 31));
             }
         }
     }
