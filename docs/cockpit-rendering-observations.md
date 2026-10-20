@@ -606,8 +606,12 @@ the panels by default.
 - It installs `FUN_10001220` (node cull) and `LAB_100013a0` (projection) in
   `DAT_10182540/44`; `FUN_100011b0` restores them and the camera afterwards.
 
-`FUN_10001220` culls a node whose `+1 & 0x10` is set, then tests its bounding sphere
-(`+0x34..+0x40`) against near/far and the four extents. `FUN_1002ac80` gives each
+`FUN_10001220` culls a node whose `+1 & 0x10` is set (1), then tests its bounding
+sphere (`+0x34..+0x40`; see below) and stores its forward depth in `DAT_100e4ea4`:
+4 when depth + r < `+0x3c`, 5 when depth - r > `+0x40`, 6 when |right . d| - range/2
+exceeds r and 7 when |up . d| - h * scale / 2 does (the up row unscaled by `+0x44`). The
+rows are `FUN_1002e640`'s copies of camera `+0x4c..+0x6c`: right `DAT_10092f0c..14`,
+up `DAT_10092f18..20`, forward `DAT_10092f24/2c/30` (= `DAT_10092f70..78`). `FUN_1002ac80` gives each
 vertex x = right . d and y = (up . d) * `+0x44`; `LAB_100013a0` maps it to integer
 pane coordinates (ftol truncates):
 - sx = (w>>1) + ftol(x / scale).
@@ -619,21 +623,129 @@ pane coordinates (ftol truncates):
 `FUN_100014b0` projects blips the same way. It returns visible only when the depth
 sign bit is clear and the point is inside the viewport.
 
-`FUN_10029cb0` walks the node list and runs `FUN_1002b370` per face:
-- It back-face tests against the camera point.
-- It rejects polygons whose vertices are all nearer than `+0x3c` or all beyond
-  `+0x40`, and clips the near plane with `FUN_1002ad40`, interpolating from the
-  nearer vertex.
-- It drops polygons that lie wholly outside one edge.
-- It queues each polygon with its deepest vertex depth as the key. Node `+0` bits
-  2/4 select the average or minimum, bit 1 adds 2.68e8, and nodes with `+0 & 0x100`
-  are queued whole and expanded in place.
+**Geometry node words.** `FUN_10040ac0` passes OBJ `+0x32` (`SceneObject::selector`)
+to `FUN_1003fcd0`, which stores it in `DAT_1018e8e4`. `FUN_10029250` creates each node
+with `+0 = DAT_10182710 | 0x8000` (`DAT_10182710` is never written: 0), and
+`FUN_10040460` applies `FUN_100295f0`: `+0 = (+0 & ~0x10f) | (sel & 0x10f) | 0x8000`.
+The port carries this as `SceneObject::node_word` (`native_node_word`). Shipped OBJ
+`+0x32` values are 0 (13331 records), 1 (199), 2 (365), 3 (4) and 4 (436); none sets
+0x100. Runtime bits:
+- 0x1000 (`+1 & 0x10`) is the hidden flag. `FUN_1000e3e0` sets it and relinks the node
+  from the visible list `0x100712c8` into `0x100712b0`; `FUN_1000e420` clears it and
+  relinks at the head. Callers include `FUN_10010080` (recursive object hide),
+  `FUN_10026160` (subtype-0x70 parts of GPS models) and `FUN_100260a0`.
+- 0x800 marks type-4 nodes (`FUN_1000e390`, `FUN_1000e270`), and `FUN_10029840` clears
+  0x200. Neither affects drawing.
 
-`FUN_10029da0` quicksorts the queue far to near (`FUN_10029c20`) and `FUN_10029fa0`
-draws it in that order through `DAT_1018254c`. Nothing is depth tested:
+**Draw queue (`FUN_10029cb0`, `FUN_10029da0`).** `FUN_10029cb0` resets the arena
+(`FUN_10025b90`) and walks `DAT_1017f6a0` (= `0x100712c8`). `FUN_1000e520` links
+nodes at the head, so the walk sees the newest node first. For each node that the hook
+`DAT_10182540` passes, `DAT_100e4ebc` takes its word. A node without 0x100 runs
+`FUN_10029b30`, and the walk stops when `DAT_100e4ea8` is clear or `DAT_10182718`
+reaches `DAT_1018271c`. A node with 0x100 is queued whole at `DAT_100e4ea4`, without
+a capacity check. `FUN_10029b30` picks a LOD and clears its vertex `+0x24/+0x28 & 4`
+caches, then runs `FUN_1002b370` on each face until `DAT_100e4ea8` clears.
+
+`FUN_1002b370`:
+- It back-face tests against the camera point.
+- It rejects polygons whose vertices are all nearer than `+0x3c` or all beyond `+0x40`.
+  It clips the near plane with `FUN_1002ad40`, interpolating from the nearer vertex.
+- It drops polygons that lie wholly outside one edge.
+- It keeps more than two clipped vertices, or any for faces of fewer than 3.
+- The projection callback accumulates every vertex's outcode. A 21st vertex is not
+  kept and clears `DAT_100e4ea8`.
+- The key comes from the clipped depths (`+8`; intersections are at `+0x3c`) under
+  `DAT_100e4ebc`:
+  - bit 2: the float sum divided by the count;
+  - else bit 4: the minimum from 3.4e38 (`0x7f7fc99e`);
+  - else the maximum from 0;
+  - bit 1 then adds 2^28 (`0x1017b6e0`).
+- The polygon is queued while `DAT_10182714 < DAT_10181eb4`; otherwise
+  `DAT_100e4ea8` clears. A queued polygon with 2+ vertices increments `DAT_10182718`.
+
+`FUN_10004620` calls `FUN_10025af0(320, 3000)` and sets `DAT_1018271c` = 0xaf0 (2800).
+This gives 3000 entries (`DAT_10181eb4`) and a 320 KiB arena `DAT_10181ea8`
+(`DAT_10181eb8`):
+- Polygon records (`FUN_10025be0`: 0x10 bytes, then 4 bytes a vertex) grow from the bottom.
+  A record whose end + 0xc8 reaches the top clears `DAT_100e4ea8` but is still queued.
+- Screen vertices (`FUN_10025bb0`: 0x3c bytes) grow down from the top, which starts
+  0x30 below the end. A vertex clears the flag when the old top - 0x104 is at or below
+  the bottom.
+- `FUN_1002ac80` takes one vertex per node vertex on first use in a `FUN_10029b30` call.
+  `FUN_1002ad40` takes both end points and one new vertex per crossing.
+
+`FUN_10029da0` quicksorts the queue with `FUN_10029c20`. The pivot is the first entry.
+The left scan runs while key > pivot, and may read past the range when the pivot is the
+minimum; the pass still ends there. The right scan runs while key < pivot. It swaps
+while j > i, then puts the pivot at j, recurses left and loops right. The sort is
+descending and unstable.
+
+`FUN_10029da0` then copies the entries into `DAT_10181ea0`:
+- It expands each node entry in place while `DAT_100e4ea8` holds, with the
+  `DAT_100e4ebc` left by the last node walked, not the node's own word. It stops if
+  the flag clears, and otherwise sorts only the expanded part.
+- It stops after any entry once `DAT_10182718 >= DAT_1018271c`. The count is not reset,
+  so a walk that hit the limit draws only the first sorted entry (`0x10029e61`).
+
+`FUN_10029fa0` draws the result through `DAT_1018254c`. Nothing is depth tested:
 `ATI3DCIF_ContextSetState` is only called with states 1..0x10 (no Z compare or Z
 mode). Layouts 1/2 keep the default `DAT_10182548/4c` (normal face lighting and
 materials); the map replaces them as above.
+
+The port implements this in `native_sort_key`, `native_queue_sort`,
+`NativeDrawQueue` and `native_draw_order`, which `render_ortho` drives. Its node list
+is `Scene::objects` in reverse, with the head-LOD sphere and the hooks above. Hidden
+objects, hidden subtrees and subtype-0x70 GPS parts are never walked (the 0x1000
+list). The map culls through `native_map_culled` and then `cull_sphere`.
+
+The node sphere comes from `FUN_10028d20` over the head LOD's local (scaled) vertices.
+The centre is the AABB midpoint and the radius the largest distance from it.
+`FUN_10029840` moves the centre to world space. The port uses the first WTBO and the
+following ones without 0x1000, since `FUN_1003fce0` merges those into the same LOD.
+
+**Main view.** `FUN_1001bfe0` and `FUN_10001180` both call `FUN_10029cb0(DAT_1017f6a0)`.
+The perspective view therefore uses the same queue, keys, limits and painter's order,
+with `FUN_1002ec00` as the hook. `FUN_1002ec00` also rejects nodes beyond far +
+radius by squared distance, and `0xa0` parts while `DAT_10182988` is set. The port's
+main view keeps its depth buffer and deferred translucent sort. That renderer resolves
+overlap by depth rather than queue order, so changing it to painter's order would
+change every frame without separate per-frame evidence. It is left unchanged.
+
+**Textures under the orthographic projection.** Neither `LAB_100013a0` nor
+`FUN_1002b270` writes a 1/w; both write only `+0xc/+0x10` (screen) and `+0x1c/+0x1d`.
+`FUN_1002bd20` derives w itself from the screen vertex:
+- With `param_6` set and `DAT_10182534` clear, w = camera `+0x8c` / depth (`+8`),
+  s = u * w / width and t = v * w / height.
+- Otherwise w = 1, s = u / width and t = v / height.
+
+`FUN_10001000` sets `+0x8c` = 1, and the depth is the true forward distance. Native
+therefore does not map affinely under the orthographic camera: classes 5, 9 and 0xb
+weight their UVs by 1/depth across a polygon whose corners lie at orthographic points.
+Classes 6 and 0xa set `DAT_10182534` = 1 around the call (`0x10026d0e`, `0x10026e4a`)
+and are affine, as are 7 and 8 (`param_6` 0). `DAT_10182534` is otherwise the texture
+perspective option (`0x10062a00` stores `value == 0`). `FUN_10011f50` forces it to 1
+for some instrument views; the radar path does not call it. The port takes the option
+as on.
+
+`render_ortho` passes the integer pane points with each vertex's depth to
+`SoftwareFramebuffer::rasterize_screen_polygon`, which applies the `FUN_1002bd20`
+rules. The shared dispatcher now treats classes 6 and 0xa as affine in every view.
+
+**Range ring (`FUN_10007800` -> `FUN_1006003a`).** `FUN_1006003a(pane, cx, cy, a, b,
+color)` with a or b zero draws the `FUN_1005ee13` line (cx - a, cy - b)..(cx + a,
+cy + b). Otherwise it clips to the pane's edges clamped to 0..buffer max, and the
+centre is (cx + pane x0, cy + pane y0). The algorithm uses unsigned 32-bit `mul`
+products and signed tests:
+- Set a2 = a², b2 = b², px = 0, py = 2a2 * b and d = (a2 >> 2) + b2 - a2 * b.
+- While px - py < 0: plot the four points (±x, ±y). If d >= 0, decrement y, subtract
+  2a2 from py and subtract py from d. Then increment x, add 2b2 to px and add px + b2
+  to d.
+- Then add ((t >> 1) + t - px - py) >> 1 to d, with t = a2 - b2 and arithmetic shifts.
+- Repeat until y < 0: plot the four points. If d < 0, increment x, add 2b2 to px and
+  add px to d. Then decrement y, subtract 2a2 from py and subtract py - a2 from d.
+
+`native_vfx_ellipse` returns the points in this order, including duplicates on the
+axes. The radar plots them through `NativeHudCanvas::pixel`.
 
 **Edge and cone points.**
 - `FUN_100073a0` divides b / a into a float slope unless |a| < 1e-7 (`DAT_1017b04c`);
@@ -691,23 +803,29 @@ map runs a state machine in `DAT_1017d740`:
   disappear only for the glitch frames.
 
 Approximations and gaps:
-- The orthographic queue is drawn in sorted order without a depth test, as native.
-  The port has no geometry node `+0` word, so it does not model three things:
-  `FUN_1002b370`'s average, minimum and +2.68e8 sort keys; the whole-node `0x100`
-  queue entries; and `FUN_10001220`'s `+1 & 0x10` cull. Every polygon uses the
-  deepest-vertex key. Ties keep traversal order (`std::stable_sort`), whereas
-  `FUN_10029c20` is an unstable quicksort. The polygon-count limits
-  `DAT_1018271c`/`DAT_10181eb4` are not modeled.
-- Textures under the orthographic projection are affine (constant w).
-  `LAB_100013a0` writes no `1/z`, so the original rasterizer reads whatever the
-  vertex held.
+- The orthographic draw order follows the native node words, keys, whole-node entries,
+  limits, arena and quicksort above. Its remaining inputs are approximate:
+  - The node list is `Scene::objects` reversed. Native order is node creation order
+    reversed, and `FUN_1000e420` (unhide, e.g. GT rubble) and `FUN_10026160` (GPS
+    part registration) relink at the head at run time. Those relinks are not tracked.
+  - `FUN_10029b30`'s LOD choice is not ported. Its threshold scale is camera `+0xa0`,
+    which is 0 in `.data` and has no traced writer. Every WTBO of a node is walked,
+    so concatenated LOD levels are queued together and use more arena and queue.
+  - The node sphere centre goes through the port's world transform rather than
+    `FUN_10029840`'s float order. The sphere tests and keys use `long double` for the
+    x87 intermediates, as elsewhere.
+  - Mover-level hiding by `FUN_100260a0` (model root only, when `+0x14 & 2` and no
+    variant) is not modeled for layouts 1/2. The map's own 0x16 test covers mechs there.
+- Textures under the orthographic projection follow `FUN_1002bd20` (w = 1/depth for
+  classes 5/9/0xb, affine for 6/0xa/7/8) with the texture-perspective option taken as on.
+  `FUN_10011f50` (called at `0x10021764` and by the instrument code at `0x10011d84`,
+  `0x10011e30`, `0x10011eec`) sets `DAT_10182534` = 1. Their texturing is therefore
+  affine, but the port's target view still uses the perspective rule.
 - Layouts 1/2 hide the player's own GPS subtree, as the main view's LOD does.
   `FUN_10026490`'s per-object LOD has no port counterpart.
 - x87 80-bit intermediates are reproduced with `long double` and float stores.
   Truncation matches, but a sum rounded differently by the original
   `fmod`/`fsin` helpers could still move a point by one pixel at an exact boundary.
-- The ellipse outline itself (`FUN_1006003a`, a VFX primitive) is drawn as 720
-  line segments.
 - Mech node codes are traced. `FUN_10026160` gives every part of a GPS model
   (`DAT_100e5410` table, registered by `FUN_10040ac0` in REPR mode) the code
   `(variant OBJ +0x34 & 0xf0) | 0x100` through `FUN_10029490`, plus owner `+0x14` and

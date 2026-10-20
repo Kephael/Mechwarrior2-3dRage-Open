@@ -2352,5 +2352,198 @@
     }
   ],
   "m6_instrument16_notes": "Instrument 16/25 asm (0x100181d0..0x100186e3, 0x10018722..0x10018774), SimMain 0x1000927e..0x100092a5 and 0x10009785..0x1000981c, and the FUN_10036440 jump table (index bytes 0x10036e3c, targets 0x10036d08: 0x41..0x49 -> 0x1003691a..0x10036a6b) were read from /tmp/mw2.asm. Strings 0x101804b4 \"\", 0x101804b8 \"(dead)\", 0x101804c0..0x10180644 and the resolution table 0x1017d2a0 {319,199,639,479,1023,767} come from MW2.DLL .data; DAT_101791e4/e8 are .bss (initial 0). Shipped MW2DIF.CFG byte 10 = 0; MW2NET.CFG byte 8 = 1, byte 10 = 0.",
-  "m6_gait_notes": "0x10003d40 has no Ghidra procedure (the batch item failed); objdump supplied the FUN_10008ac0/FUN_10008c10 ECX message convention, BLK/ENDB depth 0x10024dc0/0x10025080, 0x1001a19a..0x1001a1df, 0x1001aa23..0x1001aa3b, 0x1000bbe3..0x1000bc42, 0x1003bdbe..0x1003be03 and 0x10018de0. Table 0x1017f638 and the FUN_10019460 class pointers (file 0x73ad8..0x73bb8) were read from MW2.DLL bytes; BWD scans of MW2.PRJ are not retained."
+  "m6_gait_notes": "0x10003d40 has no Ghidra procedure (the batch item failed); objdump supplied the FUN_10008ac0/FUN_10008c10 ECX message convention, BLK/ENDB depth 0x10024dc0/0x10025080, 0x1001a19a..0x1001a1df, 0x1001aa23..0x1001aa3b, 0x1000bbe3..0x1000bc42, 0x1003bdbe..0x1003be03 and 0x10018de0. Table 0x1017f638 and the FUN_10019460 class pointers (file 0x73ad8..0x73bb8) were read from MW2.DLL bytes; BWD scans of MW2.PRJ are not retained.",
+  "m6_draw_order_queries": [
+    {
+      "evidence_id": "ev_e140ad5656c2b0e060bff1f0e71476702424a592e3f9e19f834aa46525b19fea",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10029cb0",
+          "0x10029b30",
+          "0x10029da0",
+          "0x10029c20",
+          "0x10029fa0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_f0f59c346a3e4ba4d3cc2371733b27a0ebc03db41dbadffcb47dd53c0c68a5d8",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002b370",
+          "0x10025b90",
+          "0x10001220",
+          "0x10040ac0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_10e9dcadbc58832ac0e03de302fde9c886e02f215a720539b79aca56e59b68a5",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10040460",
+          "0x10010530",
+          "0x10003d40",
+          "0x1003fce0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_ac5952dfad707fc136b72e8b807d5ca60c96b755975c6bf003a060c79bcae6ba",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10029250",
+          "0x100295f0",
+          "0x10029240",
+          "0x10029490",
+          "0x1000e390",
+          "0x1000e350",
+          "0x100294f0",
+          "0x10029120"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_03a7d7cdb30bed3a12d1be4d8faf38947305ffac3079bca5820b3373e77a6925",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10182710",
+        "length": 16
+      }
+    },
+    {
+      "evidence_id": "ev_bff5507f2c2fc660f41a1594dfac2f09b0bd4e60dafa30c1e4c3439add328e53",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10001180",
+          "0x10004920",
+          "0x1001c060",
+          "0x10025be0",
+          "0x1000e4f0",
+          "0x1000e520"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_00fa7a68e549924435e3842fc447eeaf66f50a5a19b5f0329e07f7962a8ead4c",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017f6a0",
+        "length": 8
+      }
+    },
+    {
+      "evidence_id": "ev_2c3509f7cb435d32fc36595c11edb2da8a06b2cac6e66be63e4832793dc48154",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000e1f0",
+          "0x1000e270",
+          "0x1000e2d0",
+          "0x1000e310"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_df82c6922d43669ca1870f010de63b7b2efc6d09c839a2f64145755bf68b04cb",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100260a0"
+      }
+    },
+    {
+      "evidence_id": "ev_360f47dacceeefe96591c7b5c7ddd6627de78dfb5563754901a06ac99b9bb32a",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10028d20",
+          "0x100296e0",
+          "0x100298b0",
+          "0x10028ed0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_f8303c93f5f843836f4ab22910797d6f773ac9ff1b8fac374baaad11cfc967b4",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10029840"
+      }
+    },
+    {
+      "evidence_id": "ev_195001b5aa4f643cccb35043d84af5e5604aee0c9ed4e3359e67d4e366245226",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002ac80",
+          "0x1002ad40",
+          "0x1002b270"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_3f08d346cc4708065bd170436c6af0faccea9cbed989f6800e93f80e1fb92f67",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10026b30"
+      }
+    },
+    {
+      "evidence_id": "ev_2e76fe7f59e8cd755b62c322936d9337dcf12b5067cfc85cd6c9a2c728eebb62",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002bd20"
+      }
+    },
+    {
+      "evidence_id": "ev_82a8fcc8d15731ba041c816bd6d03a48a1d0298c22671a497163354c3d7bcc07",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10007800",
+          "0x1006003a"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_7541e6324c524bd23723f3e9feebf055eeb9f6d9be72df4734f918f50ea6ad95",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002ea00",
+          "0x1002ec00",
+          "0x1002e0d0"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev_d3446634d47e04b46e6cd3044ae27096fb4d3b9ba77cea7af4f164d4a311ed27",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101824dc",
+        "length": 4
+      }
+    },
+    {
+      "evidence_id": "ev_1b9999aa7d9f2d0e955e6d78941df4f70458b198a2d0debc3ca03b54f1f27004",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10182438",
+        "length": 168
+      }
+    },
+    {
+      "evidence_id": "ev_84fdfe6ca39ffcc2ea25e77b7eb55766511fb15d9444b5a5b5666239672da982",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10001000"
+      }
+    }
+  ],
+  "m6_draw_order_notes": "Instruction-level reads from /tmp/mw2.asm: FUN_10029c20 (0x10029c20..0x10029ca5, fcomp masks 0x41/0x01), FUN_10029da0 (0x10029da0..0x10029ea1, the 0x10029e61 multi-limit test after every copied entry), FUN_1002b370 key block 0x1002b701..0x1002b86d (float sum, min init 0x7f7fc99e, max init 0, fadd 0x1017b6e0), FUN_10001220 0x10001220..0x10001391 (x87 order), LAB_100013a0 0x100013a0..0x100014a7 (writes +0xc/+0x10/+0x1c/+0x1d only, 21st vertex clears DAT_100e4ea8), FUN_10025bb0/FUN_10025be0 0x10025bb0..0x10025c1a, FUN_10025af0 0x10025af0..0x10025b7b and its call 0x1000468a..0x10004699 (320, 3000; DAT_1018271c = 0xaf0), FUN_1002e640 0x1002e640..0x1002e7c5 (rows), FUN_1000e3e0/FUN_1000e420 0x1000e3e0..0x1000e45d, 0x10003d40..0x10003d89, 0x10026353..0x1002637c, DAT_10182534 writers 0x10011f90/0x10026d0e/0x10026e4a/0x1002a477 and 0x10062a00..0x10062a1e, FUN_1006003a 0x1006003a..0x10060392. MW2.DLL .rdata 0x1017b6e0 (file 0x6f2e0) = 268435456.0f. DAT_10182710/DAT_1017f6a0 are zero in the image (DAT_1017f6a0 is set to 0x100712c8 at 0x1000e253). OBJ +0x32 histogram over all MW2.PRJ BWDs (0:13331, 1:199, 2:365, 3:4, 4:436) from a scratch scan with tools/inspect_world.py, not retained. 0x10003d40 and 0x10004920 have no Ghidra procedure (batch items failed); objdump supplied them."
 }

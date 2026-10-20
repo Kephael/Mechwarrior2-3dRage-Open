@@ -197,6 +197,7 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
         object.id=mapped(base,object.raw_id);
         object.parent_id=object.raw_parent_id==-2?-2:mapped(base,object.raw_parent_id);
         object.type=i16(b,4);object.selector=i16(b,42);object.flags=u32(b,44);
+        object.node_word=native_node_word(object.selector);
         if(objects.contains(object.id))throw std::runtime_error("duplicate scene object ID "+std::to_string(object.id));
         const auto signed_mesh_id=i16(b,48);
         if(signed_mesh_id<0)throw std::runtime_error("external or negative OBJ mesh reference is unsupported");
@@ -809,6 +810,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             object.type=i16(b,4);
             object.selector=i16(b,42);
             object.flags=u32(b,44);
+            object.node_word=native_node_word(object.selector);
 
             const auto signed_mesh_id=i16(b,48);
             const Entry* mesh_entry=nullptr;

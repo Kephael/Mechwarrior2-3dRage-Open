@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -269,6 +270,11 @@ struct NativeOrthoCamera {
     // FUN_100014b0: the screen point, visible when the depth's sign bit is clear and it is
     // inside 0..w-1 x 0..h-1.
     [[nodiscard]] std::array<std::int32_t, 2> project(const math::Vec3& world, bool& visible) const noexcept;
+    std::int32_t range{};       // FUN_10001000's third argument (DAT_10179850/54 = -/+range/2).
+    // FUN_10001220 without its +1 & 0x10 test: 4 nearer than +0x3c, 5 beyond +0x40, 6/7
+    // outside the x/y extents (the up row unscaled), else 0. `depth` (DAT_100e4ea4) is the
+    // forward distance of the sphere centre.
+    [[nodiscard]] std::int32_t cull_sphere(const math::Vec3& center, float radius, float& depth) const noexcept;
 };
 // FUN_100032b0 + FUN_10001000 + FUN_1002e820: `ramp_start` is DAT_1017d758; a negative
 // start extends the far plane to range - start. `normalized_focal` is camera +0x18.
@@ -319,6 +325,57 @@ inline constexpr std::int32_t kNativeMapTransitionTicks = 543; // 0x1017e398
 // FUN_10003010 (start - 1000): {DAT_1017d758, DAT_1017d760}.
 [[nodiscard]] std::array<std::int32_t, 2> native_map_ramp(std::int32_t plnt36, std::int32_t plnt40) noexcept;
 inline constexpr std::uint8_t kNativeMapBackground = 0xef; // DAT_10182728 (FUN_10027b60).
+
+// FUN_1006003a (VFX): the midpoint ellipse at pane-relative (cx, cy) with radii (a, b),
+// clipped to the pane and the 0..`limit_x` x 0..`limit_y` buffer. Points are absolute and
+// in plotting order; a zero radius instead draws the FUN_1005ee13 line returned in `line`.
+struct NativeEllipse {
+    std::vector<std::array<std::int32_t, 2>> points;
+    std::optional<std::array<std::int32_t, 4>> line;
+};
+[[nodiscard]] NativeEllipse native_vfx_ellipse(const NativeHudRect& pane, std::int32_t cx, std::int32_t cy,
+    std::int32_t a, std::int32_t b, std::int32_t limit_x, std::int32_t limit_y);
+
+// The world draw queue: FUN_10029cb0 walks the geometry node list, FUN_10029b30 runs
+// FUN_1002b370 for each face of a node, and FUN_10029da0 sorts the queue (FUN_10029c20),
+// expands whole-node entries and draws it through FUN_10029fa0. FUN_10025af0(320, 3000)
+// sizes it; FUN_10004620 sets DAT_1018271c.
+inline constexpr std::size_t kNativeQueueCapacity = 3000;   // DAT_10181eb4
+inline constexpr std::int32_t kNativeQueueMultiLimit = 0xaf0; // DAT_1018271c
+inline constexpr std::int64_t kNativeQueueArena = 320 << 10;  // DAT_10181eb8
+// An entry: a polygon (item >= 0) or a whole node (~node index).
+struct NativeQueueEntry {
+    std::int32_t item{};
+    float key{};
+};
+// FUN_1002b370's sort key from the depths (+8) of the clipped vertices under the node word
+// DAT_100e4ebc: bit 2 the float average, else bit 4 the minimum (from 3.4e38), else the
+// maximum (from 0); bit 1 then adds 2^28 (0x1017b6e0).
+[[nodiscard]] float native_sort_key(std::uint16_t node_word, std::span<const float> depths) noexcept;
+// FUN_10029c20: the unstable descending quicksort (pivot the first entry; scans stop on
+// key <= pivot from the left and key >= pivot from the right).
+void native_queue_sort(std::span<NativeQueueEntry> entries) noexcept;
+struct NativeDrawQueue {
+    std::vector<NativeQueueEntry> entries; // DAT_100e4ec0: DAT_10181ea4, then DAT_10181ea0.
+    bool go{true};                         // DAT_100e4ea8
+    std::int32_t multi{};                  // DAT_10182718: queued polygons of 2+ vertices.
+    std::uint16_t node_word{};             // DAT_100e4ebc: the last node not culled.
+    // DAT_10181eb0 / DAT_10181eac as offsets into the DAT_10181ea8 arena (FUN_10025b90).
+    std::int64_t low{0}, high{kNativeQueueArena - 0x30};
+    // FUN_10025bb0: one 0x3c-byte screen vertex from the top.
+    void vertex() noexcept;
+    // FUN_10025be0 and the tail of FUN_1002b370 for `count` clipped vertices: a 0x10-byte
+    // record plus 4 * count bytes, then the entry when fewer than 3000 are queued. Returns
+    // whether it was queued.
+    bool polygon(std::int32_t item, std::span<const float> depths);
+};
+// FUN_10029cb0 + FUN_10029da0 over nodes in list order. `cull(node, depth)` is the
+// DAT_10182540 hook (true culls; it sets the node depth DAT_100e4ea4); `walk(node, depth,
+// queue)` is FUN_10029b30, which queues the node's faces and stops when `go` clears.
+// Returns the draw order.
+[[nodiscard]] std::vector<NativeQueueEntry> native_draw_order(std::span<const std::uint16_t> node_words,
+    const std::function<bool(std::size_t, float&)>& cull,
+    const std::function<void(std::size_t, float, NativeDrawQueue&)>& walk);
 
 // FUN_10036440 cases MFD_CYCLE (FUN_10011c60), TOGGLE_HTAL..TOGGLE_DAMAGE_DISPLAY,
 // TOGGLE_TARGET_DISPLAY, TOGGLE_HUD, DISPLAY_OBJECTIVES (0x41) and the radar commands
@@ -482,6 +539,10 @@ public:
     // FUN_1005ee13
     virtual void line(std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1,
         std::uint8_t color, const NativeHudRect& clip) = 0;
+    // One pixel (FUN_1006003a writes the buffer directly).
+    virtual void pixel(std::int32_t x, std::int32_t y, std::uint8_t color, const NativeHudRect& clip) {
+        line(x, y, x, y, color, clip);
+    }
     [[nodiscard]] virtual std::int32_t font_height() const = 0;           // FUN_1005d834
     [[nodiscard]] virtual std::int32_t char_width(char c) const = 0;     // FUN_1005d847
     // FUN_1005e2dc (width, height) and FUN_1005e2b9 origin low word; nullopt when absent.

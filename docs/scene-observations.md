@@ -29,6 +29,11 @@ for the independently translated rotation constructor and numerical limitations.
 
 ## API and explicit boundaries
 
+`SceneObject::node_word` is the geometry node `+0` word, `0x8000 | (selector & 0x10f)`.
+`FUN_10040ac0` passes OBJ `+0x32` (the selector) through `FUN_1003fcd0`/`DAT_1018e8e4`
+to `FUN_100295f0`, and `FUN_10029250` starts the word at 0x8000. Its bits select the
+draw-queue sort key; see cockpit-rendering-observations.md.
+
 `SceneObject` preserves raw signed IDs, mapped IDs, type, selector, flags, mesh
 reference/name, effective scale, local and world transforms, and parsed meshes.
 The meshes retain raw byte spans borrowing the Project lifetime. Rendering a

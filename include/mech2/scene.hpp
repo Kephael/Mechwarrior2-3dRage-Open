@@ -66,10 +66,19 @@ struct SceneGroundTarget {
     bool destroyed{false};
 };
 
+// FUN_10040ac0 -> FUN_1003fcd0 (DAT_1018e8e4 = OBJ +0x32) -> FUN_100295f0: geometry node +0.
+[[nodiscard]] constexpr std::uint16_t native_node_word(std::int16_t selector) noexcept {
+    return static_cast<std::uint16_t>(0x8000 | (static_cast<std::uint16_t>(selector) & 0x10f));
+}
 struct SceneObject {
     std::int32_t id{},parent_id{};
     std::int16_t raw_id{},raw_parent_id{},type{},selector{};
     std::uint32_t flags{};
+    // Geometry node +0 (FUN_10029250: 0x8000 | DAT_10182710, never written; FUN_100295f0 with
+    // DAT_1018e8e4 = OBJ +0x32 via FUN_1003fcd0): 0x8000 | (selector & 0x10f). Bits 1/2/4
+    // pick FUN_1002b370's sort key and 0x100 queues the node whole. The runtime 0x1000
+    // (hidden, FUN_1000e3e0) is `hidden` here; 0x800 and 0x200 have no draw effect.
+    std::uint16_t node_word{0x8000};
     bool hidden{false}; // GT rubble object until its intact structure is destroyed
     std::uint16_t mesh_id{};
     std::string mesh_name;

@@ -330,6 +330,37 @@ void test_painter_order() {
     check(fb.get_pixel(1, 1).r == 50, "without it the last triangle wins");
 }
 
+// FUN_1002bd20 under the orthographic LAB_100013a0 projection: the screen points are given,
+// but the w = +0x8c / depth path still weights the UVs by the vertex depth (+8).
+void test_screen_polygon_depth_weighting() {
+    mech2::SceneMaterialContext ctx;
+    mech2::Image strip;
+    strip.width = 8;
+    strip.height = 1;
+    for (int k = 0; k < 8; ++k) strip.pixels.push_back({static_cast<std::uint8_t>(10 + 30 * k), 50, 50});
+    ctx.texture_table.add_frame(1, 0);
+    ctx.texture_table.bind(256, 0);
+    ctx.cel_images[1] = strip;
+    // Quad (0,0)-(16,2), u 0 on the left at depth 1 and 8 on the right at depth 3. Pixel 8's
+    // centre is t = 8.5 / 16 across: w = 1 - t * 2/3 = 0.645833, s = t / 3 = 0.177083, so
+    // u = s / w = 0.274194 -> texel 2 (r 70). Affine u would be t -> texel 4 (r 130).
+    const std::vector<mech2::RasterVertex3D> quad{
+        {0, 0, 1.0f, 0.0f, 0.0f, 1.0f}, {0, 0, 3.0f, 8.0f, 0.0f, 1.0f},
+        {0, 0, 3.0f, 8.0f, 1.0f, 1.0f}, {0, 0, 1.0f, 0.0f, 1.0f, 1.0f}};
+    const std::vector<std::array<float, 2>> screen{{0.0f, 0.0f}, {16.0f, 0.0f}, {16.0f, 2.0f}, {0.0f, 2.0f}};
+    mech2::SoftwareFramebuffer fb(32, 8);
+    fb.set_depth_test(false);
+    fb.clear(0, 0, 0);
+    fb.rasterize_screen_polygon(0x5000, quad, screen, ctx, false);
+    const auto persp = fb.get_pixel(8, 0);
+    check(persp.r >= 69 && persp.r <= 70, "Mode 5 weights UVs by 1/depth under fixed screen points");
+    // Modes 6 and 10 set DAT_10182534 = 1 around FUN_1002bd20: w = 1, affine.
+    fb.clear(0, 0, 0);
+    fb.rasterize_screen_polygon(0x6000, quad, screen, ctx, false);
+    const auto affine = fb.get_pixel(8, 0);
+    check(affine.r >= 129 && affine.r <= 130, "Mode 6 stays affine (DAT_10182534 forced to 1)");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -338,6 +369,7 @@ int main(int argc, char** argv) {
         test_uv_rotation_and_mipmap();
         test_software_rasterizer_modes();
         test_painter_order();
+        test_screen_polygon_depth_weighting();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
         }
