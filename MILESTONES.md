@@ -332,7 +332,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   MW2SHELL's DIALOG templates, with the settings kept in MW2SHELL.REG.
 - [x] The window's menu bar (MENU 0x68): New Allegiance, QuickTips, Flee to Windows and
   Movie Playback; the movie modes (LittleMovies 320 x 200 at (160, 140), or stretched).
-- Not yet: Hall of Honor, Combat Variables (`FUN_100028ca`), Cockpit Controls, The Keshik (`FUN_100028ca`), and hands-on
+- [x] Options > Combat Variables: the volumes, difficulty, heat, detail and altered-reality
+  switches, saved to MW2SND.CFG / MW2DIF.CFG (the sim does not yet read the detail flags).
+- Not yet: Hall of Honor, Cockpit Controls, The Keshik (`FUN_100028ca`), and hands-on
   verification against the original (the music is untested by ear against a real GM device).
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.

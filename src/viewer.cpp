@@ -1362,6 +1362,7 @@ void run_shell(ShellRunner& shell) {
                 mouse_x = event.button.x; mouse_y = event.button.y;
                 if (!shell.menu_click(mouse_x, mouse_y)) click = true;
             }
+            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) shell.right_click();
             if (event.type == SDL_KEYDOWN) {
                 key = true;
                 if (event.key.keysym.sym == SDLK_RETURN) shell.type('\r');

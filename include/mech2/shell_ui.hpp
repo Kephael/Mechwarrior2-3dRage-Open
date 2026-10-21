@@ -710,6 +710,39 @@ private:
     std::vector<bool> icon_mask_;
 };
 
+// Options > Combat Variables (FUN_100028ca / FUN_10002a13): PCX 3 over the screen with its
+// value column cleared to index 0 (FUN_1001f353 with fill 0, (375, 124) 258 x 352), the
+// burning logo (amwlogo1) at (120, 4), and the rows of table 0x10078ed0. MW2SND.CFG (0x3c
+// bytes, DAT_10087f50) and MW2DIF.CFG (0x17 bytes, DAT_10087f90) are read on entry
+// (FUN_1000277e / FUN_100027d1) and written as it closes (FUN_10002877 / FUN_10002824),
+// which a right click or a key does.
+class ShellCombatVariables {
+public:
+    ShellCombatVariables(const MPackDatabase& database, const std::filesystem::path& directory,
+        std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg);
+    struct Row { int x, y, w; enum class Kind { Level, OnOff, HighLow, Dishonorable, DishonorableOff, Volume } kind; int offset; bool difficulty; };
+    // The rows: x, y, width, how the value reads, its offset, and its file.
+    [[nodiscard]] static const std::vector<Row>& rows() noexcept;
+    // A click: a row's value steps (FUN_100024a9 / FUN_1000251f / FUN_100024e0) or a volume
+    // takes the mouse's place on its slider (FUN_10002673: (x - (335 + 15)) clamped to
+    // 0..256, << 8). True when a volume changed by more than 0x9ff, for sample 0x66.
+    bool click(int x, int y);
+    void advance(double ms);
+    [[nodiscard]] ShellCanvas render() const;
+    [[nodiscard]] const std::array<std::uint8_t, 0x3c>& sound_cfg() const noexcept { return sound_; }
+    [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_cfg() const noexcept { return difficulty_; }
+    [[nodiscard]] std::int32_t value(const Row& row) const noexcept;
+
+private:
+    void set(const Row& row, std::int32_t v) noexcept;
+    PcxImage background_;
+    VfxFont font_;
+    VfxShapeTable slider_;                          // DATABASE 8: knob (0), track (1)
+    std::unique_ptr<ShellSlot> logo_;
+    std::array<std::uint8_t, 0x3c> sound_{};
+    std::array<std::uint8_t, 0x17> difficulty_{};
+};
+
 // The shell window's menu bar (MENU 0x68, `LoadMenuA` / `SetMenu` in ShellMain): "&Clan",
 // "&Options" and "&Help" with their items, drawn in Windows 95's system colours above the
 // 640 x 480 client area. Coordinates are the window's: the bar is rows 0..kHeight-1 and
@@ -726,6 +759,7 @@ public:
     // FUN_1001ceac (true: every item and popup enabled) / FUN_1001cf90 (false: all grey).
     void enable_all(bool on) noexcept;
     void check(int id, bool on) noexcept;               // CheckMenuItem
+    void enable(int id, bool on) noexcept;              // EnableMenuItem
     // A click in window coordinates: true when the menu took it; `command` is then the
     // chosen item's ID, if one was chosen.
     bool click(int x, int y, std::optional<int>& command);
@@ -828,6 +862,9 @@ public:
     [[nodiscard]] std::vector<std::int16_t> take_sound();
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
     [[nodiscard]] const ShellDialog* dialog() const noexcept { return dialog_.get(); }
+    [[nodiscard]] const ShellCombatVariables* combat_variables() const noexcept { return combat_.get(); }
+    // A right-button press (FUN_100011c0): it closes Combat Variables.
+    void right_click();
     // HKLM\Software\Activision\MechWarrior 2's QuickTips and ShowDialog (FUN_1001d052, both
     // 1 when missing), kept in the save directory's MW2SHELL.REG ("QuickTips=1" lines).
     [[nodiscard]] bool quick_tips() const noexcept { return quick_tips_; }
@@ -885,6 +922,12 @@ private:
     std::unique_ptr<ShellMessageBox> box_;
     std::function<void(int)> box_done_;
     std::unique_ptr<ShellDialog> dialog_;             // A modal DIALOG template
+    std::unique_ptr<ShellCombatVariables> combat_;    // FUN_100028ca's overlay
+    std::shared_ptr<ShellVoice> combat_voice_;        // DAT_100545d8
+    void close_combat_variables();
+    void apply_sound_cfg(std::span<const std::uint8_t> cfg);
+    [[nodiscard]] int music_volume() const noexcept;
+    std::int32_t music_level_{0x10000};               // DAT_10087f5c
     std::function<bool(int)> dialog_command_;         // Its procedure: true ends it
     void open_dialog(std::uint16_t id, std::function<bool(int)> command);
     void tips_tick();                                 // The screens' QuickTips checks

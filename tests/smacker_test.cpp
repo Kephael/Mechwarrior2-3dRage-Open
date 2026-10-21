@@ -320,8 +320,8 @@ int main(int argc, char** argv) {
         std::vector<float> second(ShellSound::kRate, 0.0f);
         music.render(second, ShellSound::kRate);
         const auto notes_on = std::count_if(heard.begin(), heard.end(), [](const XmidiEvent& e) { return e.status == 0x90; });
-        check(notes_on == 2 && heard[0].status == 0xb0 && heard[0].data2 == 127 * 50 / 127,
-            "a second of a one-second sequence plays it twice, its volume at 50/127");
+        check(notes_on == 2 && heard[0].status == 0xb0 && heard[0].data2 == 127 * 63 / 127,
+            "a second of a one-second sequence plays it twice, its volume at 63/127");
         ShellRunner runner(directory, save);
         std::vector<XmidiEvent> hall;
         runner.music().set_synth(std::make_unique<Recorder>(&hall));
@@ -413,6 +413,19 @@ int main(int argc, char** argv) {
         press(1);
         check(!runner.dialog() && !runner.little_movies(), "and OK takes the stretched size");
         check(!runner.menu_click(300, 300), "the menu leaves the game's clicks alone");
+        // Options > Combat Variables (FUN_100028ca).
+        runner.menu_click(centre(bar.bar_box(1)).first, centre(bar.bar_box(1)).second);
+        runner.menu_click(centre(bar.item_box(1, 0)).first, centre(bar.item_box(1, 0)).second);
+        const auto* combat = runner.combat_variables();
+        check(combat != nullptr, "Combat Variables opens");
+        const auto level = combat->value(ShellCombatVariables::rows()[0]);
+        runner.step(300, 443, 225, true);             // DIFFICULTY
+        check(combat->value(ShellCombatVariables::rows()[0]) == (level + 1) % 3, "a click steps the level");
+        runner.step(300, 350, 138, true);             // The music slider's left end
+        check(combat->value(ShellCombatVariables::rows()[10]) == 0, "the music slider takes the click's place");
+        runner.right_click();
+        check(!runner.combat_variables() && std::filesystem::exists(tips_save / "MW2SND.CFG") &&
+            std::filesystem::exists(tips_save / "MW2DIF.CFG"), "a right click saves MW2SND.CFG and MW2DIF.CFG");
         std::filesystem::remove_all(tips_save);
     }
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.

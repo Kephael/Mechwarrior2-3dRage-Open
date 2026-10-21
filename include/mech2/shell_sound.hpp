@@ -70,8 +70,10 @@ public:
     [[nodiscard]] std::shared_ptr<ShellVoice> load(std::int32_t id);
     // Mixes `frames` at kRate from the voices still held, as 16-bit samples.
     [[nodiscard]] std::vector<std::int16_t> mix(std::size_t frames);
-    // Adds the voices to `out` at kRate, in 16-bit sample units.
+    // Adds the voices to `out` at kRate, in 16-bit sample units, scaled by the master.
     void mix_into(std::span<float> out);
+    // DAT_10087f54, Combat Variables' EFFECTS level: 0..0x10000 (FUN_10025640's master).
+    void master(std::int32_t level) noexcept { master_ = level; }
     // The IDs started since the last call, oldest first (for tests and the log).
     [[nodiscard]] std::vector<std::int32_t> take_started();
 
@@ -80,6 +82,7 @@ private:
     std::shared_ptr<std::vector<std::int32_t>> started_ = std::make_shared<std::vector<std::int32_t>>();
     std::vector<std::pair<std::int32_t, std::shared_ptr<const ShellPcm>>> cache_;
     std::vector<std::weak_ptr<ShellVoice>> voices_;
+    std::int32_t master_{0x10000};
 };
 
 } // namespace mech2

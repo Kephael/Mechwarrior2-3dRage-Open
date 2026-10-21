@@ -3043,6 +3043,125 @@ void ShellDialog::draw(ShellCanvas& canvas) const {
     }
 }
 
+ShellCombatVariables::ShellCombatVariables(const MPackDatabase& database, const std::filesystem::path& directory,
+    std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg)
+    : background_(decode_pcx(database.unpack(3))), font_(parse_vfx_font(database.raw(0x1b))),
+      slider_(parse_vfx_shape_table(database.raw(8))) {
+    // fread of 0x3c / 0x17 bytes: a short or missing file leaves the rest as it was (zero).
+    std::copy_n(sound_cfg.begin(), std::min(sound_cfg.size(), sound_.size()), sound_.begin());
+    std::copy_n(difficulty_cfg.begin(), std::min(difficulty_cfg.size(), difficulty_.size()), difficulty_.begin());
+    logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8); // FUN_10007d82, looping (FUN_1000801b)
+}
+
+const std::vector<ShellCombatVariables::Row>& ShellCombatVariables::rows() noexcept {
+    using K = Row::Kind;
+    // 0x10078ed0: the value rows centre their text in x 393..492; the sliders are 285 wide.
+    static const std::vector<Row> table{
+        {393, 219, 100, K::Level, 5, true},             // DIFFICULTY (0x10087f95)
+        {393, 239, 100, K::OnOff, 4, true},             // HEAT TRACKING (0x10087f94, a byte)
+        {393, 277, 100, K::OnOff, 0x14, false},         // OBJECT TEXTURES (0x10087f64)
+        {393, 297, 100, K::OnOff, 0x18, false},         // TERRAIN TEXTURES
+        {393, 317, 100, K::HighLow, 0x1c, false},       // DISPLAY DETAIL
+        {393, 337, 100, K::HighLow, 0x20, false},       // OBJECT DENSITY
+        {393, 357, 100, K::OnOff, 0x24, false},         // CHUNKY EXPLOSIONS
+        {393, 416, 100, K::Dishonorable, 1, true},      // INVULNERABILITY (0x10087f91)
+        {393, 436, 100, K::Dishonorable, 0, true},      // UNLIMITED AMMO (0x10087f90)
+        {393, 456, 100, K::DishonorableOff, 3, true},   // NO COLLISION DAMAGE (0x10087f93, set means off)
+        {335, 128, 285, K::Volume, 0x0c, false},        // MUSIC (0x10087f5c)
+        {335, 152, 285, K::Volume, 0x04, false},        // EFFECTS (0x10087f54)
+        {335, 176, 285, K::Volume, 0x08, false},        // VOICE (0x10087f58)
+    };
+    return table;
+}
+
+std::int32_t ShellCombatVariables::value(const Row& row) const noexcept {
+    if (row.difficulty) return difficulty_[static_cast<std::size_t>(row.offset)];
+    const auto at = static_cast<std::size_t>(row.offset);
+    return static_cast<std::int32_t>(sound_[at] | sound_[at + 1] << 8 | sound_[at + 2] << 16 |
+        static_cast<std::uint32_t>(sound_[at + 3]) << 24);
+}
+
+void ShellCombatVariables::set(const Row& row, std::int32_t v) noexcept {
+    if (row.difficulty) { difficulty_[static_cast<std::size_t>(row.offset)] = static_cast<std::uint8_t>(v); return; }
+    for (int i = 0; i < 4; ++i) sound_[static_cast<std::size_t>(row.offset + i)] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(v) >> (8 * i));
+}
+
+bool ShellCombatVariables::click(int x, int y) {
+    // FUN_10013b5b: the row whose band holds the point (the text rows are 20 apart, the
+    // sliders 21 high).
+    for (const auto& row : rows()) {
+        const int h = row.kind == Row::Kind::Volume ? 21 : 20;
+        if (x < row.x || x >= row.x + row.w || y < row.y || y >= row.y + h) continue;
+        const auto v = value(row);
+        switch (row.kind) {
+        case Row::Kind::Level: set(row, v + 1 > 2 ? 0 : v + 1); break;    // FUN_100024a9
+        case Row::Kind::Volume: {                                         // FUN_10002673
+            const auto next = std::clamp(x - (row.x + 0xf), 0, 0x100) << 8;
+            set(row, next);
+            return std::abs(next - v) > 0x9ff && row.offset == 0x04;      // The effects slider's preview
+        }
+        default: set(row, v == 0 ? 1 : 0); break;                         // FUN_1000251f / FUN_100024e0
+        }
+        return false;
+    }
+    return false;
+}
+
+void ShellCombatVariables::advance(double ms) {
+    if (logo_) logo_->advance(ms);
+}
+
+ShellCanvas ShellCombatVariables::render() const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    const auto fill = [&](int x0, int y0, int w, int h) { // FUN_1001f353 with fill 0
+        for (int y = y0; y < y0 + h; ++y)
+            for (int x = x0; x < x0 + w; ++x) canvas.pixels[static_cast<std::size_t>(y * ShellCanvas::kWidth + x)] = 0;
+    };
+    fill(0x177, 0x7c, 0x102, 0x160);
+    fill(335, 128, 285, 78);                         // FUN_100025b0: the sliders' band
+    if (logo_) logo_->draw(canvas);
+    const auto shape = [&](std::size_t frame, int x0, int y0) { // FUN_1001f559
+        if (frame >= slider_.shapes.size()) return;
+        const auto& s = slider_.shapes[frame];
+        for (int y = 0; y < s.height; ++y)
+            for (int x = 0; x < s.width; ++x) {
+                const auto i = static_cast<std::size_t>(y * s.width + x);
+                const int px = x0 + x, py = y0 + y;
+                if (!s.opaque_mask[i] || px < 0 || py < 0 || px >= ShellCanvas::kWidth || py >= ShellCanvas::kHeight) continue;
+                canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] = s.pixels[i];
+            }
+    };
+    const auto plain = identity_remap(); // FUN_100175ce with no remap, font 0x1b
+    for (const auto& row : rows()) {
+        const auto v = value(row);
+        const int centre = row.x + row.w / 2;
+        switch (row.kind) {
+        case Row::Kind::Level: {
+            static constexpr std::array<const char*, 3> kLevels{"~EASY", "~MEDIUM", "~HARD"}; // 0x10078ec0
+            draw_shell_text(canvas, font_, centre, row.y, kLevels[static_cast<std::size_t>(std::clamp(v, 0, 2))], plain);
+            break;
+        }
+        case Row::Kind::OnOff: draw_shell_text(canvas, font_, centre, row.y, v ? "~ON" : "~OFF", plain); break;
+        case Row::Kind::HighLow: draw_shell_text(canvas, font_, centre, row.y, v ? "~HIGH" : "~LOW", plain); break;
+        case Row::Kind::Dishonorable: // "ON (Dishonorable)" starts 14 left of the centre.
+            if (v) draw_shell_text(canvas, font_, centre - 0xe, row.y, "ON (Dishonorable)", plain);
+            else draw_shell_text(canvas, font_, centre, row.y, "~OFF", plain);
+            break;
+        case Row::Kind::DishonorableOff:
+            if (!v) draw_shell_text(canvas, font_, centre - 0xe, row.y, "ON (Dishonorable)", plain);
+            else draw_shell_text(canvas, font_, centre, row.y, "~OFF", plain);
+            break;
+        case Row::Kind::Volume: // FUN_100025e8: the track, then the knob at x + v / 256 + 8
+            shape(1, row.x, row.y);
+            shape(0, row.x + v / 256 + 8, row.y - 1);
+            break;
+        }
+    }
+    return canvas;
+}
+
 ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font) : font_(std::move(font)) {
     // MENUITEMTEMPLATE: a header of two words, then items: flags; an ID unless MF_POPUP
     // (0x10); a wide string. MF_END (0x80) closes a popup, or the bar on a popup.
@@ -3081,6 +3200,11 @@ void ShellMenuBar::enable_all(bool on) noexcept {
         for (auto& i : p.items) if (!i.separator) i.enabled = on;
     }
     if (!on) open_ = -1;
+}
+
+void ShellMenuBar::enable(int id, bool on) noexcept {
+    for (auto& p : popups_)
+        for (auto& i : p.items) if (i.id == id) i.enabled = on;
 }
 
 void ShellMenuBar::check(int id, bool on) noexcept {
@@ -3307,6 +3431,11 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     dialog_font_ = find_ms_sans_serif(directory_, 8);
     menu_bar_ = ShellMenuBar(shell_dll_, dialog_font_);
+    for (const auto& folder : {save_directory_, directory_}) // FUN_1000277e: MW2SND.CFG
+        if (std::ifstream in(folder / "MW2SND.CFG", std::ios::binary); in) {
+            apply_sound_cfg(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+            break;
+        }
     if (std::ifstream in(save_directory_ / "MW2SHELL.REG"); in) // FUN_1001d052's registry values
         for (std::string line; std::getline(in, line);) {
             if (line.rfind("QuickTips=", 0) == 0) quick_tips_ = line.substr(10) != "0";
@@ -3427,6 +3556,7 @@ void ShellRunner::sync_menu(ShellMenuBar& bar) const {
     // FUN_10007d35 greys the menu for a movie-mode movie; FUN_10008aa0 enables every item as
     // a 0x1000 slot closes, and ShellMain's FUN_1001ceac does on a resume.
     bar.enable_all(!(movie_ && movie_->placement() != ShellMovie::Placement::Slot));
+    if (combat_) bar.enable(0x9c94, false); // FUN_100028ca greys its own item until it closes
     bar.check(0x9c72, quick_tips_);
 }
 
@@ -3437,6 +3567,40 @@ bool ShellRunner::menu_click(int x, int y) {
     if (!menu_bar_.click(x, y, command)) return false;
     if (command) menu_command(*command);
     return true;
+}
+
+int ShellRunner::music_volume() const noexcept {
+    return static_cast<int>(((music_level_ * 0x32) >> 16) * 1.27); // FUN_100251f1
+}
+
+void ShellRunner::apply_sound_cfg(std::span<const std::uint8_t> cfg) {
+    // MW2SND.CFG: +4 effects (DAT_10087f54), +0xc music (DAT_10087f5c), 0..0x10000.
+    const auto level = [&](std::size_t at) {
+        return at + 4 <= cfg.size() ? static_cast<std::int32_t>(cfg[at] | cfg[at + 1] << 8 | cfg[at + 2] << 16 |
+                                          static_cast<std::uint32_t>(cfg[at + 3]) << 24)
+                                    : 0x10000;
+    };
+    sound_.master(level(4));
+    music_level_ = level(0xc);
+    music_.set_volume(music_volume());
+}
+
+void ShellRunner::close_combat_variables() {
+    // FUN_10002a13's end: FUN_10002877 / FUN_10002824 write both files back.
+    const auto write = [&](const char* name, std::span<const std::uint8_t> bytes) {
+        std::ofstream(save_directory_ / name, std::ios::binary)
+            .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    write("MW2SND.CFG", combat_->sound_cfg());
+    apply_sound_cfg(combat_->sound_cfg());
+    write("MW2DIF.CFG", combat_->difficulty_cfg());
+    combat_.reset();
+    combat_voice_.reset();
+    log_.push_back("combat variables saved");
+}
+
+void ShellRunner::right_click() {
+    if (combat_) close_combat_variables();
 }
 
 void ShellRunner::menu_command(int id) {
@@ -3465,8 +3629,21 @@ void ShellRunner::menu_command(int id) {
     case 0x9c4c: case 0x9c95: // Codes and Procedures, Technical Help: WinHelp
         log_.push_back("WinHelp is not available");
         break;
+    case 0x9c94: { // Combat Variables: FUN_100028ca over whatever screen is up
+        const auto read_cfg = [&](const char* name) {
+            for (const auto& folder : {save_directory_, directory_})
+                if (std::ifstream in(folder / name, std::ios::binary); in)
+                    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
+            return std::vector<std::uint8_t>{};
+        };
+        combat_ = std::make_unique<ShellCombatVariables>(database_, directory_, read_cfg("MW2SND.CFG"), read_cfg("MW2DIF.CFG"));
+        voices_.push_back(sound_.load(0x66)); // FUN_100028ca: DAT_100545d8, 0x66 at volume 50
+        voices_.back()->volume(0x32);
+        combat_voice_ = voices_.back();
+        break;
+    }
     default: // Hall of Honor (FUN_10003599), Cockpit Controls (FUN_1000d62f), The Keshik
-             // (FUN_1000f8f0), Combat Variables (FUN_100028ca)
+             // (FUN_1000f8f0)
         log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");
         break;
     }
@@ -3542,7 +3719,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             if (music_.playing()) log_.push_back("music stops");
             music_.stop();
         } else if (music_.playing() != *song) {
-            music_.play(*song, parse_xmidi(database_.unpack(*song)));
+            music_.play(*song, parse_xmidi(database_.unpack(*song)), music_volume());
             log_.push_back("music " + std::to_string(*song));
         }
     }
@@ -3843,6 +4020,16 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
         return;
     }
+    if (combat_) { // FUN_1001d610 holds the screen's procedure until it closes.
+        combat_->advance(ms);
+        if (key) close_combat_variables();
+        else if (click) {
+            const bool preview = combat_->click(mouse_x, mouse_y);
+            apply_sound_cfg(combat_->sound_cfg()); // The sliders act at once (FUN_10024f7c)
+            if (preview && combat_voice_) combat_voice_->start(); // FUN_10002673
+        }
+        return;
+    }
     if (dialog_) {
         if (click)
             if (const auto command = dialog_->click(mouse_x, mouse_y); command && dialog_command_(*command)) {
@@ -4072,6 +4259,7 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
 }
 
 ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
+    if (combat_) return combat_->render();
     if (movie_) return movie_->canvas();
     if (registry_) return registry_->render(mouse_x, mouse_y);
     if (hall_) return hall_->render(mouse_x, mouse_y);

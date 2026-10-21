@@ -1155,3 +1155,41 @@ an approximation, not traced from USER) over the 640 x 480 frame in the window, 
 New Allegiance, QuickTips, Flee and Movie Playback working; Hall of Honor, Combat
 Variables, Cockpit Controls and The Keshik are not ported, and WinHelp has no stand-in.
 `ShellRunner::start` is ShellMain's fresh start (mintro, then 0x40e).
+
+## Combat Variables (Options, `FUN_100028ca` / `FUN_10002a13`)
+
+**Entry (`FUN_100028ca`).** Saves the palette (`FUN_1001ebaa`), loads shape table 8 (the
+slider's knob, frame 0, and track, frame 1) and sample 0x66 (volume 50), decodes PCX 3 (the
+whole "COMBAT VARIABLES" screen, labels and all, with its palette, `FUN_1001f46f`), fills
+(375, 124) 258 × 352 with index 0 (`FUN_1001f353` with +0x3a6 = 0: `FUN_10032773` fills
+when its last argument is 0..255 and copies otherwise), opens amwlogo1 at (120, 4)
+(`FUN_10007d82`), reads MW2SND.CFG (0x3c bytes at DAT_10087f50) and MW2DIF.CFG (0x17 at
+DAT_10087f90), lays out table 0x10078ed0 and pushes `FUN_10002a13` over the screen's
+procedure (`FUN_1001d610`). The menu item greys while it runs.
+
+**Rows (0x10078ed0, 0x2c bytes: x, y, w, h, …, draw, click, variable).** Values in font
+0x1b, centred in x 393..492 (font 0x1b, no remap):
+
+| y | Label (PCX 3) | Variable | Values (draw / click) |
+| --- | --- | --- | --- |
+| 128 / 152 / 176 | MUSIC / EFFECTS / VOICE | DAT_10087f5c / f54 / f58 (MW2SND +0xc / +4 / +8) | Sliders: the band (335, 128) 285 × 78 is filled with 0 (`FUN_100025b0`); each row draws the track at (335, y) and the knob at (343 + v / 256, y − 1) (`FUN_100025e8`). A press follows the mouse while held (`FUN_10002673`): v = clamp(x − 350, 0, 256) << 8, playing 0x66 at the new level when it moves by more than 0x9ff |
+| 219 | DIFFICULTY | MW2DIF +5 | ~EASY / ~MEDIUM / ~HARD (0x10078ec0), cycling (`FUN_100024a9`) |
+| 239 | HEAT TRACKING | MW2DIF +4 | ~ON / ~OFF |
+| 277 / 297 | OBJECT / TERRAIN TEXTURES | MW2SND +0x14 / +0x18 | ~ON / ~OFF |
+| 317 / 337 | DISPLAY DETAIL / OBJECT DENSITY | MW2SND +0x1c / +0x20 | ~HIGH / ~LOW |
+| 357 | CHUNKY EXPLOSIONS | MW2SND +0x24 | ~ON / ~OFF |
+| 416 / 436 | INVULNERABILITY / UNLIMITED AMMO | MW2DIF +1 / +0 | "ON (Dishonorable)" (from 14 left of the centre) / ~OFF |
+| 456 | NO COLLISION DAMAGE | MW2DIF +3 | Set: ~OFF; clear: "ON (Dishonorable)" |
+
+PCX 3's resolution row (320x200 / 640x480 / 1024x768) lies in the cleared rectangle and has
+no entry. MW2SND.CFG's remaining fields: +0 0x10000, +0x10 0xf, +0x28 9, +0x2c the video
+driver name ("vesa480.dll" on the disc).
+
+**Exit.** A right press (`FUN_100011c0`) or a key: MW2SND.CFG and MW2DIF.CFG are written
+(`FUN_10002877`, `FUN_10002824`), the palette and the screen are restored (fill −1: copy),
+and the item is enabled again.
+
+**Port:** `ShellCombatVariables` as a modal overlay; a click sets a slider at once (the
+port's input has no held button). The effects and music levels take effect in the mixer
+and the sequence volume. The detail flags are written but the port's simulation does not
+read MW2SND.CFG yet.

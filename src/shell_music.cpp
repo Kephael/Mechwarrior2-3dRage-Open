@@ -43,9 +43,16 @@ void ShellMusic::play(std::int32_t id, XmidiSequence sequence, int volume) {
     next_ = 0;
     tick_ = 0;
     // The channel volumes start at the GM default of 100, scaled by the sequence volume.
-    if (synth_)
+    channel_volume_.fill(100);
+    set_volume(volume_);
+}
+
+void ShellMusic::set_volume(int volume) {
+    volume_ = volume;
+    if (synth_ && id_)
         for (std::uint8_t channel = 0; channel < 16; ++channel)
-            synth_->event(static_cast<std::uint8_t>(0xb0 | channel), 7, static_cast<std::uint8_t>(100 * volume_ / 127));
+            synth_->event(static_cast<std::uint8_t>(0xb0 | channel), 7,
+                static_cast<std::uint8_t>(channel_volume_[channel] * volume_ / 127));
 }
 
 void ShellMusic::stop() {
@@ -56,6 +63,7 @@ void ShellMusic::stop() {
 }
 
 void ShellMusic::send(const XmidiEvent& e) {
+    if ((e.status & 0xf0) == 0xb0 && e.data1 == 7) channel_volume_[e.status & 0x0f] = e.data2;
     if (!synth_) return;
     if ((e.status & 0xf0) == 0xb0 && e.data1 == 7)
         synth_->event(e.status, e.data1, static_cast<std::uint8_t>(e.data2 * volume_ / 127));
