@@ -1653,20 +1653,23 @@ bool BuildingCollider::damage_ground_target(std::int32_t object_id, float damage
         hit_obs->hit_points == 0.0f) return false;
     hit_obs->hit_points -= std::trunc(damage); // __ftol
     if (hit_obs->hit_points >= 1.0f) return false;
+    return destroy_ground_target(object_id, scene);
+}
+
+bool BuildingCollider::destroy_ground_target(std::int32_t object_id, Scene* scene) noexcept {
+    const auto hit_obs = std::find_if(obstacles_.begin(), obstacles_.end(),
+        [object_id](const BuildingObstacle& obs) { return obs.object_id == object_id; });
+    if (hit_obs == obstacles_.end() || !hit_obs->destructible || hit_obs->destroyed) return false;
     hit_obs->hit_points = 0.0f;
     hit_obs->destroyed = true;
-    // FUN_100441c0 / FUN_100252e0 destruction swap: hide intact object, unhide rubble.
+    // FUN_10025350: hide the intact chunk and load its rubble (FUN_10025620; a rubble chunk has
+    // no object record, so the flag-0x8000 gate does not apply to it).
     if (scene) {
-        bool load_rubble=true;
         for (auto& gt : scene->ground_targets)
-            if (gt.intact_object_id == hit_obs->object_id) {
-                gt.destroyed = true;
-                load_rubble=native_gt_descriptor_enabled(gt.flags,scene->explosion_chunks,scene->physical_slot_available);
-            }
+            if (gt.intact_object_id == hit_obs->object_id) gt.destroyed = true;
         for (auto& obj : scene->objects) {
             if (obj.id == hit_obs->object_id) obj.hidden = true;
             else if (hit_obs->destroyed_object_id != -1 && obj.id == hit_obs->destroyed_object_id) {
-                if(!load_rubble)continue;
                 const bool was_hidden=obj.hidden;
                 obj.hidden = false;
                 if(was_hidden&&(obj.flags&0xf0u)!=0x70u)native_scene_relink(*scene,obj);
@@ -1674,6 +1677,11 @@ bool BuildingCollider::damage_ground_target(std::int32_t object_id, float damage
         }
     }
     return true;
+}
+
+void BuildingCollider::remove_ground_target(std::int32_t object_id) noexcept {
+    for (auto& obs : obstacles_)
+        if (obs.object_id == object_id) { obs.destroyed = true; obs.hit_points = 0.0f; }
 }
 
 } // namespace mech2

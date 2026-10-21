@@ -119,6 +119,13 @@ public:
     struct PaletteFlash { std::uint8_t slot{}; std::int32_t ticks{}; std::int32_t mode{2}; };
     [[nodiscard]] std::optional<PaletteFlash> take_palette_flash() noexcept { return std::exchange(palette_flash_, std::nullopt); }
     [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_config() const noexcept { return difficulty_config_; }
+    // FUN_10025350 + FUN_100254e0 for a live GT without damage or scoring (the cascade a
+    // destroyed parent applies); a hook for tests and scripted events. False when not live.
+    bool destroy_ground_target(std::int32_t intact_object_id) {
+        if (!building_collider_.destroy_ground_target(intact_object_id, bound_scene_)) return false;
+        ground_target_destroyed(intact_object_id);
+        return true;
+    }
     // Detached parts still flying or lying (DAT_1011a8f0 records in use).
     [[nodiscard]] std::size_t active_chunks() const noexcept {
         return static_cast<std::size_t>(std::count_if(chunks_.begin(), chunks_.end(), [](const auto& c) { return c.active; }));
@@ -582,6 +589,13 @@ private:
     void kick_detached_part(std::int32_t object_id, math::Vec3 mover_velocity);
     // FUN_10015940: the object's subtree becomes detached parts, children first.
     void detach_subtree(std::int32_t object_id, std::int32_t owner, bool vanish_unlocated);
+    // FUN_100254e0 after a GT dies (FUN_10025460): GTs placed under it are destroyed too
+    // (FUN_10025350, no scoring), and its rubble's children load: a flag-0x8000 piece flies
+    // apart (FUN_10015940 with FUN_10025a80) and its record is freed (FUN_10025a10), or it is
+    // not loaded at all without explosion chunks or a free slot (FUN_10025620).
+    void ground_target_destroyed(std::int32_t intact_object_id);
+    static constexpr std::int32_t kGroundTargetPartOwner = -0x10000; // No mover owns these parts.
+    void pause_unloaded_chunk_tasks(); // FUN_10025260 skips the task lists of hidden chunks.
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);

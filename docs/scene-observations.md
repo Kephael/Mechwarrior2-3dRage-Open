@@ -120,3 +120,47 @@ tbr00STD). `FUN_1003efc0` tries `<name>.MEK` on disk (empty `MEK\` directory), t
 the ID, so the original would also stop with error 0x21 there; in a network game the
 stars come from the session.
 
+
+## The BLK chunk table and flying rubble pieces
+
+`DAT_100f2340` holds 0x7c-byte chunk records, up to 0x402 of them. Each record keeps:
+- +0x00 the object, +0x04 the representation, +0x08 the parent chunk (-1 the world,
+  -2 none);
+- +0x0c flags: 0x1ff the OBJ selector, 0x200 destroyed, 0x400 a GT, 0x800 hidden,
+  0xf000 the kind;
+- +0x14 the rubble chunk and +0x18 the object record (`DAT_10113f40`);
+- +0x1c the geometry and +0x20 the node;
+- +0x24.. the transform, and +0x78 the chunk's task list.
+
+How records are created and marked:
+- `FUN_10040ac0` registers each OBJ read inside BLK..ENDB through `FUN_10024cc0`, under its
+  parent OBJ's chunk.
+- The GT handler (`0x1003c8b8`) fills an object record. +0x00 takes the flags (payload
+  +0x14), +0x04 the intact chunk and +0x08 the hit points, plus the name and contents.
+  `FUN_100252e0` then marks the intact chunk as a GT, records its rubble and object, and hides
+  the rubble (0x800).
+
+`FUN_100254e0` makes one pass over the chunk records:
+- **Destruction:** a child whose parent is destroyed (0x200) goes through `FUN_10025350`. Only
+  GT chunks act on it: the record's +0 gets bit 4 and +4 = -1, the intact geometry is freed
+  and the rubble is loaded (`FUN_10025620`). It scores nothing.
+- **Hiding:** a parent's hiding hides its children (`FUN_10025900` frees their geometry).
+- **Reappearing:** a hidden, undestroyed child of a visible parent is loaded again. If it is a
+  GT with flag 0x8000, it is detached at once into flying parts (`FUN_10015940` with
+  `FUN_10025a80`, third argument 0), and `FUN_10025a10` frees its chunk and clears its object
+  record (`FUN_10018ce0`).
+
+`FUN_10025620` only loads a GT chunk with flag 0x8000 when explosion chunks are on
+(`DAT_10181e9c`) and a physical slot is free (`FUN_10015610`). A rubble chunk has no record,
+so it always loads.
+
+In the 68 mission scenes, all 1,786 flag-0x8000 GTs are children of rubble objects: these
+are the explosion chunks of destroyed buildings. 383 GTs sit under another GT (89 in
+CYANSCN1).
+
+Port:
+- `Simulation::ground_target_destroyed`, called after each GT kill, cascades to the GTs
+  under it and flings or skips the rubble's pieces.
+- `BuildingCollider::destroy_ground_target` / `remove_ground_target`.
+- `build_native_static_obstacles` drops everything under a hidden object.
+- `SceneTaskRunner::set_paused_objects` holds the tasks of unloaded chunks.

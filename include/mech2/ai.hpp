@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace mech2 {
@@ -213,6 +214,9 @@ public:
 
     // Advances all registered scene tasks by dt_seconds and evaluates 3D sound attenuation
     void step(float dt_seconds, math::Vec3 listener_pos = {});
+    // FUN_10025260 runs a chunk's own task list only while the chunk is loaded: tasks of these
+    // objects hold still (their timers do not advance).
+    void set_paused_objects(std::unordered_set<std::int32_t> objects) { paused_ = std::move(objects); }
 
     [[nodiscard]] const std::vector<SceneTask>& tasks() const noexcept { return tasks_; }
     [[nodiscard]] const SceneObjectTaskState* find_object_state(std::int32_t object_id) const noexcept;
@@ -223,6 +227,8 @@ private:
     SceneObjectTaskState& get_or_create_state(std::int32_t object_id);
 
     std::vector<SceneTask> tasks_;
+
+    std::unordered_set<std::int32_t> paused_;
     std::vector<float> task_timers_;
     std::vector<SceneObjectTaskState> object_states_;
     std::vector<ActiveSoundCue3d> sound_cues_;

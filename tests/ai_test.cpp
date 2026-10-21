@@ -151,6 +151,17 @@ void test_scene_task_runner() {
     // Check Type 0 (obj 0): 2.0s / 8.0s * 360 = 90 deg
     const auto* st0 = runner.find_object_state(0);
     assert(st0 != nullptr && approx_eq(st0->euler_angles_deg.y, 90.0f));
+    {   // FUN_10025260: a hidden chunk's tasks hold still.
+        mech2::SceneTaskRunner paused;
+        paused.add_task(make_raw_tsk(0, 0, 0, "0;0,360,0,8"));
+        paused.set_paused_objects({0});
+        paused.step(2.0f, {});
+        const auto* held = paused.find_object_state(0);
+        assert(held == nullptr || approx_eq(held->euler_angles_deg.y, 0.0f));
+        paused.set_paused_objects({});
+        paused.step(2.0f, {});
+        assert(approx_eq(paused.find_object_state(0)->euler_angles_deg.y, 90.0f));
+    }
 
     // Check Type 1 (obj 1): 2.0s * 181 = 362 ticks; 362 / 35 = 10; 10 % 4 = 2 -> rep 11
     const auto* st1 = runner.find_object_state(1);

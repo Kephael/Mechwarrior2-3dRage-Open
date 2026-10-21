@@ -374,9 +374,19 @@ std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& sce
                mech_ids.contains(object.parent_id) && mech_ids.insert(object.id).second) changed=true;
         }
     }
+    // A hidden chunk's children are unloaded too (FUN_100254e0 -> FUN_10025900 frees their
+    // geometry), so nothing under a hidden object collides.
+    std::unordered_set<std::int32_t> hidden_ids;
+    for(const auto& object:scene.objects) if(object.hidden) hidden_ids.insert(object.id);
+    for(changed=!hidden_ids.empty();changed;) {
+        changed=false;
+        for(const auto& object:scene.objects)
+            if(object.parent_id!=object.id && hidden_ids.contains(object.parent_id) && hidden_ids.insert(object.id).second)
+                changed=true;
+    }
     for(auto it=scene.objects.rbegin();it!=scene.objects.rend();++it) {
         const auto& object=*it;
-        if(object.hidden || mech_ids.contains(object.id) ||
+        if(hidden_ids.contains(object.id) || mech_ids.contains(object.id) ||
            (object.type!=0 && object.type!=1 && object.type!=2 && object.type!=3 &&
             object.type!=5 && object.type!=6 && object.type!=7)) continue;
         NativeStaticObstacle obstacle;

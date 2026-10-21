@@ -116,6 +116,11 @@ void registration() {
     auto child=object(5,6); child.parent_id=1; child.raw_parent_id=1; scene.objects.push_back(child);
     obstacles=build_native_static_obstacles(scene);
     check(obstacles.size()==2 && obstacles[1].object_id==2,"GPS mover hierarchy is not a static obstacle");
+    // FUN_100254e0 / FUN_10025900: a hidden chunk's children are unloaded with it.
+    auto under=object(6,6); under.parent_id=4; under.raw_parent_id=4; scene.objects.push_back(under);
+    auto deeper=object(7,6); deeper.parent_id=6; deeper.raw_parent_id=6; scene.objects.push_back(deeper);
+    obstacles=build_native_static_obstacles(scene);
+    check(obstacles.size()==2,"nothing under a hidden object collides");
 }
 
 void polygon(Mesh& mesh,std::initializer_list<math::Vec3> points) {

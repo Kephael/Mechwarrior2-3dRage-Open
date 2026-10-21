@@ -40,18 +40,8 @@ as developer-only (debug), outside multiplayer:
 - MW2.DLL 0x10012bb0 (128 bytes, debug): callers 0x10013230
 - MW2.DLL 0x10012c90 (720 bytes, debug): callers 0x10013230
 - MW2.DLL 0x10013230 (96 bytes, debug): AI debug display selection (DAT_1017f7c8) for the telemetry formatter FUN_100126b0 / FUN_10012c90
-- MW2.DLL 0x10024be0 (48 bytes, gap): Per-frame chunk update (FUN_100254e0 when dirty), then FUN_10026490 and FUN_10025260
-- MW2.DLL 0x10024cc0 (256 bytes, gap): BLK OBJ chunk registration with its parent chunk
-- MW2.DLL 0x10025260 (64 bytes, gap): callers 0x10024be0
-- MW2.DLL 0x10025350 (272 bytes, gap): GT chunk destruction: replacement chunk (verify against the port's rubble swap)
-- MW2.DLL 0x10025460 (128 bytes, gap): GT destroyed: chunk swap and flying parts for GT flag 0x8000
-- MW2.DLL 0x100254e0 (256 bytes, gap): Chunk hierarchy update: parent destroyed / hidden propagates to children
-- MW2.DLL 0x10025900 (48 bytes, gap): Hides a chunk whose parent chunk is hidden (gap 8)
-- MW2.DLL 0x10025a10 (112 bytes, gap): Frees a chunk subtree after its parts flew off
-- MW2.DLL 0x10025a80 (64 bytes, gap): Frees a flying rubble node
 - MW2.DLL 0x10029580 (32 bytes, debug): Object-tree walk with a callback, for the debug overlay's counts
 - MW2.DLL 0x10029670 (112 bytes, debug): Polygon / vertex count for the debug overlay
-- MW2.DLL 0x1002e140 (16 bytes, gap): callers 0x10024cc0
 - MW2.DLL 0x10033db0 (160 bytes, gap): Network WE receive: remote weapons fired (not applied by the sim)
 - MW2.DLL 0x10033f60 (416 bytes, gap): Network CO receive: collision impulse and sound 0xf0 (not applied by the sim)
 - MW2.DLL 0x1003a520 (224 bytes, debug): SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported
@@ -94,15 +84,15 @@ as developer-only (debug), outside multiplayer:
 
 | Status | Functions | Bytes |
 | --- | ---: | ---: |
-| ported | 717 | 241040 |
+| ported | 726 | 242288 |
 | traced | 0 | 0 |
-| absorbed | 280 | 25127 |
+| absorbed | 281 | 25143 |
 | platform | 126 | 23562 |
 | library | 92 | 110861 |
 | dead | 15 | 1568 |
 | debug | 33 | 5056 |
 | multiplayer | 0 | 0 |
-| gap | 12 | 1840 |
+| gap | 2 | 576 |
 | missing | 0 | 0 |
 | unreached | 0 | 0 |
 | fragment:ported | 3 | 734 |
@@ -144,11 +134,11 @@ as developer-only (debug), outside multiplayer:
 | 0x100029b0 | 80 | platform | Display drivers: DisplayDib (WM_COPYDATA), GDI DIB (SetDIBitsToDevice / StretchDIBits, palettes) and DirectDraw blits, with their driver-level palette fades; SDL presentation replaces them |
 | 0x10002a00 | 288 | platform | Display drivers: DisplayDib (WM_COPYDATA), GDI DIB (SetDIBitsToDevice / StretchDIBits, palettes) and DirectDraw blits, with their driver-level palette fades; SDL presentation replaces them |
 | 0x10002b20 | 224 | ported *net* | src/native_net.cpp:145, include/mech2/native_net.hpp:62 |
-| 0x10002c00 | 240 | ported *net* | src/cockpit_messages.cpp:202, src/sim.cpp:2159 |
+| 0x10002c00 | 240 | ported *net* | src/cockpit_messages.cpp:202, src/sim.cpp:2160 |
 | 0x10002cf0 | 176 | ported *net* | src/native_net.cpp:181, src/cockpit.cpp:852 |
 | 0x10002da0 | 320 | debug | Text over a tiled CEL at a screen point: the debug overlay's counters |
 | 0x10002ee0 | 304 | ported | src/native_hud.cpp:1159, src/native_hud.cpp:1614 |
-| 0x10003010 | 96 | ported | src/sim.cpp:3939, include/mech2/native_hud.hpp:154 |
+| 0x10003010 | 96 | ported | src/sim.cpp:4021, include/mech2/native_hud.hpp:154 |
 | 0x10003070 | 64 | ported | src/native_hud.cpp:1613, src/native_hud.cpp:1855 |
 | 0x100030b0 | 480 | ported | src/native_hud.cpp:1752, src/native_hud.cpp:1812 |
 | 0x10003290 | 32 | ported | src/native_hud.cpp:1200, src/native_hud.cpp:1752 |
@@ -156,10 +146,10 @@ as developer-only (debug), outside multiplayer:
 | 0x100032bc | 516 | ported | evidence/rea-systems-session.json:1, evidence/rendering-ledger.json:760 |
 | 0x100034c0 | 160 | ported | src/native_hud.cpp:1559, src/native_hud.cpp:1573 |
 | 0x10003560 | 144 | ported | src/native_hud.cpp:1575 |
-| 0x100035f0 | 208 | ported | src/native_hud.cpp:1573, src/sim.cpp:4058 |
+| 0x100035f0 | 208 | ported | src/native_hud.cpp:1573, src/sim.cpp:4140 |
 | 0x100036c0 | 48 | ported | include/mech2/native_hud.hpp:412 |
 | 0x100036f0 | 432 | ported | src/native_hud.cpp:1581 |
-| 0x100038a0 | 304 | ported | src/native_hud.cpp:1568, src/sim.cpp:4059 |
+| 0x100038a0 | 304 | ported | src/native_hud.cpp:1568, src/sim.cpp:4141 |
 | 0x100039d0 | 272 | ported | src/native_hud.cpp:1544 |
 | 0x10003ae0 | 352 | ported | src/native_hud.cpp:1613 |
 | 0x10003c40 | 48 | ported *net* | src/native_hud.cpp:1106, include/mech2/native_hud.hpp:383 |
@@ -233,7 +223,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100081d0 | 144 | ported | include/mech2/movement.hpp:34, include/mech2/terrain.hpp:22 |
 | 0x10008260 | 208 | ported | src/terrain.cpp:321, src/viewer.cpp:917 |
 | 0x10008330 | 128 | ported | src/terrain.cpp:338, include/mech2/terrain.hpp:101 |
-| 0x100083b0 | 160 | ported *net* | src/sim.cpp:1083, include/mech2/native_net.hpp:143 |
+| 0x100083b0 | 160 | ported *net* | src/sim.cpp:1084, include/mech2/native_net.hpp:143 |
 | 0x10008450 | 224 | platform | docs/mission-observations.md:385, docs/cockpit-messages-observations.md:67 |
 | 0x10008530 | 32 | platform | CD drive count |
 | 0x10008550 | 32 | platform | callers 0x10008590 |
@@ -244,7 +234,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10008670 | 32 | debug | docs/mission-observations.md:100 |
 | 0x10008690 | 176 | platform | callers 0x10008ca0 |
 | 0x10008740 | 208 | platform | evidence/rea-session.json:1, evidence/rea-systems-session.json:1 |
-| 0x10008810 | 448 | ported | src/sim.cpp:1440, include/mech2/sim.hpp:423 |
+| 0x10008810 | 448 | ported | src/sim.cpp:1441, include/mech2/sim.hpp:430 |
 | 0x100089d0 | 96 | platform | evidence/rea-systems-session.json:1 |
 | 0x10008a30 | 16 | ported *net* | include/mech2/native_net.hpp:55 |
 | 0x10008a40 | 16 | ported *net* | include/mech2/native_net.hpp:300 |
@@ -258,30 +248,30 @@ as developer-only (debug), outside multiplayer:
 | 0x10008bc0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10008be0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10008c00 | 16 | absorbed | evidence/rea-ai-hud-session.json:1, evidence/index.json:1566 |
-| 0x10008c10 | 128 | ported | src/native_gait.cpp:204, src/sim.cpp:1465 |
+| 0x10008c10 | 128 | ported | src/native_gait.cpp:204, src/sim.cpp:1466 |
 | 0x10008c90 | 16 | library | callers 0x1003ee90 |
 | 0x10008ca0 | 48 | platform | evidence/rea-loader-session.json:1, evidence/rea-material-session.json:1 |
 | 0x10008cd0 | 240 | absorbed | docs/cockpit-messages-observations.md:68, evidence/rea-session.json:1 |
 | 0x10008dc0 | 256 | ported | src/viewer.cpp:842, include/mech2/native_sound.hpp:136 |
-| 0x10008ec0 | 272 | ported | src/sim.cpp:2830, include/mech2/native_sound.hpp:139 |
+| 0x10008ec0 | 272 | ported | src/sim.cpp:2831, include/mech2/native_sound.hpp:139 |
 | 0x10008fd0 | 112 | ported | src/viewer.cpp:993, include/mech2/viewer.hpp:50 |
 | 0x10009040 | 2960 | ported | src/scene.cpp:1081, src/main.cpp:396 |
 | 0x10009bd0 | 640 | platform | SimWindowProc (activation, cursor, quit); the SDL loop replaces it |
 | 0x10009e50 | 192 | platform | evidence/rea-systems-session.json:1 |
-| 0x10009f10 | 336 | ported | src/sim.cpp:653, src/sim.cpp:1080 |
+| 0x10009f10 | 336 | ported | src/sim.cpp:654, src/sim.cpp:1081 |
 | 0x1000a060 | 192 | platform | evidence/rea-systems-session.json:1 |
 | 0x1000a120 | 160 | ported | src/mission_orders.cpp:214 |
-| 0x1000a1c0 | 192 | ported | src/scene.cpp:1081, src/sim.cpp:2530 |
-| 0x1000a280 | 96 | ported | src/sim.cpp:2778, include/mech2/mission_orders.hpp:74 |
-| 0x1000a2e0 | 208 | ported | src/sim.cpp:2787, include/mech2/native_ai.hpp:221 |
-| 0x1000a3b0 | 480 | ported | src/sim.cpp:2790, include/mech2/mission_orders.hpp:76 |
-| 0x1000a590 | 272 | ported | src/mission_orders.cpp:188, src/sim.cpp:2829 |
+| 0x1000a1c0 | 192 | ported | src/scene.cpp:1081, src/sim.cpp:2531 |
+| 0x1000a280 | 96 | ported | src/sim.cpp:2779, include/mech2/mission_orders.hpp:74 |
+| 0x1000a2e0 | 208 | ported | src/sim.cpp:2788, include/mech2/native_ai.hpp:221 |
+| 0x1000a3b0 | 480 | ported | src/sim.cpp:2791, include/mech2/mission_orders.hpp:76 |
+| 0x1000a590 | 272 | ported | src/mission_orders.cpp:188, src/sim.cpp:2830 |
 | 0x1000a6a0 | 224 | ported *net* | include/mech2/native_net.hpp:163, include/mech2/native_net.hpp:179 |
-| 0x1000a780 | 304 | ported *net* | src/mission_orders.cpp:197, src/sim.cpp:2829 |
+| 0x1000a780 | 304 | ported *net* | src/mission_orders.cpp:197, src/sim.cpp:2830 |
 | 0x1000a8b0 | 144 | ported | src/mission_orders.cpp:162 |
 | 0x1000a940 | 192 | ported | src/mission_orders.cpp:162 |
 | 0x1000aa00 | 2016 | ported | include/mech2/mission_orders.hpp:15, include/mech2/mission_orders.hpp:71 |
-| 0x1000b1e0 | 464 | ported | src/sim.cpp:2482, include/mech2/mission_orders.hpp:15 |
+| 0x1000b1e0 | 464 | ported | src/sim.cpp:2483, include/mech2/mission_orders.hpp:15 |
 | 0x1000b3b0 | 32 | absorbed | docs/mission-observations.md:117, evidence/rea-systems-session.json:1 |
 | 0x1000b3d0 | 304 | ported | src/shell_career.cpp:169, src/viewer.cpp:848 |
 | 0x1000b500 | 112 | ported *net* | include/mech2/mission_orders.hpp:124 |
@@ -294,19 +284,19 @@ as developer-only (debug), outside multiplayer:
 | 0x1000b700 | 32 | absorbed | evidence/rea-ai-hud-session.json:1, evidence/physics-ledger.json:986 |
 | 0x1000b720 | 176 | absorbed | docs/physics-collision-observations.md:58, evidence/rea-systems-session.json:1 |
 | 0x1000b7d0 | 144 | absorbed | evidence/rea-systems-session.json:1 |
-| 0x1000b860 | 112 | ported | src/collision.cpp:550, include/mech2/collision.hpp:119 |
+| 0x1000b860 | 112 | ported | src/collision.cpp:560, include/mech2/collision.hpp:119 |
 | 0x1000b8d0 | 112 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000b940 | 80 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x1000b990 | 16 | absorbed | evidence/combat-ledger.json:3201 |
 | 0x1000b9a0 | 208 | ported | src/ai.cpp:25, src/ai.cpp:120 |
-| 0x1000ba70 | 32 | ported | include/mech2/native_gait.hpp:27, include/mech2/sim.hpp:511 |
-| 0x1000ba90 | 48 | ported | src/sim.cpp:3522, include/mech2/native_gait.hpp:21 |
-| 0x1000bac0 | 32 | ported | src/sim.cpp:1663, src/sim.cpp:2070 |
-| 0x1000bae0 | 48 | ported | src/sim.cpp:1671, include/mech2/sim.hpp:45 |
-| 0x1000bb10 | 320 | ported | src/sim.cpp:1660, src/sim.cpp:3550 |
-| 0x1000bc50 | 192 | ported | src/sim.cpp:1662, include/mech2/native_gait.hpp:24 |
-| 0x1000bd10 | 64 | ported *net* | src/sim.cpp:708 |
-| 0x1000bd50 | 1088 | ported | src/sim.cpp:1570, include/mech2/mover_collision.hpp:13 |
+| 0x1000ba70 | 32 | ported | include/mech2/native_gait.hpp:27, include/mech2/sim.hpp:518 |
+| 0x1000ba90 | 48 | ported | src/sim.cpp:3604, include/mech2/native_gait.hpp:21 |
+| 0x1000bac0 | 32 | ported | src/sim.cpp:1664, src/sim.cpp:2071 |
+| 0x1000bae0 | 48 | ported | src/sim.cpp:1672, include/mech2/sim.hpp:45 |
+| 0x1000bb10 | 320 | ported | src/sim.cpp:1661, src/sim.cpp:3632 |
+| 0x1000bc50 | 192 | ported | src/sim.cpp:1663, include/mech2/native_gait.hpp:24 |
+| 0x1000bd10 | 64 | ported *net* | src/sim.cpp:709 |
+| 0x1000bd50 | 1088 | ported | src/sim.cpp:1571, include/mech2/mover_collision.hpp:13 |
 | 0x1000c190 | 1088 | ported | include/mech2/mover_collision.hpp:36, include/mech2/mover_collision.hpp:52 |
 | 0x1000c5d0 | 11 | ported | include/mech2/collision.hpp:93, include/mech2/collision.hpp:101 |
 | 0x1000c5db | 757 | ported | include/mech2/collision.hpp:101 |
@@ -316,12 +306,12 @@ as developer-only (debug), outside multiplayer:
 | 0x1000cb3b | 261 | fragment:ported |  |
 | 0x1000cc40 | 128 | ported | include/mech2/mover_collision.hpp:36 |
 | 0x1000ccc0 | 240 | ported | src/scene.cpp:1155, src/scene.cpp:1212 |
-| 0x1000cdb0 | 640 | ported | src/scene.cpp:1307, include/mech2/scene.hpp:176 |
+| 0x1000cdb0 | 640 | ported | src/scene.cpp:1307, include/mech2/scene.hpp:178 |
 | 0x1000d030 | 160 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000d0d0 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x1000d110 | 368 | ported | src/scene.cpp:1284, include/mech2/scene.hpp:196 |
+| 0x1000d110 | 368 | ported | src/scene.cpp:1284, include/mech2/scene.hpp:198 |
 | 0x1000d280 | 480 | ported | src/collision.cpp:217 |
-| 0x1000d460 | 480 | ported | src/scene.cpp:1379, include/mech2/scene.hpp:196 |
+| 0x1000d460 | 480 | ported | src/scene.cpp:1379, include/mech2/scene.hpp:198 |
 | 0x1000d640 | 176 | ported | src/collision.cpp:189 |
 | 0x1000d6f0 | 480 | ported | src/scene.cpp:1155, src/scene.cpp:1257 |
 | 0x1000d8d0 | 16 | debug | docs/mission-observations.md:95 |
@@ -329,8 +319,8 @@ as developer-only (debug), outside multiplayer:
 | 0x1000d920 | 64 | absorbed | evidence/rea-ai-hud-session.json:1, evidence/index.json:1560 |
 | 0x1000d960 | 96 | ported | include/mech2/collision.hpp:73 |
 | 0x1000d9c0 | 192 | ported | include/mech2/collision.hpp:73 |
-| 0x1000da80 | 528 | ported | include/mech2/ai.hpp:234, include/mech2/ai.hpp:270 |
-| 0x1000dc90 | 128 | ported | src/ai.cpp:710, src/collision.cpp:249 |
+| 0x1000da80 | 528 | ported | include/mech2/ai.hpp:240, include/mech2/ai.hpp:276 |
+| 0x1000dc90 | 128 | ported | src/ai.cpp:711, src/collision.cpp:249 |
 | 0x1000dd10 | 240 | ported | src/collision.cpp:265 |
 | 0x1000de00 | 32 | ported | include/mech2/collision.hpp:74 |
 | 0x1000de20 | 368 | ported | src/collision.cpp:252 |
@@ -345,92 +335,92 @@ as developer-only (debug), outside multiplayer:
 | 0x1000e320 | 48 | absorbed | docs/cockpit-rendering-observations.md:953 |
 | 0x1000e350 | 64 | absorbed | evidence/rendering-ledger.json:2489 |
 | 0x1000e390 | 80 | ported | include/mech2/collision.hpp:62 |
-| 0x1000e3e0 | 64 | ported | src/cockpit.cpp:595, include/mech2/scene.hpp:80 |
-| 0x1000e420 | 64 | ported | include/mech2/scene.hpp:86 |
+| 0x1000e3e0 | 64 | ported | src/cockpit.cpp:595, include/mech2/scene.hpp:82 |
+| 0x1000e420 | 64 | ported | include/mech2/scene.hpp:88 |
 | 0x1000e460 | 144 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000e4f0 | 48 | absorbed | evidence/rendering-ledger.json:2512 |
 | 0x1000e520 | 32 | ported | src/cockpit.cpp:554 |
 | 0x1000e540 | 112 | ported | include/mech2/cockpit.hpp:100 |
-| 0x1000e5b0 | 1856 | ported | src/ai.cpp:313, src/ai.cpp:498 |
+| 0x1000e5b0 | 1856 | ported | src/ai.cpp:313, src/ai.cpp:499 |
 | 0x1000ecf0 | 48 | ported | src/native_gait.cpp:87 |
 | 0x1000ed20 | 144 | absorbed | docs/gameplay-observations.md:43, docs/ai-observations.md:73 |
 | 0x1000edb0 | 16 | absorbed | evidence/rea-gameplay-session.json:1 |
-| 0x1000edc0 | 416 | ported | src/ai.cpp:291, src/ai.cpp:472 |
-| 0x1000ef60 | 464 | ported | src/ai.cpp:280, src/ai.cpp:459 |
-| 0x1000f130 | 576 | ported | src/ai.cpp:302, src/ai.cpp:483 |
-| 0x1000f370 | 2368 | ported | src/ai.cpp:323, src/ai.cpp:509 |
-| 0x1000fcb0 | 240 | absorbed | docs/scene-observations.md:20, evidence/rea-ghidra-session.json:1 |
+| 0x1000edc0 | 416 | ported | src/ai.cpp:291, src/ai.cpp:473 |
+| 0x1000ef60 | 464 | ported | src/ai.cpp:280, src/ai.cpp:460 |
+| 0x1000f130 | 576 | ported | src/ai.cpp:302, src/ai.cpp:484 |
+| 0x1000f370 | 2368 | ported | src/ai.cpp:323, src/ai.cpp:510 |
+| 0x1000fcb0 | 240 | absorbed | src/sim.cpp:3216 |
 | 0x1000fda0 | 128 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000fe20 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
-| 0x1000fe30 | 16 | ported | src/sim.cpp:2946 |
+| 0x1000fe30 | 16 | ported | src/sim.cpp:2947 |
 | 0x1000fe40 | 32 | absorbed | docs/cockpit-rendering-observations.md:934, evidence/rea-ghidra-session.json:1 |
 | 0x1000fe60 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000fe80 | 32 | absorbed | docs/physics-jump-controls-observations.md:29, evidence/rea-systems-session.json:1 |
 | 0x1000fea0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x1000fec0 | 48 | ported | src/scene.cpp:1144, include/mech2/scene.hpp:305 |
-| 0x1000fef0 | 48 | ported | src/combat.cpp:260, src/sim.cpp:3903 |
+| 0x1000fec0 | 48 | ported | src/scene.cpp:1144, include/mech2/scene.hpp:312 |
+| 0x1000fef0 | 48 | ported | src/combat.cpp:260, src/sim.cpp:3985 |
 | 0x1000ff20 | 32 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x1000ff40 | 80 | absorbed | evidence/rea-ghidra-session.json:1, evidence/index.json:510 |
 | 0x1000ff90 | 80 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000ffe0 | 64 | absorbed | docs/ai-mission-observations.md:282, evidence/rea-ghidra-session.json:1 |
-| 0x10010020 | 64 | ported | src/sim.cpp:3903, include/mech2/native_gait.hpp:72 |
+| 0x10010020 | 64 | ported | src/sim.cpp:3985, include/mech2/native_gait.hpp:72 |
 | 0x10010060 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10010080 | 48 | absorbed | include/mech2/scene.hpp:296 |
-| 0x100100b0 | 48 | absorbed | include/mech2/scene.hpp:297 |
+| 0x10010080 | 48 | absorbed | include/mech2/scene.hpp:303 |
+| 0x100100b0 | 48 | absorbed | include/mech2/scene.hpp:304 |
 | 0x100100e0 | 48 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
 | 0x10010110 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10010140 | 48 | ported | src/cockpit.cpp:871 |
-| 0x10010170 | 48 | ported | src/sim.cpp:2916, src/sim.cpp:3171 |
+| 0x10010170 | 48 | ported | src/sim.cpp:2917, src/sim.cpp:3172 |
 | 0x100101a0 | 48 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x100101d0 | 48 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x10010200 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10010230 | 96 | absorbed | docs/scene-observations.md:21, evidence/rea-ghidra-session.json:1 |
-| 0x10010290 | 48 | ported | include/mech2/scene.hpp:291 |
+| 0x10010290 | 48 | ported | include/mech2/scene.hpp:298 |
 | 0x100102c0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100102d0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100102e0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10010300 | 16 | ported | include/mech2/sim.hpp:234 |
-| 0x10010310 | 96 | ported | src/sim.cpp:2891, src/sim.cpp:3172 |
+| 0x10010300 | 16 | ported | include/mech2/sim.hpp:241 |
+| 0x10010310 | 96 | ported | src/sim.cpp:2892, src/sim.cpp:3173 |
 | 0x10010370 | 80 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100103c0 | 32 | absorbed | evidence/rea-ghidra-session.json:1 |
 | 0x100103e0 | 64 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x10010420 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10010460 | 112 | ported *net* | src/sim.cpp:3139, include/mech2/native_damage.hpp:89 |
-| 0x100104d0 | 80 | ported *net* | src/sim.cpp:3130, include/mech2/sim.hpp:573 |
+| 0x10010460 | 112 | ported *net* | src/sim.cpp:3140, include/mech2/native_damage.hpp:89 |
+| 0x100104d0 | 80 | ported *net* | src/sim.cpp:3131, include/mech2/sim.hpp:580 |
 | 0x10010520 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10010530 | 32 | absorbed | docs/physics-collision-observations.md:38, docs/physics-gait-runtime-observations.md:292 |
-| 0x10010550 | 144 | ported | src/scene.cpp:1201, include/mech2/scene.hpp:197 |
-| 0x100105e0 | 368 | ported | src/sim.cpp:1575, src/sim.cpp:2963 |
+| 0x10010550 | 144 | ported | src/scene.cpp:1201, include/mech2/scene.hpp:199 |
+| 0x100105e0 | 368 | ported | src/sim.cpp:1576, src/sim.cpp:2964 |
 | 0x10010750 | 208 | ported | src/native_camera.cpp:23, include/mech2/native_camera.hpp:156 |
 | 0x10010820 | 32 | absorbed | evidence/combat-ledger.json:2419, evidence/combat-ledger.json:2434 |
 | 0x10010840 | 80 | ported | include/mech2/collision.hpp:128 |
-| 0x10010890 | 112 | ported | src/collision.cpp:574 |
-| 0x10010900 | 64 | ported | src/collision.cpp:575 |
-| 0x10010940 | 336 | ported | src/collision.cpp:598, src/sim.cpp:2849 |
-| 0x10010a90 | 288 | ported | src/collision.cpp:506 |
-| 0x10010bb0 | 352 | ported | src/collision.cpp:530 |
-| 0x10010d10 | 128 | ported | src/collision.cpp:530, src/collision.cpp:617 |
-| 0x10010d90 | 432 | ported | src/scene.cpp:1402, include/mech2/scene.hpp:197 |
+| 0x10010890 | 112 | ported | src/collision.cpp:584 |
+| 0x10010900 | 64 | ported | src/collision.cpp:585 |
+| 0x10010940 | 336 | ported | src/collision.cpp:608, src/sim.cpp:2850 |
+| 0x10010a90 | 288 | ported | src/collision.cpp:516 |
+| 0x10010bb0 | 352 | ported | src/collision.cpp:540 |
+| 0x10010d10 | 128 | ported | src/collision.cpp:540, src/collision.cpp:627 |
+| 0x10010d90 | 432 | ported | src/scene.cpp:1402, include/mech2/scene.hpp:199 |
 | 0x10010f40 | 176 | ported | src/collision.cpp:66 |
 | 0x10010ff0 | 800 | ported | src/scene.cpp:1168, src/scene.cpp:1176 |
 | 0x10011310 | 800 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10011630 | 800 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10011950 | 384 | ported | src/scene.cpp:636, include/mech2/scene.hpp:147 |
+| 0x10011950 | 384 | ported | src/scene.cpp:636, include/mech2/scene.hpp:149 |
 | 0x10011ad0 | 352 | ported | src/native_camera.cpp:436, src/viewer.cpp:1082 |
-| 0x10011c30 | 48 | ported | src/viewer.cpp:1075, include/mech2/scene.hpp:296 |
+| 0x10011c30 | 48 | ported | src/viewer.cpp:1075, include/mech2/scene.hpp:303 |
 | 0x10011c60 | 32 | ported *net* | include/mech2/native_hud.hpp:381 |
 | 0x10011c80 | 720 | ported | src/native_hud.cpp:95, src/native_hud.cpp:345 |
 | 0x10011f50 | 80 | ported | include/mech2/terrain.hpp:135, include/mech2/cockpit.hpp:101 |
 | 0x10011fa0 | 48 | ported | src/native_hud.cpp:353 |
 | 0x10011fd0 | 48 | ported | src/native_hud.cpp:348 |
 | 0x10012000 | 432 | ported | src/native_hud.cpp:1831 |
-| 0x100121b0 | 208 | ported | src/sim.cpp:1329, src/sim.cpp:1393 |
+| 0x100121b0 | 208 | ported | src/sim.cpp:1330, src/sim.cpp:1394 |
 | 0x10012280 | 288 | ported | src/native_ai.cpp:1112, include/mech2/native_ai.hpp:16 |
-| 0x100123a0 | 320 | ported | src/ai.cpp:194, src/ai.cpp:954 |
+| 0x100123a0 | 320 | ported | src/ai.cpp:194, src/ai.cpp:955 |
 | 0x100124e0 | 64 | absorbed | docs/ai-observations.md:30 |
 | 0x10012520 | 48 | ported | include/mech2/native_ai.hpp:201 |
 | 0x10012550 | 16 | debug | callers 0x10012c90, 0x10013230 |
-| 0x10012560 | 336 | ported | include/mech2/native_ai.hpp:175, include/mech2/ai.hpp:425 |
+| 0x10012560 | 336 | ported | include/mech2/native_ai.hpp:175, include/mech2/ai.hpp:431 |
 | 0x100126b0 | 848 | debug | callers 0x10013230 |
 | 0x10012a00 | 128 | ported | include/mech2/native_ai.hpp:23, include/mech2/native_ai.hpp:175 |
 | 0x10012a80 | 176 | ported | src/native_ai.cpp:1091 |
@@ -444,17 +434,17 @@ as developer-only (debug), outside multiplayer:
 | 0x10013230 | 96 | debug | evidence/physics-ledger.json:1126 |
 | 0x10013290 | 496 | ported | src/native_ai.cpp:943 |
 | 0x10013480 | 256 | ported | src/native_ai.cpp:1025 |
-| 0x10013580 | 448 | ported | src/ai.cpp:1080, src/native_ai.cpp:1151 |
+| 0x10013580 | 448 | ported | src/ai.cpp:1081, src/native_ai.cpp:1151 |
 | 0x10013740 | 16 | absorbed | evidence/rea-systems-session.json:1, evidence/rea-ai-hud-session.json:1 |
 | 0x10013750 | 176 | ported | src/native_ai.cpp:1053 |
 | 0x10013800 | 144 | ported | src/native_ai.cpp:1094 |
-| 0x10013890 | 48 | ported | src/native_ai.cpp:996, include/mech2/ai.hpp:69 |
+| 0x10013890 | 48 | ported | src/native_ai.cpp:996, include/mech2/ai.hpp:70 |
 | 0x100138c0 | 32 | ported | src/npc_combat.cpp:146, include/mech2/native_ai.hpp:179 |
 | 0x100138e0 | 112 | ported | include/mech2/native_ai.hpp:173, include/mech2/npc_combat.hpp:23 |
 | 0x10013950 | 224 | ported | include/mech2/npc_combat.hpp:36 |
 | 0x10013a30 | 48 | absorbed | evidence/combat-ledger.json:56, evidence/combat-ledger.json:65 |
 | 0x10013a60 | 48 | absorbed | evidence/combat-ledger.json:57, evidence/combat-ledger.json:69 |
-| 0x10013a90 | 128 | ported | src/native_ai.cpp:348, src/sim.cpp:1313 |
+| 0x10013a90 | 128 | ported | src/native_ai.cpp:348, src/sim.cpp:1314 |
 | 0x10013b10 | 272 | ported | src/native_ai.cpp:1039 |
 | 0x10013c20 | 704 | ported | src/native_ai.cpp:1040 |
 | 0x10013ee0 | 400 | ported | src/native_ai.cpp:66, include/mech2/native_ai.hpp:20 |
@@ -467,8 +457,8 @@ as developer-only (debug), outside multiplayer:
 | 0x10014390 | 336 | ported | src/native_ai.cpp:320 |
 | 0x100144e0 | 80 | ported | src/native_ai.cpp:265 |
 | 0x10014530 | 112 | ported | src/native_ai.cpp:305 |
-| 0x100145a0 | 144 | ported | src/sim.cpp:3070 |
-| 0x10014630 | 128 | ported | include/mech2/ai.hpp:45 |
+| 0x100145a0 | 144 | ported | src/sim.cpp:3071 |
+| 0x10014630 | 128 | ported | include/mech2/ai.hpp:46 |
 | 0x100146b0 | 80 | ported | include/mech2/native_ai.hpp:203 |
 | 0x10014700 | 32 | absorbed | evidence/combat-ledger.json:1816, evidence/combat-ledger.json:1862 |
 | 0x10014720 | 256 | ported | include/mech2/native_ai.hpp:203 |
@@ -484,35 +474,35 @@ as developer-only (debug), outside multiplayer:
 | 0x100153b0 | 48 | ported | src/native_ai.cpp:297 |
 | 0x100153e0 | 32 | absorbed | evidence/m6-completion-ledger.json:1517 |
 | 0x10015400 | 160 | ported | src/native_ai.cpp:356 |
-| 0x100154a0 | 272 | ported | src/sim.cpp:2707, include/mech2/npc_combat.hpp:90 |
+| 0x100154a0 | 272 | ported | src/sim.cpp:2708, include/mech2/npc_combat.hpp:90 |
 | 0x100155b0 | 96 | ported | include/mech2/npc_combat.hpp:40 |
-| 0x10015610 | 48 | ported | include/mech2/scene.hpp:115 |
-| 0x10015640 | 176 | ported | src/native_effects.cpp:182, src/sim.cpp:3231 |
-| 0x100156f0 | 304 | ported | src/native_effects.cpp:41, src/sim.cpp:3232 |
-| 0x10015820 | 288 | ported | src/sim.cpp:3157, src/sim.cpp:3169 |
-| 0x10015940 | 80 | ported | src/sim.cpp:3157, include/mech2/sim.hpp:583 |
-| 0x10015990 | 48 | ported | src/sim.cpp:3180, include/mech2/sim.hpp:585 |
-| 0x100159c0 | 112 | ported | src/sim.cpp:1906, src/sim.cpp:3285 |
-| 0x10015a30 | 160 | ported | src/sim.cpp:3262 |
-| 0x10015ad0 | 48 | ported | src/sim.cpp:2991, include/mech2/sim.hpp:407 |
-| 0x10015b00 | 560 | ported | src/sim.cpp:3277, include/mech2/native_effects.hpp:75 |
-| 0x10015d30 | 224 | ported | src/sim.cpp:3231, include/mech2/npc_physics.hpp:30 |
+| 0x10015610 | 48 | ported | include/mech2/scene.hpp:117, include/mech2/scene.hpp:326 |
+| 0x10015640 | 176 | ported | src/native_effects.cpp:182, src/sim.cpp:3312 |
+| 0x100156f0 | 304 | ported | src/native_effects.cpp:41, src/sim.cpp:3313 |
+| 0x10015820 | 288 | ported | src/sim.cpp:3158, src/sim.cpp:3170 |
+| 0x10015940 | 80 | ported | src/sim.cpp:3158, src/sim.cpp:3217 |
+| 0x10015990 | 48 | ported | src/sim.cpp:3181, include/mech2/sim.hpp:599 |
+| 0x100159c0 | 112 | ported | src/sim.cpp:1907, src/sim.cpp:3366 |
+| 0x10015a30 | 160 | ported | src/sim.cpp:3343 |
+| 0x10015ad0 | 48 | ported | src/sim.cpp:2992, include/mech2/sim.hpp:414 |
+| 0x10015b00 | 560 | ported | src/sim.cpp:3358, include/mech2/native_effects.hpp:75 |
+| 0x10015d30 | 224 | ported | src/sim.cpp:3312, include/mech2/npc_physics.hpp:30 |
 | 0x10015e10 | 80 | ported | src/sim.cpp:247 |
-| 0x10015e60 | 80 | ported | src/sim.cpp:3253, include/mech2/sim.hpp:585 |
+| 0x10015e60 | 80 | ported | src/sim.cpp:3334, include/mech2/sim.hpp:599 |
 | 0x10015eb0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10015ee0 | 192 | ported | src/sim.cpp:3384, include/mech2/native_effects.hpp:51 |
+| 0x10015ee0 | 192 | ported | src/sim.cpp:3466, include/mech2/native_effects.hpp:51 |
 | 0x10015fa0 | 80 | absorbed *net* | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10015ff0 | 32 | ported | src/sim.cpp:3251 |
-| 0x10016010 | 464 | ported | src/sim.cpp:1275, include/mech2/native_ai.hpp:185 |
-| 0x100161e0 | 64 | ported | src/sim.cpp:1077, src/sim.cpp:1260 |
-| 0x10016220 | 320 | ported | src/sim.cpp:1787, include/mech2/thermal.hpp:71 |
-| 0x10016360 | 816 | ported | src/sim.cpp:1772, src/sim.cpp:1779 |
-| 0x10016690 | 896 | ported *net* | src/mission_stats.cpp:127, src/sim.cpp:869 |
+| 0x10015ff0 | 32 | ported | src/sim.cpp:3332 |
+| 0x10016010 | 464 | ported | src/sim.cpp:1276, include/mech2/native_ai.hpp:185 |
+| 0x100161e0 | 64 | ported | src/sim.cpp:1078, src/sim.cpp:1261 |
+| 0x10016220 | 320 | ported | src/sim.cpp:1788, include/mech2/thermal.hpp:71 |
+| 0x10016360 | 816 | ported | src/sim.cpp:1773, src/sim.cpp:1780 |
+| 0x10016690 | 896 | ported *net* | src/mission_stats.cpp:127, src/sim.cpp:870 |
 | 0x10016a10 | 64 | ported *net* | include/mech2/native_damage.hpp:130 |
 | 0x10016a50 | 368 | ported *net* | include/mech2/combat.hpp:253, include/mech2/native_damage.hpp:130 |
 | 0x10016bc0 | 2576 | ported | include/mech2/movement_modifiers.hpp:27, include/mech2/native_damage.hpp:118 |
 | 0x100175d0 | 800 | ported | include/mech2/native_damage.hpp:136, include/mech2/sim.hpp:107 |
-| 0x100178f0 | 112 | ported | src/sim.cpp:868 |
+| 0x100178f0 | 112 | ported | src/sim.cpp:869 |
 | 0x10017960 | 144 | ported | include/mech2/native_hud.hpp:592 |
 | 0x100179f0 | 112 | ported | include/mech2/native_hud.hpp:594 |
 | 0x10017a60 | 48 | ported | src/native_hud.cpp:471 |
@@ -523,45 +513,45 @@ as developer-only (debug), outside multiplayer:
 | 0x10018930 | 336 | ported | include/mech2/native_hud.hpp:38 |
 | 0x10018a80 | 256 | ported | src/native_hud.cpp:234, include/mech2/native_hud.hpp:40 |
 | 0x10018b80 | 64 | absorbed | docs/physics-gait-runtime-observations.md:352, docs/physics-gait-runtime-observations.md:443 |
-| 0x10018bc0 | 64 | ported | src/sim.cpp:1465, src/sim.cpp:1471 |
-| 0x10018c00 | 64 | ported | src/sim.cpp:1472, src/sim.cpp:3624 |
+| 0x10018bc0 | 64 | ported | src/sim.cpp:1466, src/sim.cpp:1472 |
+| 0x10018c00 | 64 | ported | src/sim.cpp:1473, src/sim.cpp:3706 |
 | 0x10018c40 | 48 | absorbed | docs/physics-jump-integration-observations.md:11, docs/physics-jump-integration-observations.md:27 |
 | 0x10018c70 | 48 | ported | src/cockpit.cpp:850 |
 | 0x10018ca0 | 64 | absorbed | evidence/rea-systems-session.json:1 |
-| 0x10018ce0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
+| 0x10018ce0 | 48 | absorbed | src/sim.cpp:3237, include/mech2/scene.hpp:67 |
 | 0x10018d10 | 32 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x10018d30 | 112 | absorbed | docs/physics-power-observations.md:64, docs/physics-gait-runtime-observations.md:446 |
 | 0x10018da0 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10018de0 | 336 | ported | src/sim.cpp:2524, include/mech2/combat.hpp:205 |
+| 0x10018de0 | 336 | ported | src/sim.cpp:2525, include/mech2/combat.hpp:205 |
 | 0x10018f30 | 64 | absorbed | evidence/rea-loader-session.json:1 |
-| 0x10018f70 | 288 | ported | src/sim.cpp:2609 |
-| 0x10019090 | 48 | ported | src/sim.cpp:2642 |
-| 0x100190c0 | 208 | ported | src/sim.cpp:359, src/sim.cpp:2644 |
-| 0x10019190 | 240 | ported | src/sim.cpp:2532 |
-| 0x10019280 | 208 | ported | src/sim.cpp:2534, include/mech2/native_ai.hpp:207 |
+| 0x10018f70 | 288 | ported | src/sim.cpp:2610 |
+| 0x10019090 | 48 | ported | src/sim.cpp:2643 |
+| 0x100190c0 | 208 | ported | src/sim.cpp:360, src/sim.cpp:2645 |
+| 0x10019190 | 240 | ported | src/sim.cpp:2533 |
+| 0x10019280 | 208 | ported | src/sim.cpp:2535, include/mech2/native_ai.hpp:207 |
 | 0x10019350 | 32 | ported | src/native_ai.cpp:27 |
 | 0x10019370 | 144 | ported | src/native_ai.cpp:1288, include/mech2/native_ai.hpp:201 |
 | 0x10019400 | 32 | ported *net* | src/native_hud.cpp:1332, src/native_ai.cpp:33 |
 | 0x10019420 | 32 | ported | src/native_hud.cpp:1333, src/mission_stats.cpp:48 |
 | 0x10019440 | 32 | absorbed | evidence/combat-ledger.json:1574, evidence/combat-ledger.json:1604 |
-| 0x10019460 | 576 | ported | src/sim.cpp:692, src/viewer.cpp:880 |
-| 0x100196a0 | 3728 | ported | src/npc_physics.cpp:116, src/sim.cpp:1461 |
+| 0x10019460 | 576 | ported | src/sim.cpp:693, src/viewer.cpp:880 |
+| 0x100196a0 | 3728 | ported | src/npc_physics.cpp:116, src/sim.cpp:1462 |
 | 0x1001a530 | 3184 | ported | src/sim.cpp:125, src/sim.cpp:336 |
-| 0x1001b1a0 | 896 | ported | src/sim.cpp:486, src/sim.cpp:1858 |
+| 0x1001b1a0 | 896 | ported | src/sim.cpp:487, src/sim.cpp:1859 |
 | 0x1001b520 | 144 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1001b5b0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1001b5c0 | 1008 | ported | src/native_hud.cpp:269, src/cockpit.cpp:110 |
 | 0x1001b9b0 | 624 | ported | src/native_hud.cpp:269, src/native_hud.cpp:270 |
 | 0x1001bc20 | 928 | ported | src/native_hud.cpp:306 |
-| 0x1001bfc0 | 32 | ported | src/native_sound.cpp:421, src/sim.cpp:566 |
+| 0x1001bfc0 | 32 | ported | src/native_sound.cpp:421, src/sim.cpp:567 |
 | 0x1001bfe0 | 304 | ported | include/mech2/native_hud.hpp:518, include/mech2/native_hud.hpp:566 |
 | 0x1001c110 | 32 | ported | src/native_hud.cpp:1231 |
-| 0x1001c130 | 64 | ported | src/sim.cpp:1838, include/mech2/native_damage.hpp:87 |
+| 0x1001c130 | 64 | ported | src/sim.cpp:1839, include/mech2/native_damage.hpp:87 |
 | 0x1001c170 | 96 | platform | evidence/rea-material-session.json:1, evidence/rea-systems-session.json:1 |
 | 0x1001c1d0 | 240 | ported | src/native_damage.cpp:129, src/native_damage.cpp:136 |
-| 0x1001c2c0 | 272 | ported | src/sim.cpp:919 |
-| 0x1001c3d0 | 128 | ported | src/sim.cpp:1608, include/mech2/physics_effects.hpp:96 |
-| 0x1001c450 | 304 | ported | src/sim.cpp:3041, include/mech2/physics_effects.hpp:86 |
+| 0x1001c2c0 | 272 | ported | src/sim.cpp:920 |
+| 0x1001c3d0 | 128 | ported | src/sim.cpp:1609, include/mech2/physics_effects.hpp:96 |
+| 0x1001c450 | 304 | ported | src/sim.cpp:3042, include/mech2/physics_effects.hpp:86 |
 | 0x1001c580 | 256 | ported | src/native_hud.cpp:136 |
 | 0x1001c680 | 336 | ported | src/native_hud.cpp:204, include/mech2/native_hud.hpp:39 |
 | 0x1001c7d0 | 272 | ported | src/native_hud.cpp:234, include/mech2/native_hud.hpp:40 |
@@ -572,16 +562,16 @@ as developer-only (debug), outside multiplayer:
 | 0x1001cde0 | 144 | ported | src/native_ai.cpp:273, include/mech2/native_ai.hpp:29 |
 | 0x1001ce70 | 352 | ported | include/mech2/native_ai.hpp:211 |
 | 0x1001cfd0 | 480 | ported | src/combat.cpp:391, src/native_ai.cpp:220 |
-| 0x1001d1b0 | 32 | ported *net* | src/sim.cpp:1166 |
+| 0x1001d1b0 | 32 | ported *net* | src/sim.cpp:1167 |
 | 0x1001d1d0 | 432 | ported | src/native_ai.cpp:16, src/native_ai.cpp:159 |
 | 0x1001d380 | 640 | ported | src/combat.cpp:391, src/native_ai.cpp:16 |
 | 0x1001d600 | 576 | ported | src/native_ai.cpp:16, src/native_ai.cpp:200 |
-| 0x1001d840 | 640 | ported | src/native_ai.cpp:1536, src/sim.cpp:1157 |
-| 0x1001dac0 | 48 | ported *net* | src/sim.cpp:2164 |
+| 0x1001d840 | 640 | ported | src/native_ai.cpp:1536, src/sim.cpp:1158 |
+| 0x1001dac0 | 48 | ported *net* | src/sim.cpp:2165 |
 | 0x1001daf0 | 80 | ported | src/native_hud.cpp:410, include/mech2/native_hud.hpp:499 |
 | 0x1001db40 | 256 | ported | src/combat.cpp:391, include/mech2/native_ai.hpp:158 |
 | 0x1001dc40 | 336 | ported | src/combat.cpp:686, src/scene.cpp:386 |
-| 0x1001dd90 | 32 | absorbed | src/native_ai.cpp:1790, src/sim.cpp:1277 |
+| 0x1001dd90 | 32 | absorbed | src/native_ai.cpp:1790, src/sim.cpp:1278 |
 | 0x1001ddb0 | 32 | absorbed | evidence/rendering-ledger.json:1334 |
 | 0x1001ddd0 | 32 | absorbed | evidence/rendering-ledger.json:1335 |
 | 0x1001ddf0 | 32 | absorbed | docs/combat-fidelity-observations.md:158, evidence/rendering-ledger.json:1333 |
@@ -593,8 +583,8 @@ as developer-only (debug), outside multiplayer:
 | 0x1001e3c0 | 480 | ported | src/sim.cpp:194, src/viewer.cpp:1057 |
 | 0x1001e5a0 | 112 | ported *net* | src/sim.cpp:182, include/mech2/native_hud.hpp:184 |
 | 0x1001e610 | 816 | ported | src/native_hud.cpp:1820, src/native_hud.cpp:1823 |
-| 0x1001e940 | 80 | ported | src/sim.cpp:418, include/mech2/native_hud.hpp:184 |
-| 0x1001e990 | 320 | ported | src/sim.cpp:1827, src/sim.cpp:1838 |
+| 0x1001e940 | 80 | ported | src/sim.cpp:419, include/mech2/native_hud.hpp:184 |
+| 0x1001e990 | 320 | ported | src/sim.cpp:1828, src/sim.cpp:1839 |
 | 0x1001ead0 | 32 | absorbed | docs/cockpit-rendering-observations.md:264, evidence/rendering-ledger.json:2309 |
 | 0x1001eaf0 | 544 | ported | src/native_hud.cpp:116, include/mech2/native_hud.hpp:31 |
 | 0x1001ed10 | 1008 | ported | src/native_ai.cpp:702, src/native_ai.cpp:1145 |
@@ -621,29 +611,29 @@ as developer-only (debug), outside multiplayer:
 | 0x10020360 | 96 | ported | src/native_ai.cpp:590 |
 | 0x100203c0 | 192 | ported | src/native_ai.cpp:458 |
 | 0x10020480 | 16 | absorbed | evidence/combat-ledger.json:2761, evidence/combat-ledger.json:2828 |
-| 0x10020490 | 752 | ported | src/native_ai.cpp:407, src/sim.cpp:1313 |
+| 0x10020490 | 752 | ported | src/native_ai.cpp:407, src/sim.cpp:1314 |
 | 0x10020780 | 48 | ported | include/mech2/native_ai.hpp:72, include/mech2/collision.hpp:138 |
 | 0x100207b0 | 400 | ported | src/native_ai.cpp:380 |
 | 0x10020940 | 160 | ported | src/native_ai.cpp:395 |
 | 0x100209e0 | 80 | ported | src/native_ai.cpp:499, src/native_ai.cpp:1756 |
 | 0x10020a30 | 80 | absorbed | evidence/combat-ledger.json:2759, evidence/combat-ledger.json:2820 |
 | 0x10020a80 | 208 | ported | src/native_ai.cpp:590, include/mech2/native_ai.hpp:223 |
-| 0x10020b50 | 96 | ported | src/sim.cpp:2770, include/mech2/native_ai.hpp:118 |
+| 0x10020b50 | 96 | ported | src/sim.cpp:2771, include/mech2/native_ai.hpp:118 |
 | 0x10020bb0 | 16 | absorbed | evidence/combat-ledger.json:2755, evidence/combat-ledger.json:2804 |
 | 0x10020bc0 | 96 | ported | src/native_ai.cpp:470 |
 | 0x10020c20 | 224 | ported | src/native_ai.cpp:478 |
 | 0x10020d00 | 64 | ported | src/native_ai.cpp:454 |
 | 0x10020d40 | 80 | absorbed | evidence/combat-ledger.json:2756, evidence/combat-ledger.json:2808 |
-| 0x10020d90 | 576 | ported | src/sim.cpp:473, include/mech2/native_ai.hpp:225 |
+| 0x10020d90 | 576 | ported | src/sim.cpp:474, include/mech2/native_ai.hpp:225 |
 | 0x10020fd0 | 256 | ported | src/native_ai.cpp:509 |
 | 0x100210d0 | 64 | absorbed | docs/physics-gait-runtime-observations.md:119, docs/physics-gait-runtime-observations.md:424 |
-| 0x10021110 | 1216 | ported | src/native_hud.cpp:428, src/sim.cpp:2661 |
+| 0x10021110 | 1216 | ported | src/native_hud.cpp:428, src/sim.cpp:2662 |
 | 0x100215d0 | 1040 | ported | src/native_hud.cpp:95, src/native_hud.cpp:387 |
 | 0x100219e0 | 32 | ported | src/native_hud.cpp:391 |
 | 0x10021a00 | 192 | ported | src/native_hud.cpp:1831 |
 | 0x10021ac0 | 496 | ported | src/native_hud.cpp:1831 |
-| 0x10021cb0 | 1344 | ported | src/npc_physics.cpp:53, src/sim.cpp:3641 |
-| 0x100221f0 | 784 | ported | src/sim.cpp:3737, include/mech2/ai.hpp:398 |
+| 0x10021cb0 | 1344 | ported | src/npc_physics.cpp:53, src/sim.cpp:3723 |
+| 0x100221f0 | 784 | ported | src/sim.cpp:3819, include/mech2/ai.hpp:404 |
 | 0x10022500 | 176 | ported | src/native_hud.cpp:1884, include/mech2/native_hud.hpp:585 |
 | 0x100225b0 | 432 | ported | src/native_hud.cpp:687, include/mech2/native_hud.hpp:42 |
 | 0x10022760 | 624 | ported | src/native_hud.cpp:1884 |
@@ -651,13 +641,13 @@ as developer-only (debug), outside multiplayer:
 | 0x10022af0 | 304 | ported | src/native_hud.cpp:751, include/mech2/native_hud.hpp:608 |
 | 0x10022c20 | 432 | ported | src/native_hud.cpp:656, include/mech2/native_hud.hpp:43 |
 | 0x10022dd0 | 304 | ported | src/native_hud.cpp:470, include/mech2/native_hud.hpp:43 |
-| 0x10022f00 | 128 | ported | src/native_ai.cpp:1745, src/sim.cpp:3998 |
+| 0x10022f00 | 128 | ported | src/native_ai.cpp:1745, src/sim.cpp:4080 |
 | 0x10022f80 | 480 | ported | src/native_hud.cpp:751, include/mech2/native_hud.hpp:608 |
 | 0x10023160 | 544 | ported | src/native_hud.cpp:751, include/mech2/native_hud.hpp:608 |
 | 0x10023380 | 96 | ported | src/native_hud.cpp:60 |
 | 0x100233e0 | 96 | ported | src/native_hud.cpp:55 |
 | 0x10023440 | 32 | ported | src/native_hud.cpp:60 |
-| 0x10023460 | 272 | ported | src/ai.cpp:1080, src/npc_combat.cpp:127 |
+| 0x10023460 | 272 | ported | src/ai.cpp:1081, src/npc_combat.cpp:127 |
 | 0x10023570 | 400 | ported | include/mech2/npc_combat.hpp:17, include/mech2/npc_combat.hpp:75 |
 | 0x10023700 | 416 | absorbed | docs/cockpit-rendering-observations.md:109, docs/cockpit-rendering-observations.md:243 |
 | 0x100238a0 | 736 | ported *net* | src/native_hud.cpp:1252, src/sim.cpp:182 |
@@ -692,11 +682,11 @@ as developer-only (debug), outside multiplayer:
 | 0x10024a90 | 48 | absorbed | docs/physics-gait-runtime-observations.md:431, evidence/rea-session.json:1 |
 | 0x10024ac0 | 224 | absorbed | evidence/rea-loader-session.json:1 |
 | 0x10024ba0 | 64 | absorbed | docs/physics-gait-runtime-observations.md:154, docs/physics-gait-runtime-observations.md:431 |
-| 0x10024be0 | 48 | gap *net* | docs/network-observations.md:72, docs/physics-gait-runtime-observations.md:141 |
-| 0x10024c10 | 64 | ported | src/sim.cpp:1467 |
+| 0x10024be0 | 48 | ported *net* | src/sim.cpp:3193 |
+| 0x10024c10 | 64 | ported | src/sim.cpp:1468 |
 | 0x10024c50 | 96 | absorbed | docs/physics-gait-runtime-observations.md:147, docs/physics-gait-runtime-observations.md:431 |
 | 0x10024cb0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10024cc0 | 256 | gap | docs/physics-gait-runtime-observations.md:149, docs/physics-gait-runtime-observations.md:432 |
+| 0x10024cc0 | 256 | ported | src/sim.cpp:3191 |
 | 0x10024dc0 | 688 | ported | src/scene.cpp:844 |
 | 0x10025070 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
 | 0x10025080 | 48 | ported | src/scene.cpp:845 |
@@ -706,34 +696,34 @@ as developer-only (debug), outside multiplayer:
 | 0x100251d0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10025200 | 48 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x10025230 | 48 | absorbed | docs/physics-gait-runtime-observations.md:145, docs/physics-gait-runtime-observations.md:429 |
-| 0x10025260 | 64 | gap *net* | callers 0x10024be0 |
+| 0x10025260 | 64 | ported *net* | src/sim.cpp:3194, include/mech2/ai.hpp:217 |
 | 0x100252a0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100252c0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100252e0 | 112 | ported | src/scene.cpp:1062, src/scene.cpp:1454 |
-| 0x10025350 | 272 | gap | docs/function-audit.md:33, docs/function-audit.md:40 |
-| 0x10025460 | 128 | gap *net* | docs/function-audit.md:40, docs/original-bugs.md:24 |
-| 0x100254e0 | 256 | gap | docs/physics-gait-runtime-observations.md:427, docs/function-audit.md:33 |
+| 0x10025350 | 272 | ported | src/scene.cpp:1665, include/mech2/sim.hpp:122 |
+| 0x10025460 | 128 | ported *net* | include/mech2/sim.hpp:592 |
+| 0x100254e0 | 256 | ported | src/collision.cpp:377, src/sim.cpp:3194 |
 | 0x100255e0 | 64 | absorbed | evidence/rea-loader-session.json:1 |
-| 0x10025620 | 736 | ported | src/sim.cpp:2860, include/mech2/scene.hpp:318 |
-| 0x10025900 | 48 | gap | docs/function-audit.md:33 |
+| 0x10025620 | 736 | ported | src/scene.cpp:1665, src/sim.cpp:2861 |
+| 0x10025900 | 48 | ported | src/collision.cpp:377 |
 | 0x10025930 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10025950 | 32 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x10025970 | 160 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
-| 0x10025a10 | 112 | gap | Frees a chunk subtree after its parts flew off |
-| 0x10025a80 | 64 | gap | docs/function-audit.md:40 |
+| 0x10025a10 | 112 | ported | src/sim.cpp:3237, include/mech2/sim.hpp:594 |
+| 0x10025a80 | 64 | ported | include/mech2/sim.hpp:594 |
 | 0x10025ac0 | 16 | absorbed | include/mech2/native_menu.hpp:113 |
 | 0x10025ad0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10025af0 | 160 | ported | include/mech2/native_hud.hpp:342 |
 | 0x10025b90 | 32 | ported | src/native_hud.cpp:1478, include/mech2/native_hud.hpp:364 |
 | 0x10025bb0 | 48 | ported | src/cockpit.cpp:674, include/mech2/native_hud.hpp:366 |
 | 0x10025be0 | 64 | ported | src/native_hud.cpp:1462, include/mech2/native_hud.hpp:368 |
-| 0x10025c20 | 192 | ported | src/scene.cpp:115, src/sim.cpp:2829 |
+| 0x10025c20 | 192 | ported | src/scene.cpp:115, src/sim.cpp:2830 |
 | 0x10025ce0 | 368 | absorbed | docs/chassis-observations.md:15, evidence/rea-gameplay-session.json:1 |
 | 0x10025e50 | 160 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
-| 0x10025ef0 | 256 | ported | src/scene.cpp:206, include/mech2/scene.hpp:307 |
+| 0x10025ef0 | 256 | ported | src/scene.cpp:206, include/mech2/scene.hpp:314 |
 | 0x10025ff0 | 112 | absorbed | docs/physics-gait-runtime-observations.md:296, docs/physics-gait-runtime-observations.md:448 |
 | 0x10026060 | 64 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
-| 0x100260a0 | 192 | ported | src/scene.cpp:343, src/sim.cpp:2069 |
+| 0x100260a0 | 192 | ported | src/scene.cpp:343, src/sim.cpp:2070 |
 | 0x10026160 | 688 | ported | src/scene.cpp:200, src/scene.cpp:343 |
 | 0x10026410 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10026450 | 32 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
@@ -761,17 +751,17 @@ as developer-only (debug), outside multiplayer:
 | 0x10028d20 | 432 | ported | src/cockpit.cpp:621, src/sim.cpp:228 |
 | 0x10028ed0 | 576 | ported | include/mech2/collision.hpp:66 |
 | 0x10029110 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10029120 | 288 | ported | src/scene.cpp:300, include/mech2/scene.hpp:159 |
+| 0x10029120 | 288 | ported | src/scene.cpp:300, include/mech2/scene.hpp:161 |
 | 0x10029240 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
-| 0x10029250 | 176 | ported | include/mech2/scene.hpp:77 |
+| 0x10029250 | 176 | ported | include/mech2/scene.hpp:79 |
 | 0x10029300 | 128 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x10029380 | 80 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x100293d0 | 48 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x10029400 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10029420 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10029460 | 32 | ported | include/mech2/scene.hpp:82 |
-| 0x10029480 | 16 | ported | include/mech2/scene.hpp:82 |
-| 0x10029490 | 16 | ported | src/sim.cpp:3171, include/mech2/native_hud.hpp:310 |
+| 0x10029460 | 32 | ported | include/mech2/scene.hpp:84 |
+| 0x10029480 | 16 | ported | include/mech2/scene.hpp:84 |
+| 0x10029490 | 16 | ported | src/sim.cpp:3172, include/mech2/native_hud.hpp:310 |
 | 0x100294a0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100294b0 | 16 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x100294c0 | 48 | ported | include/mech2/native_hud.hpp:479 |
@@ -781,7 +771,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100295a0 | 48 | absorbed | docs/ai-observations.md:83 |
 | 0x100295d0 | 16 | ported | include/mech2/native_sound.hpp:85 |
 | 0x100295e0 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
-| 0x100295f0 | 32 | ported | include/mech2/scene.hpp:69, include/mech2/scene.hpp:77 |
+| 0x100295f0 | 32 | ported | include/mech2/scene.hpp:71, include/mech2/scene.hpp:79 |
 | 0x10029610 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10029630 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10029670 | 112 | debug | Polygon / vertex count for the debug overlay |
@@ -809,7 +799,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1002a820 | 64 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x1002a860 | 176 | absorbed | docs/ati3dcif-reference.md:52, docs/cockpit-rendering-observations.md:98 |
 | 0x1002a910 | 96 | ported | src/viewer.cpp:917, src/viewer.cpp:950 |
-| 0x1002a970 | 528 | ported | src/sim.cpp:2204, src/viewer.cpp:933 |
+| 0x1002a970 | 528 | ported | src/sim.cpp:2205, src/viewer.cpp:933 |
 | 0x1002ab80 | 32 | ported | include/mech2/combat.hpp:130 |
 | 0x1002aba0 | 64 | absorbed | docs/terrain-observations.md:31, evidence/rea-ghidra-session.json:1 |
 | 0x1002abe0 | 32 | ported | src/viewer.cpp:933 |
@@ -843,16 +833,16 @@ as developer-only (debug), outside multiplayer:
 | 0x1002cc10 | 48 | ported | include/mech2/native_camera.hpp:111 |
 | 0x1002cc40 | 112 | ported | include/mech2/native_camera.hpp:59 |
 | 0x1002ccb0 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x1002ccc0 | 288 | ported | src/sim.cpp:186, src/sim.cpp:609 |
-| 0x1002cde0 | 576 | ported | src/native_hud.cpp:1222, src/sim.cpp:807 |
+| 0x1002ccc0 | 288 | ported | src/sim.cpp:186, src/sim.cpp:610 |
+| 0x1002cde0 | 576 | ported | src/native_hud.cpp:1222, src/sim.cpp:808 |
 | 0x1002d020 | 80 | ported | src/native_camera.cpp:23, include/mech2/native_camera.hpp:156 |
 | 0x1002d070 | 48 | ported *net* | src/native_camera.cpp:460, src/native_hud.cpp:1231 |
 | 0x1002d0a0 | 16 | ported | src/viewer.cpp:1088, include/mech2/native_camera.hpp:74 |
 | 0x1002d0b0 | 128 | ported | include/mech2/native_camera.hpp:125 |
 | 0x1002d130 | 64 | ported | src/native_camera.cpp:201 |
 | 0x1002d170 | 80 | ported | src/native_camera.cpp:206 |
-| 0x1002d1c0 | 128 | ported *net* | src/sim.cpp:4089, include/mech2/native_camera.hpp:132 |
-| 0x1002d240 | 288 | ported | src/sim.cpp:785, src/viewer.cpp:879 |
+| 0x1002d1c0 | 128 | ported *net* | src/sim.cpp:4171, include/mech2/native_camera.hpp:132 |
+| 0x1002d240 | 288 | ported | src/sim.cpp:786, src/viewer.cpp:879 |
 | 0x1002d360 | 112 | ported | src/native_camera.cpp:197, include/mech2/native_camera.hpp:163 |
 | 0x1002d3d0 | 960 | ported | src/native_camera.cpp:107, include/mech2/native_camera.hpp:162 |
 | 0x1002d790 | 272 | ported | src/native_camera.cpp:70, include/mech2/native_camera.hpp:162 |
@@ -860,14 +850,14 @@ as developer-only (debug), outside multiplayer:
 | 0x1002d920 | 208 | ported | src/native_camera.cpp:220, include/mech2/native_camera.hpp:163 |
 | 0x1002d9f0 | 480 | ported | src/native_camera.cpp:163, include/mech2/native_camera.hpp:164 |
 | 0x1002dbd0 | 208 | ported | src/native_camera.cpp:436 |
-| 0x1002dca0 | 112 | ported | src/math.cpp:58, include/mech2/sim.hpp:234 |
+| 0x1002dca0 | 112 | ported | src/math.cpp:58, include/mech2/sim.hpp:241 |
 | 0x1002dd10 | 96 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1002dd70 | 320 | ported | src/math.cpp:49 |
 | 0x1002deb0 | 432 | ported | src/math.cpp:68 |
 | 0x1002e060 | 112 | ported | src/math.cpp:68 |
 | 0x1002e0d0 | 64 | absorbed | docs/cockpit-rendering-observations.md:24, evidence/rendering-ledger.json:27 |
 | 0x1002e110 | 48 | absorbed | evidence/rea-ghidra-session.json:1 |
-| 0x1002e140 | 16 | gap | callers 0x10024cc0 |
+| 0x1002e140 | 16 | absorbed | Copies a chunk record's transform (FUN_10024cc0); the port keeps object transforms |
 | 0x1002e150 | 784 | ported | include/mech2/native_camera.hpp:32, include/mech2/cockpit.hpp:22 |
 | 0x1002e460 | 48 | ported | src/combat.cpp:225 |
 | 0x1002e490 | 240 | absorbed | docs/cockpit-rendering-observations.md:934 |
@@ -886,10 +876,10 @@ as developer-only (debug), outside multiplayer:
 | 0x1002f090 | 240 | ported | include/mech2/native_camera.hpp:48, include/mech2/native_hud.hpp:252 |
 | 0x1002f180 | 416 | ported | src/native_hud.cpp:1545, include/mech2/physics_effects.hpp:16 |
 | 0x1002f320 | 112 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x1002f390 | 192 | ported | src/native_effects.cpp:121, src/sim.cpp:3225 |
+| 0x1002f390 | 192 | ported | src/native_effects.cpp:121, src/sim.cpp:3306 |
 | 0x1002f450 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1002f470 | 240 | ported | include/mech2/collision.hpp:66 |
-| 0x1002f560 | 144 | ported | src/combat.cpp:245, src/sim.cpp:3615 |
+| 0x1002f560 | 144 | ported | src/combat.cpp:245, src/sim.cpp:3697 |
 | 0x1002f5f0 | 112 | ported | include/mech2/cockpit_messages.hpp:16, include/mech2/cockpit_messages.hpp:39 |
 | 0x1002f660 | 176 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002f710 | 304 | platform | MCI CD audio (NativeCdAudio) |
@@ -913,11 +903,11 @@ as developer-only (debug), outside multiplayer:
 | 0x1002fec0 | 16 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fed0 | 32 | ported *net* | include/mech2/native_sound.hpp:225 |
 | 0x1002fef0 | 64 | ported | include/mech2/native_sound.hpp:218, include/mech2/native_sound.hpp:230 |
-| 0x1002ff30 | 16 | ported | src/sim.cpp:2328, src/viewer.cpp:1443 |
+| 0x1002ff30 | 16 | ported | src/sim.cpp:2329, src/viewer.cpp:1443 |
 | 0x1002ff40 | 640 | ported | include/mech2/cockpit_messages.hpp:14, include/mech2/cockpit_messages.hpp:66 |
 | 0x100301c0 | 112 | ported *net* | include/mech2/cockpit_messages.hpp:75 |
-| 0x10030230 | 432 | ported *net* | src/cockpit_messages.cpp:202, src/sim.cpp:2302 |
-| 0x100303e0 | 80 | ported | src/sim.cpp:2327 |
+| 0x10030230 | 432 | ported *net* | src/cockpit_messages.cpp:202, src/sim.cpp:2303 |
+| 0x100303e0 | 80 | ported | src/sim.cpp:2328 |
 | 0x10030430 | 192 | ported *net* | include/mech2/native_net.hpp:115, include/mech2/native_net.hpp:142 |
 | 0x100304f0 | 96 | absorbed | include/mech2/cockpit_messages.hpp:81 |
 | 0x10030550 | 48 | ported | src/viewer.cpp:1428, include/mech2/cockpit_messages.hpp:80 |
@@ -926,14 +916,14 @@ as developer-only (debug), outside multiplayer:
 | 0x10030660 | 48 | ported | src/thermal.cpp:85, src/native_camera.cpp:113 |
 | 0x10030690 | 32 | ported | src/native_damage.cpp:46, src/native_damage.cpp:185 |
 | 0x100306b0 | 160 | ported | include/mech2/native_sound.hpp:140, include/mech2/mission_orders.hpp:87 |
-| 0x10030750 | 720 | ported | src/native_menu.cpp:88, src/sim.cpp:2326 |
+| 0x10030750 | 720 | ported | src/native_menu.cpp:88, src/sim.cpp:2327 |
 | 0x10030a20 | 208 | ported *net* | src/native_sound.cpp:663, src/viewer.cpp:1308 |
 | 0x10030af0 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:227 |
 | 0x10030b40 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:228 |
 | 0x10030b90 | 32 | absorbed | Stops the mission music at exit (NativeCdAudio) |
 | 0x10030bb0 | 64 | ported | src/viewer.cpp:1442, include/mech2/native_sound.hpp:218 |
-| 0x10030bf0 | 48 | ported | src/sim.cpp:2415 |
-| 0x10030c20 | 192 | ported *net* | src/sim.cpp:2415 |
+| 0x10030bf0 | 48 | ported | src/sim.cpp:2416 |
+| 0x10030c20 | 192 | ported *net* | src/sim.cpp:2416 |
 | 0x10030ce0 | 64 | ported | src/main.cpp:1028, include/mech2/native_menu.hpp:110 |
 | 0x10030d20 | 32 | ported | src/viewer.cpp:1425, src/viewer.cpp:1427 |
 | 0x10030d40 | 16 | ported | src/viewer.cpp:1426, src/viewer.cpp:1428 |
@@ -942,19 +932,19 @@ as developer-only (debug), outside multiplayer:
 | 0x10030df0 | 1344 | ported | src/native_sound.cpp:295, include/mech2/cockpit_messages.hpp:34 |
 | 0x10031330 | 320 | ported | include/mech2/native_sound.hpp:36 |
 | 0x10031470 | 144 | absorbed | callers 0x10030ce0 |
-| 0x10031500 | 480 | ported *net* | src/native_sound.cpp:554, src/sim.cpp:2415 |
-| 0x100316e0 | 336 | ported | src/sim.cpp:2327, include/mech2/cockpit_messages.hpp:51 |
-| 0x10031830 | 48 | ported | src/sim.cpp:2326 |
+| 0x10031500 | 480 | ported *net* | src/native_sound.cpp:554, src/sim.cpp:2416 |
+| 0x100316e0 | 336 | ported | src/sim.cpp:2328, include/mech2/cockpit_messages.hpp:51 |
+| 0x10031830 | 48 | ported | src/sim.cpp:2327 |
 | 0x10031860 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10031890 | 64 | ported | include/mech2/native_sound.hpp:156 |
 | 0x100318d0 | 144 | ported | include/mech2/native_sound.hpp:109, include/mech2/native_sound.hpp:159 |
 | 0x10031960 | 64 | ported *net* | src/native_damage.cpp:45, src/native_damage.cpp:207 |
 | 0x100319a0 | 80 | ported | src/native_sound.cpp:421, include/mech2/native_sound.hpp:156 |
-| 0x100319f0 | 32 | ported | src/native_damage.cpp:208, src/sim.cpp:2351 |
+| 0x100319f0 | 32 | ported | src/native_damage.cpp:208, src/sim.cpp:2352 |
 | 0x10031a10 | 64 | ported | include/mech2/native_sound.hpp:50, include/mech2/native_sound.hpp:110 |
 | 0x10031a50 | 32 | ported | src/native_sound.cpp:610, include/mech2/native_sound.hpp:38 |
 | 0x10031a70 | 80 | ported | src/viewer.cpp:1427, include/mech2/native_sound.hpp:172 |
-| 0x10031ac0 | 576 | ported | src/ai.cpp:509, src/native_sound.cpp:195 |
+| 0x10031ac0 | 576 | ported | src/ai.cpp:510, src/native_sound.cpp:195 |
 | 0x10031d00 | 96 | ported | src/native_sound.cpp:626, include/mech2/native_sound.hpp:174 |
 | 0x10031d60 | 64 | ported | include/mech2/native_sound.hpp:43 |
 | 0x10031da0 | 112 | dead | MIDI music release |
@@ -978,7 +968,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100326e0 | 32 | absorbed | evidence/rea-systems-session.json:1, evidence/network-ledger.json:57 |
 | 0x10032700 | 1104 | ported *net* | src/native_net.cpp:11, src/viewer.cpp:729 |
 | 0x10032b50 | 176 | platform | evidence/rea-systems-session.json:1 |
-| 0x10032c00 | 1248 | ported *net* | include/mech2/native_net.hpp:192, include/mech2/sim.hpp:215 |
+| 0x10032c00 | 1248 | ported *net* | include/mech2/native_net.hpp:192, include/mech2/sim.hpp:222 |
 | 0x100330e0 | 448 | ported *net* | include/mech2/native_net.hpp:90, include/mech2/native_net.hpp:140 |
 | 0x100332a0 | 144 | ported *net* | src/native_net.cpp:752 |
 | 0x10033330 | 2480 | ported *net* | include/mech2/native_net.hpp:192 |
@@ -1005,15 +995,15 @@ as developer-only (debug), outside multiplayer:
 | 0x10034d50 | 432 | ported | src/viewer.cpp:1368, include/mech2/native_input.hpp:147 |
 | 0x10034f00 | 112 | platform | Client rectangle to screen (cursor clip) |
 | 0x10034f70 | 128 | ported | src/cockpit.cpp:853, include/mech2/native_net.hpp:77 |
-| 0x10034ff0 | 32 | ported | src/sim.cpp:674 |
-| 0x10035010 | 32 | ported | src/sim.cpp:654 |
+| 0x10034ff0 | 32 | ported | src/sim.cpp:675 |
+| 0x10035010 | 32 | ported | src/sim.cpp:655 |
 | 0x10035030 | 2208 | ported *net* | src/native_camera.cpp:469, include/mech2/native_camera.hpp:167 |
 | 0x100358d0 | 48 | ported *net* | src/native_cheats.cpp:24, include/mech2/native_cheats.hpp:38 |
 | 0x10035900 | 64 | ported *net* | src/native_cheats.cpp:27, include/mech2/native_cheats.hpp:38 |
-| 0x10035940 | 1280 | ported *net* | src/native_cheats.cpp:9, src/sim.cpp:628 |
+| 0x10035940 | 1280 | ported *net* | src/native_cheats.cpp:9, src/sim.cpp:629 |
 | 0x10035e40 | 144 | ported *net* | src/native_net.cpp:200, include/mech2/native_net.hpp:98 |
-| 0x10035ed0 | 464 | ported *net* | src/sim.cpp:633, include/mech2/native_hud.hpp:183 |
-| 0x100360a0 | 928 | ported *net* | src/sim.cpp:653, src/sim.cpp:879 |
+| 0x10035ed0 | 464 | ported *net* | src/sim.cpp:634, include/mech2/native_hud.hpp:183 |
+| 0x100360a0 | 928 | ported *net* | src/sim.cpp:654, src/sim.cpp:880 |
 | 0x10036440 | 2736 | ported *net* | src/input.cpp:825, src/native_input.cpp:641 |
 | 0x10036ef0 | 16 | platform | Keyboard message pump (PeekMessageA) and its stubs; SDL events |
 | 0x10036f00 | 112 | platform | docs/input-observations.md:460, evidence/input-ledger.json:71 |
@@ -1041,7 +1031,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10038850 | 592 | ported *net* | src/input.cpp:524, include/mech2/input.hpp:95 |
 | 0x10038aa0 | 416 | ported | src/native_input.cpp:545 |
 | 0x10038c40 | 32 | ported | src/viewer.cpp:673 |
-| 0x10038c60 | 704 | ported | src/native_input.cpp:593, src/sim.cpp:1744 |
+| 0x10038c60 | 704 | ported | src/native_input.cpp:593, src/sim.cpp:1745 |
 | 0x10038f20 | 96 | platform | evidence/rea-systems-session.json:1 |
 | 0x10038f80 | 16 | ported | include/mech2/native_menu.hpp:88 |
 | 0x10038f90 | 16 | ported | include/mech2/native_menu.hpp:88 |
@@ -1060,7 +1050,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1003a100 | 160 | library | String trim |
 | 0x1003a1a0 | 64 | ported | include/mech2/combat.hpp:194 |
 | 0x1003a1e0 | 96 | ported | include/mech2/combat.hpp:194 |
-| 0x1003a240 | 64 | ported | src/sim.cpp:1436, include/mech2/movement.hpp:7 |
+| 0x1003a240 | 64 | ported | src/sim.cpp:1437, include/mech2/movement.hpp:7 |
 | 0x1003a280 | 208 | ported | include/mech2/movement.hpp:15, include/mech2/native_camera.hpp:15 |
 | 0x1003a350 | 80 | ported | include/mech2/native_camera.hpp:16 |
 | 0x1003a3a0 | 240 | ported | include/mech2/native_camera.hpp:16, include/mech2/native_camera.hpp:29 |
@@ -1120,7 +1110,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1003bb50 | 32 | ported | src/scene.cpp:763, include/mech2/scene.hpp:28 |
 | 0x1003bb70 | 6096 | ported | src/terrain.cpp:46, src/terrain.cpp:81 |
 | 0x1003d340 | 272 | absorbed | evidence/rea-session.json:1, evidence/rea-loader-session.json:1 |
-| 0x1003d450 | 240 | ported | src/sim.cpp:2738, include/mech2/mission_stats.hpp:32 |
+| 0x1003d450 | 240 | ported | src/sim.cpp:2739, include/mech2/mission_stats.hpp:32 |
 | 0x1003d540 | 112 | absorbed | evidence/rea-loader-session.json:1, evidence/index.json:793 |
 | 0x1003d5b0 | 112 | absorbed | evidence/rea-loader-session.json:1, evidence/index.json:758 |
 | 0x1003d620 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
@@ -1150,11 +1140,11 @@ as developer-only (debug), outside multiplayer:
 | 0x1003ec90 | 512 | absorbed | evidence/rea-loader-session.json:1 |
 | 0x1003ee90 | 304 | library | callers 0x1003ebf0 |
 | 0x1003efc0 | 2160 | ported | src/weapons.cpp:377, src/sim.cpp:194 |
-| 0x1003f830 | 896 | ported | src/sim.cpp:2635, include/mech2/native_ai.hpp:119 |
+| 0x1003f830 | 896 | ported | src/sim.cpp:2636, include/mech2/native_ai.hpp:119 |
 | 0x1003fbb0 | 96 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x1003fc10 | 64 | absorbed | evidence/rea-session.json:1, evidence/rea-ghidra-session.json:1 |
 | 0x1003fc50 | 128 | ported | src/scene.cpp:223 |
-| 0x1003fcd0 | 16 | ported | include/mech2/scene.hpp:69, include/mech2/scene.hpp:78 |
+| 0x1003fcd0 | 16 | ported | include/mech2/scene.hpp:71, include/mech2/scene.hpp:80 |
 | 0x1003fce0 | 1920 | ported | src/assets.cpp:187, src/assets.cpp:209 |
 | 0x10040460 | 176 | absorbed | docs/cockpit-rendering-observations.md:631, evidence/rea-session.json:1 |
 | 0x10040510 | 64 | absorbed | docs/terrain-observations.md:134, evidence/rea-ghidra-session.json:1 |
@@ -1163,62 +1153,62 @@ as developer-only (debug), outside multiplayer:
 | 0x100406a0 | 192 | ported | include/mech2/terrain.hpp:206 |
 | 0x10040760 | 160 | ported | include/mech2/terrain.hpp:223, include/mech2/terrain.hpp:227 |
 | 0x10040800 | 224 | ported | src/bwd.cpp:177 |
-| 0x100408e0 | 160 | ported | src/main.cpp:435, src/sim.cpp:2606 |
+| 0x100408e0 | 160 | ported | src/main.cpp:435, src/sim.cpp:2607 |
 | 0x10040980 | 48 | absorbed | evidence/rea-session.json:1, evidence/rea-ghidra-session.json:1 |
 | 0x100409b0 | 112 | absorbed | docs/physics-gait-runtime-observations.md:155, evidence/rea-session.json:1 |
 | 0x10040a20 | 128 | absorbed | evidence/rea-loader-session.json:1 |
 | 0x10040aa0 | 16 | ported | src/scene.cpp:949 |
 | 0x10040ab0 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-loader-session.json:1 |
-| 0x10040ac0 | 1152 | ported | src/scene.cpp:1212, include/mech2/scene.hpp:69 |
+| 0x10040ac0 | 1152 | ported | src/scene.cpp:1212, include/mech2/scene.hpp:71 |
 | 0x10040f40 | 48 | absorbed | docs/ai-observations.md:128 |
 | 0x10040f70 | 64 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
 | 0x10040fb0 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10040ff0 | 1312 | ported | src/sim.cpp:473, src/sim.cpp:486 |
-| 0x10041510 | 704 | ported | src/native_damage.cpp:426, src/sim.cpp:537 |
+| 0x10040ff0 | 1312 | ported | src/sim.cpp:474, src/sim.cpp:487 |
+| 0x10041510 | 704 | ported | src/native_damage.cpp:426, src/sim.cpp:538 |
 | 0x100417d0 | 176 | ported | include/mech2/npc_combat.hpp:17, include/mech2/npc_combat.hpp:70 |
 | 0x10041880 | 144 | ported | src/npc_combat.cpp:218, include/mech2/npc_combat.hpp:128 |
 | 0x10041910 | 160 | ported | src/npc_combat.cpp:91, src/npc_combat.cpp:226 |
 | 0x100419b0 | 144 | ported | src/npc_combat.cpp:197, include/mech2/npc_combat.hpp:130 |
 | 0x10041a40 | 48 | absorbed | evidence/combat-ledger.json:939, evidence/combat-ledger.json:952 |
-| 0x10041a70 | 176 | ported | src/sim.cpp:1699 |
+| 0x10041a70 | 176 | ported | src/sim.cpp:1700 |
 | 0x10041b20 | 80 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x10041b70 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10041ba0 | 48 | ported *net* | src/native_input.cpp:673, include/mech2/npc_combat.hpp:112 |
 | 0x10041bd0 | 32 | ported | src/npc_combat.cpp:226 |
 | 0x10041bf0 | 160 | ported *net* | include/mech2/native_net.hpp:271 |
-| 0x10041c90 | 224 | ported | src/npc_combat.cpp:183, src/sim.cpp:473 |
+| 0x10041c90 | 224 | ported | src/npc_combat.cpp:183, src/sim.cpp:474 |
 | 0x10041d70 | 64 | absorbed | docs/combat-fidelity-observations.md:317, evidence/combat-ledger.json:942 |
-| 0x10041db0 | 688 | ported | src/combat.cpp:707, src/sim.cpp:1888 |
-| 0x10042060 | 192 | ported | src/sim.cpp:1648, src/sim.cpp:3444 |
+| 0x10041db0 | 688 | ported | src/combat.cpp:707, src/sim.cpp:1889 |
+| 0x10042060 | 192 | ported | src/sim.cpp:1649, src/sim.cpp:3526 |
 | 0x10042120 | 16 | absorbed | docs/combat-fidelity-observations.md:89, evidence/rea-systems-session.json:1 |
-| 0x10042130 | 112 | ported | src/sim.cpp:3497, include/mech2/combat.hpp:218 |
+| 0x10042130 | 112 | ported | src/sim.cpp:3579, include/mech2/combat.hpp:218 |
 | 0x100421a0 | 128 | ported | src/sim.cpp:72, include/mech2/gameplay.hpp:69 |
 | 0x10042220 | 128 | ported | include/mech2/combat.hpp:214 |
 | 0x100422a0 | 32 | ported | src/sim.cpp:58, src/sim.cpp:64 |
 | 0x100422c0 | 80 | ported | include/mech2/native_effects.hpp:68 |
 | 0x10042310 | 384 | ported | src/combat.cpp:251, src/combat.cpp:323 |
-| 0x10042490 | 288 | ported | src/sim.cpp:2738, include/mech2/mission_stats.hpp:14 |
+| 0x10042490 | 288 | ported | src/sim.cpp:2739, include/mech2/mission_stats.hpp:14 |
 | 0x100425b0 | 112 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x10042620 | 224 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x10042700 | 176 | absorbed | docs/combat-fidelity-observations.md:348, docs/physics-gait-runtime-observations.md:139 |
 | 0x100427b0 | 2272 | ported | src/combat.cpp:125, src/combat.cpp:152 |
 | 0x10043090 | 640 | ported | src/combat.cpp:125, src/combat.cpp:171 |
-| 0x10043310 | 160 | ported | src/sim.cpp:2995, src/sim.cpp:3077 |
+| 0x10043310 | 160 | ported | src/sim.cpp:2996, src/sim.cpp:3078 |
 | 0x100433b0 | 64 | ported | src/native_damage.cpp:215, include/mech2/native_damage.hpp:95 |
 | 0x100433f0 | 64 | absorbed | docs/physics-jump-controls-observations.md:28, evidence/rea-systems-session.json:1 |
 | 0x10043430 | 1936 | ported | include/mech2/combat.hpp:127, include/mech2/combat.hpp:160 |
-| 0x10043bc0 | 624 | ported | src/sim.cpp:1903, src/sim.cpp:1905 |
-| 0x10043e30 | 432 | ported | src/sim.cpp:3320, src/sim.cpp:3350 |
-| 0x10043fe0 | 256 | ported | src/sim.cpp:3360, include/mech2/native_effects.hpp:51 |
-| 0x100440e0 | 80 | ported | src/native_hud.cpp:380, src/sim.cpp:769 |
-| 0x10044130 | 144 | ported | src/native_camera.cpp:460, src/sim.cpp:1021 |
-| 0x100441c0 | 400 | ported *net* | src/scene.cpp:1658, src/sim.cpp:3006 |
-| 0x10044350 | 288 | ported | src/scene.cpp:1651, src/sim.cpp:2995 |
+| 0x10043bc0 | 624 | ported | src/sim.cpp:1904, src/sim.cpp:1906 |
+| 0x10043e30 | 432 | ported | src/sim.cpp:3401, src/sim.cpp:3431 |
+| 0x10043fe0 | 256 | ported | src/sim.cpp:3441, include/mech2/native_effects.hpp:51 |
+| 0x100440e0 | 80 | ported | src/native_hud.cpp:380, src/sim.cpp:770 |
+| 0x10044130 | 144 | ported | src/native_camera.cpp:460, src/sim.cpp:1022 |
+| 0x100441c0 | 400 | ported *net* | src/sim.cpp:3007, include/mech2/native_net.hpp:273 |
+| 0x10044350 | 288 | ported | src/scene.cpp:1651, src/sim.cpp:2996 |
 | 0x10044470 | 272 | absorbed | docs/combat-fidelity-observations.md:384, docs/combat-fidelity-observations.md:424 |
 | 0x10044580 | 32 | ported | src/viewer.cpp:849, include/mech2/viewer.hpp:57 |
-| 0x100445a0 | 432 | ported | src/sim.cpp:249, src/sim.cpp:1905 |
-| 0x10044750 | 272 | ported | src/sim.cpp:2192, include/mech2/sim.hpp:427 |
-| 0x10044860 | 220 | ported | src/sim.cpp:1903, src/sim.cpp:2275 |
+| 0x100445a0 | 432 | ported | src/sim.cpp:249, src/sim.cpp:1906 |
+| 0x10044750 | 272 | ported | src/sim.cpp:2193, include/mech2/sim.hpp:434 |
+| 0x10044860 | 220 | ported | src/sim.cpp:1904, src/sim.cpp:2276 |
 | 0x1004493c | 1241 | library | evidence/rea-systems-session.json:1 |
 | 0x10044e15 | 2122 | library | evidence/rea-systems-session.json:1 |
 | 0x1004565f | 2222 | library | Miles VFX (hand-written assembly): clipped blits and polygon fills the game never calls |
@@ -1327,9 +1317,9 @@ as developer-only (debug), outside multiplayer:
 | 0x100629d0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10062a00 | 48 | ported | src/rasterizer.cpp:875, include/mech2/native_menu.hpp:113 |
 | 0x10062a30 | 32 | absorbed | include/mech2/native_menu.hpp:113 |
-| 0x10062a50 | 96 | ported | include/mech2/native_menu.hpp:15, include/mech2/sim.hpp:370 |
-| 0x10062ab0 | 48 | ported *net* | src/sim.cpp:974, include/mech2/native_hud.hpp:506 |
-| 0x10062ae0 | 64 | ported *net* | src/native_hud.cpp:1096, src/sim.cpp:975 |
+| 0x10062a50 | 96 | ported | include/mech2/native_menu.hpp:15, include/mech2/sim.hpp:377 |
+| 0x10062ab0 | 48 | ported *net* | src/sim.cpp:975, include/mech2/native_hud.hpp:506 |
+| 0x10062ae0 | 64 | ported *net* | src/native_hud.cpp:1096, src/sim.cpp:976 |
 | 0x10062b20 | 64 | ported | src/native_menu.cpp:375, include/mech2/native_menu.hpp:126 |
 | 0x10062b60 | 576 | ported | src/native_menu.cpp:390, include/mech2/native_menu.hpp:138 |
 | 0x10062da0 | 144 | absorbed *net* | docs/cockpit-rendering-observations.md:135 |
@@ -1349,7 +1339,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10063910 | 16 | absorbed *net* | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10063920 | 16 | absorbed *net* | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10063930 | 48 | ported | src/native_menu.cpp:325 |
-| 0x10063960 | 112 | ported | src/sim.cpp:3936, include/mech2/native_hud.hpp:506 |
+| 0x10063960 | 112 | ported | src/sim.cpp:4018, include/mech2/native_hud.hpp:506 |
 | 0x100639d0 | 112 | ported | include/mech2/native_menu.hpp:150, include/mech2/viewer.hpp:51 |
 | 0x10063a40 | 96 | ported | include/mech2/native_menu.hpp:150, include/mech2/viewer.hpp:51 |
 | 0x10063aa0 | 80 | ported | include/mech2/native_menu.hpp:150, include/mech2/viewer.hpp:51 |

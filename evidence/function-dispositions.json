@@ -715,24 +715,6 @@
    "note": "Resource load by id or name with loose-file fallback (Project::data and the loaders)"
   },
   {
-   "from": "0x10024be0",
-   "status": "gap",
-   "force": true,
-   "note": "Per-frame chunk update (FUN_100254e0 when dirty), then FUN_10026490 and FUN_10025260"
-  },
-  {
-   "from": "0x10024cc0",
-   "status": "gap",
-   "force": true,
-   "note": "BLK OBJ chunk registration with its parent chunk"
-  },
-  {
-   "from": "0x100254e0",
-   "status": "gap",
-   "force": true,
-   "note": "Chunk hierarchy update: parent destroyed / hidden propagates to children"
-  },
-  {
    "from": "0x10025e50",
    "status": "absorbed",
    "force": true,
@@ -1886,34 +1868,10 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10025350",
-   "status": "gap",
-   "force": true,
-   "note": "GT chunk destruction: replacement chunk (verify against the port's rubble swap)"
-  },
-  {
-   "from": "0x10025460",
-   "status": "gap",
-   "force": true,
-   "note": "GT destroyed: chunk swap and flying parts for GT flag 0x8000"
-  },
-  {
    "from": "0x10025930",
    "status": "absorbed",
    "force": true,
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
-  },
-  {
-   "from": "0x10025a10",
-   "status": "gap",
-   "force": true,
-   "note": "Frees a chunk subtree after its parts flew off"
-  },
-  {
-   "from": "0x10025a80",
-   "status": "gap",
-   "force": true,
-   "note": "Frees a flying rubble node"
   },
   {
    "from": "0x10025ad0",
@@ -2474,12 +2432,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10025900",
-   "status": "gap",
-   "force": true,
-   "note": "Hides a chunk whose parent chunk is hidden (gap 8)"
-  },
-  {
    "from": "0x10007c20",
    "status": "platform",
    "force": true,
@@ -2502,6 +2454,12 @@
    "status": "absorbed",
    "force": true,
    "note": "Moves a node to the third render list (the backdrop); collision links stay"
+  },
+  {
+   "from": "0x1002e140",
+   "status": "absorbed",
+   "force": true,
+   "note": "Copies a chunk record's transform (FUN_10024cc0); the port keeps object transforms"
   }
  ],
  "MW2SHELL.DLL": [

@@ -64,6 +64,8 @@ struct SceneGroundTarget {
     std::string name;        // Payload +0x18, 0x16 bytes.
     std::string contents;    // Payload +0x2e, 0x16 bytes: designation text (object +0x2a).
     bool destroyed{false};
+    // FUN_10025a10 / FUN_10018ce0: a flag-0x8000 piece that flew apart; its record is cleared.
+    bool removed{false};
 };
 
 // FUN_10040ac0 -> FUN_1003fcd0 (DAT_1018e8e4 = OBJ +0x32) -> FUN_100295f0: geometry node +0.
@@ -279,6 +281,11 @@ public:
     // FUN_10044350 for a GT object: subtracts the truncated damage from its integer
     // hit points and swaps in the rubble below 1. Returns true when this destroys it.
     bool damage_ground_target(std::int32_t object_id, float damage, Scene* scene = nullptr) noexcept;
+    // FUN_10025350 without the hit points: a GT under a destroyed one (FUN_100254e0) swaps in
+    // its rubble. Returns false when it was not a live GT.
+    bool destroy_ground_target(std::int32_t object_id, Scene* scene = nullptr) noexcept;
+    // FUN_10025a10: the GT's record is freed, so it takes no more damage.
+    void remove_ground_target(std::int32_t object_id) noexcept;
 
 private:
     std::vector<BuildingObstacle> obstacles_;
@@ -315,7 +322,9 @@ void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck);
 void bind_mover_representations(Scene& world,std::int32_t root,const Project&,const Entry&);
 void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
     std::int32_t player_root,bool internal_camera);
-// FUN_10025620 load gate for GT flag 0x8000; unrelated to XPLO effect selection.
+// FUN_10025620 load gate for a GT chunk with flag 0x8000 (object record byte +1 & 0x80): it
+// loads only with explosion chunks on (DAT_10181e9c) and a physical slot free (FUN_10015610).
+// Unrelated to XPLO effect selection. Rubble chunks carry no record, so no gate.
 [[nodiscard]] constexpr bool native_gt_descriptor_enabled(std::uint16_t flags,bool chunks,bool physical_free) noexcept {
     return (flags&0x8000u)==0 || (chunks && physical_free);
 }

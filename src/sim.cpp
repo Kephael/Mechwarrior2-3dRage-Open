@@ -356,6 +356,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     }
     reset_npc_combat();
     bind_native_ai(*scene,player_gps);
+    pause_unloaded_chunk_tasks(); // The rubble chunks start hidden (FUN_100252e0).
     // FUN_10021ff0: a door's ramps start where the placement (FUN_100190c0) put it.
     for(auto& unit:ai_.units())
         if(unit.mover_class==7)
@@ -2985,7 +2986,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         bool ground_target = false;
         if (object && bound_scene_)
             for (const auto& gt : bound_scene_->ground_targets)
-                ground_target = ground_target || gt.intact_object_id == object->object_id;
+                ground_target = ground_target || (!gt.removed && gt.intact_object_id == object->object_id);
         if (ground_target || (object && (object->flags & 0x400u))) flags |= kNativeHitTarget;
         else if (!object || (object->flags & 0xf0u) != 0x50u) flags |= kNativeHitImpact;
         // 0x10042e65: a 0x5x object (a detached part) takes the damage on its record (FUN_10015ad0).
@@ -3001,7 +3002,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
                 spawn_native_hit_effects(0x03, point, point, proj.shooter_id);
                 spawn_native_hit_effects(0x20b, point, point, proj.shooter_id);
             }
-            rebuild_static_obstacles();
+            ground_target_destroyed(id);
             mission_.complete_objective(id);
             if (native_ai_bound_) // FUN_100441c0 with DAT_1018e9a4 the shooter.
                 for (std::size_t g = 0; g < bound_scene_->ground_targets.size(); ++g)
@@ -3185,6 +3186,86 @@ void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool
                    static_cast<std::int64_t>(simulation_ticks_), slot};
         native_scene_relink(*bound_scene_, object);
     }
+}
+
+// The BLK chunk table (DAT_100f2340, 0x7c-byte records): FUN_10024cc0 registers each OBJ of a
+// BLK document under its parent OBJ's chunk, which the port keeps as SceneObject::parent_id, and
+// FUN_100252e0 marks GT chunks (+0x14 rubble, +0x18 object record). FUN_10024be0 reruns
+// FUN_100254e0 after a change and FUN_10025260 runs the loaded chunks' tasks; the port applies
+// each change as the GT dies.
+void Simulation::ground_target_destroyed(std::int32_t intact_object_id) {
+    if (!bound_scene_) return;
+    auto& scene = *bound_scene_;
+    const auto parent_of = [&](std::int32_t id) {
+        for (const auto& o : scene.objects) if (o.id == id) return o.parent_id;
+        return -1;
+    };
+    const auto gt = std::find_if(scene.ground_targets.begin(), scene.ground_targets.end(),
+        [&](const auto& g) { return g.intact_object_id == intact_object_id; });
+    if (gt == scene.ground_targets.end()) return;
+    const auto rubble = gt->destroyed_object_id;
+    // Parent destroyed (+0xc & 0x200): every live GT chunk directly under it goes too.
+    std::vector<std::int32_t> cascade;
+    for (const auto& child : scene.ground_targets)
+        if (!child.destroyed && !child.removed && parent_of(child.intact_object_id) == intact_object_id)
+            cascade.push_back(child.intact_object_id);
+    // The rubble appeared, so its hidden children load in chunk order (FUN_100254e0's 0x800 path).
+    if (rubble >= 0) {
+        std::vector<std::int32_t> children;
+        for (const auto& o : scene.objects) if (o.parent_id == rubble && o.id != rubble) children.push_back(o.id);
+        // FUN_1000fcb0 puts each loaded child at the head of the rubble's list, so a piece's
+        // sibling chain (+8) is every earlier child still attached; FUN_10015940 walks it too.
+        std::vector<std::int32_t> attached;
+        for (const auto id : children) {
+            const auto piece = std::find_if(scene.ground_targets.begin(), scene.ground_targets.end(),
+                [&](const auto& g) { return g.intact_object_id == id && !g.removed; });
+            if (piece == scene.ground_targets.end() || !(piece->flags & 0x8000u)) {
+                attached.push_back(id);
+                continue;
+            }
+            const bool slot_free = std::any_of(native_effects_.debris.begin(), native_effects_.debris.end(),
+                [](const auto& d) { return !d.active; });
+            const bool chunks = native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::ExplosionChunks)] != 0; // DAT_10181e9c
+            if (!native_gt_descriptor_enabled(piece->flags, chunks, slot_free)) {
+                for (auto& o : scene.objects) if (o.id == id) o.hidden = true; // Not loaded.
+                continue;
+            }
+            detach_subtree(id, kGroundTargetPartOwner, false);
+            for (auto sibling = attached.rbegin(); sibling != attached.rend(); ++sibling)
+                detach_subtree(*sibling, kGroundTargetPartOwner, false);
+            attached.clear();
+            // FUN_10025a10 -> FUN_10018ce0: the piece's object record is cleared.
+            piece->removed = true;
+            building_collider_.remove_ground_target(id);
+            const auto index = static_cast<std::size_t>(piece - scene.ground_targets.begin());
+            if (index < native_ai_.objects.size()) native_ai_.objects[index] = {};
+        }
+    }
+    for (const auto id : cascade)
+        if (building_collider_.destroy_ground_target(id, bound_scene_)) ground_target_destroyed(id);
+    rebuild_static_obstacles();
+    pause_unloaded_chunk_tasks();
+}
+
+void Simulation::pause_unloaded_chunk_tasks() {
+    if (!bound_scene_) return;
+    const auto& scene = *bound_scene_;
+    // Unloaded chunks: a destroyed GT's intact object, a live GT's rubble, a piece that was never
+    // loaded, and every chunk under them (FUN_100254e0 hides children with their parent).
+    std::unordered_set<std::int32_t> unloaded;
+    for (const auto& gt : scene.ground_targets) {
+        if (gt.destroyed) unloaded.insert(gt.intact_object_id);
+        else if (gt.destroyed_object_id >= 0) unloaded.insert(gt.destroyed_object_id);
+        if (!gt.destroyed && !gt.removed)
+            for (const auto& o : scene.objects)
+                if (o.id == gt.intact_object_id && o.hidden) unloaded.insert(o.id);
+    }
+    for (bool changed = !unloaded.empty(); changed;) {
+        changed = false;
+        for (const auto& o : scene.objects)
+            if (o.parent_id != o.id && unloaded.contains(o.parent_id) && unloaded.insert(o.id).second) changed = true;
+    }
+    tasks_.set_paused_objects(std::move(unloaded));
 }
 
 void Simulation::rebuild_static_obstacles() {
@@ -3375,6 +3456,7 @@ void Simulation::apply_native_effect_areas() {
                 changed=true;
                 spawn_native_hit_effects(special?0x0du:3u,center,center,area.shooter);
                 if(!special) spawn_native_hit_effects(0x20b,center,center,area.shooter);
+                ground_target_destroyed(gt.intact_object_id);
                 mission_.complete_objective(gt.intact_object_id);
                 if(native_ai_bound_)
                     native_stats_object_destroyed(mission_stats_,native_ai_,attacker_mover(area.shooter),static_cast<std::int32_t>(i));

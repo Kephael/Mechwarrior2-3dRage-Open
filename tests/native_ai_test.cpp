@@ -429,6 +429,75 @@ void formation_overrides(const std::filesystem::path& prj) {
     std::cout << "[PASS] FUN_100408e0 formation overrides\n";
 }
 
+// FUN_100254e0 / FUN_10025350 / FUN_10025460: the BLK chunk hierarchy in CYANSCN1.
+void chunk_hierarchy(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "CYANSCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Cyan assets present");
+    const auto chassis = load_mech_chassis(project, *mek);
+    const auto run = [&](bool chunks, auto&& body) {
+        Simulation sim;
+        sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+        auto scene = load_world_scene(project, *world_entry, 0);
+        sim.bind_world_scene(&scene, project);
+        sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::ExplosionChunks)] = chunks ? 1 : 0;
+        sim.step(1.0f / 181.0f, {});
+        body(sim, scene);
+    };
+    const auto object = [](const Scene& scene, std::int32_t id) -> const SceneObject* {
+        for (const auto& o : scene.objects) if (o.id == id) return &o;
+        return nullptr;
+    };
+    // A building whose rubble carries flag-0x8000 pieces, and a GT placed under another GT.
+    std::int32_t building = -1, piece = -1, parent = -1, child = -1;
+    {
+        auto scene = load_world_scene(project, *world_entry, 0);
+        for (const auto& g : scene.ground_targets) {
+            for (const auto& p : scene.ground_targets) {
+                const auto* o = object(scene, p.intact_object_id);
+                if (!o) continue;
+                if (building < 0 && g.destroyed_object_id >= 0 && o->parent_id == g.destroyed_object_id && (p.flags & 0x8000)) {
+                    building = g.intact_object_id;
+                    piece = p.intact_object_id;
+                }
+                if (child < 0 && o->parent_id == g.intact_object_id && p.intact_object_id != g.intact_object_id) {
+                    parent = g.intact_object_id;
+                    child = p.intact_object_id;
+                }
+            }
+        }
+    }
+    check(building >= 0 && parent >= 0, "CYANSCN1 has rubble pieces and GTs under GTs");
+    run(true, [&](Simulation& sim, Scene& scene) {
+        const auto before = sim.active_chunks();
+        check(sim.destroy_ground_target(building), "the building is destroyed");
+        const auto* p = object(scene, piece);
+        check(p && (p->flags & 0xf0u) == 0x50u && p->parent_id == -1 && sim.active_chunks() > before,
+            "with chunks on, a flag-0x8000 piece of the rubble flies apart");
+        bool removed = false;
+        for (const auto& g : scene.ground_targets) if (g.intact_object_id == piece) removed = g.removed;
+        check(removed && !sim.destroy_ground_target(piece), "the flung piece's record is freed (FUN_10018ce0)");
+        if (parent != building) check(sim.destroy_ground_target(parent), "the parent GT is destroyed");
+        bool child_destroyed = false;
+        for (const auto& g : scene.ground_targets) if (g.intact_object_id == child) child_destroyed = g.destroyed;
+        const auto* c = object(scene, child);
+        check(child_destroyed && c && c->hidden, "a GT under a destroyed GT is destroyed with it (FUN_10025350)");
+    });
+    run(false, [&](Simulation& sim, Scene& scene) {
+        const auto before = sim.active_chunks();
+        check(sim.destroy_ground_target(building), "the building is destroyed without chunks");
+        const auto* p = object(scene, piece);
+        check(p && p->hidden && (p->flags & 0xf0u) != 0x50u && sim.active_chunks() == before,
+            "with chunks off the piece is never loaded (FUN_10025620)");
+    });
+    std::cout << "[PASS] CYANSCN1 chunk hierarchy and flying rubble pieces\n";
+}
+
 void original_amy(const std::filesystem::path& prj) {
     const auto project = Project::load(prj);
     const Entry* world_entry = nullptr;
@@ -862,5 +931,6 @@ int main(int argc, char** argv) {
     if (argc > 1) original_amy(argv[1]);
     if (argc > 1) fixed_movers(argv[1]);
     if (argc > 1) formation_overrides(argv[1]);
+    if (argc > 1) chunk_hierarchy(argv[1]);
     return 0;
 }
