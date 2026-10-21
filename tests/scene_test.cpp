@@ -1,6 +1,7 @@
 #include "mech2/bwd.hpp"
 #include "mech2/scene.hpp"
 #include "scene_fixture.hpp"
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -255,6 +256,16 @@ void corpus(const std::filesystem::path& path) {
     check(amy_world.gps_units.size()==5&&amy_world.navpoints.size()==5,"AMY_SCN1.BWD 5 GPS units and 5 NAVPs");
     near(amy_world.gps_units[0].spawn_position,{80858.0F,5750.0F,-83068.0F});
     near(amy_world.gps_units[1].spawn_position,{37955.0F,2000.0F,-29233.0F});
+    // FUN_1003c320 runs the TSK chunks of every included document: AMY_ARE2's drawbridge
+    // path task names its raw object 2, which is 0x90002 (S_1DBRDG) in the world.
+    bool bridge=false;
+    for(const auto& record:amy_world.task_records) {
+        const std::string descriptor(record.payload.begin()+6,std::find(record.payload.begin()+6,record.payload.end(),0));
+        if(descriptor=="2;oneshot,norotate,bridge") bridge=record.object_base+2==0x90002;
+    }
+    check(bridge,"AMY_ARE2's drawbridge task is collected with its document's object base");
+    check(std::any_of(amy_world.objects.begin(),amy_world.objects.end(),
+              [](const auto& o){return o.id==0x90002;}),"object 0x90002 exists");
 
     // WARHAWK.BWD's root is its own parent; TURRETB.BWD's fourth OBJ group repeats REPR 2.
     const auto warhawk=mech2::load_scene(project,entry(project,"WARHAWK.BWD"));

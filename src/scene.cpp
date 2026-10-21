@@ -76,6 +76,7 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
         result.object_locations.push_back({mapped(base,i16(b,0)),i16(b,2)});
     } else if(chunk.tag=="TSK"&&b.size()>=7) {
         const auto ttype=u16(b,0);
+        if(ttype!=3) result.task_records.push_back({base,std::vector<std::uint8_t>(b.begin(),b.end())});
         if(ttype==3) {
             const std::string desc=cstr(b.subspan(6));
             const auto semi=desc.find(';');

@@ -70,6 +70,25 @@ The canned minute:
 
   See [cockpit-rendering-observations.md](cockpit-rendering-observations.md).
 
+- **Drawbridge in front of the start position.** An idle run (`door` in `scratch/`, empty
+  script, 0.5 s shots) showed the original's view blocked by a black panel until 4.5 s. The
+  port looked out over a lowered ramp from 2 s. The shim probe shows both 'Mechs drop from
+  6300 to 3383 at the same rate and land at about 2.5 s, so the difference was the panel.
+  It is AMY_ARE2's drawbridge (object 0x90002, `S_1DBRDG`), driven by the TSK task
+  `2;oneshot,norotate,bridge`. Two port bugs:
+  - The viewer loaded TSK chunks only from the top-level world file, so tasks in included
+    documents never ran. `Scene::task_records` now collects them from the whole walk, with
+    each document's object base.
+  - The path follower interpolated angles across a segment. `FUN_1000f863` aims each angle
+    at the segment's start point and follows through 0.3 s ramps. The bridge therefore stays
+    up for 728 ticks and lowers between 4.0 and 5.0 s.
+
+  Now both open the view between 4.0 and 4.5 s. See
+  [ai-observations.md](ai-observations.md) section 2.3.
+- **Harness: an empty input script walked the 'Mech.** Without keyboard events, the headless
+  screenshot loop kept its demo controls (throttle 0.6, rudder 0.1), so the port walked off
+  at 48 kph once powered. Any `--input-script` now means the keyboard drives.
+
 ### Matching after the fixes
 
 - Instrument layout, weapon list (LPLAS / MPLAS / LRM20 120), compass, radar, paperdoll,
@@ -122,6 +141,8 @@ The canned minute:
 - **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
   port. This follows from the longer turn on the ramp, since turning lowers the throttle
   target.
+- **Sky shade after the bridge opens.** From about 5 s the original's sky gets lighter,
+  above the window as well, while the port's stays the same. Not looked at yet.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
   it counts.

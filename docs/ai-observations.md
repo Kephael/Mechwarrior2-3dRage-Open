@@ -89,18 +89,35 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
 - **Path Resolution:**
   - `path_name` in descriptor `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` resolves against `PTBL` chunks loaded via `FUN_100406a0` (`0x100406a0`).
   - Each `PTBL` chunk contains a 64-byte ASCII name followed by $N$ 28-byte control points: `[x, y, z, rx, ry, rz, dur_ticks]`.
-- **Timing & Progression (`FUN_1000f863` at `0x1000f863`):**
-  - Simulation tick rate: `kTicksPerSecond = 181.0f` (`DAT_101824dc`).
-  - Evaluates cumulative segment duration: segment $i$ from point $i$ to $i+1$ has duration `points[i].dur_ticks`.
-  - For total ticks $T = \sum \text{dur}_i$:
-    - `oneshot`: when `elapsed_ticks >= T`, clamps to final waypoint with `is_finished = true`.
-    - `loop` / `repeat`: wraps modulo total ticks (`fmod(elapsed_ticks, T)`).
-- **Interpolation (`0x1000fa27 - 0x1000fac0`):**
-  - Position: Linear interpolation along active segment `pos = P0 + u * (P1 - P0)` where `u = (elapsed_ticks - accum_ticks) / seg_dur_ticks`.
-  - Orientation:
-    - If `rotate_mode == "rotate"` (`0x1000fac0`): Computes heading yaw from trajectory delta `atan2(dx, dz) * (180.0f / pi)`.
-    - If `rotate_mode == "norotate"` (`0x1000fa79 - 0x1000fa95`): Linearly interpolates Euler angles `P0.rx/ry/rz` to `P1.rx/ry/rz` with shortest-arc yaw wrapping.
-  - Active scene propagation: Updates `bound_scene_->objects` with interpolated local translation and rotation, then calls `recompute_scene_world_transforms` to drive hierarchical world matrices (e.g. lowering drawbridges, moving convoys, dropship paths).
+- **Set-up (`FUN_1000f4f0`).** The loop word is `loop` 0, `repeat` 1, anything else
+  (`oneshot`) 2 (`0x1000f6c1`); `rotate` sets `+0x14`. `+0x10` is the sum of every point's
+  ticks, the last point's included (`0x1000f5f0`), and `+0x0c` is the start tick. Six ramps
+  start: x/y/z (`+0x1c/+0x2c/+0x3c`, `FUN_1003a240`) at point 0, and rx/ry/rz
+  (`+0x4c/+0x60/+0x74`, `FUN_1003a350`, period 360) at 0. All take 0.3 s x 181 ticks.
+- **Segment (`FUN_1000f863`).** With t = now - start, the walk takes the first point whose
+  running total of ticks reaches t. A path needs two points (`0x1000f8b7`). At or past the
+  last point:
+  - mode 2 returns and the object keeps its last pose (`0x1000f91f`);
+  - mode 1 restarts at now, with the ramps reset (`0x1000f92f`);
+  - mode 0 wraps once past the end (`0x1000f9d2`), and its last point runs back to point 0
+    (`0x1000fa04`).
+- **Targets (`0x1000fa27..0x1000fc78`).**
+  - Position: P_i + u (P_i+1 - P_i), with u = (t - segment start) / P_i ticks. These go into
+    the linear ramps (`FUN_1003a280`), and `FUN_1000fec0` places the object at their values.
+  - Angles: the segment's start point, not interpolated. rx is `+0x0c`, ry `+0x10`, rz `+0x14`.
+    `rotate` adds the segment heading to ry (`FUN_1002f180`) and subtracts
+    asin(dy / 65536) in degrees from rx (`0x1000fb5d`, CRT `asin`).
+  - Each angle target is first expressed within ±180° of its ramp. `FUN_1003a3a0` turns the
+    short way, modulo 360, and `FUN_1000ffe0` gets (rx, ry, rz).
+- **Ramps.** `FUN_1003a280` / `FUN_1003a3a0` move by (now - last) x gap / duration, never
+  past the target. So a pose holds for its whole segment, then eases into the next one.
+  AMY_ARE2's `bridge` (182, 546, 182, 182 ticks; rz 0, 0, 90, 90) stays raised until 728
+  ticks (4.0 s). It then turns toward 90 for the 182-tick segment and stops at about 87°,
+  where the `oneshot` ends.
+- **All documents (`FUN_1003c320`).** Every loaded BWD's TSK chunks run, and object ids are
+  mapped through that document's base. The drawbridge's task is in AMY_ARE2, so the
+  viewer collects `Scene::task_records` from the whole world walk, not only the top file.
+- **Scene.** `Simulation::step` writes the ramp values into the bound scene's object locals and recomputes the world matrices (e.g. lowering drawbridges, moving convoys, dropship paths).
 
 ---
 

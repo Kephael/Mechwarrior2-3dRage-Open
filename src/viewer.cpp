@@ -867,7 +867,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.mission_manager().init(mission_init);
     for (const auto& obj : objectives) sim.mission_manager().add_objective(obj);
     sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
-    sim.task_runner().load_tasks(extract_bwd_scene_tasks(chunks));
 
 
     // The EYEO node supplies the eye in chassis coordinates and native world
@@ -888,6 +887,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     BwdWalkOptions walk;
     walk.player_model = chassis.model->name;
     auto world_scene = load_world_scene(project, world_entry, options.representation, walk);
+    {
+        // Every walked document's TSK chunks, with ids through its object base. Loaded
+        // before bind_world_scene, which seeds the object base positions.
+        std::vector<SceneTask> tasks;
+        for (const auto& record : world_scene.task_records) {
+            auto task = parse_tsk_chunk(std::span<const std::uint8_t>(record.payload));
+            task.object_id = static_cast<std::int32_t>(record.object_base + static_cast<std::int16_t>(task.object_id));
+            tasks.push_back(std::move(task));
+        }
+        sim.task_runner().load_tasks(std::move(tasks));
+    }
     sim.set_formation_overrides(options.player_formation, options.other_formation);
     sim.bind_world_scene(&world_scene, project);
     auto materials = load_scene_materials(project, &world_entry);
@@ -1177,7 +1187,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
             std::stable_sort(script.begin(), script.end(), [](const auto& a, const auto& b) { return a.seconds < b.seconds; });
         }
-        if (!options.held.empty() || !script.empty()) {
+        // An input script, even an empty one, means the keyboard drives instead of the demo walk.
+        if (!options.held.empty() || options.input_script) {
             input.emplace(load_native_input(options, 0));
             sim.set_control_record(&input->record());
             for (const auto& control : options.held)

@@ -2125,30 +2125,38 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     }
     tasks_.step(delta_time, player_pos);
     if (bound_scene_) {
-        bool scene_dirty = false;
+        // Only a pose that changed recomputes the world matrices, and only a change to an
+        // object with geometry or children rebuilds the static obstacles.
+        bool scene_dirty = false, obstacles_dirty = false;
+        const auto place = [&](SceneObject& obj, const math::Transform& local) {
+            if (local.translation.x == obj.local.translation.x && local.translation.y == obj.local.translation.y &&
+                local.translation.z == obj.local.translation.z && local.rotation == obj.local.rotation) return;
+            obj.local = local;
+            scene_dirty = true;
+            obstacles_dirty |= !obj.meshes.empty() || std::any_of(bound_scene_->objects.begin(),
+                bound_scene_->objects.end(), [&](const SceneObject& child) { return child.parent_id == obj.id; });
+        };
         for (const auto& task : tasks_.tasks()) {
             const auto* st = tasks_.find_object_state(task.object_id);
             if (!st) continue;
             for (auto& obj : bound_scene_->objects) {
                 if (obj.id != task.object_id) continue;
+                auto local = obj.local;
                 switch (task.type) {
                     case SceneTaskType::EulerRotation:
-                        obj.local.rotation = math::make_transform(st->euler_angles_deg).rotation;
-                        scene_dirty = true;
+                        local.rotation = math::make_transform(st->euler_angles_deg).rotation;
+                        place(obj, local);
                         break;
                     case SceneTaskType::RepresentationCycling:
                         obj.selector = st->active_representation;
                         break;
                     case SceneTaskType::CircularOrbitSweep:
-                        obj.local.translation = st->position;
-                        if (task.orbit_flag1 != 0) {
-                            obj.local.rotation = math::make_transform(st->euler_angles_deg).rotation;
-                        }
-                        scene_dirty = true;
+                        local.translation = st->position;
+                        if (task.orbit_flag1 != 0) local.rotation = math::make_transform(st->euler_angles_deg).rotation;
+                        place(obj, local);
                         break;
                     case SceneTaskType::SplinePathFollower:
-                        obj.local = math::make_transform(st->euler_angles_deg, st->position);
-                        scene_dirty = true;
+                        place(obj, math::make_transform(st->euler_angles_deg, st->position));
                         break;
                     case SceneTaskType::KeyframeAnimation:
                     case SceneTaskType::PositionalSound:
@@ -2157,10 +2165,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                 break;
             }
         }
-        if (scene_dirty) {
-            recompute_scene_world_transforms(*bound_scene_);
-            rebuild_static_obstacles();
-        }
+        if (scene_dirty) recompute_scene_world_transforms(*bound_scene_);
+        if (obstacles_dirty) rebuild_static_obstacles();
     }
 
     // 7. Update mission timer

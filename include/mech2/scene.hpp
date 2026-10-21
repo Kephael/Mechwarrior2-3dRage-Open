@@ -144,6 +144,14 @@ struct Scene {
     std::vector<Navpoint> navpoints;
     std::vector<SceneGroundTarget> ground_targets;
     std::vector<PtblPath> paths;
+    // TSK chunks other than type 3 (those are anim_bindings) from every walked document,
+    // each with its document's object base. FUN_1003c320 (0x1003c3bb) runs every TSK it
+    // loads, so a task in an included area file (AMY_ARE2's drawbridge) is live as well.
+    struct TaskRecord {
+        std::int64_t object_base{};
+        std::vector<std::uint8_t> payload;
+    };
+    std::vector<TaskRecord> task_records;
     std::vector<FtblFormation> formations;
     std::vector<SceneOrderEvent> order_events;
     // SCRG (FUN_10011950): the scrolling ground object, its grid cell size (DAT_1017f7ac,

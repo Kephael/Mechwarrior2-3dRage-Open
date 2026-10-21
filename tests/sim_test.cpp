@@ -532,9 +532,12 @@ void test_simulation_synthetic() {
 
         mech2::PtblPath path;
         path.name = "drawbridge";
+        // AMY_ARE2's "bridge": raised for 728 ticks, lowered over the next 182.
         path.points = {
-            mech2::PtblControlPoint{0.0f, 2680.0f, 0.0f, 0.0f, 45.0f, 0.0f, 181.0f},
-            mech2::PtblControlPoint{0.0f, 2400.0f, 0.0f, 0.0f, 45.0f, 90.0f, 181.0f}
+            mech2::PtblControlPoint{0.0f, 2680.0f, 0.0f, 0.0f, 45.0f, 0.0f, 182.0f},
+            mech2::PtblControlPoint{0.0f, 2680.0f, 0.0f, 0.0f, 45.0f, 0.0f, 546.0f},
+            mech2::PtblControlPoint{0.0f, 2410.0f, 0.0f, 0.0f, 45.0f, 90.0f, 182.0f},
+            mech2::PtblControlPoint{0.0f, 2400.0f, 0.0f, 0.0f, 45.0f, 90.0f, 182.0f}
         };
         scene.paths.push_back(path);
 
@@ -552,21 +555,19 @@ void test_simulation_synthetic() {
         tsk.spline_rotate = false;
         task_sim.task_runner().add_task(tsk);
 
-        // Step 0.5s: bridge lowers halfway: y = 2680 -> 2540, rz = 45 deg
+        // FUN_1000f863 holds the segment's start angles: the bridge stays up (rz 0) until
+        // 728 ticks, then turns toward 90 through the 0.3 s ramp and stops at the last point.
         mech2::AnalogControlState c;
-        task_sim.step(0.5f, c);
-
-        assert(std::abs(scene.objects[0].local.translation.y - 2540.0f) < 2.0f);
+        for (int k = 0; k < 79; ++k) task_sim.step(0.05f, c); // 3.95 s = 715 ticks.
         const auto* st = task_sim.task_runner().find_object_state(50);
-        assert(st != nullptr && std::abs(st->position.y - 2540.0f) < 2.0f);
-        assert(std::abs(st->euler_angles_deg.z - 45.0f) < 1.0f);
-
-        // Step 1.0s (total 1.5s): bridge lowers completely to y = 2400, rz = 90 deg
-        task_sim.step(1.0f, c);
-        assert(std::abs(scene.objects[0].local.translation.y - 2400.0f) < 1.0f);
-        assert(std::abs(st->position.y - 2400.0f) < 1.0f);
-        assert(std::abs(st->euler_angles_deg.z - 90.0f) < 1.0f);
-        assert(st->spline_finished);
+        assert(st != nullptr && std::abs(st->euler_angles_deg.z) < 0.01f);
+        assert(std::abs(st->euler_angles_deg.y - 45.0f) < 0.5f);
+        for (int k = 0; k < 20; ++k) task_sim.step(0.05f, c); // 4.95 s = 896 ticks.
+        assert(st->euler_angles_deg.z > 80.0f && st->euler_angles_deg.z < 90.0f && !st->spline_finished);
+        for (int k = 0; k < 20; ++k) task_sim.step(0.05f, c); // 5.95 s: past 910, stopped.
+        assert(st->spline_finished && st->euler_angles_deg.z > 85.0f && st->euler_angles_deg.z < 90.0f);
+        assert(std::abs(st->position.y - 2410.0f) < 10.0f);
+        assert(std::abs(scene.objects[0].local.translation.y - st->position.y) < 0.01f);
     }
 
     std::cout << "test_simulation_synthetic: PASSED\n";

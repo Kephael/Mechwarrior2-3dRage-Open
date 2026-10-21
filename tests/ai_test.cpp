@@ -304,106 +304,79 @@ void test_ai_manager_combat_and_transitions(const mech2::PrjArchive& archive) {
 }
 
 void test_spline_path_follower_ptbl() {
-    // 1. Synthetic PTBL path with 3 control points:
-    // P0: (0, 100, 0), rot=(0, 0, 0), dur=181 ticks (1.0 sec)
-    // P1: (100, 150, 0), rot=(0, 90, 45), dur=181 ticks (1.0 sec)
-    // P2: (100, 200, 200), rot=(0, 180, 90), dur=181 ticks (1.0 sec)
-    mech2::PtblPath path_norot;
-    path_norot.name = "drawbridge";
-    path_norot.points = {
+    // FUN_1000f863: the position target runs linearly along the segment, the angle targets
+    // are the segment's start point, and 0.3 s (54.3-tick) ramps follow both.
+    mech2::PtblPath path;
+    path.name = "drawbridge";
+    path.points = {
         mech2::PtblControlPoint{0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 181.0f},
         mech2::PtblControlPoint{100.0f, 150.0f, 0.0f, 0.0f, 90.0f, 45.0f, 181.0f},
         mech2::PtblControlPoint{100.0f, 200.0f, 200.0f, 0.0f, 180.0f, 90.0f, 181.0f}
     };
-
-    mech2::SceneTaskRunner runner;
-    runner.add_path(path_norot);
-    assert(runner.find_path("drawbridge") != nullptr);
-    assert(runner.find_path("DRAWBRIDGE") != nullptr); // Case-insensitive lookup
-
-    // Add Type 5 task in oneshot, norotate mode
-    runner.add_task(make_raw_tsk(5, 0, 0, "10;oneshot,norotate,drawbridge"));
-
-    // Step 0.5s: mid-way through segment 0 (ticks = 90.5, u = 0.5)
-    runner.step(0.5f);
-    const auto* st_mid0 = runner.find_object_state(10);
-    assert(st_mid0 != nullptr);
-    assert(approx_eq(st_mid0->position.x, 50.0f));
-    assert(approx_eq(st_mid0->position.y, 125.0f));
-    assert(approx_eq(st_mid0->position.z, 0.0f));
-    assert(approx_eq(st_mid0->euler_angles_deg.y, 45.0f));
-    assert(approx_eq(st_mid0->euler_angles_deg.z, 22.5f));
-    assert(approx_eq(st_mid0->spline_progress, 0.25f)); // 0.5s / 2.0s = 0.25
-    assert(!st_mid0->spline_finished);
-
-    // Step another 0.5s (total 1.0s): at waypoint P1
-    runner.step(0.5f);
-    const auto* st_p1 = runner.find_object_state(10);
-    assert(st_p1 != nullptr);
-    assert(approx_eq(st_p1->position.x, 100.0f));
-    assert(approx_eq(st_p1->position.y, 150.0f));
-    assert(approx_eq(st_p1->position.z, 0.0f));
-    assert(approx_eq(st_p1->euler_angles_deg.y, 90.0f));
-    assert(approx_eq(st_p1->euler_angles_deg.z, 45.0f));
-    assert(approx_eq(st_p1->spline_progress, 0.5f));
-
-    // Step another 0.5s (total 1.5s): mid-way through segment 1
-    runner.step(0.5f);
-    const auto* st_mid1 = runner.find_object_state(10);
-    assert(st_mid1 != nullptr);
-    assert(approx_eq(st_mid1->position.x, 100.0f));
-    assert(approx_eq(st_mid1->position.y, 175.0f));
-    assert(approx_eq(st_mid1->position.z, 100.0f));
-    assert(approx_eq(st_mid1->euler_angles_deg.y, 135.0f));
-    assert(approx_eq(st_mid1->euler_angles_deg.z, 67.5f));
-    assert(approx_eq(st_mid1->spline_progress, 0.75f));
-
-    // Step 1.0s (total 2.5s): past total duration (2.0s) in oneshot mode -> clamped at P2, finished
-    runner.step(1.0f);
-    const auto* st_end = runner.find_object_state(10);
-    assert(st_end != nullptr);
-    assert(approx_eq(st_end->position.x, 100.0f));
-    assert(approx_eq(st_end->position.y, 200.0f));
-    assert(approx_eq(st_end->position.z, 200.0f));
-    assert(approx_eq(st_end->euler_angles_deg.y, 180.0f));
-    assert(approx_eq(st_end->euler_angles_deg.z, 90.0f));
-    assert(approx_eq(st_end->spline_progress, 1.0f));
-    assert(st_end->spline_finished);
-
-    // 2. Test rotate mode (heading yaw calculated via atan2(dx, dz) * (180/pi))
-    mech2::PtblPath path_rot;
-    path_rot.name = "convoy_route";
-    path_rot.points = {
-        mech2::PtblControlPoint{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 181.0f},     // dx=100, dz=0 -> heading 90 deg
-        mech2::PtblControlPoint{100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 181.0f},   // dx=0, dz=100 -> heading 0 deg
-        mech2::PtblControlPoint{100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 181.0f}
+    const auto run = [](mech2::SceneTaskRunner& r, float seconds) {
+        for (int k = 0; k < static_cast<int>(std::lround(seconds / 0.05f)); ++k) r.step(0.05f);
     };
 
-    mech2::SceneTaskRunner runner_rot;
-    runner_rot.add_path(path_rot);
-    runner_rot.add_task(make_raw_tsk(5, 0, 0, "20;loop,rotate,convoy_route"));
+    mech2::SceneTaskRunner runner;
+    runner.add_path(path);
+    assert(runner.find_path("DRAWBRIDGE") != nullptr); // Case-insensitive lookup
+    runner.add_task(make_raw_tsk(5, 0, 0, "10;oneshot,norotate,drawbridge"));
 
-    // Step 0.5s: moving East along segment 0 -> heading 90 degrees
-    runner_rot.step(0.5f);
-    const auto* st_rot0 = runner_rot.find_object_state(20);
-    assert(st_rot0 != nullptr);
-    assert(approx_eq(st_rot0->euler_angles_deg.y, 90.0f));
+    run(runner, 0.5f); // Segment 0, u = 0.5: target (50, 125, 0), angles held at P0.
+    const auto* st = runner.find_object_state(10);
+    assert(st != nullptr);
+    assert(st->position.x > 15.0f && st->position.x < 40.0f); // The ramp trails the target by ~rate x 54 ticks.
+    assert(approx_eq(st->euler_angles_deg.y, 0.0f) && approx_eq(st->euler_angles_deg.z, 0.0f));
+    assert(!st->spline_finished);
 
-    // Step 1.0s (total 1.5s): moving North along segment 1 -> heading 0 degrees
-    runner_rot.step(1.0f);
-    const auto* st_rot1 = runner_rot.find_object_state(20);
-    assert(st_rot1 != nullptr);
-    assert(approx_eq(st_rot1->euler_angles_deg.y, 0.0f));
+    run(runner, 1.0f); // 1.5 s: segment 1, angles turning toward P1 (90, 45).
+    st = runner.find_object_state(10);
+    assert(st->euler_angles_deg.y > 60.0f && st->euler_angles_deg.y < 90.0f);
+    assert(st->euler_angles_deg.z > 30.0f && st->euler_angles_deg.z < 45.0f);
+    assert(st->position.z > 50.0f && st->position.z < 100.0f);
 
-    // Step 1.0s (total 2.5s): in loop mode, wraps past 2.0s -> back to segment 0 (elapsed = 0.5s)
-    runner_rot.step(1.0f);
-    const auto* st_rot_wrap = runner_rot.find_object_state(20);
-    assert(st_rot_wrap != nullptr);
-    assert(!st_rot_wrap->spline_finished);
-    assert(approx_eq(st_rot_wrap->position.x, 50.0f));
-    assert(approx_eq(st_rot_wrap->euler_angles_deg.y, 90.0f));
+    run(runner, 0.6f); // 2.1 s, past 362 ticks: at P2, the last point, "oneshot" stops.
+    st = runner.find_object_state(10);
+    assert(st->spline_finished);
+    const auto frozen = *st;
+    run(runner, 1.0f);
+    st = runner.find_object_state(10);
+    assert(approx_eq(st->position.z, frozen.position.z) && approx_eq(st->euler_angles_deg.y, frozen.euler_angles_deg.y));
+    assert(st->euler_angles_deg.y < 90.0f); // Never turned toward P2's 180.
 
-    std::cout << "[PASS] PTBL path follower (norotate Euler, rotate heading yaw, oneshot, loop) verified\n";
+    // "loop": the last point runs back to the first, then wraps; "rotate" adds the segment
+    // heading (FUN_1002f180) to ry.
+    mech2::PtblPath route;
+    route.name = "convoy_route";
+    route.points = {
+        mech2::PtblControlPoint{0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 181.0f},
+        mech2::PtblControlPoint{100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 181.0f},
+        mech2::PtblControlPoint{100.0f, 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 181.0f}
+    };
+    mech2::SceneTaskRunner loop;
+    loop.add_path(route);
+    loop.add_task(make_raw_tsk(5, 0, 0, "20;loop,rotate,convoy_route"));
+    run(loop, 0.9f); // Segment 0 heads east (90 degrees).
+    st = loop.find_object_state(20);
+    assert(st->euler_angles_deg.y > 80.0f && st->euler_angles_deg.y <= 90.0f);
+    run(loop, 1.5f); // 2.4 s: segment 2 runs P2 -> P0, heading south-west (-135 degrees).
+    st = loop.find_object_state(20);
+    assert(!st->spline_finished);
+    assert(st->euler_angles_deg.y > -135.0f && st->euler_angles_deg.y < -90.0f); // Toward -135, the short way.
+    assert(st->position.x < 100.0f && st->position.z < 100.0f);
+    run(loop, 0.5f); // 2.9 s: wrapped into segment 0 again.
+    st = loop.find_object_state(20);
+    assert(!st->spline_finished && st->position.z < 50.0f);
+
+    // "repeat" restarts at P0 with the ramps reset.
+    mech2::SceneTaskRunner repeat;
+    repeat.add_path(route);
+    repeat.add_task(make_raw_tsk(5, 0, 0, "30;repeat,norotate,convoy_route"));
+    run(repeat, 2.1f); // Past P2 (362 ticks): back to P0.
+    st = repeat.find_object_state(30);
+    assert(!st->spline_finished && st->position.x < 20.0f && approx_eq(st->position.z, 0.0f));
+
+    std::cout << "[PASS] FUN_1000f863 PTBL path follower (segment-start angles, 0.3 s ramps, oneshot, loop, repeat)\n";
 }
 
 } // namespace

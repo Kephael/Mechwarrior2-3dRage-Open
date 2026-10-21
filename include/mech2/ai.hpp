@@ -228,8 +228,19 @@ private:
 
     std::vector<SceneTask> tasks_;
 
+    // FUN_1000f4f0's per-task follower state: the path clock (+0x0c) and its six ramps,
+    // x/y/z (+0x1c/+0x2c/+0x3c, FUN_1003a280) and rx/ry/rz (+0x4c/+0x60/+0x74, FUN_1003a3a0).
+    struct SplineFollowerState {
+        bool started{false};
+        bool stopped{false}; // A finished "oneshot" path stops updating (0x1000f91f).
+        float start_tick{0.0f};
+        std::array<float, 3> position{}, position_target{};
+        std::array<float, 3> angles{}, angle_targets{};
+    };
+
     std::unordered_set<std::int32_t> paused_;
     std::vector<float> task_timers_;
+    std::vector<SplineFollowerState> spline_states_;
     std::vector<SceneObjectTaskState> object_states_;
     std::vector<ActiveSoundCue3d> sound_cues_;
     std::vector<PtblPath> paths_;
