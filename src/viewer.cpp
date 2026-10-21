@@ -1232,7 +1232,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         int next_shot = 0;
         if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
         const auto shoot = [&](int t) {
-            render_sim_frame(renderer.get(), options.width, options.height, texture);
+            if (t == 0) render_sim_frame(renderer.get(), options.width, options.height, texture);
             char name[32];
             std::snprintf(name, sizeof name, "port%03d.bmp", next_shot);
             if (SDL_SaveBMP(surface.get(), (*options.shot_dir / name).string().c_str()) != 0) sdl_error("Save shot");
@@ -1322,8 +1322,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 break;
             }
             // SimMain draws a frame per update; the camera filters (FUN_1002cde0) advance per
-            // frame, so command runs render each tick for the views to settle.
-            if (!options.commands.empty() || !options.keys.empty())
+            // frame, so command runs render each tick for the views to settle. Comparison runs
+            // (--shot-dir) render every update too, since frame-driven state (LOD, displays)
+            // feeds back into the simulation.
+            if (!options.commands.empty() || !options.keys.empty() || options.shot_dir)
                 render_sim_frame(renderer.get(), options.width, options.height, texture);
         }
         write_mission_results();

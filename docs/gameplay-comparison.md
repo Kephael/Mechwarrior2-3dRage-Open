@@ -69,22 +69,36 @@ The canned minute:
 
 ### Open differences
 
-- **Turn rate.** The original copies `legs_pan_delta` straight into the rudder
-  (`0x1001a8cb`) and uses the same yaw formula as the port: cos(speed x 6.516) x rudder /
-  1024 x 90. Yet with Right held for 3 s:
-  - at about 30 kph the original turned about 110° and the port about 245°;
-  - at 80 kph the original turned about 25–30° smoothly, while the port turned 26° in the
-    first second and then about 3°/s.
+- **Turn rate: no bug.** `tools/compare/compass_track.py` reads the heading change from the
+  compass tape (2 px per degree, consecutive frames matched by cross-correlation). With Right
+  held on open ground both games turn at the same rate:
 
-  The keyboard ramp of the delta descriptor (FUN_10038aa0 on the original's per-frame polls,
-  against the port's 0.05 s polls) and the yaw smoothing are the suspects.
+  | Speed | Original | Port |
+  | --- | --- | --- |
+  | 80 kph (full throttle) | about 52°/s, 124° in 3 s | 52.5°/s, 117° |
+  | 26 kph (throttle 4) | about 80–90°/s | 82–87°/s |
+
+  This is the shared formula. `FUN_1001a530` sets the yaw target (mover +0x38) to
+  cos(+0x2c x 6.516) x rudder / 1024 x 90, or 0 while object +0x80 & 4 (airborne) is set.
+  The 0.3 s ramp at +0x34 (`FUN_10019460` / `FUN_100196a0`) smooths it, and heading +0x60
+  grows by elapsed / 181 x the ramp's current value (`0x1001a364`).
+
+  The scripted run's difference (about 110° against 245° from 30 to 33 s) happened on the
+  dropship ramp, where ground contact decides whether yaw is allowed at all. A few units of
+  divergence between the two 'Mechs is enough to change it: the port stayed grounded, while
+  the original was evidently airborne for about half the turn.
+- **Frame-driven state.** The headless port used to render only when taking a shot, and a run
+  that never renders follows a different path on the ramp. The likely link is the per-frame
+  representation choice for the player model, whose gait gates speed. The original draws
+  every update, so comparison runs (`--shot-dir`) now render every update too.
 - **Power-up screen.** At 5 s the original draws the cockpit view with a partly started
   HUD (radar, weapon names without ammo). The port's view is black. At 0 s the original
   draws no HUD; the port draws it all.
 - **Reverse.** Backspace then throttle 4 shows -12 kph in the original at 50 s. The port
   moved backwards only slowly and shows 0 kph.
 - **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
-  port. This is probably tied to the turn-rate difference.
+  port. This follows from the longer turn on the ramp, since turning lowers the throttle
+  target.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
   it counts.
