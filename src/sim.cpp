@@ -340,6 +340,12 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
         unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
         NpcModel npc_model{load_scene(project,model),std::nullopt,{},{},false};
+        if(npc_model.scene.mover_class>0) unit.mover_class=npc_model.scene.mover_class;
+        if(unit.mover_class==3 || unit.mover_class==7) {
+            // FUN_10021b80 / FUN_10021ff0: no legs; the door ramps start after placement.
+            unit.max_speed=0;
+            unit.door_speed=static_cast<float>(loadout.walk_mp)*105.49451f; // 0x1003f675
+        }
         npc_model.animation=load_scene_animation(project,npc_model.scene);
         bind_model_gait(npc_model.gait,npc_model.scene,npc_model.animation);
         npc_model.wreck=native_wreck_scene(npc_model.scene,
@@ -350,6 +356,10 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     }
     reset_npc_combat();
     bind_native_ai(*scene,player_gps);
+    // FUN_10021ff0: a door's ramps start where the placement (FUN_100190c0) put it.
+    for(auto& unit:ai_.units())
+        if(unit.mover_class==7)
+            unit.door_target={unit.position.x,unit.position.y-static_cast<float>(unit.physics.ground_clearance),unit.position.z};
 }
 
 std::vector<NativeMoverCollisionPeer> Simulation::npc_collision_peers() const {
@@ -1528,15 +1538,20 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     math::Vec3 proposed_velocity{state_.ground_velocity.x/kMovementTicksPerSecond,
          state_.vertical_velocity/kMovementTicksPerSecond,
          state_.ground_velocity.z/kMovementTicksPerSecond};
+    const auto mover_velocity=proposed_velocity; // Mover +0xf4 for a detached-part kick.
+    const auto detached_parts=detached_part_spheres();
     const auto resolve_collision=[&](math::Vec3 position) {
         const auto mover=native_mover_collision({collision_self_id_,2,mech_radius,
                                                  position,proposed_velocity},collision_peers_);
         proposed_velocity=mover.proposed_velocity;
         if (mover.kind==NativeMoverContactKind::Contact)
             return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
+        const auto part=native_detached_part_contact(position,mech_radius,detached_parts);
+        if (part>=0) kick_detached_part(part,mover_velocity);
         return native_static_collision(previous_position,
             {position.x-previous_position.x,position.y-previous_position.y,position.z-previous_position.z},
-            proposed_velocity,mech_radius,static_cast<float>(physics_.ground_clearance),native_static_obstacles_);
+            proposed_velocity,mech_radius,static_cast<float>(physics_.ground_clearance),native_static_obstacles_,
+            part<0);
     };
     auto collision=powered ? resolve_collision({state_.pos_x,state_.pos_y,state_.pos_z}) : NativeCollisionResult{};
     if (collision.collided) {
@@ -2063,9 +2078,11 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         player_peer.radius = static_cast<float>(physics_.collision_radius);
         player_peer.position = player_pos;
         player_peer.proposed_velocity = state_.native_proposed_velocity;
+        std::vector<std::pair<std::int32_t, math::Vec3>> kicks;
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
-            falling_damage_enabled_);
+            falling_damage_enabled_, detached_part_spheres(), &kicks);
+        for (const auto& [part, velocity] : kicks) kick_detached_part(part, velocity);
         for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
             if (ai_.units()[i].running_cleared) npc_models_[i].gait.pause();
     }
@@ -3101,36 +3118,7 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
                 location_of(objects[i].id) == static_cast<std::int16_t>(event.zone) && under_root(i))
                 found = i;
         if (!found) continue;
-        // FUN_10015940 registers the part's subtree, children first, then FUN_10015820 the part.
-        std::vector<std::int32_t> order;
-        const auto collect = [&](auto& self, std::int32_t id) -> void {
-            for (const auto& child : objects) if (child.parent_id == id && child.id != id) self(self, child.id);
-            order.push_back(id);
-        };
-        collect(collect, objects[*found].id);
-        for (const auto id : order) {
-            const auto i = index_of(id);
-            if (!i) continue;
-            auto& object = objects[*i];
-            detached_parts_.emplace_back(owner, object.raw_id);
-            const bool vanish = (object.flags & 0xf0u) == 0x70u || location_of(object.id) == 0;
-            object.flags = 0x50u;                 // FUN_10029490 / FUN_10010170
-            object.parent_id = object.raw_parent_id = -1; // FUN_10010310: the world transform becomes local.
-            object.local = object.world;
-            const auto record = std::find_if(chunks_.begin(), chunks_.end(), [](const auto& c) { return !c.active; });
-            const auto sphere = native_object_bound_sphere(object);
-            int slot = -1;
-            if (!vanish && record != chunks_.end() && sphere)
-                slot = launch_object_debris(native_effects_, object.id, object.world,
-                    sphere->local_center, sphere->radius, random_);
-            if (slot < 0) { // No record or physical slot: FUN_10015990 hides it.
-                object.hidden = true;
-                continue;
-            }
-            *record = {true, object.id, sphere->local_center, sphere->radius, 16.0f,
-                       static_cast<std::int64_t>(simulation_ticks_), slot};
-            native_scene_relink(*bound_scene_, object);
-        }
+        detach_subtree(objects[*found].id, owner, true);
     }
     // FUN_10010460: a level of 1..15 raises the zone's nodes (word +0 bits 0xf0).
     if (level > 0 && level < 16 && level_zone > 0)
@@ -3140,6 +3128,49 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
     rebuild_static_obstacles();
 }
 
+void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool vanish_unlocated) {
+    auto& objects = bound_scene_->objects;
+    const auto index_of = [&](std::int32_t id) -> std::optional<std::size_t> {
+        for (std::size_t i = 0; i < objects.size(); ++i) if (objects[i].id == id) return i;
+        return std::nullopt;
+    };
+    const auto location_of = [&](std::int32_t id) -> std::int16_t {
+        for (const auto& [object, location] : bound_scene_->object_locations) if (object == id) return location;
+        return 0;
+    };
+    // FUN_10015940 registers the part's subtree, children first, then FUN_10015820 the part.
+    std::vector<std::int32_t> order;
+    const auto collect = [&](auto& self, std::int32_t id) -> void {
+        for (const auto& child : objects) if (child.parent_id == id && child.id != id) self(self, child.id);
+        order.push_back(id);
+    };
+    collect(collect, object_id);
+    for (const auto id : order) {
+        const auto i = index_of(id);
+        if (!i) continue;
+        auto& object = objects[*i];
+        detached_parts_.emplace_back(owner, object.raw_id);
+        // FUN_10015820: a 0x70 node, or with the third argument an OBJL location-0 one, vanishes.
+        const bool vanish = (object.flags & 0xf0u) == 0x70u || (vanish_unlocated && location_of(object.id) == 0);
+        object.flags = 0x50u;                 // FUN_10029490 / FUN_10010170
+        object.parent_id = object.raw_parent_id = -1; // FUN_10010310: the world transform becomes local.
+        object.local = object.world;
+        const auto record = std::find_if(chunks_.begin(), chunks_.end(), [](const auto& c) { return !c.active; });
+        const auto sphere = native_object_bound_sphere(object);
+        int slot = -1;
+        if (!vanish && record != chunks_.end() && sphere)
+            slot = launch_object_debris(native_effects_, object.id, object.world,
+                sphere->local_center, sphere->radius, random_);
+        if (slot < 0) { // No record or physical slot: FUN_10015990 hides it.
+            object.hidden = true;
+            continue;
+        }
+        *record = {true, object.id, sphere->local_center, sphere->radius, 16.0f,
+                   static_cast<std::int64_t>(simulation_ticks_), slot};
+        native_scene_relink(*bound_scene_, object);
+    }
+}
+
 void Simulation::rebuild_static_obstacles() {
     if (!bound_scene_) return;
     native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
@@ -3147,6 +3178,54 @@ void Simulation::rebuild_static_obstacles() {
     std::erase_if(native_static_obstacles_, [&](const NativeStaticObstacle& o) {
         return std::any_of(chunks_.begin(), chunks_.end(), [&](const auto& c) { return c.active && c.object_id == o.object_id; });
     });
+}
+
+std::vector<NativeStaticObstacle> Simulation::detached_part_spheres() const {
+    std::vector<std::pair<std::int64_t, NativeStaticObstacle>> parts;
+    if (!bound_scene_) return {};
+    for (const auto& chunk : chunks_) {
+        if (!chunk.active) continue;
+        for (const auto& object : bound_scene_->objects) {
+            if (object.id != chunk.object_id) continue;
+            NativeStaticObstacle part;
+            part.object_id = object.id;
+            part.shape = NativeObstacleShape::Sphere;
+            part.center = object.world.apply(chunk.local_center);
+            part.radius = chunk.radius;
+            part.flags = 0x50u;
+            part.disabled = object.hidden;
+            parts.emplace_back(chunk.created, std::move(part));
+            break;
+        }
+    }
+    std::stable_sort(parts.begin(), parts.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<NativeStaticObstacle> out;
+    out.reserve(parts.size());
+    for (auto& [created, part] : parts) out.push_back(std::move(part));
+    return out;
+}
+
+void Simulation::kick_detached_part(std::int32_t object_id, math::Vec3 mover_velocity) {
+    if (!bound_scene_ || !(native_approximate_length(mover_velocity) > 0.0f)) return; // FUN_1002f390 > 0
+    const auto chunk = std::find_if(chunks_.begin(), chunks_.end(),
+        [&](const auto& c) { return c.active && c.object_id == object_id; });
+    const auto object = std::find_if(bound_scene_->objects.begin(), bound_scene_->objects.end(),
+        [&](const auto& o) { return o.id == object_id; });
+    if (chunk == chunks_.end() || object == bound_scene_->objects.end()) return;
+    // FUN_10015640 takes the slot already holding the part (or a free one) and FUN_10015d30's
+    // FUN_100156f0 relaunches it with a random velocity and spin.
+    const int slot = launch_object_debris(native_effects_, object_id, object->world,
+        chunk->local_center, chunk->radius, random_);
+    if (slot < 0) return;
+    chunk->debris = slot;
+    kick_debris(native_effects_.debris[static_cast<std::size_t>(slot)],
+        {mover_velocity.x * 2.0f, mover_velocity.y * 2.0f, mover_velocity.z * 2.0f}); // 0x1017b0f0
+    NativeSoundRequest sound; // 0x1000c757: FUN_100319f0(0xb5, DAT_10182988, part - eye).
+    sound.kind = NativeSoundRequest::Kind::Positional;
+    sound.sound = 0xb5;
+    sound.position = object->world.apply({0.0f, 0.0f, 0.0f});
+    sound.reversed = true;
+    queue_sound(sound);
 }
 
 void Simulation::remove_chunk(std::size_t index) {
@@ -3473,6 +3552,56 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
         kPlayerTorsoResponseSeconds);
 }
 
+void Simulation::turret_controls(NpcMechUnit& unit, const NativeAiControls& controls) {
+    // FUN_10021d20 power state 2: the hull never turns or moves and the jets stay off.
+    unit.throttle_target = unit.target_speed = unit.target_yaw_rate = unit.rudder_raw = 0.0f;
+    unit.jump_held = unit.jet_left = unit.jet_right = unit.jet_forward = unit.jet_backward = false;
+    const auto limit = static_cast<float>(unit.physics.torso_twist_limit_deg); // +0xe0
+    if (limit >= 360.0f) {
+        // 0x10021dbb: the target is the control pan (+4) and the current twist is moved by
+        // whole turns so that the ramp takes the short way round.
+        float delta = controls.azimuth - unit.torso_twist_deg;
+        while (delta > 180.0f) delta -= 360.0f;
+        while (delta < -180.0f) delta += 360.0f;
+        unit.turret_twist_target = controls.azimuth;
+        unit.torso_twist_deg = controls.azimuth - delta;
+    } else {
+        // 0x10021e2d only clamps the previous target; the control pan is not read.
+        if (limit < unit.turret_twist_target) unit.turret_twist_target = limit;
+        else if (-limit > unit.turret_twist_target) unit.turret_twist_target = -limit;
+    }
+    unit.turret_pitch_target = controls.elevation; // Control +0 -> +0x18.
+}
+
+void Simulation::door_controls(NpcMechUnit& unit, std::int32_t team, std::int32_t elapsed_ticks) {
+    // The team's current order record: type (+0x3c) 0x100 whose first target (+0x128..+0x12a)
+    // is a navpoint.
+    const auto* orders = native_orders_.team(team);
+    if (!orders || !bound_scene_ || orders->current < 0 ||
+        static_cast<std::size_t>(orders->current) >= orders->orders.size() ||
+        static_cast<std::size_t>(orders->current) >= orders->data.orders.size()) return;
+    const auto current = static_cast<std::size_t>(orders->current);
+    const auto& targets = orders->orders[current].targets;
+    if (orders->data.orders[current].type != 0x100 || targets.empty() || (targets.front() >> 8) != 1) return;
+    const auto nav_index = static_cast<std::size_t>(targets.front() & 0xff);
+    if (nav_index >= bound_scene_->navpoints.size()) return;
+    const auto& n = bound_scene_->navpoints[nav_index];
+    const math::Vec3 nav{static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)};
+    const math::Vec3 at{unit.position.x, unit.position.y - static_cast<float>(unit.physics.ground_clearance),
+        unit.position.z};
+    math::Vec3 d{nav.x - at.x, nav.y - at.y, nav.z - at.z};
+    const float step = static_cast<float>(elapsed_ticks) * unit.door_speed * 0.009479167f; // 0x1017b5c4
+    if (step * step < d.x * d.x + d.y * d.y + d.z * d.z) {
+        unit.door_target = nav;
+    } else {
+        // 0x10022336: within one step the target becomes the step along the direction,
+        // not added to the door's position.
+        const float length = native_approximate_length(d); // FUN_1002f560
+        if (length > 0.0f) d = {d.x / length, d.y / length, d.z / length};
+        unit.door_target = {step * d.x, step * d.y, step * d.z};
+    }
+}
+
 void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     auto& units = ai_.units();
     if (npc_combat_states_.size() != units.size()) reset_npc_combat();
@@ -3491,6 +3620,20 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         // +0x10d & 2 (set by case 4 below, 0x712 ticks after destruction) returns at
         // entry: no request, no footstep consumption and no effects.
         if (unit.damage.controller_stopped) continue;
+        const bool fixed_mover = unit.mover_class == 3 || unit.mover_class == 7;
+        if (unit.mover_class == 3) {
+            // FUN_10021cb0 (the turret's physics, before its controller): the twist (THNG 0)
+            // and pitch (THNG 1) ramp 0.8 s toward the controller's targets.
+            unit.torso_twist_deg = movement_response(unit.torso_twist_deg, unit.turret_twist_target, dt, 0.8f);
+            auto& pose = npc_combat_states_[i];
+            pose.torso_elevation = movement_response(pose.torso_elevation, unit.turret_pitch_target, dt, 0.8f);
+        } else if (unit.mover_class == 7 && unit.damage.power_state == 2) {
+            // FUN_10022130: three 0.3 s ramps carry the door's position toward its targets.
+            const float clearance = static_cast<float>(unit.physics.ground_clearance);
+            unit.position = {movement_response(unit.position.x, unit.door_target.x, dt, 0.3f),
+                movement_response(unit.position.y - clearance, unit.door_target.y, dt, 0.3f) + clearance,
+                movement_response(unit.position.z, unit.door_target.z, dt, 0.3f)};
+        }
         if (!unit.is_alive() || unit.damage.power_state != 2) {
             // FUN_1001a530 outside power state 2: FUN_1000bb10 reads control +0x2f, then
             // 0x1001ae98 sets +0x48 = 1/64, a neutral request and clears +0x2f.
@@ -3511,7 +3654,23 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 heat_sink_cooling_per_tick(unit.loadout.heat_sinks,planet_.ambient_temperature,
                     thermal_difficulty_,false),elapsed_ticks,false);
             if (mover) {mover->controls={};mover->heat=combat.heat;}
-            if(unit.damage.power_state==0) {
+            if (unit.mover_class == 3) unit.turret_twist_target = unit.turret_pitch_target = 0.0f; // 0x10021e71
+            if (fixed_mover) {
+                // The turret's switch (0x10021ea3..) starts up like a mech's but silently and
+                // restarts from 3; the door's (0x100223c7..) goes straight to 2.
+                if (unit.damage.power_state == 0) {
+                    if (unit.mover_class == 7) unit.damage.power_state = 2;
+                    else {
+                        unit.damage.transition_tick = simulation_ticks_ + 0x43e + random_.next(0x16a);
+                        unit.damage.power_state = 1;
+                    }
+                } else if (unit.damage.power_state == 1 && (unit.mover_class == 7 ||
+                    std::bit_cast<std::int32_t>(unit.damage.transition_tick) < std::bit_cast<std::int32_t>(simulation_ticks_))) {
+                    unit.damage.power_state = 2;
+                } else if (unit.damage.power_state == 3) {
+                    unit.damage.power_state = unit.mover_class == 7 ? 2 : 0;
+                }
+            } else if(unit.damage.power_state==0) {
                 unit.damage.transition_tick=simulation_ticks_ + 0x43e + random_.next(0x16a);
                 unit.damage.power_state=1;
                 if(mover) {
@@ -3558,6 +3717,19 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         }
         NativeAiMover* mover = native_ai_bound_
             ? &native_ai_.movers[static_cast<std::size_t>(unit_mover_[i])] : nullptr;
+        if (unit.mover_class == 7) {
+            // FUN_100221f0: the AI thinks, its target (+0xdc) is cleared; no weapons or heat.
+            unit.throttle_target = unit.target_speed = unit.target_yaw_rate = unit.rudder_raw = 0.0f;
+            unit.jump_held = unit.jet_left = unit.jet_right = unit.jet_forward = unit.jet_backward = false;
+            state.trigger = false;
+            if (mover) {
+                native_ai_think(native_ai_, *mover);
+                mover->current = 0;
+                mover->controls = {};
+                door_controls(unit, mover->team, elapsed_ticks);
+            }
+            continue;
+        }
 
         // FUN_10040ff0: the previous update's trigger arms the selected slot.
         float incoming_heat = 0.0f;
@@ -3612,7 +3784,8 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             }
             mover->sensor_flags|=0x2000u;
             state.trigger = mover->controls.trigger;
-            apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);
+            if (unit.mover_class == 3) turret_controls(unit, mover->controls);
+            else apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);
             if(unit.damage.power_state==7) {
                 unit.throttle_target=unit.target_speed=unit.target_yaw_rate=0;
                 unit.jump_held=unit.jet_left=unit.jet_right=unit.jet_forward=unit.jet_backward=false;

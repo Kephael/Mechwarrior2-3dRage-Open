@@ -3,23 +3,25 @@
   {
    "name": "MW2.DLL",
    "counts": {
-    "gap": 32,
+    "gap": 28,
     "absorbed": 279,
     "library": 93,
     "platform": 126,
-    "ported": 697,
+    "ported": 700,
     "debug": 33,
     "dead": 15,
+    "traced": 1,
     "fragment:ported": 3
    },
    "bytes": {
-    "gap": 7429,
+    "gap": 4320,
     "absorbed": 25095,
     "library": 110936,
     "platform": 23562,
-    "ported": 235408,
+    "ported": 237760,
     "debug": 5056,
     "dead": 1568,
+    "traced": 757,
     "fragment:ported": 734
    },
    "functions": [
@@ -629,8 +631,8 @@
      "status": "ported",
      "code": [
       "src/cockpit_messages.cpp:202",
-      "src/sim.cpp:2142",
-      "src/sim.cpp:2286",
+      "src/sim.cpp:2159",
+      "src/sim.cpp:2303",
       "include/mech2/cockpit_messages.hpp:73"
      ],
      "trace": [
@@ -659,7 +661,7 @@
      "code": [
       "src/native_net.cpp:181",
       "src/cockpit.cpp:852",
-      "src/sim.cpp:1846",
+      "src/sim.cpp:1861",
       "include/mech2/native_net.hpp:49"
      ],
      "trace": [
@@ -719,7 +721,7 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3750",
+      "src/sim.cpp:3923",
       "include/mech2/native_hud.hpp:154",
       "include/mech2/native_hud.hpp:221",
       "include/mech2/native_hud.hpp:326"
@@ -903,7 +905,7 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:1573",
-      "src/sim.cpp:3869",
+      "src/sim.cpp:4042",
       "include/mech2/native_hud.hpp:405"
      ],
      "trace": [
@@ -965,7 +967,7 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:1568",
-      "src/sim.cpp:3870",
+      "src/sim.cpp:4043",
       "include/mech2/native_hud.hpp:405"
      ],
      "trace": [
@@ -1357,6 +1359,7 @@
       "src/cockpit.cpp:870"
      ],
      "trace": [
+      "docs/cockpit-rendering-observations.md:952",
       "docs/function-audit.md:27",
       "evidence/rea-systems-session.json:1"
      ],
@@ -2212,6 +2215,7 @@
      "status": "platform",
      "code": [],
      "trace": [
+      "docs/cockpit-rendering-observations.md:972",
       "docs/function-audit.md:28",
       "evidence/rea-systems-session.json:1"
      ],
@@ -2244,6 +2248,7 @@
      "status": "platform",
      "code": [],
      "trace": [
+      "docs/cockpit-rendering-observations.md:973",
       "docs/function-audit.md:28"
      ],
      "unported": [],
@@ -2366,7 +2371,7 @@
      "size": 160,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1073",
+      "src/sim.cpp:1083",
       "include/mech2/native_net.hpp:143",
       "include/mech2/sim.hpp:143",
       "include/mech2/sim.hpp:158"
@@ -2543,8 +2548,8 @@
      "size": 448,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1430",
-      "include/mech2/sim.hpp:411"
+      "src/sim.cpp:1440",
+      "include/mech2/sim.hpp:415"
      ],
      "trace": [
       "evidence/rea-session.json:1",
@@ -2798,8 +2803,8 @@
      "status": "ported",
      "code": [
       "src/native_gait.cpp:204",
-      "src/sim.cpp:1455",
-      "src/sim.cpp:2053",
+      "src/sim.cpp:1465",
+      "src/sim.cpp:2068",
       "include/mech2/native_gait.hpp:45"
      ],
      "trace": [
@@ -2899,7 +2904,7 @@
      "size": 272,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2797",
+      "src/sim.cpp:2814",
       "include/mech2/native_sound.hpp:139"
      ],
      "trace": [
@@ -2945,10 +2950,10 @@
       "src/main.cpp:415"
      ],
      "trace": [
+      "docs/texture-table-observations.md:119",
       "docs/input-observations.md:392",
       "docs/audio-observations.md:9",
-      "docs/mission-observations.md:21",
-      "docs/mission-observations.md:30"
+      "docs/mission-observations.md:21"
      ],
      "unported": [],
      "callers": [],
@@ -2992,7 +2997,7 @@
       "src/viewer.cpp:1143",
       "src/viewer.cpp:1355",
       "src/viewer.cpp:1363",
-      "src/sim.cpp:643"
+      "src/sim.cpp:653"
      ],
      "trace": [
       "docs/input-observations.md:549",
@@ -3051,7 +3056,7 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:1081",
-      "src/sim.cpp:2502"
+      "src/sim.cpp:2519"
      ],
      "trace": [
       "docs/ai-mission-observations.md:268",
@@ -3072,7 +3077,7 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2745",
+      "src/sim.cpp:2762",
       "include/mech2/mission_orders.hpp:74"
      ],
      "trace": [
@@ -3093,7 +3098,7 @@
      "size": 208,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2754",
+      "src/sim.cpp:2771",
       "include/mech2/native_ai.hpp:221",
       "include/mech2/mission_orders.hpp:75"
      ],
@@ -3116,7 +3121,7 @@
      "size": 480,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2757",
+      "src/sim.cpp:2774",
       "include/mech2/mission_orders.hpp:76"
      ],
      "trace": [
@@ -3138,7 +3143,7 @@
      "status": "ported",
      "code": [
       "src/mission_orders.cpp:188",
-      "src/sim.cpp:2796",
+      "src/sim.cpp:2813",
       "include/mech2/mission_orders.hpp:86"
      ],
      "trace": [
@@ -3184,14 +3189,14 @@
      "status": "ported",
      "code": [
       "src/mission_orders.cpp:197",
-      "src/sim.cpp:2796",
+      "src/sim.cpp:2813",
       "include/mech2/mission_orders.hpp:86"
      ],
      "trace": [
       "docs/cockpit-messages-observations.md:60",
       "docs/combat-fidelity-observations.md:456",
       "docs/network-observations.md:288",
-      "tests/native_ai_test.cpp:629"
+      "tests/mission_orders_test.cpp:184"
      ],
      "unported": [],
      "callers": [
@@ -3270,7 +3275,7 @@
      "size": 464,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2454",
+      "src/sim.cpp:2471",
       "include/mech2/mission_orders.hpp:15",
       "include/mech2/mission_orders.hpp:126",
       "include/mech2/mission_orders.hpp:128"
@@ -3279,7 +3284,7 @@
       "docs/input-observations.md:533",
       "docs/ai-mission-observations.md:46",
       "docs/ai-mission-observations.md:198",
-      "tests/native_ai_test.cpp:617"
+      "tests/mission_orders_test.cpp:127"
      ],
      "unported": [],
      "callers": [
@@ -3534,7 +3539,7 @@
      "status": "ported",
      "code": [
       "src/collision.cpp:550",
-      "include/mech2/collision.hpp:111"
+      "include/mech2/collision.hpp:118"
      ],
      "trace": [
       "docs/ai-observations.md:112",
@@ -3635,7 +3640,7 @@
      "status": "ported",
      "code": [
       "include/mech2/native_gait.hpp:27",
-      "include/mech2/sim.hpp:499"
+      "include/mech2/sim.hpp:503"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:357",
@@ -3654,14 +3659,14 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3427",
+      "src/sim.cpp:3506",
       "include/mech2/native_gait.hpp:21"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:352",
       "docs/physics-gait-runtime-observations.md:445",
       "tests/native_gait_test.cpp:217",
-      "tests/native_ai_test.cpp:390"
+      "tests/native_ai_test.cpp:474"
      ],
      "unported": [],
      "callers": [
@@ -3676,9 +3681,9 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1648",
-      "src/sim.cpp:2055",
-      "include/mech2/sim.hpp:553"
+      "src/sim.cpp:1663",
+      "src/sim.cpp:2070",
+      "include/mech2/sim.hpp:560"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:201",
@@ -3700,7 +3705,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1656",
+      "src/sim.cpp:1671",
       "include/mech2/sim.hpp:45"
      ],
      "trace": [
@@ -3723,10 +3728,10 @@
      "size": 320,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1645",
-      "src/sim.cpp:3455",
-      "src/sim.cpp:3495",
-      "include/mech2/ai.hpp:408"
+      "src/sim.cpp:1660",
+      "src/sim.cpp:3534",
+      "src/sim.cpp:3638",
+      "include/mech2/ai.hpp:415"
      ],
      "trace": [
       "docs/physics-movement-modifiers-observations.md:41",
@@ -3747,7 +3752,7 @@
      "size": 192,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1647",
+      "src/sim.cpp:1662",
       "include/mech2/native_gait.hpp:24",
       "include/mech2/sim.hpp:51",
       "include/mech2/sim.hpp:164"
@@ -3771,7 +3776,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:698"
+      "src/sim.cpp:708"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:316",
@@ -3792,7 +3797,7 @@
      "size": 1088,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1555",
+      "src/sim.cpp:1570",
       "include/mech2/mover_collision.hpp:13",
       "include/mech2/collision.hpp:91"
      ],
@@ -3837,7 +3842,8 @@
      "size": 11,
      "status": "ported",
      "code": [
-      "include/mech2/collision.hpp:93"
+      "include/mech2/collision.hpp:93",
+      "include/mech2/collision.hpp:101"
      ],
      "trace": [
       "docs/gameplay-observations.md:170",
@@ -3856,7 +3862,7 @@
      "address": "0x1000c5db",
      "name": "FUN_1000c5db",
      "size": 757,
-     "status": "gap",
+     "status": "traced",
      "code": [],
      "trace": [
       "docs/physics-collision-observations.md:24",
@@ -3865,7 +3871,7 @@
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Inside FUN_1000c5d0: a mover touching a lying detached part kicks it (FUN_10015d30) with sound 0xb5"
+     "note": ""
     },
     {
      "address": "0x1000c8d0",
@@ -4449,7 +4455,9 @@
      "size": 48,
      "status": "absorbed",
      "code": [],
-     "trace": [],
+     "trace": [
+      "docs/cockpit-rendering-observations.md:953"
+     ],
      "unported": [],
      "callers": [
       "0x10010140"
@@ -4773,7 +4781,7 @@
      "code": [
       "src/ai.cpp:323",
       "src/ai.cpp:509",
-      "src/sim.cpp:2363",
+      "src/sim.cpp:2380",
       "include/mech2/ai.hpp:128"
      ],
      "trace": [
@@ -4851,7 +4859,7 @@
      "size": 16,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2913"
+      "src/sim.cpp:2930"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:377",
@@ -4977,7 +4985,7 @@
      "status": "ported",
      "code": [
       "src/combat.cpp:260",
-      "src/sim.cpp:3714",
+      "src/sim.cpp:3887",
       "include/mech2/native_gait.hpp:72",
       "include/mech2/scene.hpp:324"
      ],
@@ -5077,7 +5085,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3714",
+      "src/sim.cpp:3887",
       "include/mech2/native_gait.hpp:72",
       "include/mech2/scene.hpp:324",
       "include/mech2/scene.hpp:332"
@@ -5122,9 +5130,9 @@
      ],
      "trace": [
       "docs/cockpit-rendering-observations.md:637",
+      "docs/cockpit-rendering-observations.md:977",
       "evidence/rea-ghidra-session.json:1",
-      "evidence/rea-gameplay-session.json:1",
-      "evidence/rea-systems-session.json:1"
+      "evidence/rea-gameplay-session.json:1"
      ],
      "unported": [],
      "callers": [
@@ -5210,6 +5218,7 @@
       "src/cockpit.cpp:871"
      ],
      "trace": [
+      "docs/cockpit-rendering-observations.md:953",
       "docs/function-audit.md:27"
      ],
      "unported": [],
@@ -5225,9 +5234,9 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2883",
-      "src/sim.cpp:3117",
-      "src/sim.cpp:3146",
+      "src/sim.cpp:2900",
+      "src/sim.cpp:3155",
+      "src/sim.cpp:3177",
       "include/mech2/native_hud.hpp:311"
      ],
      "trace": [
@@ -5410,8 +5419,8 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2858",
-      "src/sim.cpp:3118"
+      "src/sim.cpp:2875",
+      "src/sim.cpp:3156"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:399"
@@ -5492,13 +5501,14 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3135",
+      "src/sim.cpp:3123",
       "include/mech2/native_damage.hpp:89",
-      "include/mech2/sim.hpp:558",
+      "include/mech2/sim.hpp:565",
       "include/mech2/scene.hpp:82"
      ],
      "trace": [
       "docs/network-observations.md:128",
+      "docs/cockpit-rendering-observations.md:962",
       "docs/function-audit.md:30",
       "evidence/network-ledger.json:276"
      ],
@@ -5516,8 +5526,8 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3097",
-      "include/mech2/sim.hpp:558"
+      "src/sim.cpp:3114",
+      "include/mech2/sim.hpp:565"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:391",
@@ -5600,9 +5610,9 @@
      "size": 368,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1560",
-      "src/sim.cpp:2930",
-      "src/sim.cpp:3803",
+      "src/sim.cpp:1575",
+      "src/sim.cpp:2947",
+      "src/sim.cpp:3976",
       "include/mech2/collision.hpp:71"
      ],
      "trace": [
@@ -5662,7 +5672,7 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "include/mech2/collision.hpp:120"
+      "include/mech2/collision.hpp:127"
      ],
      "trace": [
       "docs/ai-mission-observations.md:221",
@@ -5684,7 +5694,7 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/collision.cpp:565"
+      "src/collision.cpp:574"
      ],
      "trace": [
       "evidence/combat-ledger.json:1993"
@@ -5702,7 +5712,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/collision.cpp:566"
+      "src/collision.cpp:575"
      ],
      "trace": [
       "evidence/combat-ledger.json:1401"
@@ -5720,9 +5730,9 @@
      "size": 336,
      "status": "ported",
      "code": [
-      "src/collision.cpp:589",
-      "src/sim.cpp:2816",
-      "include/mech2/collision.hpp:115",
+      "src/collision.cpp:598",
+      "src/sim.cpp:2833",
+      "include/mech2/collision.hpp:122",
       "include/mech2/native_ai.hpp:68"
      ],
      "trace": [
@@ -5790,8 +5800,8 @@
      "status": "ported",
      "code": [
       "src/collision.cpp:530",
-      "src/collision.cpp:608",
-      "include/mech2/collision.hpp:117"
+      "src/collision.cpp:617",
+      "include/mech2/collision.hpp:124"
      ],
      "trace": [
       "docs/physics-terrain-contact-observations.md:14",
@@ -5951,6 +5961,7 @@
       "include/mech2/scene.hpp:296"
      ],
      "trace": [
+      "docs/cockpit-rendering-observations.md:976",
       "docs/function-audit.md:38",
       "tests/scene_test.cpp:306"
      ],
@@ -6091,10 +6102,10 @@
      "size": 208,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1319",
-      "src/sim.cpp:1383",
-      "src/sim.cpp:3499",
-      "src/sim.cpp:3597"
+      "src/sim.cpp:1329",
+      "src/sim.cpp:1393",
+      "src/sim.cpp:3642",
+      "src/sim.cpp:3769"
      ],
      "trace": [
       "docs/ai-mission-observations.md:59",
@@ -6218,7 +6229,7 @@
      "status": "ported",
      "code": [
       "include/mech2/native_ai.hpp:175",
-      "include/mech2/ai.hpp:418",
+      "include/mech2/ai.hpp:425",
       "include/mech2/npc_combat.hpp:20",
       "include/mech2/scene.hpp:40"
      ],
@@ -6695,7 +6706,7 @@
      "status": "ported",
      "code": [
       "src/native_ai.cpp:348",
-      "src/sim.cpp:1303",
+      "src/sim.cpp:1313",
       "include/mech2/native_ai.hpp:186",
       "include/mech2/npc_combat.hpp:28"
      ],
@@ -6728,7 +6739,7 @@
      "trace": [
       "docs/ai-mission-observations.md:86",
       "tests/native_ai_test.cpp:133",
-      "tests/native_ai_test.cpp:366",
+      "tests/native_ai_test.cpp:450",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -7001,12 +7012,12 @@
      "size": 144,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3037"
+      "src/sim.cpp:3054"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:368",
-      "tests/native_ai_test.cpp:493",
-      "tests/native_ai_test.cpp:518",
+      "tests/native_ai_test.cpp:577",
+      "tests/native_ai_test.cpp:602",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -7357,7 +7368,7 @@
      "size": 272,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2674",
+      "src/sim.cpp:2691",
       "include/mech2/npc_combat.hpp:90"
      ],
      "trace": [
@@ -7419,7 +7430,9 @@
      "size": 176,
      "status": "ported",
      "code": [
-      "src/native_effects.cpp:172",
+      "src/native_effects.cpp:182",
+      "src/sim.cpp:3215",
+      "include/mech2/sim.hpp:572",
       "include/mech2/native_effects.hpp:73"
      ],
      "trace": [
@@ -7442,7 +7455,9 @@
      "status": "ported",
      "code": [
       "src/native_effects.cpp:41",
-      "include/mech2/native_effects.hpp:73"
+      "src/sim.cpp:3216",
+      "include/mech2/native_effects.hpp:73",
+      "include/mech2/native_effects.hpp:79"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:404",
@@ -7464,8 +7479,9 @@
      "size": 288,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3104",
-      "include/mech2/sim.hpp:394",
+      "src/sim.cpp:3141",
+      "src/sim.cpp:3153",
+      "include/mech2/sim.hpp:398",
       "include/mech2/native_effects.hpp:40"
      ],
      "trace": [
@@ -7488,7 +7504,8 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3104"
+      "src/sim.cpp:3141",
+      "include/mech2/sim.hpp:575"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:396"
@@ -7509,8 +7526,8 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3126",
-      "include/mech2/sim.hpp:563"
+      "src/sim.cpp:3164",
+      "include/mech2/sim.hpp:577"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:399"
@@ -7530,10 +7547,10 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1891",
-      "src/sim.cpp:3190",
-      "include/mech2/sim.hpp:395",
-      "include/mech2/sim.hpp:561"
+      "src/sim.cpp:1906",
+      "src/sim.cpp:3269",
+      "include/mech2/sim.hpp:399",
+      "include/mech2/sim.hpp:568"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:406",
@@ -7552,7 +7569,7 @@
      "size": 160,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3167"
+      "src/sim.cpp:3246"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:411"
@@ -7570,9 +7587,9 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2958",
-      "include/mech2/sim.hpp:395",
-      "include/mech2/sim.hpp:562"
+      "src/sim.cpp:2975",
+      "include/mech2/sim.hpp:399",
+      "include/mech2/sim.hpp:569"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:373",
@@ -7592,7 +7609,7 @@
      "size": 560,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3182",
+      "src/sim.cpp:3261",
       "include/mech2/native_effects.hpp:75"
      ],
      "trace": [
@@ -7610,17 +7627,23 @@
      "address": "0x10015d30",
      "name": "FUN_10015d30",
      "size": 224,
-     "status": "gap",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/sim.cpp:3215",
+      "include/mech2/npc_physics.hpp:30",
+      "include/mech2/collision.hpp:103",
+      "include/mech2/sim.hpp:573"
+     ],
      "trace": [
-      "docs/function-audit.md:26"
+      "docs/function-audit.md:26",
+      "tests/native_effects_test.cpp:32"
      ],
      "unported": [],
      "callers": [
       "0x1000c5db"
      ],
      "network": false,
-     "note": "Impulse on a lying detached part (gap 1)"
+     "note": ""
     },
     {
      "address": "0x10015e10",
@@ -7647,8 +7670,8 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3158",
-      "include/mech2/sim.hpp:563"
+      "src/sim.cpp:3237",
+      "include/mech2/sim.hpp:577"
      ],
      "trace": [],
      "unported": [],
@@ -7683,7 +7706,7 @@
      "size": 192,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3289",
+      "src/sim.cpp:3368",
       "include/mech2/native_effects.hpp:51"
      ],
      "trace": [
@@ -7718,7 +7741,7 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3156"
+      "src/sim.cpp:3235"
      ],
      "trace": [
       "evidence/combat-ledger.json:317"
@@ -7738,9 +7761,9 @@
      "size": 464,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1265",
+      "src/sim.cpp:1275",
       "include/mech2/native_ai.hpp:185",
-      "include/mech2/sim.hpp:451"
+      "include/mech2/sim.hpp:455"
      ],
      "trace": [
       "docs/input-observations.md:554",
@@ -7761,8 +7784,8 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1067",
-      "src/sim.cpp:1250"
+      "src/sim.cpp:1077",
+      "src/sim.cpp:1260"
      ],
      "trace": [
       "docs/input-observations.md:555",
@@ -7781,7 +7804,7 @@
      "size": 320,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1772",
+      "src/sim.cpp:1787",
       "include/mech2/thermal.hpp:71",
       "include/mech2/native_damage.hpp:125"
      ],
@@ -7804,8 +7827,8 @@
      "size": 816,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1757",
-      "src/sim.cpp:1764",
+      "src/sim.cpp:1772",
+      "src/sim.cpp:1779",
       "include/mech2/thermal.hpp:35",
       "include/mech2/thermal.hpp:60"
      ],
@@ -7830,9 +7853,9 @@
      "status": "ported",
      "code": [
       "src/mission_stats.cpp:127",
-      "src/sim.cpp:859",
-      "src/sim.cpp:1771",
-      "src/sim.cpp:2054"
+      "src/sim.cpp:869",
+      "src/sim.cpp:1786",
+      "src/sim.cpp:2069"
      ],
      "trace": [
       "docs/input-observations.md:531",
@@ -7951,7 +7974,7 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/sim.cpp:858"
+      "src/sim.cpp:868"
      ],
      "trace": [
       "evidence/m6-completion-ledger.json:1297"
@@ -8176,9 +8199,9 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1455",
-      "src/sim.cpp:1461",
-      "src/sim.cpp:2051",
+      "src/sim.cpp:1465",
+      "src/sim.cpp:1471",
+      "src/sim.cpp:2066",
       "include/mech2/npc_physics.hpp:18"
      ],
      "trace": [
@@ -8200,8 +8223,8 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1462",
-      "src/sim.cpp:3479"
+      "src/sim.cpp:1472",
+      "src/sim.cpp:3608"
      ],
      "trace": [
       "docs/physics-jump-integration-observations.md:12",
@@ -8339,7 +8362,7 @@
      "size": 336,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2496",
+      "src/sim.cpp:2513",
       "include/mech2/combat.hpp:205"
      ],
      "trace": [
@@ -8377,7 +8400,7 @@
      "size": 288,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2576"
+      "src/sim.cpp:2593"
      ],
      "trace": [
       "evidence/rea-gameplay-session.json:1",
@@ -8397,7 +8420,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2609"
+      "src/sim.cpp:2626"
      ],
      "trace": [
       "evidence/rea-ghidra-session.json:1",
@@ -8418,7 +8441,8 @@
      "size": 208,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2611"
+      "src/sim.cpp:359",
+      "src/sim.cpp:2628"
      ],
      "trace": [
       "docs/ai-mission-observations.md:99",
@@ -8440,7 +8464,7 @@
      "size": 240,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2504"
+      "src/sim.cpp:2521"
      ],
      "trace": [
       "docs/ai-mission-observations.md:277",
@@ -8460,7 +8484,7 @@
      "size": 208,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2506",
+      "src/sim.cpp:2523",
       "include/mech2/native_ai.hpp:207"
      ],
      "trace": [
@@ -8607,7 +8631,7 @@
      "status": "ported",
      "code": [
       "src/viewer.cpp:841",
-      "src/sim.cpp:682",
+      "src/sim.cpp:692",
       "include/mech2/movement.hpp:7",
       "include/mech2/movement.hpp:34"
      ],
@@ -8630,10 +8654,10 @@
      "size": 3728,
      "status": "ported",
      "code": [
-      "src/npc_physics.cpp:108",
-      "src/sim.cpp:1451",
-      "src/sim.cpp:1559",
-      "src/sim.cpp:1593"
+      "src/npc_physics.cpp:116",
+      "src/sim.cpp:1461",
+      "src/sim.cpp:1574",
+      "src/sim.cpp:1608"
      ],
      "trace": [
       "docs/gameplay-observations.md:164",
@@ -8654,8 +8678,8 @@
      "code": [
       "src/sim.cpp:125",
       "src/sim.cpp:336",
-      "src/sim.cpp:1041",
-      "src/sim.cpp:1146"
+      "src/sim.cpp:1051",
+      "src/sim.cpp:1156"
      ],
      "trace": [
       "docs/input-observations.md:548",
@@ -8674,8 +8698,8 @@
      "size": 896,
      "status": "ported",
      "code": [
-      "src/sim.cpp:476",
-      "src/sim.cpp:1843",
+      "src/sim.cpp:486",
+      "src/sim.cpp:1858",
       "include/mech2/thermal.hpp:47",
       "include/mech2/npc_combat.hpp:128"
      ],
@@ -8731,7 +8755,7 @@
       "src/native_hud.cpp:269",
       "src/cockpit.cpp:110",
       "include/mech2/native_hud.hpp:75",
-      "include/mech2/sim.hpp:368"
+      "include/mech2/sim.hpp:372"
      ],
      "trace": [
       "docs/cockpit-rendering-observations.md:66",
@@ -8796,7 +8820,7 @@
      "status": "ported",
      "code": [
       "src/native_sound.cpp:421",
-      "src/sim.cpp:556",
+      "src/sim.cpp:566",
       "include/mech2/native_sound.hpp:65",
       "include/mech2/native_sound.hpp:74"
      ],
@@ -8856,10 +8880,11 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1823",
+      "src/sim.cpp:1838",
       "include/mech2/native_damage.hpp:87"
      ],
      "trace": [
+      "docs/cockpit-rendering-observations.md:969",
       "docs/function-audit.md:39"
      ],
      "unported": [],
@@ -8894,7 +8919,7 @@
      "code": [
       "src/native_damage.cpp:129",
       "src/native_damage.cpp:136",
-      "src/sim.cpp:3543",
+      "src/sim.cpp:3702",
       "include/mech2/native_damage.hpp:95"
      ],
      "trace": [
@@ -8918,7 +8943,7 @@
      "size": 272,
      "status": "ported",
      "code": [
-      "src/sim.cpp:909"
+      "src/sim.cpp:919"
      ],
      "trace": [
       "docs/audio-observations.md:128",
@@ -8939,7 +8964,7 @@
      "size": 128,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1593",
+      "src/sim.cpp:1608",
       "include/mech2/physics_effects.hpp:96"
      ],
      "trace": [
@@ -8961,7 +8986,7 @@
      "size": 304,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3008",
+      "src/sim.cpp:3025",
       "include/mech2/physics_effects.hpp:86",
       "include/mech2/native_camera.hpp:118",
       "include/mech2/sim.hpp:295"
@@ -9203,11 +9228,11 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1156"
+      "src/sim.cpp:1166"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:161",
-      "tests/native_ai_test.cpp:467",
+      "tests/native_ai_test.cpp:551",
       "evidence/physics-ledger.json:1162",
       "evidence/rendering-ledger.json:1615"
      ],
@@ -9255,8 +9280,8 @@
      "trace": [
       "docs/combat-fidelity-observations.md:151",
       "docs/combat-fidelity-observations.md:168",
-      "tests/native_ai_test.cpp:378",
-      "tests/native_ai_test.cpp:643"
+      "tests/native_ai_test.cpp:462",
+      "tests/native_ai_test.cpp:727"
      ],
      "unported": [],
      "callers": [
@@ -9278,7 +9303,7 @@
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:168",
-      "tests/native_ai_test.cpp:643",
+      "tests/native_ai_test.cpp:727",
       "evidence/combat-ledger.json:1649",
       "evidence/combat-ledger.json:1664"
      ],
@@ -9298,9 +9323,9 @@
      "status": "ported",
      "code": [
       "src/native_ai.cpp:1536",
-      "src/sim.cpp:1147",
-      "src/sim.cpp:1174",
-      "src/sim.cpp:1184"
+      "src/sim.cpp:1157",
+      "src/sim.cpp:1184",
+      "src/sim.cpp:1194"
      ],
      "trace": [
       "docs/input-observations.md:554",
@@ -9325,7 +9350,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2147"
+      "src/sim.cpp:2164"
      ],
      "trace": [
       "docs/input-observations.md:516"
@@ -9370,7 +9395,7 @@
       "docs/combat-fidelity-observations.md:98",
       "docs/combat-fidelity-observations.md:160",
       "docs/combat-fidelity-observations.md:174",
-      "tests/native_ai_test.cpp:686"
+      "tests/native_ai_test.cpp:770"
      ],
      "unported": [],
      "callers": [
@@ -9387,7 +9412,7 @@
      "code": [
       "src/combat.cpp:686",
       "src/scene.cpp:386",
-      "src/sim.cpp:1188",
+      "src/sim.cpp:1198",
       "include/mech2/combat.hpp:53"
      ],
      "trace": [
@@ -9415,7 +9440,7 @@
      "status": "absorbed",
      "code": [
       "src/native_ai.cpp:1790",
-      "src/sim.cpp:1267",
+      "src/sim.cpp:1277",
       "include/mech2/native_ai.hpp:218"
      ],
      "trace": [
@@ -9515,7 +9540,7 @@
      "trace": [
       "docs/combat-fidelity-observations.md:157",
       "docs/combat-fidelity-observations.md:175",
-      "tests/native_ai_test.cpp:685",
+      "tests/native_ai_test.cpp:769",
       "evidence/combat-ledger.json:272"
      ],
      "unported": [],
@@ -9644,7 +9669,7 @@
       "src/native_hud.cpp:1820",
       "src/native_hud.cpp:1823",
       "src/native_hud.cpp:1825",
-      "src/sim.cpp:3742"
+      "src/sim.cpp:3915"
      ],
      "trace": [
       "docs/physics-power-observations.md:23",
@@ -9665,7 +9690,7 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/sim.cpp:408",
+      "src/sim.cpp:418",
       "include/mech2/native_hud.hpp:184",
       "include/mech2/native_hud.hpp:215"
      ],
@@ -9688,15 +9713,15 @@
      "size": 320,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1812",
-      "src/sim.cpp:1823",
+      "src/sim.cpp:1827",
+      "src/sim.cpp:1838",
       "include/mech2/native_damage.hpp:87"
      ],
      "trace": [
       "docs/audio-observations.md:95",
       "docs/audio-observations.md:96",
       "docs/physics-power-observations.md:70",
-      "docs/function-audit.md:39"
+      "docs/cockpit-rendering-observations.md:968"
      ],
      "unported": [],
      "callers": [
@@ -9759,7 +9784,7 @@
       "docs/ai-mission-observations.md:106",
       "tests/native_ai_test.cpp:194",
       "tests/native_ai_test.cpp:231",
-      "tests/native_ai_test.cpp:477"
+      "tests/native_ai_test.cpp:561"
      ],
      "unported": [],
      "callers": [
@@ -10248,7 +10273,7 @@
      "status": "ported",
      "code": [
       "src/native_ai.cpp:407",
-      "src/sim.cpp:1303",
+      "src/sim.cpp:1313",
       "include/mech2/native_ai.hpp:185"
      ],
      "trace": [
@@ -10275,13 +10300,13 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "include/mech2/collision.hpp:130",
+      "include/mech2/collision.hpp:137",
       "include/mech2/native_ai.hpp:72"
      ],
      "trace": [
       "docs/ai-mission-observations.md:149",
       "docs/ai-mission-observations.md:216",
-      "tests/collision_test.cpp:366",
+      "tests/collision_test.cpp:378",
       "evidence/combat-ledger.json:2371"
      ],
      "unported": [],
@@ -10400,7 +10425,7 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2737",
+      "src/sim.cpp:2754",
       "include/mech2/native_ai.hpp:118"
      ],
      "trace": [
@@ -10532,7 +10557,7 @@
      "size": 576,
      "status": "ported",
      "code": [
-      "src/sim.cpp:463",
+      "src/sim.cpp:473",
       "include/mech2/native_ai.hpp:225",
       "include/mech2/npc_combat.hpp:122"
      ],
@@ -10597,8 +10622,8 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:428",
-      "src/sim.cpp:2628",
-      "src/sim.cpp:3832",
+      "src/sim.cpp:2645",
+      "src/sim.cpp:4005",
       "include/mech2/native_hud.hpp:33"
      ],
      "trace": [
@@ -10707,30 +10732,40 @@
      "address": "0x10021cb0",
      "name": "FUN_10021cb0",
      "size": 1344,
-     "status": "gap",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/npc_physics.cpp:53",
+      "src/sim.cpp:3625",
+      "include/mech2/ai.hpp:402"
+     ],
      "trace": [
-      "docs/function-audit.md:19"
+      "docs/function-audit.md:19",
+      "tests/native_ai_test.cpp:312"
      ],
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Turret reset (class-3 controller, gap 7)"
+     "note": ""
     },
     {
      "address": "0x100221f0",
      "name": "FUN_100221f0",
      "size": 784,
-     "status": "gap",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/sim.cpp:3721",
+      "include/mech2/ai.hpp:398",
+      "include/mech2/sim.hpp:556"
+     ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:239",
-      "docs/function-audit.md:32"
+      "docs/function-audit.md:32",
+      "tests/native_ai_test.cpp:312"
      ],
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Class-7 (door) mover controller"
+     "note": ""
     },
     {
      "address": "0x10022500",
@@ -10889,7 +10924,7 @@
      "status": "ported",
      "code": [
       "src/native_ai.cpp:1745",
-      "src/sim.cpp:3809",
+      "src/sim.cpp:3982",
       "include/mech2/native_hud.hpp:493"
      ],
      "trace": [
@@ -11087,7 +11122,7 @@
      "code": [
       "src/native_hud.cpp:1252",
       "src/sim.cpp:182",
-      "src/sim.cpp:699",
+      "src/sim.cpp:709",
       "include/mech2/native_hud.hpp:200"
      ],
      "trace": [
@@ -11638,7 +11673,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1457"
+      "src/sim.cpp:1467"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:145",
@@ -11929,7 +11964,7 @@
       "src/scene.cpp:1062",
       "src/scene.cpp:1454",
       "src/scene.cpp:1658",
-      "src/sim.cpp:1928"
+      "src/sim.cpp:1943"
      ],
      "trace": [
       "tests/terrain_test.cpp:231",
@@ -12019,7 +12054,7 @@
      "size": 736,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2827",
+      "src/sim.cpp:2844",
       "include/mech2/scene.hpp:318"
      ],
      "trace": [
@@ -12264,7 +12299,7 @@
      "code": [
       "src/scene.cpp:115",
       "src/viewer.cpp:856",
-      "src/sim.cpp:2796",
+      "src/sim.cpp:2813",
       "include/mech2/native_sound.hpp:133"
      ],
      "trace": [
@@ -12389,9 +12424,9 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:343",
-      "src/sim.cpp:2054",
-      "src/sim.cpp:2866",
-      "src/sim.cpp:3682"
+      "src/sim.cpp:2069",
+      "src/sim.cpp:2883",
+      "src/sim.cpp:3855"
      ],
      "trace": [
       "docs/ai-mission-observations.md:223",
@@ -12477,7 +12512,7 @@
      "trace": [
       "docs/ai-mission-observations.md:237",
       "docs/combat-fidelity-observations.md:355",
-      "tests/collision_test.cpp:301",
+      "tests/collision_test.cpp:313",
       "evidence/rea-ghidra-session.json:1"
      ],
      "unported": [],
@@ -13102,8 +13137,8 @@
      "trace": [
       "docs/physics-gait-runtime-observations.md:289",
       "docs/physics-gait-runtime-observations.md:448",
-      "docs/function-audit.md:30",
-      "evidence/rendering-ledger.json:1215"
+      "docs/cockpit-rendering-observations.md:962",
+      "docs/function-audit.md:30"
      ],
      "unported": [],
      "callers": [
@@ -13142,7 +13177,7 @@
      "size": 16,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3117",
+      "src/sim.cpp:3155",
       "include/mech2/native_hud.hpp:310",
       "include/mech2/scene.hpp:312"
      ],
@@ -13478,7 +13513,7 @@
      "status": "ported",
      "code": [
       "src/collision.cpp:22",
-      "include/mech2/collision.hpp:116"
+      "include/mech2/collision.hpp:123"
      ],
      "trace": [
       "docs/physics-collision-observations.md:75",
@@ -13868,14 +13903,14 @@
      "code": [
       "src/viewer.cpp:893",
       "src/viewer.cpp:909",
-      "src/sim.cpp:2187",
+      "src/sim.cpp:2204",
       "include/mech2/sim.hpp:115"
      ],
      "trace": [
       "docs/input-observations.md:527",
       "docs/terrain-observations.md:42",
       "docs/terrain-observations.md:67",
-      "tests/terrain_test.cpp:127"
+      "docs/cockpit-rendering-observations.md:969"
      ],
      "unported": [],
      "callers": [
@@ -14153,9 +14188,9 @@
      ],
      "trace": [
       "docs/texture-table-observations.md:21",
+      "docs/texture-table-observations.md:119",
       "docs/function-audit.md:34",
-      "tests/rasterizer_test.cpp:414",
-      "evidence/rea-ghidra-session.json:1"
+      "tests/rasterizer_test.cpp:414"
      ],
      "unported": [],
      "callers": [
@@ -14426,6 +14461,7 @@
       "src/rasterizer.cpp:468"
      ],
      "trace": [
+      "docs/texture-table-observations.md:120",
       "docs/function-audit.md:34",
       "evidence/rea-systems-session.json:1"
      ],
@@ -14558,8 +14594,8 @@
      "status": "ported",
      "code": [
       "src/sim.cpp:186",
-      "src/sim.cpp:599",
-      "src/sim.cpp:2706",
+      "src/sim.cpp:609",
+      "src/sim.cpp:2723",
       "include/mech2/native_camera.hpp:78"
      ],
      "trace": [
@@ -14738,7 +14774,7 @@
      "size": 128,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3900",
+      "src/sim.cpp:4073",
       "include/mech2/native_camera.hpp:132",
       "include/mech2/native_net.hpp:106"
      ],
@@ -14767,7 +14803,7 @@
      "code": [
       "src/viewer.cpp:840",
       "src/viewer.cpp:1019",
-      "src/sim.cpp:775",
+      "src/sim.cpp:785",
       "include/mech2/native_camera.hpp:39"
      ],
      "trace": [
@@ -15236,7 +15272,9 @@
      "code": [
       "src/cockpit.cpp:217"
      ],
-     "trace": [],
+     "trace": [
+      "docs/cockpit-rendering-observations.md:955"
+     ],
      "unported": [],
      "callers": [
       "0x10004720"
@@ -15443,10 +15481,10 @@
      "size": 192,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3200",
-      "include/mech2/physics_effects.hpp:12",
-      "include/mech2/native_metric.hpp:7",
-      "include/mech2/native_hud.hpp:489"
+      "src/native_effects.cpp:121",
+      "src/sim.cpp:3209",
+      "src/sim.cpp:3279",
+      "include/mech2/physics_effects.hpp:12"
      ],
      "trace": [
       "docs/physics-thermal-observations.md:182",
@@ -15507,7 +15545,8 @@
      "size": 144,
      "status": "ported",
      "code": [
-      "src/combat.cpp:245"
+      "src/combat.cpp:245",
+      "src/sim.cpp:3599"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:90",
@@ -15916,7 +15955,7 @@
      "code": [
       "include/mech2/cockpit_messages.hpp:14",
       "include/mech2/cockpit_messages.hpp:66",
-      "include/mech2/sim.hpp:471"
+      "include/mech2/sim.hpp:475"
      ],
      "trace": [
       "docs/cockpit-messages-observations.md:12",
@@ -15962,7 +16001,7 @@
      "status": "ported",
      "code": [
       "src/cockpit_messages.cpp:202",
-      "src/sim.cpp:2285",
+      "src/sim.cpp:2302",
       "include/mech2/cockpit_messages.hpp:14",
       "include/mech2/cockpit_messages.hpp:46"
      ],
@@ -16123,7 +16162,7 @@
       "src/native_damage.cpp:46",
       "src/native_damage.cpp:185",
       "src/native_damage.cpp:209",
-      "src/sim.cpp:2322"
+      "src/sim.cpp:2339"
      ],
      "trace": [
       "tests/native_sound_runtime_test.cpp:237"
@@ -16278,7 +16317,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2387"
+      "src/sim.cpp:2404"
      ],
      "trace": [
       "docs/audio-observations.md:9",
@@ -16298,7 +16337,7 @@
      "size": 192,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2387"
+      "src/sim.cpp:2404"
      ],
      "trace": [
       "docs/audio-observations.md:98",
@@ -16453,7 +16492,7 @@
      "status": "ported",
      "code": [
       "src/native_sound.cpp:537",
-      "src/sim.cpp:2387",
+      "src/sim.cpp:2404",
       "include/mech2/native_sound.hpp:112",
       "include/mech2/native_sound.hpp:120"
      ],
@@ -16616,9 +16655,9 @@
      "status": "ported",
      "code": [
       "src/native_damage.cpp:208",
-      "src/sim.cpp:2323",
-      "src/sim.cpp:2333",
-      "src/sim.cpp:3058"
+      "src/sim.cpp:2340",
+      "src/sim.cpp:2350",
+      "src/sim.cpp:3075"
      ],
      "trace": [
       "docs/physics-gait-runtime-observations.md:330",
@@ -17624,7 +17663,7 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/sim.cpp:664"
+      "src/sim.cpp:674"
      ],
      "trace": [
       "docs/function-audit.md:36"
@@ -17642,7 +17681,7 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/sim.cpp:644"
+      "src/sim.cpp:654"
      ],
      "trace": [
       "docs/function-audit.md:36"
@@ -17716,9 +17755,9 @@
      "status": "ported",
      "code": [
       "src/native_cheats.cpp:9",
-      "src/sim.cpp:618",
-      "src/sim.cpp:2142",
-      "include/mech2/sim.hpp:406"
+      "src/sim.cpp:628",
+      "src/sim.cpp:2159",
+      "include/mech2/sim.hpp:410"
      ],
      "trace": [
       "docs/input-observations.md:509",
@@ -17762,7 +17801,7 @@
      "size": 464,
      "status": "ported",
      "code": [
-      "src/sim.cpp:623",
+      "src/sim.cpp:633",
       "include/mech2/native_hud.hpp:183",
       "include/mech2/native_net.hpp:100"
      ],
@@ -17788,7 +17827,7 @@
       "src/viewer.cpp:729",
       "src/viewer.cpp:1152",
       "src/viewer.cpp:1344",
-      "src/sim.cpp:643"
+      "src/sim.cpp:653"
      ],
      "trace": [
       "docs/input-observations.md:416",
@@ -18335,7 +18374,7 @@
       "src/native_input.cpp:593",
       "src/viewer.cpp:1145",
       "src/viewer.cpp:1306",
-      "src/sim.cpp:1729"
+      "src/sim.cpp:1744"
      ],
      "trace": [
       "docs/input-observations.md:389",
@@ -18678,7 +18717,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1426",
+      "src/sim.cpp:1436",
       "include/mech2/movement.hpp:7",
       "include/mech2/native_camera.hpp:15"
      ],
@@ -19742,7 +19781,7 @@
      "size": 240,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2705",
+      "src/sim.cpp:2722",
       "include/mech2/mission_stats.hpp:32",
       "include/mech2/mission_stats.hpp:47"
      ],
@@ -20291,8 +20330,8 @@
      "code": [
       "src/weapons.cpp:377",
       "src/sim.cpp:194",
-      "src/sim.cpp:2489",
-      "src/sim.cpp:2602"
+      "src/sim.cpp:2506",
+      "src/sim.cpp:2619"
      ],
      "trace": [
       "docs/physics-thermal-observations.md:15",
@@ -20314,7 +20353,7 @@
      "size": 896,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2602",
+      "src/sim.cpp:2619",
       "include/mech2/native_ai.hpp:119",
       "include/mech2/weapons.hpp:89",
       "include/mech2/weapons.hpp:99"
@@ -20781,10 +20820,10 @@
      "size": 1312,
      "status": "ported",
      "code": [
-      "src/sim.cpp:463",
-      "src/sim.cpp:476",
-      "src/sim.cpp:528",
-      "src/sim.cpp:1872"
+      "src/sim.cpp:473",
+      "src/sim.cpp:486",
+      "src/sim.cpp:538",
+      "src/sim.cpp:1887"
      ],
      "trace": [
       "docs/physics-thermal-observations.md:80",
@@ -20807,9 +20846,9 @@
      "status": "ported",
      "code": [
       "src/native_damage.cpp:426",
-      "src/sim.cpp:527",
-      "src/sim.cpp:534",
-      "src/sim.cpp:557"
+      "src/sim.cpp:537",
+      "src/sim.cpp:544",
+      "src/sim.cpp:567"
      ],
      "trace": [
       "docs/mission-observations.md:162",
@@ -20941,7 +20980,7 @@
      "size": 176,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1684"
+      "src/sim.cpp:1699"
      ],
      "trace": [
       "docs/input-observations.md:557",
@@ -21052,7 +21091,7 @@
      "status": "ported",
      "code": [
       "src/npc_combat.cpp:183",
-      "src/sim.cpp:463",
+      "src/sim.cpp:473",
       "include/mech2/native_ai.hpp:225",
       "include/mech2/npc_combat.hpp:129"
      ],
@@ -21094,8 +21133,8 @@
      "status": "ported",
      "code": [
       "src/combat.cpp:707",
-      "src/sim.cpp:1873",
-      "src/sim.cpp:3666",
+      "src/sim.cpp:1888",
+      "src/sim.cpp:3839",
       "include/mech2/npc_combat.hpp:77"
      ],
      "trace": [
@@ -21118,10 +21157,10 @@
      "size": 192,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1633",
-      "src/sim.cpp:3349",
+      "src/sim.cpp:1648",
+      "src/sim.cpp:3428",
       "include/mech2/combat.hpp:210",
-      "include/mech2/sim.hpp:344"
+      "include/mech2/sim.hpp:348"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:91",
@@ -21164,9 +21203,9 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3402",
+      "src/sim.cpp:3481",
       "include/mech2/combat.hpp:218",
-      "include/mech2/sim.hpp:378"
+      "include/mech2/sim.hpp:382"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:86",
@@ -21189,8 +21228,8 @@
      "code": [
       "src/sim.cpp:72",
       "include/mech2/gameplay.hpp:69",
-      "include/mech2/sim.hpp:366",
-      "include/mech2/sim.hpp:375"
+      "include/mech2/sim.hpp:370",
+      "include/mech2/sim.hpp:379"
      ],
      "trace": [
       "docs/physics-movement-observations.md:113",
@@ -21237,11 +21276,11 @@
      "code": [
       "src/sim.cpp:58",
       "src/sim.cpp:64",
-      "include/mech2/sim.hpp:303"
+      "include/mech2/sim.hpp:307"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:78",
-      "tests/native_ai_test.cpp:475",
+      "tests/native_ai_test.cpp:559",
       "evidence/rea-systems-session.json:1",
       "evidence/combat-ledger.json:3148"
      ],
@@ -21302,7 +21341,7 @@
      "size": 288,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2705",
+      "src/sim.cpp:2722",
       "include/mech2/mission_stats.hpp:14",
       "include/mech2/mission_stats.hpp:46"
      ],
@@ -21380,8 +21419,8 @@
      "code": [
       "src/combat.cpp:125",
       "src/combat.cpp:152",
-      "src/sim.cpp:757",
-      "src/sim.cpp:1922"
+      "src/sim.cpp:767",
+      "src/sim.cpp:1937"
      ],
      "trace": [
       "docs/mission-observations.md:163",
@@ -21424,10 +21463,10 @@
      "size": 160,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2962",
-      "src/sim.cpp:3044",
+      "src/sim.cpp:2979",
+      "src/sim.cpp:3061",
       "include/mech2/combat.hpp:168",
-      "include/mech2/sim.hpp:431"
+      "include/mech2/sim.hpp:435"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:380",
@@ -21516,8 +21555,8 @@
      "size": 624,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1888",
-      "src/sim.cpp:1890",
+      "src/sim.cpp:1903",
+      "src/sim.cpp:1905",
       "include/mech2/combat.hpp:21",
       "include/mech2/sim.hpp:109"
      ],
@@ -21540,8 +21579,8 @@
      "size": 432,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3225",
-      "src/sim.cpp:3255",
+      "src/sim.cpp:3304",
+      "src/sim.cpp:3334",
       "include/mech2/sim.hpp:108",
       "include/mech2/native_effects.hpp:50"
      ],
@@ -21563,7 +21602,7 @@
      "size": 256,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3265",
+      "src/sim.cpp:3344",
       "include/mech2/native_effects.hpp:51"
      ],
      "trace": [
@@ -21584,7 +21623,7 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:380",
-      "src/sim.cpp:759",
+      "src/sim.cpp:769",
       "include/mech2/native_camera.hpp:158"
      ],
      "trace": [
@@ -21606,7 +21645,7 @@
      "status": "ported",
      "code": [
       "src/native_camera.cpp:460",
-      "src/sim.cpp:1011",
+      "src/sim.cpp:1021",
       "include/mech2/native_camera.hpp:173"
      ],
      "trace": [
@@ -21628,7 +21667,7 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:1658",
-      "src/sim.cpp:2973",
+      "src/sim.cpp:2990",
       "include/mech2/native_net.hpp:273",
       "include/mech2/mission_stats.hpp:20"
      ],
@@ -21654,9 +21693,9 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:1651",
-      "src/sim.cpp:2962",
-      "src/sim.cpp:2964",
-      "src/sim.cpp:3266"
+      "src/sim.cpp:2979",
+      "src/sim.cpp:2981",
+      "src/sim.cpp:3345"
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:371",
@@ -21720,8 +21759,8 @@
      "status": "ported",
      "code": [
       "src/sim.cpp:249",
-      "src/sim.cpp:1890",
-      "src/sim.cpp:3198",
+      "src/sim.cpp:1905",
+      "src/sim.cpp:3277",
       "include/mech2/sim.hpp:110"
      ],
      "trace": [
@@ -21743,8 +21782,8 @@
      "size": 272,
      "status": "ported",
      "code": [
-      "src/sim.cpp:2175",
-      "include/mech2/sim.hpp:415",
+      "src/sim.cpp:2192",
+      "include/mech2/sim.hpp:419",
       "include/mech2/native_cheats.hpp:18"
      ],
      "trace": [
@@ -21766,10 +21805,10 @@
      "size": 220,
      "status": "ported",
      "code": [
-      "src/sim.cpp:1888",
-      "src/sim.cpp:2258",
-      "include/mech2/sim.hpp:415",
-      "include/mech2/sim.hpp:418"
+      "src/sim.cpp:1903",
+      "src/sim.cpp:2275",
+      "include/mech2/sim.hpp:419",
+      "include/mech2/sim.hpp:422"
      ],
      "trace": [
       "docs/input-observations.md:527",
@@ -23315,6 +23354,7 @@
      "status": "absorbed",
      "code": [],
      "trace": [
+      "docs/cockpit-rendering-observations.md:977",
       "evidence/m6-completion-ledger.json:478"
      ],
      "unported": [],
@@ -23378,7 +23418,7 @@
      "status": "ported",
      "code": [
       "include/mech2/native_menu.hpp:15",
-      "include/mech2/sim.hpp:359"
+      "include/mech2/sim.hpp:363"
      ],
      "trace": [
       "evidence/rea-systems-session.json:1"
@@ -23398,7 +23438,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/sim.cpp:964",
+      "src/sim.cpp:974",
       "include/mech2/native_hud.hpp:506",
       "include/mech2/native_menu.hpp:110",
       "include/mech2/native_net.hpp:145"
@@ -23423,7 +23463,7 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:1096",
-      "src/sim.cpp:965",
+      "src/sim.cpp:975",
       "include/mech2/native_menu.hpp:112"
      ],
      "trace": [
@@ -23775,7 +23815,7 @@
      "size": 112,
      "status": "ported",
      "code": [
-      "src/sim.cpp:3747",
+      "src/sim.cpp:3920",
       "include/mech2/native_hud.hpp:506",
       "include/mech2/native_menu.hpp:107"
      ],

@@ -309,6 +309,90 @@ void designation() {
     std::cout << "[PASS] FUN_1001d840 designation and FUN_1000a2e0\n";
 }
 
+// FUN_10021d20 / FUN_10021cb0 (turrets) and FUN_100221f0 / FUN_10022130 (doors) in CYANSCN1.
+void fixed_movers(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "CYANSCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Cyan assets present");
+    Simulation sim;
+    const auto chassis = load_mech_chassis(project, *mek);
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    sim.bind_world_scene(&scene, project);
+    auto& units = sim.ai_manager().units();
+    std::vector<std::size_t> turrets, doors;
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        const auto kind = sim.native_ai().movers[static_cast<std::size_t>(sim.npc_mover_id(i))].kind;
+        check(kind == units[i].mover_class || (kind == 1 && units[i].mover_class == 1), "mover kind is the GP class");
+        if (units[i].mover_class == 3) turrets.push_back(i);
+        if (units[i].mover_class == 7) doors.push_back(i);
+    }
+    check(turrets.size() == 4 && doors.size() == 2, "CYANSCN1 has four turrets and two doors");
+    std::vector<math::Vec3> turret_at;
+    std::vector<float> turret_heading;
+    for (const auto t : turrets) { turret_at.push_back(units[t].position); turret_heading.push_back(units[t].heading_deg); }
+    // Team 6's door: order 2 is type 0x100 to nav 7 ("cyangod1"), 2000 units north.
+    const auto door = doors[0];
+    const auto mover = static_cast<std::size_t>(sim.npc_mover_id(door));
+    const auto team = sim.native_ai().movers[mover].team;
+    const auto start = units[door].position;
+    for (int i = 0; i < 181; ++i) sim.step(1.0f / 181.0f, {});
+    check(units[door].position.z == start.z, "a door holds while its order is not a move");
+    auto& orders = sim.mutable_native_orders().teams()[static_cast<std::size_t>(team)];
+    check(orders.data.orders[2].type == 0x100 && orders.orders[2].targets.front() == 0x107, "door order 2 is the nav-7 move");
+    check(orders.current == 7, "team 6 stands at its closed nav (order 7, type 0x800)");
+    // The lever conditions that open the door: clearing them makes order 2 current (FUN_1000b1e0).
+    orders.data.orders[2].conditions = {};
+    orders.data.orders[2].all_conditions = true;
+    sim.step(1.0f / 181.0f, {});
+    check(units[door].position.z == start.z, "the controller sets the ramp target after the physics step");
+    sim.step(1.0f / 181.0f, {});
+    const float first = units[door].position.z - start.z;
+    // FUN_1003a280 over 0.3 s (54.3 ticks): one tick covers 1/54.3 of the 2000 units.
+    check(std::abs(first - 2000.0f / 54.3f) < 0.5f, "a door ramps toward its nav over 0.3 s");
+    for (int i = 0; i < 2 * 181; ++i) sim.step(1.0f / 181.0f, {});
+    check(std::abs(units[door].position.z - 156150.0f) < 5.0f && units[door].position.x == start.x,
+        "the door arrives at the nav");
+    for (std::size_t k = 0; k < turrets.size(); ++k) {
+        const auto& u = units[turrets[k]];
+        check(u.position.x == turret_at[k].x && u.position.z == turret_at[k].z && u.heading_deg == turret_heading[k],
+            "a turret's hull neither moves nor turns");
+    }
+    {
+        NpcMechUnit u;
+        u.physics.torso_twist_limit_deg = 361;
+        u.torso_twist_deg = 170.0f;
+        NativeAiControls c;
+        c.azimuth = -170.0f;
+        c.elevation = 4.0f;
+        Simulation::turret_controls(u, c);
+        check(u.turret_twist_target == -170.0f && u.torso_twist_deg == -190.0f && u.turret_pitch_target == 4.0f,
+            "an unlimited turret turns the short way through 180");
+        u.physics.torso_twist_limit_deg = 50;
+        u.turret_twist_target = 80.0f;
+        Simulation::turret_controls(u, c);
+        check(u.turret_twist_target == 50.0f, "a limited turret clamps its previous target and ignores the pan");
+    }
+    // Power states: the turret restarts from 3 through the timed start-up; the door goes to 2.
+    auto& turret = units[turrets[0]];
+    turret.damage.power_state = 3;
+    sim.step(1.0f / 181.0f, {});
+    check(turret.damage.power_state == 0, "turret power state 3 restarts at 0");
+    sim.step(1.0f / 181.0f, {});
+    check(turret.damage.power_state == 1 && turret.damage.transition_tick >= sim.simulation_ticks() + 1085,
+        "turret start-up arms 0x43e + random(0x16a)");
+    units[door].damage.power_state = 0;
+    sim.step(1.0f / 181.0f, {});
+    check(units[door].damage.power_state == 2, "a door goes straight to power state 2");
+    std::cout << "[PASS] turret and door controllers in CYANSCN1\n";
+}
+
 void original_amy(const std::filesystem::path& prj) {
     const auto project = Project::load(prj);
     const Entry* world_entry = nullptr;
@@ -740,5 +824,6 @@ int main(int argc, char** argv) {
     designation();
     player_targeting();
     if (argc > 1) original_amy(argv[1]);
+    if (argc > 1) fixed_movers(argv[1]);
     return 0;
 }

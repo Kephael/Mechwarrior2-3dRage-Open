@@ -76,6 +76,10 @@ struct NativeEffectPool {
 int launch_object_debris(NativeEffectPool& pool, std::int32_t object_id, const math::Transform& pose,
     math::Vec3 model_center, float model_radius, NativeRandomSequence& random);
 
+// FUN_10015d30 after its FUN_100156f0 relaunch: a push weaker than the random velocity first
+// scales that velocity to twice the push's length, then the push is added.
+void kick_debris(NativeDebris& debris, math::Vec3 impulse) noexcept;
+
 // No synthetic fallback pools: capacities and model availability come from XPLO.
 void bind_native_effect_pool(NativeEffectPool& pool, const Scene& scene);
 std::vector<NativeEffectSpawn> native_spawn_effect(NativeEffectPool& pool,

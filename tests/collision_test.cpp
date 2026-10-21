@@ -1,3 +1,4 @@
+#include <array>
 #include "mech2/collision.hpp"
 #include "mech2/movement.hpp"
 #include "mech2/sim.hpp"
@@ -40,6 +41,17 @@ void spheres() {
     // The response is normal-directed even for tangential or outward input.
     near(collide({1,0,0},{0,0,8}).velocity,{1,0,0});
     near(collide({1,0,0},{8,0,0}).velocity,{1,0,0});
+    // 0x1000c67c: a detached part (class 0x50) is a contact, not a collision, and ends the scan.
+    {
+        auto part=sphere(9,{0,0,0},10);part.flags=0x50;
+        const std::array<NativeStaticObstacle,2> list{part,obstacle};
+        check(native_detached_part_contact({3,4,0},2,list)==9,"a detached part touched by the endpoint");
+        check(native_detached_part_contact({12,0,0},2,list)==-1,"detached-part tangency is no contact");
+        check(native_detached_part_contact({3,4,0},2,{&obstacle,1})==-1,"only class 0x50 spheres kick");
+        check(!native_static_collision({3,4,0},{},{0,-8,0},2,5,list).collided,"the part ends the sphere scan");
+        check(!native_static_collision({3,4,0},{},{0,-8,0},2,5,{&obstacle,1},false).collided,
+            "the sphere scan can be skipped");
+    }
     obstacle.flags=0x100;
     check(!collide({0,0,0},{}).collided,"native disabled byte is BWD flag0x100");
     obstacle.flags=0x50;

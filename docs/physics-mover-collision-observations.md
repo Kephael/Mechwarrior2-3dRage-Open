@@ -140,3 +140,16 @@ An automatic producer from the prototype AI manager to that snapshot remains
 open; NPC radii are not guessed to populate it. Further gaps include lifecycle
 effects, complete remote-mover state, and original world-registry scheduling and
 state persistence. Original-runtime parity still needs recorded comparison.
+
+## Detached parts in the sphere scan
+
+`FUN_1000c5d0` scans the type-6 list for the endpoint sphere test. A hit on a class-0x50
+object (a detached part, registered at the head of the list) goes to `0x1000c67c`. If the
+mover's +0xf4 velocity has a nonzero `FUN_1002f390` length, `FUN_10015640(part, 1)`
+re-registers the part's physical slot. `FUN_10015d30(slot, 2v)` then relaunches it with
+`FUN_100156f0`'s random velocity and spin. A push shorter than that velocity first scales
+it to `2 * |push| / |velocity|` of itself, and then the push is added. Sound 0xb5 plays at
+the part's position minus the eye (`FUN_100319f0` with `DAT_10182988`). In every case the
+function returns 0: no push-out, and the scan ends. `FUN_100196a0` calls `FUN_1000bd50`
+twice, so the recheck can kick again. Port: `native_detached_part_contact`,
+`Simulation::kick_detached_part`, `kick_debris`.

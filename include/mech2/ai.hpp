@@ -395,6 +395,13 @@ struct NpcMechUnit {
     // keep the earlier AI prototype path instead of inventing chassis geometry.
     bool physics_bound{};
     MechPhysics physics;
+    // GP class (scene mover_class): 3 turrets (FUN_10021d20) and 7 doors (FUN_100221f0) have
+    // their own controllers and no ground physics; the other classes share FUN_1001a530.
+    std::int16_t mover_class{1};
+    float turret_twist_target{};  // Turret +0x08 and +0x18: the 0.8 s ramp targets of the
+    float turret_pitch_target{};  // twist (+0x0c) and pitch (+0x1c), FUN_10021cb0.
+    math::Vec3 door_target{};     // Door +0x28 / +0x48 / +0x38: the 0.3 s position ramps' targets.
+    float door_speed{};           // Mover +0x88: MEK +4 * 105.4945.
     std::int32_t scene_root_id{-1};
     math::Vec3 native_velocity{};
     math::Vec3 native_proposed_velocity{};

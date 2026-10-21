@@ -90,12 +90,19 @@ NativeGroundContactKind native_ground_contact_kind(
 
 // Supported static branches of FUN_1000bd50: endpoint type-6 sphere test,
 // then the radius/clearance-extended ray against native AABBs and polygons.
-// Ordinary type-6 response is FUN_1000c5d0; the separate 0x50 impulse branch,
-// other collision kinds and mover-vs-mover dispatch are not handled here.
+// Ordinary type-6 response is FUN_1000c5d0; its 0x50 impulse branch is
+// native_detached_part_contact, and mover-vs-mover dispatch is native_mover_collision.
+// `spheres` false skips the type-6 endpoint scan, as after a detached-part contact.
 NativeCollisionResult native_static_collision(
     math::Vec3 start, math::Vec3 displacement, math::Vec3 proposed_velocity,
     float mover_radius, float clearance,
-    std::span<const NativeStaticObstacle> obstacles) noexcept;
+    std::span<const NativeStaticObstacle> obstacles, bool spheres = true) noexcept;
+
+// FUN_1000c5d0's class-0x50 branch (0x1000c67c): the first detached part (registered newest
+// first, so ahead of the static spheres) whose sphere holds the endpoint. That contact aborts
+// the type-6 scan with no push-out; the caller kicks the part (FUN_10015d30). -1 for none.
+std::int32_t native_detached_part_contact(math::Vec3 position, float mover_radius,
+    std::span<const NativeStaticObstacle> parts) noexcept;
 
 // FUN_100196a0 rechecks the first result. A second hit against a different
 // object cancels displacement; any second hit doubles the first response.

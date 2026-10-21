@@ -115,3 +115,45 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
 - **11-Zone Armor / 8-Zone Internal Structure Damage Overflow (`MechHealthState`):**
   - Maps incoming ray hits onto the 11 BattleTech armor zones (`HD, CT, CTR, LT, LTR, RT, RTR, LA, RA, LL, RL`) based on normalized vertical height (`rel_y`), lateral offset perpendicular to the incoming ray in the Mech's local frame (`local_x`), and front/rear hemisphere (`dot(incoming_dir, mech_forward)`).
   - Depletes zone armor first and overflows excess damage into the corresponding 8-zone internal structure (`HD, CT, LT, RT, LA, RA, LL, RL`), flagging Mech destruction when `Head`, `CenterTorso`, or both `LeftLeg` and `RightLeg` reach `0` internal structure.
+
+## 4. Turret and door controllers
+
+The class table at `0x101806b0` has one 0x20-byte row per GP class: class, init, reset,
+physics and controller functions. Classes 1, 2, 4, 5, 6 and 8 share the mech row
+(`FUN_1001b4d0`, `FUN_10019460`, `FUN_100196a0`, `FUN_1001a530`). Class 3 (turrets) has
+`0x10021f60` / `0x10021b80` / `FUN_10021cb0` / `0x10021d20`. Class 7 (doors) has
+`0x10022470` / `0x10021ff0` / `0x10022130` / `FUN_100221f0`. Neither has ground physics.
+
+- **Turret reset (`0x10021b80`).** The twist and pitch nodes are the model's first two THNG
+  objects (`FUN_10040f40`). The mover's +0x04 and +0x14 ramps (`FUN_1003a240`) take 0.8 s
+  (144.8 ticks).
+- **Turret physics (`FUN_10021cb0`).** Each frame, before the controller, it runs both ramps
+  (`FUN_1003a280`: current += elapsed * (target - current) / duration, capped at the
+  target). It yaws THNG 0 by the twist, pitches THNG 1 and writes the twist to object +0x6c.
+- **Turret controller (`0x10021d20`).** `FUN_100121b0` thinks every frame. In power state 2
+  it fires (`FUN_10040ff0`), validates the target and runs `FUN_10041db0`, then sets the
+  targets. With a twist limit (+0xe0) of at least 360, the twist target is the control pan
+  (+4), and the current twist moves by whole turns so that the ramp turns the short way
+  (`0x10021dbb`). Below 360, the previous target is only clamped to plus or minus the limit
+  (`0x10021e2d`). The pitch target is control +0. Outside state 2 both targets and the
+  control's first three words are cleared.
+- **Turret power switch (`0x10021f38`).** State 0 goes to 1 with a timer of
+  `0x43e + random(0x16a)` and no sound. State 1 goes to 2 when the timer passes. State 3
+  goes straight back to 0. State 4 is the wreck (`FUN_1000b570`, `FUN_1001c1d0` after
+  0x712 ticks).
+- **Door physics (`0x10022130`).** In state 2, three 0.3 s ramps (+0x24 x, +0x44 y,
+  +0x34 z) set the door node's translation (`FUN_1000fec0`). The door reset
+  (`0x10021ff0`) seeds them from the placed position.
+- **Door controller (`FUN_100221f0`).** It thinks, and in state 2 clears the target
+  (+0xdc = 0). It then reads its team's current order: type +0x3c == 0x100, with a first
+  target at +0x128..+0x12a whose category is 1 (navpoint). With
+  `step = elapsed * (+0x88) * 0.009479167` (+0x88 = MEK +4 * 105.4945, 2 for DOR00CYN), a
+  door farther than one step targets the navpoint itself. Otherwise the target becomes
+  `step * direction`, which is not added to the door's position (`0x10022336`). The switch
+  sends states 0, 1 and 3 to 2, and state 4 is the wreck.
+- **Shipped data.** Turrets appear in 33 mission BWDs (turretb..i). Doors appear in
+  CYANSCN1 (teams 6 and 7, orders alternating 0x800 holds and 0x100 moves between navs
+  17/7 and 18/8) and in CYANDOR1/2.
+
+Port: `NpcMechUnit::mover_class`, `Simulation::turret_controls` and
+`Simulation::door_controls`; `advance_native_npc_physics` skips both classes.

@@ -620,12 +620,6 @@
    "note": "Rebuilds a mover's node tree from its saved description on respawn (FUN_100238a0)"
   },
   {
-   "from": "0x100221f0",
-   "status": "gap",
-   "force": true,
-   "note": "Class-7 (door) mover controller"
-  },
-  {
    "from": "0x10023e70",
    "status": "library",
    "force": true,
@@ -1538,12 +1532,6 @@
    "note": "ATI3DCIF shutdown"
   },
   {
-   "from": "0x1000c5db",
-   "status": "gap",
-   "force": true,
-   "note": "Inside FUN_1000c5d0: a mover touching a lying detached part kicks it (FUN_10015d30) with sound 0xb5"
-  },
-  {
    "from": "0x1001df20",
    "status": "absorbed",
    "force": true,
@@ -1813,12 +1801,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
-  },
-  {
-   "from": "0x10021cb0",
-   "status": "gap",
-   "force": true,
-   "note": "Turret reset (class-3 controller, gap 7)"
   },
   {
    "from": "0x10023b80",
@@ -2563,12 +2545,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
-  },
-  {
-   "from": "0x10015d30",
-   "status": "gap",
-   "force": true,
-   "note": "Impulse on a lying detached part (gap 1)"
   },
   {
    "from": "0x10025900",

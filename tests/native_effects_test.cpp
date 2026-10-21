@@ -29,6 +29,15 @@ void test_signed_stream() {
     for(int i=0;i<126;++i)random.next_signed();
     assert(random.next_signed()==first);
 }
+void test_kick() { // FUN_10015d30
+    NativeDebris d;d.velocity={8,0,0};
+    kick_debris(d,{2,0,0});
+    assert(d.velocity.x==6.0f); // |2| < |8|: scaled to 2/8*2 = 0.5, then the push added.
+    d.velocity={1,0,0};
+    kick_debris(d,{0,0,4});
+    assert(d.velocity.x==1.0f && d.velocity.z==4.0f); // A stronger push is only added.
+}
+
 void test_type_partitions_and_debris() {
     NativeEffectPool pool;NativeRandomSequence random(0),expected(0);
     auto scene=fixture({0,0,0,0,9,11,11,11,11,11,11,11,11});
@@ -138,7 +147,7 @@ void test_original(const std::filesystem::path& path) {
 }
 }
 int main(int argc,char**argv) {
-    test_signed_stream();test_type_partitions_and_debris();test_models_camera_and_lights();
+    test_signed_stream();test_kick();test_type_partitions_and_debris();test_models_camera_and_lights();
     if(argc>1)test_original(argv[1]);
     std::cout<<"Native effect allocation, debris, camera, lights and geometry regressions passed\n";
 }

@@ -484,17 +484,17 @@ std::vector<NativeStaticObstacle> native_mover_part_obstacles(const Scene& model
 
 NativeCollisionResult native_static_collision(
     Vec3 start, Vec3 displacement, Vec3 proposed_velocity, float mover_radius,
-    float clearance, std::span<const NativeStaticObstacle> obstacles) noexcept {
+    float clearance, std::span<const NativeStaticObstacle> obstacles, bool spheres) noexcept {
     NativeCollisionResult result;
     result.position=add(start,displacement); result.velocity=proposed_velocity;
     for(const auto& obstacle:obstacles) {
+        if(!spheres) break;
         if(!active(obstacle) || obstacle.shape!=NativeObstacleShape::Sphere) continue;
         const auto separation=sub(result.position,obstacle.center);
         const float distance=length(separation);
         const float radius=obstacle.radius+mover_radius;
         if(distance>=radius) continue; // Native sphere tangency does not collide.
-        // The native special branch transfers an impulse and aborts this scan.
-        // Its equipment/fragments runtime is not reconstructed yet.
+        // A detached part aborts the scan (native_detached_part_contact kicks it).
         if((obstacle.flags&0xf0u)==0x50u) break;
         result.normal=distance<std::bit_cast<float>(0x33d6bf96u)?Vec3{0,0,1}:scale(separation,1.0f/distance);
         result.position=add(obstacle.center,scale(result.normal,radius));
@@ -553,6 +553,15 @@ NativeCollisionResult native_static_collision(
     const float remainder=movement_length-backed_up;
     if(remainder>0) result.position=add(result.position,scale(reflected,remainder*0.25f));
     return result;
+}
+
+std::int32_t native_detached_part_contact(Vec3 position, float mover_radius,
+    std::span<const NativeStaticObstacle> parts) noexcept {
+    for(const auto& part:parts) {
+        if(!active(part) || part.shape!=NativeObstacleShape::Sphere || (part.flags&0xf0u)!=0x50u) continue;
+        if(length(sub(position,part.center))<part.radius+mover_radius) return part.object_id;
+    }
+    return -1;
 }
 
 NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,

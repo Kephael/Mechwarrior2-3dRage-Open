@@ -31,7 +31,9 @@ NativeMoverCollisionPeer peer_snapshot(const NpcMechUnit& unit) {
 std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     std::span<NpcMechUnit> units,NativeMoverCollisionPeer player,
     std::span<const NativeStaticObstacle> obstacles,std::int32_t elapsed_ticks,
-    float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled) {
+    float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled,
+    std::span<const NativeStaticObstacle> detached_parts,
+    std::vector<std::pair<std::int32_t,Vec3>>* kicks) {
     if(elapsed_ticks<0) throw std::invalid_argument("negative NPC physics tick interval");
     const float gravity=native_vertical_gravity(gravity_multiplier);
     std::vector<NativeNpcPhysicsEvent> events;
@@ -48,6 +50,9 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     for(const auto index:order) {
         auto& unit=units[index];
         unit.running_cleared=false;
+        // Turrets (FUN_10021cb0) and doors (FUN_10022130) have no ground physics; their
+        // controllers pose them (Simulation::advance_npc_combat).
+        if(unit.mover_class==3 || unit.mover_class==7) continue;
         if(unit.damage.power_state==5 || (unit.damage.power_state==4 && unit.grounded)) continue;
         if(!unit.is_alive() && unit.damage.power_state!=4) continue;
         const auto start=unit.position;
@@ -100,9 +105,12 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             }
             if(unit.damage.power_state!=2 && unit.damage.power_state!=4)
                 return NativeCollisionResult{false,proposed,unit.native_proposed_velocity,{0,0,0},-1};
+            const auto part=native_detached_part_contact(proposed,
+                static_cast<float>(unit.physics.collision_radius),detached_parts);
+            if(part>=0 && kicks) kicks->push_back({part,unit.native_velocity});
             return native_static_collision(start,sub(proposed,start),unit.native_proposed_velocity,
                 static_cast<float>(unit.physics.collision_radius),
-                static_cast<float>(unit.physics.ground_clearance),obstacles);
+                static_cast<float>(unit.physics.ground_clearance),obstacles,part<0);
         };
         auto collision=resolve(unit.position);
         // FUN_100196a0 sets +0xa4 on contact; a walkable normal with no vertical speed clears it.

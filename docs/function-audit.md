@@ -23,21 +23,21 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 
 | # | Area | Original | What the port lacks |
 | --- | --- | --- | --- |
-| 1 | Detached parts | `0x1000c5db` in `FUN_1000c5d0`, `FUN_10015d30` | A mover touching a lying part kicks it (2x the mover's velocity) with sound 0xb5 |
+| 1 | Detached parts | `0x1000c5db` in `FUN_1000c5d0`, `FUN_10015d30` | Done: a moving mover whose endpoint is inside a detached part re-registers it, kicks it with twice its velocity and plays 0xb5; the sphere scan ends there |
 | 2 | Rendering | `0x10004720` / `0x100047c0`, `FUN_10010140` | Done: the first class-0x90 world object (the Trial arena domes TL1MARDM / TL1SIDWK) is drawn first as a backdrop with no far clip; GOLDWLD1 has two and the port takes the first in load order |
 | 3 | Palette | `FUN_10007c20`, `0x10007ce0`, `0x1000916e` | Not a gap: the curve `trunc(63 * (j/63)^(1/(level/16 + 0.5)))` (mw2snd.cfg +0x28) only reaches the 8-bit drivers' palette; the ATI edition displays 16-bit |
 | 4 | Menu | `FUN_10006e60` | Overlay 3's full-width title rule (fixed with this audit) |
 | 5 | Damage / enhancement | `FUN_10010460`, `FUN_10029460/80`, `0x1002a210` | Done: zone damage levels on the zone objects (word +0 bits 0xf0); image enhancement colours parts by that level, not the class bits |
 | 6 | Autopilot | `0x1001a861..0x1001a8d7`, `FUN_10016010`, `FUN_100161e0` | Done: AUTOPILOT (+0xbc toggle, announcement 0x1d, nav-following, arrival sound 0xe7) and PUNCH_IN_AUTO_HDG; off autopilot FUN_1001d840 also plays 0xe7 and advances the nav |
-| 7 | Movers | `FUN_10021d20`, `FUN_100221f0` | Class-3 turret and class-7 door controllers (turrets in 26 mission BWDs, doors in CYAN missions) |
-| 8 | Chunks | `FUN_100254e0`, `FUN_10024cc0`, `FUN_10025900` | Chunk hierarchy: a parent's destruction or hiding reaches its BLK children (to verify against the port's GT swap) |
+| 7 | Movers | `FUN_10021d20`, `FUN_100221f0` | Done: turrets (33 mission BWDs) keep their hull still and ramp twist / pitch over 0.8 s toward the AI's pan / elevation, restart from power state 3; doors (CYANSCN1, CYANDOR1/2) ramp over 0.3 s to the navpoint of their team's current type-0x100 order |
+| 8 | Chunks | `FUN_100254e0`, `FUN_10024cc0`, `FUN_10025900` | Open: the BLK table (`DAT_100f2340`, 0x7c records: +8 parent, +0xc flags 0x200 destroyed / 0x800 hidden, +0x14 rubble, +0x18 GTT index) propagates a parent's destruction (`FUN_10025350`) and hiding to its children; the port has no parent links for GTs |
 | 9 | Textures | `FUN_1002c150`, `FUN_1002c880` | Done: texture animation (BMPJ/BSEC/BMEN) in play; 114 BWDs have animated bindings |
 | 10 | Settings | `FUN_10030ce0`, `FUN_1003e630` | mw2snd.cfg written back at SimMain exit with the in-game menu changes |
 | 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | Done: PAUSE_GAME, the paused picture (shape +0x61), sounds 0xc6 / 0xf1 and the CD pause; voice and sample pause remain |
 | 12 | Shell / SimMain | `FUN_10005ac1`, `FUN_100408e0` | Formations: ` -of=` / ` -oe=` on the command line and the star-name override |
 | 13 | Terrain | `FUN_10011c30` | Done: terrain textmaps off hides the SCRG scrolling ground |
 | 14 | Palette | `FUN_1001e990`, `FUN_1001c130` | Done: player damage flash (palette slot 0x11, `trunc(3n * 362 / 15)` ticks, mode 1) on a head / centre-torso breach over 2.0 and on an ammo explosion |
-| 15 | Ground targets | `FUN_10025460`, `FUN_10025350` | GTs with flag 0x8000 break into flying parts after the rubble swap (to verify) |
+| 15 | Ground targets | `FUN_10025460`, `FUN_10025350` | Open: after `FUN_100441c0`, a rubble record whose GTT descriptor (`DAT_10113f40` + 0x40 n, byte +1 & 0x80) is set breaks into detached parts (`FUN_10015940` with `FUN_10025a80`, third argument 0). The port does not decode the GTT table; GT payload flag 0x8000 is not that bit (5,598 shipped GTs carry it, none with rubble) |
 | 16 | Menu | `FUN_10030750` | Volume slider previews (sound 0xd2, voice 0x36 / 0x54, CD volume) |
 | 17 | Commands | `FUN_10041a70` | Done: JETTISON_AMMO |
 | 18 | Commands | `0x1001b291` | Done: TOGGLE_MASC, "Not equipped with MASC." and the malfunction check |

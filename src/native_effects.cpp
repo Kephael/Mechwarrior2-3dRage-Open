@@ -117,6 +117,16 @@ int launch_object_debris(NativeEffectPool& pool,std::int32_t object_id,const mat
     return static_cast<int>(found-pool.debris.begin());
 }
 
+void kick_debris(NativeDebris& debris,math::Vec3 impulse) noexcept {
+    const float push=native_approximate_length(impulse); // FUN_1002f390
+    const float current=native_approximate_length(debris.velocity);
+    if(push<current) {
+        const float scale=push/current*2.0f;
+        debris.velocity={debris.velocity.x*scale,debris.velocity.y*scale,debris.velocity.z*scale};
+    }
+    debris.velocity={debris.velocity.x+impulse.x,debris.velocity.y+impulse.y,debris.velocity.z+impulse.z};
+}
+
 void bind_native_effect_pool(NativeEffectPool& pool,const Scene& scene) {
     const float gravity=pool.gravity;
     const auto view=pool.camera;

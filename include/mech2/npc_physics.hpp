@@ -25,6 +25,10 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     std::span<NpcMechUnit> units,NativeMoverCollisionPeer player,
     std::span<const NativeStaticObstacle> obstacles,std::int32_t elapsed_ticks,
     float gravity_multiplier,NativeRandomSequence& random,
-    bool falling_damage_enabled=true);
+    bool falling_damage_enabled=true,
+    // Detached parts (native_detached_part_contact); each contact appends the part and the
+    // mover's velocity (+0xf4) to `kicks` for FUN_10015d30.
+    std::span<const NativeStaticObstacle> detached_parts={},
+    std::vector<std::pair<std::int32_t,math::Vec3>>* kicks=nullptr);
 
 } // namespace mech2

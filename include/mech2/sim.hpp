@@ -298,6 +298,10 @@ public:
     const std::vector<NativeNpcCombatState>& npc_combat_states() const noexcept { return npc_combat_states_; }
     // Native MTBL orders and AI world; empty unless bound from a mission scene.
     const NativeOrderSystem& native_orders() const noexcept { return native_orders_; }
+    NativeOrderSystem& mutable_native_orders() noexcept { return native_orders_; }
+    // FUN_10021d20 in power state 2: the turret's twist and pitch ramp targets from the
+    // control record (no hull motion, no jets).
+    static void turret_controls(NpcMechUnit& unit, const NativeAiControls& controls);
     const NativeAiWorld& native_ai() const noexcept { return native_ai_; }
     bool native_ai_bound() const noexcept { return native_ai_bound_; }
     // FUN_100422a0 muzzle of an AI unit weapon slot from its own model POFO joint.
@@ -549,6 +553,9 @@ private:
     NativeAiRayHit native_ai_ray(const math::Vec3& from, const math::Vec3& to, std::int32_t self) const;
     void apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& state, const NativeAiControls& controls,
         float dt, NativeGaitRuntime* gait, std::size_t unit_index);
+    // FUN_100221f0 in power state 2: a door's position ramps aim at the navpoint of its
+    // team's current order (type 0x100 with a navpoint target).
+    void door_controls(NpcMechUnit& unit, std::int32_t team, std::int32_t elapsed_ticks);
     // FUN_1000bb10 for a mover without a power-state-2 controller step: the request
     // is replaced by FUN_1000bac0's neutral one and the footstep is still consumed.
     void npc_gait_controller(std::size_t unit_index, bool reverse, bool powered);
@@ -560,6 +567,13 @@ private:
         std::int16_t level_zone = -1, std::int32_t level = 0);
     void advance_chunks();                                          // FUN_100159c0
     void damage_chunk(std::size_t index, float damage);             // FUN_10015ad0
+    // Detached parts as class-0x50 spheres, newest first (their collision registration order).
+    [[nodiscard]] std::vector<NativeStaticObstacle> detached_part_spheres() const;
+    // 0x1000c68a: a moving mover touching a detached part re-registers it (FUN_10015640), kicks
+    // it with twice its velocity (FUN_10015d30) and plays 0xb5 at the part.
+    void kick_detached_part(std::int32_t object_id, math::Vec3 mover_velocity);
+    // FUN_10015940: the object's subtree becomes detached parts, children first.
+    void detach_subtree(std::int32_t object_id, std::int32_t owner, bool vanish_unlocated);
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);
