@@ -875,11 +875,14 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     // around the call) take w = 1. The texture-perspective option (0x10062a00 sets
     // DAT_10182534 = (value == 0)) is taken as on.
     // DAT_10182534 (color_key_black): 1 for Modes 6, 10
-    // param_8 (bilinear_filter): 1 for Modes 3, 8, 9, 10, 11; 0 for Modes 5, 6, 7
+    // param_8 (1 for Modes 3, 8, 9, 10, 11) is not a filter: FUN_100649e0 turns it into flag 2,
+    // ATI3DCIF state 10 = 3 (texel alpha), and FUN_1002a480 into its own texel-alpha bit.
+    // Filtering is state 9 alone, set once from the Filter option (1: bilinear in the
+    // driver's table) and never per draw, so it covers every textured mode.
     const bool color_key_black = (mode == 6 || mode == 10);
     const bool perspective_uv = !force_affine_textures && materials.texture_perspective && (mode == 5 || mode == 9 || mode == 11 ||
         (!native_affine_keyed_modes && color_key_black));
-    const bool bilinear_filter = materials.texture_filter && (mode == 3 || mode == 8 || mode == 9 || mode == 10 || mode == 11);
+    const bool bilinear_filter = materials.texture_filter;
     const bool is_canopy_mode7 = (mode == 7);
     const bool unlit_mode = (!enable_lighting || mode == 8 || mode == 11 ||
                              (mode == 7 && light_nib > 0x0e));

@@ -334,6 +334,7 @@ void test_painter_order() {
 // but the w = +0x8c / depth path still weights the UVs by the vertex depth (+8).
 void test_screen_polygon_depth_weighting() {
     mech2::SceneMaterialContext ctx;
+    ctx.texture_filter = false; // Texel identity: point sampling.
     mech2::Image strip;
     strip.width = 8;
     strip.height = 1;

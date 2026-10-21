@@ -89,6 +89,11 @@ The canned minute:
   screenshot loop kept its demo controls (throttle 0.6, rudder 0.1), so the port walked off
   at 48 kph once powered. Any `--input-script` now means the keyboard drives.
 
+- **Texture filtering.** The port bilinear-filtered only modes 3 and 8–11, reading
+  FUN_1002bd20's last argument as a filter flag. It is the texel-alpha flag (ATI3DCIF state
+  10 = 3). Filtering is state 9, set once from the Filter option, so the original filters
+  every textured mode. The port's mode 5 sky, for one, was point-sampled into visible facets.
+
 ### Matching after the fixes
 
 - Instrument layout, weapon list (LPLAS / MPLAS / LRM20 120), compass, radar, paperdoll,
@@ -141,8 +146,12 @@ The canned minute:
 - **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
   port. This follows from the longer turn on the ramp, since turning lowers the throttle
   target.
-- **Sky shade after the bridge opens.** From about 5 s the original's sky gets lighter,
-  above the window as well, while the port's stays the same. Not looked at yet.
+- **Sky shade after the bridge opens: frame rate, not a bug.** The original's sky lightens
+  from about 5 s, the port's later. FUN_10027760 scrolls the cloud layer by
+  tile_sky x anim_rate (amy_: 5 x 0.000275) per rendered frame, not per tick. Under Wine the
+  original draws about 33 frames a second (5.4 ticks each), and comparison runs draw 20. At
+  15 s the port's sky is (80, 49, 119), the original's at 9 s (86, 59, 121): the same
+  scroll distance. The faceted look of the port's sky was a real difference, fixed above.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
   it counts.
