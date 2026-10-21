@@ -1773,17 +1773,22 @@ void native_ai_evade(NativeAiWorld& world, const NativeAiMover& shooter, std::si
     if (victim->maneuver_request == 0 && (victim->behaviour & 0x2)) victim->maneuver_request = 4;
 }
 
-std::int32_t native_ai_designate(NativeAiWorld& world, NativeAiMover& m, bool request) {
+std::int32_t native_ai_designate(NativeAiWorld& world, NativeAiMover& m, bool request, bool autopilot, bool* arrived) {
     const bool player = m.id == world.player;
     const auto category = m.current & 0xf00;
     const auto index = static_cast<std::size_t>(m.current & 0xff);
     const auto bit = static_cast<std::uint16_t>(1u << (static_cast<unsigned>(m.team) & 0x1f));
     if (category == 0x100 && index < world.navs.size()) {
         auto& nav = world.navs[index];
-        // Mover +0x20 -> +0xbc != 1 is also required; that physics field is untraced.
-        if (player && m.horizontal < nav.radius && !(nav.flags & 0x20)) {
-            nav.flags |= 0x20;
-            nav.designated_by |= bit; // FUN_10031960(0xe7) plays the arrival sound.
+        // 0x1001d8b2: inside the radius, off autopilot (mover +0x20 -> +0xbc != 1).
+        if (player && m.horizontal < nav.radius && !autopilot) {
+            if (!(nav.flags & 0x20)) {
+                nav.flags |= 0x20;
+                nav.designated_by |= bit;
+                if (arrived) *arrived = true; // FUN_10031960(0xe7, 100)
+            }
+            cycle_target(world, m, 1, 1); // FUN_1001dd90(obj, 1, 0)
+            return 0;
         }
     }
     std::int32_t code = 0;
@@ -1821,6 +1826,12 @@ bool native_ai_designated(const NativeAiWorld& world, std::uint16_t target, std:
     case 4: return index < world.objects.size() && world.objects[index].designated && (world.objects[index].designated_by & bit);
     default: return false;
     }
+}
+
+bool native_ai_autopilot_steer(NativeAiWorld& world, NativeAiMover& mover) {
+    if (obstacle(world, mover)) return true;
+    (void)steer(mover);
+    return false;
 }
 
 } // namespace mech2

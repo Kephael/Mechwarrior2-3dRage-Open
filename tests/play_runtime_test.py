@@ -9,12 +9,12 @@ import sys
 import tempfile
 
 
-def play(executable, project, directory, name, *options, mek="TBR00STD.MEK"):
+def play(executable, project, directory, name, *options, mek="TBR00STD.MEK", world="AMY_SCN1.BWD", timeout=60):
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     shot = Path(directory) / f"{name}.bmp"
-    result = subprocess.run([executable, "play", project, "AMY_SCN1.BWD", mek,
+    result = subprocess.run([executable, "play", project, world, mek,
                              "--screenshot", str(shot), *options],
-                            check=True, env=env, timeout=60, capture_output=True, text=True)
+                            check=True, env=env, timeout=timeout, capture_output=True, text=True)
     return result.stdout, shot.read_bytes()
 
 
@@ -85,12 +85,23 @@ def check_trainer(executable, project, directory):
     assert re.search(r"sound 0x10000 .* voice", out), "the trainer's first line did not play"
 
 
+def check_autopilot(executable, project, directory):
+    # FUN_1001a530 / FUN_10016010: TOGGLE_AUTOPILOT steers along the player's navs and the
+    # first arrival (about tick 770) plays sound 0xe7.
+    out, _ = play(executable, project, directory, "autopilot", "--ticks", "800", "--command", "TOGGLE_AUTOPILOT",
+                  "--hold", "Equal", "--audio-wav", str(Path(directory) / "autopilot.wav"),
+                  world="TNW3SCN1.BWD", timeout=300)
+    assert "tick 0: autopilot on" in out, f"the autopilot never engaged\n{out[:2000]}"
+    assert re.search(r"sound 0xe7 ", out), "the autopilot never reached a nav"
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-runtime-") as directory:
         check_audio(executable, project, directory)
         check_jets(executable, project, directory)
         check_input(executable, project, directory)
+        check_autopilot(executable, project, directory)
         check_exit(executable, project, directory)
         check_trainer(executable, project, directory)
     print("play runtime test passed")

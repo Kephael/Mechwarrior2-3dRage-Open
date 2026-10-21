@@ -182,6 +182,9 @@ bool native_ai_validate(NativeAiWorld& world, NativeAiMover& mover, std::uint16_
 // validator filter bits: navs reject 0xe, mechs 0x15, objects 0x23; 0x100 skips
 // unclaimed navs; 0x10000 needs objective bit 0x40; 0x20000 friendly, 0x40000 enemy.
 void native_ai_cycle_target(NativeAiWorld& world, NativeAiMover& mover, int step, std::uint32_t flags);
+// FUN_10016010's steering for the player's autopilot: FUN_10020490 avoids an obstacle
+// (true: it set rudder and throttle), else FUN_10013a90 steers the rudder at +0xd4.
+bool native_ai_autopilot_steer(NativeAiWorld& world, NativeAiMover& mover);
 // FUN_1001de30 for the player: the nearest enemy (0x40008) within 175000 units,
 // confirmed by FUN_1001d840; otherwise the previous target is kept.
 void native_ai_nearest_enemy(NativeAiWorld& world);
@@ -211,7 +214,10 @@ void native_ai_release_nav(NativeAiWorld& world, std::int32_t mover, std::uint32
 // designates a navpoint by entering its radius; a designate request (control +0x3a)
 // marks a mech or object within its radius + 20000 for the mover's team. Returns the
 // player HUD code DAT_10180c2c: 0 none, 1 designated, 2 too far, 3 already designated.
-std::int32_t native_ai_designate(NativeAiWorld& world, NativeAiMover& mover, bool request);
+// Off autopilot (controller +0xbc != 1) the player's arrival at a nav marks it, plays
+// sound 0xe7 (arrived is set) and moves +0xdc to the next nav (FUN_1001dd90(obj, 1, 0)).
+std::int32_t native_ai_designate(NativeAiWorld& world, NativeAiMover& mover, bool request,
+    bool autopilot = false, bool* arrived = nullptr);
 // FUN_1000a2e0 for an order target (index | category << 8) and team.
 [[nodiscard]] bool native_ai_designated(const NativeAiWorld& world, std::uint16_t target, std::int32_t team) noexcept;
 // FUN_10020a80: ray from the mover at height from_y to its validated target (+0xc8).

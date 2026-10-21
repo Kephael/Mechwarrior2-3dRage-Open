@@ -138,6 +138,49 @@ void test_cheats() {
     assert(sim.simulation_ticks()-fast==normal*8);
 }
 
+// FUN_10036440 commands the controller consumes: TOGGLE_MASC (0x1001b291), JETTISON_AMMO
+// (FUN_10041a70) and PAUSE_GAME (FUN_10009f10).
+void test_commands() {
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::WeaponHardpoint mg;
+    mg.location=3;mg.weapon_id=10;mg.weapon_group=1;mg.ammo_count=200;
+    loadout.weapons.push_back(mg);
+    const auto shown=[](const mech2::Simulation& sim,std::string_view text) {
+        for(const auto& slot:sim.hud_text().slots) if(slot.active&&slot.text==text) return true;
+        return false;
+    };
+    mech2::Simulation plain;
+    plain.init_mech(loadout,{});
+    plain.dispatch_command(mech2::CommandId::ToggleMasc);
+    plain.step(1.0f/181.0f,{});
+    assert(!plain.state().masc_enabled && shown(plain,"Not equipped with MASC."));
+    auto masc_loadout=loadout;
+    masc_loadout.critical_slots[2][0]=5000;
+    masc_loadout.critical_slot_counts[2]=1;
+    mech2::Simulation masc;
+    masc.init_mech(masc_loadout,{});
+    masc.dispatch_command(mech2::CommandId::ToggleMasc);
+    masc.step(1.0f/181.0f,{});
+    assert(masc.state().masc_enabled);
+    masc.dispatch_command(mech2::CommandId::ToggleMasc);
+    masc.step(1.0f/181.0f,{});
+    assert(!masc.state().masc_enabled);
+    // JETTISON_AMMO empties the selected weapon.
+    assert(plain.loadout().weapons[0].ammo_count>0);
+    plain.dispatch_command(mech2::CommandId::JettisonAmmo);
+    plain.step(1.0f/181.0f,{});
+    assert(plain.loadout().weapons[0].ammo_count==0 && shown(plain,"Ammo for current weapon jettisoned"));
+    // PAUSE_GAME pauses with its picture; the next key unpauses.
+    (void)plain.native_frame(0x4500,mech2::CommandId::PauseGame);
+    assert(plain.native_paused() && plain.pause_picture());
+    (void)plain.native_frame(0,mech2::CommandId::Unknown);
+    assert(plain.native_paused());
+    (void)plain.native_frame(0x2000,mech2::CommandId::Unknown);
+    assert(!plain.native_paused() && !plain.pause_picture());
+}
+
 // FUN_100445a0: a class 0x10 object heats a mover inside its collision radius + 2r.
 void test_environment_heat() {
     mech2::MechLoadout loadout;
@@ -654,6 +697,7 @@ int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_difficulty_config();
     test_cheats();
+    test_commands();
     test_environment_heat();
     test_simulation_synthetic();
 

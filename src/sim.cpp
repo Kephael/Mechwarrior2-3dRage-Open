@@ -132,6 +132,8 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     masc_ = {};
     speed_response_seconds_=kSpeedResponseSeconds;
     masc_toggle_requested_=false;
+    jettison_requested_=false;
+    autopilot_=0;autopilot_avoiding_=false;punch_in_heading_=false;autopilot_toggle_requested_=false;
     cooling_damage_delta_=0;
     damage_events_.clear();
     notified_damage_events_ = notified_hud_events_ = 0;
@@ -632,7 +634,35 @@ NativeNetFrameResult Simulation::native_frame(std::uint16_t key, CommandId comma
         native_hud_.camera.subject=net_flow_.tracked;
     }
     if (out.command) dispatch_command(*out.command);
+    update_pause(key);
     return out;
+}
+
+void Simulation::update_pause(std::uint16_t key) {
+    // FUN_10009f10 after FUN_100360a0: PAUSE_GAME (DAT_1017f10c) or the main menu pauses the
+    // timer (DAT_1017f108); with the request pending, any key unpauses (FUN_10035010: sound
+    // 0xf1 at 0x32). Network play and an open menu drop the request.
+    const bool menu = native_overlay_status(native_overlays_, 4) != 0;
+    const auto sound = [&](std::int32_t id, std::int32_t volume) {
+        NativeSoundRequest request;
+        request.sound = id;
+        request.volume = volume;
+        queue_sound(request);
+    };
+    if (pause_requested_) {
+        if (paused_ && key != 0) {
+            sound(0xf1, 0x32);
+            pause_requested_ = false;
+        } else if (native_hud_.network || menu) {
+            pause_requested_ = false;
+        }
+    }
+    if (!menu && !pause_requested_) {
+        paused_ = false;
+    } else if (!paused_ && !native_hud_.network) {
+        if (pause_requested_) sound(0xc6, 100); // FUN_10034ff0
+        paused_ = true;
+    }
 }
 
 void Simulation::respawn_player() {
@@ -920,6 +950,7 @@ std::optional<math::Vec3> Simulation::player_node_position(std::int16_t raw_id) 
 }
 
 void Simulation::dispatch_command(CommandId command) {
+    if (command == CommandId::ToggleAutopilot) autopilot_toggle_requested_ = true; // Control byte 0x92.
     if (control_record_) { // FUN_10036440 writes the player's control record directly.
         const auto id = static_cast<int>(command);
         if (id >= 0x97 && id <= 0x99) {
@@ -1026,6 +1057,18 @@ void Simulation::dispatch_command(CommandId command) {
     case CommandId::OverrideShutdown:
         override_requested_ = true;
         break;
+    case CommandId::ToggleMasc: // 0x10036b19: DAT_101808d0, consumed by the controller.
+        masc_toggle_requested_ = true;
+        break;
+    case CommandId::JettisonAmmo: // 0x1003671d: DAT_101808cc, consumed by the controller.
+        jettison_requested_ = true;
+        break;
+    case CommandId::PunchInAutoHdg: // 0x10036b0a: DAT_1018105c, FUN_100161e0 next frame.
+        punch_in_heading_ = true;
+        break;
+    case CommandId::PauseGame: // 0x10036b34: DAT_1017f10c, acted on by FUN_10009f10.
+        pause_requested_ = true;
+        break;
     case CommandId::Infrared: // FUN_10036440 case 0xa6 -> FUN_100083b0
         ++night_vision_toggles_;
         break;
@@ -1130,7 +1173,13 @@ void Simulation::update_native_player_target() {
     if ((player.current & 0x1000) == 0) // FUN_1001d840
         native_ai_validate(native_ai_, player, static_cast<std::uint16_t>(player.current));
     if ((player.current & 0x1000) == 0) {
-        const auto code = native_ai_designate(native_ai_, player, designate_requested_);
+        bool arrived = false;
+        const auto code = native_ai_designate(native_ai_, player, designate_requested_, autopilot_ == 1, &arrived);
+        if (arrived) {
+            NativeSoundRequest request;
+            request.sound = 0xe7;
+            queue_sound(request);
+        }
         // FUN_1001d840 clears DAT_10180c2c on each validation; a request sets it.
         designation_message_ = designate_requested_ ? code : 0;
     }
@@ -1180,7 +1229,89 @@ void Simulation::set_mover_collision_peers(std::int32_t self_id,
 
 void Simulation::step(float delta_time, const AnalogControlState& controls) {
     if (ai_pilot_ && native_ai_bound_) step_controls(delta_time, ai_pilot_controls(controls));
-    else step_controls(delta_time, controls);
+    else step_controls(delta_time, autopilot_controls(controls));
+}
+
+AnalogControlState Simulation::autopilot_controls(const AnalogControlState& manual) {
+    AnalogControlState out = manual;
+    if (!native_ai_bound_ || native_ai_.player < 0 ||
+        static_cast<std::size_t>(native_ai_.player) >= native_ai_.movers.size()) return out;
+    auto& m = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+    namespace c = native_control;
+    // 0x1001a861: control byte 0x92 (TOGGLE_AUTOPILOT) flips mover +0xbc with FUN_10030660(0x1d,
+    // 1 engaged / 2 disengaged) and is cleared (0x1001a8bb).
+    if (autopilot_toggle_requested_ || (control_record_ && control_record_->b(0x92))) {
+        autopilot_toggle_requested_ = false;
+        if (control_record_) control_record_->set_b(0x92, 0);
+        autopilot_ = autopilot_ == 0 ? 1 : 0;
+        (void)messages_.push_message(0x1d, autopilot_ ? 1 : 2, simulation_ticks_);
+    }
+    // PUNCH_IN_AUTO_HDG (FUN_100161e0, power state 2): off nav autopilot, +0xd4 holds the torso heading.
+    if (punch_in_heading_) {
+        punch_in_heading_ = false;
+        if (autopilot_ != 1 && native_damage_.power_state == 2)
+            m.bearing = std::fmod(std::fmod(state_.torso_twist_deg + state_.heading_deg, 360.0f) + 360.0f, 360.0f);
+    }
+    if (autopilot_ == 0) return out;
+    m.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+    m.heading_deg = state_.heading_deg;
+    m.movable = native_power_is_active(thermal_power_);
+    m.blocked = player_blocked_;
+    m.collision_radius = static_cast<float>(physics_.collision_radius);
+    native_ai_.now = simulation_ticks_;
+    const auto nav_index = [&] { return static_cast<std::size_t>(m.current & 0xff); };
+    const auto is_nav = [&] { return (m.current & 0xf00) == 0x100 && nav_index() < native_ai_.navs.size(); };
+    // FUN_10016010: hold a nav target, skipping navs already reached.
+    if (!is_nav() || (m.current & 0x1000)) {
+        native_ai_cycle_target(native_ai_, m, 0, 1); // FUN_1001dd90(obj, 0, 0)
+        const auto first = nav_index();
+        while (is_nav() && (native_ai_.navs[nav_index()].flags & 0x20)) {
+            native_ai_cycle_target(native_ai_, m, 1, 1);
+            if (nav_index() == first) {
+                m.current |= 0x1000;
+                return out;
+            }
+        }
+    }
+    if (is_nav()) {
+        (void)native_ai_validate(native_ai_, m, static_cast<std::uint16_t>(m.current)); // +0xc0 / +0xd4
+        auto& nav = native_ai_.navs[nav_index()];
+        if (m.horizontal < nav.radius) {
+            if (!(nav.flags & 0x20)) { // Arrival: the team's bit and sound 0xe7.
+                nav.flags |= 0x20;
+                nav.designated_by |= static_cast<std::uint16_t>(1u << (static_cast<unsigned>(m.team) & 0x1f));
+                NativeSoundRequest request;
+                request.sound = 0xe7;
+                queue_sound(request);
+            }
+            const auto from = nav_index();
+            native_ai_cycle_target(native_ai_, m, 1, 1);
+            if (nav_index() < from) { // The last nav: autopilot off, throttle 0.
+                m.current |= 0x1000;
+                autopilot_ = 0;
+                out.throttle = 0.0f;
+                if (control_record_) {
+                    control_record_->set_f(c::kThrottle, 0.0f);
+                    control_record_->set_b(c::kThrottleSet, 1);
+                }
+                return out;
+            }
+            (void)native_ai_validate(native_ai_, m, static_cast<std::uint16_t>(m.current));
+        }
+    }
+    // FUN_10020490 / FUN_10013a90 through the AI controls; the obstacle walk's throttle
+    // replaces the pilot's (+0x184 / +0x180) until the way is clear.
+    m.controls.throttle = std::clamp(manual.throttle, -1.0f, 1.0f) / 64.0f;
+    if (native_ai_autopilot_steer(native_ai_, m)) {
+        if (!autopilot_avoiding_) autopilot_saved_throttle_ = manual.throttle;
+        autopilot_avoiding_ = true;
+        out.throttle = std::clamp(m.controls.throttle * 64.0f, -1.0f, 1.0f);
+    } else if (autopilot_avoiding_) {
+        autopilot_avoiding_ = false;
+        out.throttle = autopilot_saved_throttle_;
+    }
+    out.rudder = std::clamp(m.controls.rudder / 1024.0f, -1.0f, 1.0f);
+    return out;
 }
 
 AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manual) {
@@ -1536,13 +1667,56 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     if (controller_powered) {
         throttle_target_ = native_throttle_target(std::abs(std::clamp(controls.throttle,-1.0f,1.0f)),
             controls.rudder, state_.movement_damage_multiplier, false, leg_center_.active);
+        // TOGGLE_MASC (0x1001b291, DAT_101808d0): only a mech with MASC (+0x10c & 0x10).
+        if (masc_toggle_requested_) {
+            masc_toggle_requested_ = false;
+            if (native_damage_.equipment_flags & 0x10) {
+                masc_.enabled = !masc_.enabled;
+                NativeSoundRequest request;
+                request.sound = masc_.enabled ? 0xcb : 0xca;
+                queue_sound(request);
+                (void)messages_.push_message(0x1f, masc_.enabled ? 1 : 0, simulation_ticks_);
+            } else {
+                (void)hud_text_.show("Not equipped with MASC.", 1, 0x16a, 0x32, simulation_ticks_);
+            }
+        }
+        // JETTISON_AMMO (0x1001b277, DAT_101808cc -> FUN_10041a70): the selected weapon's
+        // rounds (+0x20) go when it uses ammo and has some; the bins stay.
+        if (jettison_requested_) {
+            jettison_requested_ = false;
+            const auto selected = player_weapons_.selected;
+            if (selected < native_damage_.weapons.size() && native_damage_.weapons[selected].ammo_rounds > 0) {
+                for (int i = 0; i < 2; ++i) {
+                    NativeSoundRequest request;
+                    request.sound = 0xb3;
+                    queue_sound(request);
+                }
+                (void)hud_text_.show("Ammo for current weapon jettisoned", 1, 0x16a, 0x32, simulation_ticks_);
+                native_damage_.weapons[selected].ammo_rounds = 0;
+                if (selected < loadout_.weapons.size()) loadout_.weapons[selected].ammo_count = 0;
+            }
+        }
+        // 0x1001acf3: while MASC runs, an RNG(60) draw of 12 more than 181 ticks after the last
+        // check malfunctions it (difficulty +1 clear, power state 2): "MASC malfunction.",
+        // sound 0xc9 and the accumulated heat (+0x98) times 1.25.
+        if (native_masc_check_due(masc_, static_cast<std::uint32_t>(simulation_ticks_), true,
+                gait_.speed_gate(), jump.commanded) &&
+            native_masc_check(masc_, static_cast<std::uint32_t>(simulation_ticks_), true, gait_.speed_gate(),
+                jump.commanded, masc_malfunction_enabled_, native_damage_.power_state == 2, static_cast<int>(random_.next(60)),
+                state_.current_heat)) {
+            (void)hud_text_.show("MASC malfunction.", 1, 0x16a, 0x32, simulation_ticks_);
+            NativeSoundRequest request;
+            request.sound = 0xc9;
+            queue_sound(request);
+        }
+        state_.masc_enabled = masc_.enabled;
         // The speed target reverses on the CURRENT gait 2 (world object +0x84,
-        // 0x1001acba) and reads the animation gate +0x80 bit2. Without a bound
-        // runtime the reverse control is used directly. MASC is not yet bound.
+        // 0x1001acba) and reads the animation gate +0x80 bit2; MASC multiplies it by 1.5.
+        // Without a bound runtime the reverse control is used directly.
         const auto speed = native_ground_speed_command(throttle_,
             maximum_forward_speed()/kMovementTicksPerSecond,
             gait_.bound() ? gait_.current_gait() == 2 : controls.throttle < 0,
-            gait_.speed_gate(), jump.commanded, false);
+            gait_.speed_gate(), jump.commanded, masc_.enabled);
         speed_target_ = speed.target * kMovementTicksPerSecond;
         if (speed.extend_response) speed_response_seconds_ = kSpeedGateResponseSeconds;
         yaw_target_ = jump.commanded ? jump.yaw_target_deg_per_second :
@@ -3569,6 +3743,7 @@ NativeHudInput Simulation::native_hud_input() const {
     in.throttle = hud_throttle_ / 64.0f;
     in.reverse = hud_reverse_;
     in.masc = state_.masc_enabled;
+    in.autopilot = autopilot_; // +0xbc
     const auto& lock = targeting_system_.lock_state();
     in.flags = static_cast<std::uint16_t>((thermal_power_.shutdown_pending ? 4 : 0) |
         (thermal_power_.override_shutdown ? 8 : 0) | (lock.locked ? 0x80 : 0) | (lock.in_cone ? 0x8000 : 0));

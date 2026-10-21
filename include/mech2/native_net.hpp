@@ -74,6 +74,10 @@ inline constexpr std::int32_t kNativeHudTextShape = 0x4f; // Slot +0x18 (both sl
 // FUN_10002cf0, after the overlays each frame: every active, unexpired slot draws its
 // background shape at the band origin, then the text at the band origin plus (x, y) in
 // the current glyph-14 color (0x1017953c, left by the last HUD or overlay text).
+// FUN_10034f70: while paused, shape 0x61 (+ DAT_101791e4) centred in the band y 0.2..0.4
+// of the window (pane 0x101846c0 through FUN_10006790, sized by FUN_10006d30).
+inline constexpr std::int32_t kNativePauseShape = 0x61;
+void draw_native_pause_picture(const NativeHudLayout& layout, NativeHudCanvas& canvas);
 void draw_native_hud_text(const NativeHudText& text, const NativeHudLayout& layout, NativeHudCanvas& canvas,
     std::int64_t now, std::uint8_t color);
 

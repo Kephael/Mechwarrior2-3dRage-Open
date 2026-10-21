@@ -1127,6 +1127,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::size_t reported_events = 0;
         bool player_dead_reported = false;
         std::size_t reported_chunks = 0;
+        std::int32_t reported_autopilot = 0;
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
@@ -1156,6 +1157,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (const auto chunks = sim.active_chunks(); chunks > reported_chunks)
                     std::cout << "tick " << t << ": part detached (" << chunks << " lying)\n";
                 reported_chunks = sim.active_chunks();
+                if (sim.autopilot() != reported_autopilot) {
+                    reported_autopilot = sim.autopilot();
+                    std::cout << "tick " << t << ": autopilot " << (reported_autopilot ? "on" : "off") << '\n';
+                }
                 if (!player_dead_reported && sim.player_health().is_destroyed()) {
                     std::cout << "tick " << t << ": player destroyed\n";
                     player_dead_reported = true;
@@ -1208,6 +1213,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // Optional SDL2 audio: the WAIL32 waveOut format (FUN_10030d50: 11025 Hz, 8-bit stereo)
     // for effects and voice, and a second device for the MCI CD track (user-supplied WAVs).
     NativeCdAudio cd(options.game_directory ? *options.game_directory / "audio" : std::filesystem::path{});
+    bool music_paused = false;
     SDL_AudioDeviceID audio_dev = 0, music_dev = 0;
     const bool audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
     if (audio) {
@@ -1342,6 +1348,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (loopback) {
             loopback->frame(sim);
             if (sim.net_flow().exit) running = false;
+        }
+        // FUN_10009f10: pausing (PAUSE_GAME or the menu) pauses the track (FUN_10030d20 ->
+        // FUN_10030af0) and unpausing resumes it (FUN_10030d40 -> FUN_10030b40).
+        if (sim.native_paused() != music_paused) {
+            music_paused = sim.native_paused();
+            if (music_paused) cd.pause();
+            else cd.resume();
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));

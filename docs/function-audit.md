@@ -28,19 +28,19 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | 3 | Palette | `FUN_10007c20`, `0x10007ce0`, `0x1000916e` | Gamma: mw2snd.cfg +0x28 (shipped 9) selects curve `trunc(63 * (j/63)^(1/(level/16 + 0.5)))` for every palette upload |
 | 4 | Menu | `FUN_10006e60` | Overlay 3's full-width title rule (fixed with this audit) |
 | 5 | Damage / enhancement | `FUN_10010460`, `FUN_10029460/80`, `0x1002a210` | Zone damage levels on the zone objects (word +0 bits 0xf0); image enhancement colours parts by that level, not the class bits |
-| 6 | Autopilot | `0x1001a861..0x1001a8d7`, `FUN_10016010`, `FUN_100161e0` | AUTOPILOT (+0xbc toggle, announcement 0x1d, nav-following, arrival sound 0xe7) and PUNCH_IN_AUTO_HDG |
+| 6 | Autopilot | `0x1001a861..0x1001a8d7`, `FUN_10016010`, `FUN_100161e0` | Done: AUTOPILOT (+0xbc toggle, announcement 0x1d, nav-following, arrival sound 0xe7) and PUNCH_IN_AUTO_HDG; off autopilot FUN_1001d840 also plays 0xe7 and advances the nav |
 | 7 | Movers | `FUN_10021d20`, `FUN_100221f0` | Class-3 turret and class-7 door controllers (turrets in 26 mission BWDs, doors in CYAN missions) |
 | 8 | Chunks | `FUN_100254e0`, `FUN_10024cc0`, `FUN_10025900` | Chunk hierarchy: a parent's destruction or hiding reaches its BLK children (to verify against the port's GT swap) |
 | 9 | Textures | `FUN_1002c150`, `FUN_1002c880` | Texture animation (BMPJ/BSEC/BMEN) in play; 114 BWDs have animated bindings |
 | 10 | Settings | `FUN_10030ce0`, `FUN_1003e630` | mw2snd.cfg written back at SimMain exit with the in-game menu changes |
-| 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | PAUSE_GAME: timer and sound pause, the paused picture (shape +0x61), sounds 0xc6 / 0xf1 |
+| 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | Done: PAUSE_GAME, the paused picture (shape +0x61), sounds 0xc6 / 0xf1 and the CD pause; voice and sample pause remain |
 | 12 | Shell / SimMain | `FUN_10005ac1`, `FUN_100408e0` | Formations: ` -of=` / ` -oe=` on the command line and the star-name override |
 | 13 | Terrain | `FUN_10011c30` | Terrain textmaps off hides the SCRG scrolling ground |
 | 14 | Palette | `FUN_1001e990`, `FUN_1001c130` | Player damage flash (palette slot 0x11, `trunc(3n * 362 / 15)` ticks) |
 | 15 | Ground targets | `FUN_10025460`, `FUN_10025350` | GTs with flag 0x8000 break into flying parts after the rubble swap (to verify) |
 | 16 | Menu | `FUN_10030750` | Volume slider previews (sound 0xd2, voice 0x36 / 0x54, CD volume) |
-| 17 | Commands | `FUN_10041a70` | JETTISON_AMMO |
-| 18 | Commands | `0x1001b291` | TOGGLE_MASC (the port never enables MASC) |
+| 17 | Commands | `FUN_10041a70` | Done: JETTISON_AMMO |
+| 18 | Commands | `0x1001b291` | Done: TOGGLE_MASC, "Not equipped with MASC." and the malfunction check |
 | 19 | Shell | `FUN_1001ac40` | Ready room grid2 animation after grid1 |
 | — | Persistence | `FUN_1003bab0`, `FUN_10008fd0` | Sky / Ground / Filter persistence (task #29) |
 | — | Loading | `FUN_10007d10` | The mission loading screen (task #30) |

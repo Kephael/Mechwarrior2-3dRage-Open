@@ -68,11 +68,6 @@
    "note": "Display drivers: DisplayDib (WM_COPYDATA), GDI DIB (SetDIBitsToDevice / StretchDIBits, palettes) and DirectDraw blits, with their driver-level palette fades; SDL presentation replaces them"
   },
   {
-   "from": "0x10007ce0",
-   "status": "platform",
-   "note": "Palette entry conversion for the display drivers"
-  },
-  {
    "from": "0x10009bd0",
    "status": "platform",
    "note": "SimWindowProc (activation, cursor, quit); the SDL loop replaces it"
@@ -509,12 +504,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Player team size for the command computer pages"
-  },
-  {
-   "from": "0x10016010",
-   "status": "gap",
-   "force": true,
-   "note": "Autopilot: drives the player along its nav sequence while mover +0xbc is set"
   },
   {
    "from": "0x10018b80",
@@ -1049,12 +1038,6 @@
    "status": "platform",
    "force": true,
    "note": "DirectPlay provider enumeration callback"
-  },
-  {
-   "from": "0x10034f70",
-   "status": "gap",
-   "force": true,
-   "note": "PAUSE picture (shape 0x61) drawn while paused"
   },
   {
    "from": "0x10036f00",
@@ -1862,12 +1845,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x100161e0",
-   "status": "gap",
-   "force": true,
-   "note": "PUNCH_IN_AUTO_HDG: holds the torso heading at +0xd4"
-  },
-  {
    "from": "0x10018ce0",
    "status": "absorbed",
    "force": true,
@@ -2327,31 +2304,19 @@
    "from": "0x10030550",
    "status": "gap",
    "force": true,
-   "note": "Pause: stops voices and samples (PAUSE_GAME, gap 11)"
+   "note": "Voice and sample pause / resume while paused; the port pauses only the CD track"
   },
   {
    "from": "0x10030580",
    "status": "gap",
    "force": true,
-   "note": "Unpause: resumes samples (PAUSE_GAME, gap 11)"
+   "note": "Voice and sample pause / resume while paused; the port pauses only the CD track"
   },
   {
    "from": "0x10030b90",
    "status": "absorbed",
    "force": true,
    "note": "Stops the mission music at exit (NativeCdAudio)"
-  },
-  {
-   "from": "0x10030d20",
-   "status": "gap",
-   "force": true,
-   "note": "Pause: stops voices and samples (PAUSE_GAME, gap 11)"
-  },
-  {
-   "from": "0x10030d40",
-   "status": "gap",
-   "force": true,
-   "note": "Unpause: resumes samples (PAUSE_GAME, gap 11)"
   },
   {
    "from": "0x10030db0",
@@ -2460,18 +2425,6 @@
    "status": "platform",
    "force": true,
    "note": "Client rectangle to screen (cursor clip)"
-  },
-  {
-   "from": "0x10034ff0",
-   "status": "gap",
-   "force": true,
-   "note": "Pause sound 0xc6"
-  },
-  {
-   "from": "0x10035010",
-   "status": "gap",
-   "force": true,
-   "note": "Unpause sound 0xf1"
   },
   {
    "from": "0x10038fb0",
@@ -2612,12 +2565,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10041a70",
-   "status": "gap",
-   "force": true,
-   "note": "JETTISON_AMMO: empties the current weapon's ammo"
-  },
-  {
    "from": "0x10041b70",
    "status": "absorbed",
    "force": true,
@@ -2676,6 +2623,36 @@
    "status": "absorbed",
    "force": true,
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10007ce0",
+   "status": "gap",
+   "force": true,
+   "note": "Palette entry through the gamma curve for the display drivers (gamma, gap 3)"
+  },
+  {
+   "from": "0x10010140",
+   "status": "gap",
+   "force": true,
+   "note": "Unlinks the class-0x90 backdrop object from the draw and collision lists (gap 2)"
+  },
+  {
+   "from": "0x10015d30",
+   "status": "gap",
+   "force": true,
+   "note": "Impulse on a lying detached part (gap 1)"
+  },
+  {
+   "from": "0x10025900",
+   "status": "gap",
+   "force": true,
+   "note": "Hides a chunk whose parent chunk is hidden (gap 8)"
+  },
+  {
+   "from": "0x1003e630",
+   "status": "gap",
+   "force": true,
+   "note": "Writes mw2snd.cfg at SimMain exit (gap 10)"
   }
  ],
  "MW2SHELL.DLL": [

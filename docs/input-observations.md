@@ -542,6 +542,21 @@ in font 1 for 0x16a ticks unless noted. `FUN_1001dac0` reads the player mech's t
 
 Neither time scaling applies in network play. Tests: `test_cheats` in `tests/sim_test.cpp`.
 
+
+### Commands the controller consumes
+
+`FUN_10036440` only sets flags for these; `FUN_1001a530` (the player controller) or
+`FUN_10009f10` acts on them. Port: `Simulation::dispatch_command`, `autopilot_controls`,
+`update_pause`.
+
+| Command | Flag | Effect |
+| --- | --- | --- |
+| TOGGLE_AUTOPILOT (0x4a) | control byte 0x92 | `0x1001a861`: mover +0xbc flips, message 0x1d with channel 1 (engaged) or 2 (disengaged). `FUN_10016010` then keeps +0xdc on the next unreached nav of the player's team (`FUN_1001dd90`), marks an arrival inside the nav radius (flag 0x20, the team bit, sound 0xe7 at 100) and moves on; after the last nav the autopilot turns off and the throttle goes to 0. `FUN_10020490` avoids obstacles (its throttle replaces the pilot's, +0x180/+0x184) and otherwise `FUN_10013a90` steers the rudder at +0xd4. Off autopilot, `FUN_1001d840` does the arrival and advance itself. |
+| PUNCH_IN_AUTO_HDG (0x55) | `DAT_1018105c` | `FUN_100161e0` (power state 2, not on nav autopilot): +0xd4 = the torso heading. |
+| TOGGLE_MASC (0x56) | `DAT_101808d0` | `0x1001b291`: with MASC (+0x10c & 0x10) MASC flips with sound 0xcb (on) or 0xca (off) and message 0x1f; otherwise "Not equipped with MASC.". While on, every check more than 181 ticks apart draws RNG(60); 12 is "MASC malfunction." with sound 0xc9 and heat × 1.25 (difficulty +1 clear, power state 2). MASC multiplies the speed target by 1.5. |
+| JETTISON_AMMO (0x14) | `DAT_101808cc` | `FUN_10041a70`: the selected weapon's rounds (+0x20) go to 0 when it uses ammo and has some, with sound 0xb3 twice and "Ammo for current weapon jettisoned". The bins stay. |
+| PAUSE_GAME (0x58) | `DAT_1017f10c` | `FUN_10009f10`: pauses the timer (`DAT_1017f108`, sound 0xc6), as the main menu does; with the request pending any key unpauses (sound 0xf1 at 0x32). `FUN_10034f70` draws shape 0x61 centred in the band y 0.2..0.4 while paused. Network play drops the request. |
+
 ## 3. Extracted File Analysis
 
 ### 3.1 `extracted/GAMEKEY.MAP`

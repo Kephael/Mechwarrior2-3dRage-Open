@@ -229,7 +229,10 @@ public:
     // Service camera/menu sounds even while a single-player overlay pauses physics.
     void present_native_audio();
     // FUN_10009f10: single player pauses the timer while overlay 4 is open.
-    [[nodiscard]] bool native_paused() const noexcept { return !network() && native_overlay_status(native_overlays_, 4) != 0; }
+    [[nodiscard]] bool native_paused() const noexcept { return !network() && (paused_ || native_overlay_status(native_overlays_, 4) != 0); }
+    // PAUSE_GAME's paused picture (FUN_10034f70 draws while DAT_1017f108 and DAT_1017f10c).
+    [[nodiscard]] std::int32_t autopilot() const noexcept { return autopilot_; } // Mover +0xbc.
+    [[nodiscard]] bool pause_picture() const noexcept { return paused_ && pause_requested_; }
     // Apply the menu's ABORT MISSION / FLEE TO WINDOWS result (0x10061930 / 0x10061990).
     NativeMenuAction apply_menu_action();
     [[nodiscard]] bool exit_requested() const noexcept { return exit_requested_; }
@@ -441,6 +444,13 @@ private:
     bool ai_pilot_pulse_{};
     std::uint32_t ai_pilot_detour_until_{}; // Pilot walk: turn away from an obstacle until this tick.
     AnalogControlState ai_pilot_controls(const AnalogControlState& manual);
+    // FUN_1001a530's autopilot (+0xbc) and FUN_10016010 for the player.
+    AnalogControlState autopilot_controls(const AnalogControlState& manual);
+    std::int32_t autopilot_{};          // Mover +0xbc.
+    bool autopilot_avoiding_{};         // +0x184
+    float autopilot_saved_throttle_{};  // +0x180
+    bool punch_in_heading_{};           // DAT_1018105c
+    bool autopilot_toggle_requested_{};
     void step_controls(float delta_time, const AnalogControlState& controls);
     std::size_t notified_damage_events_{}, notified_hud_events_{};
     void queue_sound(const NativeSoundRequest& request) {
@@ -492,6 +502,9 @@ private:
     float cooling_damage_delta_{};
     float speed_response_seconds_{0.2f};
     bool masc_toggle_requested_{};
+    bool jettison_requested_{};
+    bool pause_requested_{}, paused_{}; // DAT_1017f10c, DAT_1017f108
+    void update_pause(std::uint16_t key);
     bool masc_malfunction_enabled_{true};
     bool manual_collision_peers_{};
     bool override_requested_{};

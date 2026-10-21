@@ -847,6 +847,7 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     // FUN_100631d0 runs after the main view and FUN_10018c70; DAT_10178af0 is this frame's glitch shrink.
     if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,fb.width(),fb.height(),layout.variant);
     draw_native_hud_text(sim.hud_text(),layout,canvas,sim.simulation_ticks(),canvas.text_color()); // FUN_10002cf0
+    if(sim.pause_picture())draw_native_pause_picture(layout,canvas); // FUN_10034f70
 }
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());

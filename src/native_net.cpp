@@ -157,6 +157,23 @@ std::array<NativeHudTextBand, 2> native_hud_text_bands(std::int32_t width, std::
     return out;
 }
 
+void draw_native_pause_picture(const NativeHudLayout& layout, NativeHudCanvas& canvas) {
+    const auto shape = kNativePauseShape + layout.resolution;
+    const auto bounds = canvas.shape_bounds(shape);
+    if (!bounds) return;
+    const std::int64_t ex = layout.width - 1, ey = layout.height - 1;
+    const NativeHudRect r{0, round16(0x3333 * ey), round16(0x10000 * ex), round16(0x6666 * ey)};
+    const auto xmax = static_cast<std::int32_t>(*bounds) >> 16;
+    const std::int64_t wf = (static_cast<std::int64_t>(xmax) << 16) / (r.x1 - r.x0 + 1);
+    const std::int64_t hf = (static_cast<std::int64_t>(*bounds & 0xffffu) << 16) / (r.y1 - r.y0 + 1);
+    const std::int32_t cx = ((r.x1 - r.x0 + 1) >> 1) + r.x0, cy = ((r.y1 - r.y0 + 1) >> 1) + r.y0;
+    const NativeHudRect b{round16(static_cast<std::int64_t>(r.x0 - cx) * wf) + cx,
+                          round16(static_cast<std::int64_t>(r.y0 - cy) * hf) + cy,
+                          round16(static_cast<std::int64_t>(r.x1 - cx) * wf) + cx,
+                          round16(static_cast<std::int64_t>(r.y1 - cy) * hf) + cy};
+    canvas.shape(shape, b.x0, b.y0, b); // FUN_1005f8f1(pane, shape, 0, 0, 0)
+}
+
 void draw_native_hud_text(const NativeHudText& text, const NativeHudLayout& layout, NativeHudCanvas& canvas,
     std::int64_t now, std::uint8_t color) {
     const auto shape = kNativeHudTextShape + layout.resolution;
