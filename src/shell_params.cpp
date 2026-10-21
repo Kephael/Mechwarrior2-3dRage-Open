@@ -1,6 +1,7 @@
 #include "mech2/shell_params.hpp"
 
 #include "mech2/assets.hpp"
+#include "mech2/hud2d.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -301,6 +302,44 @@ void apply_shell_briefing(ShellStars& stars, const ShellBriefing& briefing, bool
         for (std::size_t i = 0; i < briefing.stars.size(); ++i) stars.load_sdsc(static_cast<std::int32_t>(i), briefing.stars[i]);
     stars.set(0, -1, -1, -1, -1);   // FUN_10005a15(0, -1, ...)
     (void)stars.member(0, nullptr, nullptr); // FUN_10005687(0, 0, 0)
+}
+
+std::vector<std::uint8_t> encode_shell_instmap(const Project& project, std::int32_t player_clan, std::int32_t enemy_clan) {
+    static constexpr std::array<const char*, 6> kCamouflage{"l1wolfcl", "l1jadefn", "l1gostbr", "l1smojag", "l1novact",
+        "l1steelv"};
+    std::vector<std::uint8_t> out;
+    const auto u32 = [&](std::uint32_t v) { for (int k = 0; k < 4; ++k) out.push_back(static_cast<std::uint8_t>(v >> (8 * k))); };
+    const auto u16 = [&](std::uint16_t v) { out.push_back(static_cast<std::uint8_t>(v)); out.push_back(static_cast<std::uint8_t>(v >> 8)); };
+    const auto tag = [&](const char* t) { out.insert(out.end(), t, t + 4); };
+    std::uint32_t largest = 0;
+    tag("BWD"); out.back() = 0; u32(0); u32(0);       // "BWD\0", the size, the largest chunk
+    tag("REV"); out.back() = 0; u32(0xc); tag("1.22");
+    tag("DTBL"); u32(0x1c); out.resize(out.size() + 0x14, 0);
+    largest = 0x1c;
+    const auto bitmap = [&](const char* name, std::uint16_t texture) {
+        // FUN_1002acc0(8, name): MAPTABLE.TBL (TABL 8), case-insensitively, or -1.
+        std::int32_t id = -1;
+        for (const auto& e : project.entries())
+            if (e.category == "TABL" && e.id == 8)
+                if (const auto found = parse_tabl_directory(project.data(e)).find(name)) id = *found;
+        const auto length = std::strlen(name) + 1;
+        const auto size = static_cast<std::uint32_t>((length + 0x16) & ~std::size_t{3});
+        largest = std::max(largest, size);
+        const auto start = out.size();
+        tag("BMPJ"); u32(size); u16(static_cast<std::uint16_t>(id));
+        out.insert(out.end(), name, name + length);
+        out.resize(start + size, 0);
+        tag("BMID"); u32(0xc); u16(texture); u16(0xffff);
+    };
+    bitmap(kCamouflage[static_cast<std::size_t>(std::clamp(player_clan, 0, 5))], 0x114);
+    bitmap(kCamouflage[static_cast<std::size_t>(std::clamp(enemy_clan, 0, 5))], 0x115);
+    bitmap("jscamoia", 0x101);
+    const auto total = static_cast<std::uint32_t>(out.size());
+    for (int k = 0; k < 4; ++k) {
+        out[4 + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(total >> (8 * k));
+        out[8 + static_cast<std::size_t>(k)] = static_cast<std::uint8_t>(largest >> (8 * k));
+    }
+    return out;
 }
 
 } // namespace mech2

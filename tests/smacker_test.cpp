@@ -524,6 +524,50 @@ int main(int argc, char** argv) {
         std::filesystem::remove(save / "mek" / "stm00usr.mek");
         std::cout << "[PASS] Shell mech lab\n";
     }
+    // The Trials of Grievance (0x40d).
+    {
+        const auto project = Project::load(directory / "MW2.PRJ");
+        // FUN_10001f1f with the Wolf and Steel Viper camouflage is the disc's INSTMAP1.BWD,
+        // apart from the stack bytes after each name and the CEL IDs: the disc's predate
+        // this MW2.PRJ (l1wolfcl 0x26e there, 0x2b3 in MAPTABLE.TBL).
+        const auto instmap = encode_shell_instmap(project, 0, 5);
+        const auto disc = read(directory / "INSTMAP1.BWD");
+        bool same = instmap.size() == disc.size();
+        for (std::size_t i = 0; same && i < disc.size(); ++i) {
+            // BMPJ chunks at 0x34, 0x5c and 0x84 (0x1c each): ID at +8, the name at +10.
+            const bool junk = (i >= 0x3e + 9 && i < 0x50) || (i >= 0x66 + 9 && i < 0x78) || (i >= 0x8e + 9 && i < 0xa0);
+            const bool id = i == 0x3c || i == 0x3d || i == 0x64 || i == 0x65 || i == 0x8c || i == 0x8d;
+            if (!junk && !id && instmap[i] != disc[i]) same = false;
+        }
+        check(same && instmap[0x3c] == 0xb3 && instmap[0x3d] == 0x02, "instmap1.bwd as FUN_10001f1f writes it");
+        ShellRunner runner(directory, save);
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        runner.step(0, 320, 350, true);               // TRIALS OF GRIEVANCE
+        check(runner.screen() == 0x40d && runner.mode() == 2 && runner.trials() && runner.mission() == "jackscn1",
+            "the main menu opens the Trials at jackscn1");
+        const auto* trials = runner.trials();
+        check(trials->briefing().lines[1] == "Planet: Goat Path" && trials->member_chassis(0, 0) == 3 &&
+            trials->member_chassis(1, 2) == 1, "JACKBRF2's planet and stars");
+        runner.step(0, 300, 80, true);                // The next Trial
+        check(runner.mission() == "chedscn1", "the scenario steps");
+        const auto before = trials->member_chassis(0, 0);
+        runner.step(0, 50, 130, true);                // Friendly member 1: the next chassis that fits
+        check(trials->member_chassis(0, 0) != before, "a member's chassis cycles");
+        runner.step(0, 50, 300, true);                // Friendly clan picture
+        check(trials->clans()[0] == 2, "the clan picture skips the enemy's");
+        runner.step(0, 300, 400, true);               // LAUNCH
+        check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x40d &&
+            runner.launch()->ui_state == 1 && shell_command_mission(*runner.launch()) == "chedscn1" &&
+            std::filesystem::exists(save / "instmap1.bwd"), "LAUNCH hands over chedscn1 and its camouflage");
+        const auto written = read(save / "instmap1.bwd");
+        check(std::string(reinterpret_cast<const char*>(written.data()) + 0x3e) == "l1gostbr" &&
+            std::string(reinterpret_cast<const char*>(written.data()) + 0x66) == "l1jadefn", "the Ghost Bear camouflage");
+        ShellRunner back(directory, save);
+        back.resume();
+        check(run_until(back, 0x40d) && back.mission() == "chedscn1", "the resume returns to the same Trial");
+        std::cout << "[PASS] Shell Trials of Grievance\n";
+    }
     std::filesystem::remove_all(save);
     std::cout << "[PASS] Shell registry, halls and ready room\n";
 

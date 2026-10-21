@@ -309,9 +309,11 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Mech lab design mode: CUSTOMIZE, the engine, heat sink, jump jet, internal, armor,
   weapons/ammo, equipment and criticals panels, and SAVE writing `mek\<prefix>NNusr.mek`
   (stock MEKs re-encode byte for byte).
-- Not yet: the SITUATION/AFTERMATH pager
-  (`FUN_1002326d`), the type-out animation (`FUN_100190fd`), trials setup (`0x40d`),
-  training (`0x414`), archive (`0x40b`) and the shell's cursor.
+- [x] Trials of Grievance (`0x40d`): the ten scenarios with planet and briefing, both
+  stars' chassis, formations and clan pictures, their mech lab / star configuration, and
+  LAUNCH with the `instmap1.bwd` camouflage.
+- Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
+  (`FUN_100190fd`), training (`0x414`), archive (`0x40b`) and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

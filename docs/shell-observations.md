@@ -824,4 +824,56 @@ them. Anything displaced is replaced in the section or listed.
 **ABORT and the end of SAVE** close the design art. The variant reloads (`FUN_10014ffa`),
 the grid resumes, and the browse hotspots come back.
 
+## Trials of Grievance (`0x40d`, and `0x411` in mode 2: `FUN_10019d26` / `FUN_1001a102`)
+
+**Entry.**
+- Background 9; 25 hotspots at 0x10077ff8.
+- The Trial index is `DAT_1005f148`, which is mw2prm.cfg `+0x110` (`DAT_10061888`). From
+  the main menu (wParam 0x40e) it starts at 0; otherwise it is kept, so a resume returns to
+  the same Trial.
+- The worlds (0x100877b0) are jack, ched, edam, prov, goud, colb, goat, whiz, rico, swis
+  (`scn1`).
+- `FUN_10019737(world, load_stars, 1)` reads `<world>brf2.BWD`:
+  - SUPS goes to the `-b=` picture;
+  - with `load_stars` (from the main menu, or on the next Trial), both SDSC stars;
+  - PDSC gives the planet `aplanNN` (slot 0 at (0x19e, 10), flags 0x42, then the looping
+    `aplanNNc` once it closes), and up to three lines at (0xef, 0x45 + 12i).
+- Text uses font 0x20 with remap 0x1005f040 (glyph 1 → palette 0x22).
+
+**Hotspots:**
+
+| # | Action |
+| --- | --- |
+| 0 | LAUNCH: shows `wialanch`, writes `instmap1.bwd`, posts 0x410 (resume 0x40d) |
+| 1 | EXIT (0x40e) |
+| 2 | Next Trial |
+| 3–5 / 7–9 | Friendly members 1–3: next / previous chassis |
+| 14–16 / 18–20 | Enemy members: next / previous chassis |
+| 6 / 10, 17 / 21 | Formations (`+0x00`), next / previous |
+| 11 / 22 | The clan pictures (0x10087818: wiawolf, wiajf, wiaghost, wiasmoke, wianova, wiasteel), never both sides the same |
+| 12 / 23 | That star's mech lab (0x40f) |
+| 13 / 24 | Its star configuration (0x413) |
+
+**Chassis cycling.** It steps through `DAT_10087860` chassis (15, or 16–18 for the pilots
+Calvin, Hobbes and Enzo) and offers each prefix to `FUN_10005687` until one is accepted.
+Past the end comes `""`, which removes the last member. The names (`[none]` for −1) are
+drawn at the member hotspots' label corners, and the formation names at hotspots 6 and 17.
+
+**`FUN_10001f1f` → `instmap1.bwd`.**
+- Header and fixed chunks: "BWD\0", total size, largest chunk; REV "1.22"; an empty 0x1c
+  DTBL.
+- Then three pairs of a BMPJ (0x1c bytes: the MAPTABLE.TBL ID of the name from
+  `FUN_1002acc0(8, …)`, then the name) and a BMID (texture, −1):
+  - textures 0x114 and 0x115 get the two sides' camouflage (0x100761d8: l1wolfcl, l1jadefn,
+    l1gostbr, l1smojag, l1novact, l1steelv);
+  - texture 0x101 gets `jscamoia`.
+- The original leaves stack bytes after each name; the port writes zeros.
+- The disc's INSTMAP1.BWD is this file for Wolf and Steel Viper, but its CEL IDs (0x26e …)
+  predate the shipped MW2.PRJ (MAPTABLE: 0x2b3).
+
+**Port:**
+- `ShellTrials` and `encode_shell_instmap`.
+- The runner writes `instmap1.bwd` to the save directory, and `sim-main` loads it from
+  beside `mw2prm.cfg`.
+- QuickTips' dialog 0x6f is not shown.
 

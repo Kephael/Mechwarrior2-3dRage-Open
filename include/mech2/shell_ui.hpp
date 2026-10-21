@@ -337,6 +337,50 @@ private:
     std::string pending_notice_;                  // A box a panel callback raised
 };
 
+// The Trials of Grievance setup (0x40d, and 0x411 in mode 2: FUN_10019d26 / FUN_1001a102).
+// Ten instant-action worlds (0x100877b0: jackscn1 .. swisscn1); each loads its brf2 briefing
+// (planet, three lines, and from the main menu both stars). Both stars pick their three
+// chassis, formation and clan colours; LAUNCH writes instmap1.bwd and hands over.
+class ShellTrials {
+public:
+    // `arrived_from` is the wParam: 0x40e starts at the first Trial and loads its stars.
+    ShellTrials(const MPackDatabase& database, const std::filesystem::path& directory, const Project& project,
+        ShellStars& stars, std::int32_t& trial, std::uint32_t arrived_from);
+    struct Result {
+        std::optional<std::uint32_t> message;  // Posted with wParam 0x40d
+        std::array<std::int32_t, 2> clans{};   // LAUNCH: the camouflage picks (DAT_1005f038, DAT_1005f140)
+    };
+    Result click(int x, int y);
+    void advance(double ms);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
+    [[nodiscard]] const ShellBriefing& briefing() const noexcept { return briefing_; }
+    [[nodiscard]] std::int32_t member_chassis(std::size_t star, std::size_t member) const noexcept {
+        return chassis_[star][member];
+    }
+    [[nodiscard]] std::array<std::int32_t, 2> clans() const noexcept { return clans_; }
+    [[nodiscard]] std::int32_t chassis_count() const noexcept { return chassis_count_; }
+
+private:
+    void load_trial(bool load_stars);             // FUN_10019737(world, load_stars, 1)
+    void refresh_names();                         // FUN_10019a2b for the six members
+    void cycle(std::size_t star, std::size_t member, int direction);
+    std::filesystem::path directory_;
+    const Project& project_;
+    ShellStars& stars_;
+    std::int32_t& trial_;                         // DAT_1005f148 (mw2prm.cfg +0x110)
+    std::string mission_;
+    ShellBriefing briefing_;
+    PcxImage background_;
+    VfxFont text_font_, label_font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::array<std::unique_ptr<ShellSlot>, 17> slots_;
+    std::array<std::array<std::int32_t, 3>, 2> chassis_{};  // DAT_10087830 / DAT_10087848
+    std::array<std::int32_t, 2> clans_{0, 1};
+    std::int32_t chassis_count_{15};              // DAT_10087860
+    std::int32_t planet_{};                       // DAT_10087864
+};
+
 // The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into
 // pages of a box, and the line renderer (FUN_10018c80). Escapes: \n line, \c centre the
 // next line, \s page break, \t tab (stops every 36 px to 612, then 640), \a## a
@@ -497,6 +541,7 @@ public:
     [[nodiscard]] const ShellDebriefScreen* debrief() const noexcept { return debrief_screen_.get(); }
     [[nodiscard]] const ShellStarConfig* star_config() const noexcept { return star_config_.get(); }
     [[nodiscard]] const ShellMechLab* mech_lab() const noexcept { return mech_lab_.get(); }
+    [[nodiscard]] const ShellTrials* trials() const noexcept { return trials_.get(); }
     [[nodiscard]] bool editing_starmate() const noexcept { return starmate_; }
     // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
@@ -537,6 +582,8 @@ private:
     std::unique_ptr<ShellDebriefScreen> debrief_screen_;
     std::unique_ptr<ShellStarConfig> star_config_;
     std::unique_ptr<ShellMechLab> mech_lab_;
+    std::unique_ptr<ShellTrials> trials_;
+    std::int32_t trial_{};                            // DAT_1005f148
     std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
     bool debrief_success_{};
     bool starmate_{};                                 // DAT_10086694

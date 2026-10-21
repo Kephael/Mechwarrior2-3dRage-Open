@@ -110,4 +110,12 @@ class Project;
 // FUN_10019737(world, load_stars, ...): applies a briefing to the stars.
 void apply_shell_briefing(ShellStars& stars, const ShellBriefing& briefing, bool load_stars);
 
+// FUN_10001f1f: instmap1.bwd for a Trial. Header {"BWD", size, largest chunk}, REV "1.22",
+// an empty DTBL, then BMPJ {CEL id (FUN_1002acc0), name} + BMID {texture, -1} for 0x114
+// (the player's camouflage), 0x115 (the enemy's) and 0x101 (jscamoia). `clan` indexes
+// 0x100761d8: l1wolfcl, l1jadefn, l1gostbr, l1smojag, l1novact, l1steelv. The original
+// leaves stack bytes after each name; the port writes zeros.
+[[nodiscard]] std::vector<std::uint8_t> encode_shell_instmap(const Project& project, std::int32_t player_clan,
+    std::int32_t enemy_clan);
+
 } // namespace mech2

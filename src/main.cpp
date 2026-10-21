@@ -410,6 +410,7 @@ int run(int argc, char** argv) {
     // sim-main: MECH2.EXE's hand-over. The shell's mw2prm.cfg names the mission at +0x118
     // (SimMain's FUN_100373e0) and holds both stars; it becomes a play run.
     std::optional<mech2::ShellParams> shell_params;
+    std::filesystem::path shell_params_directory;
     std::vector<std::string> sim_main_storage;
     std::vector<char*> sim_main_argv;
     if (command == "sim-main") {
@@ -417,6 +418,7 @@ int run(int argc, char** argv) {
         std::ifstream in(argv[3], std::ios::binary);
         if (!in) throw std::runtime_error(std::string("cannot read ") + argv[3]);
         shell_params = mech2::decode_shell_params(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        shell_params_directory = std::filesystem::path(argv[3]).parent_path();
         const std::string line(shell_params->command_line.data(),
             strnlen(shell_params->command_line.data(), shell_params->command_line.size()));
         const auto parsed = mech2::parse_sim_command_line(line);
@@ -794,6 +796,12 @@ int run(int argc, char** argv) {
                 project.add_loose_document(file.path().filename().string(),
                     std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
             }
+        }
+        // The shell's instmap1.bwd (FUN_10001f1f, a Trial's camouflage) sits with mw2prm.cfg.
+        if (shell_params) {
+            std::ifstream instmap(shell_params_directory / "instmap1.bwd", std::ios::binary);
+            if (instmap) project.add_loose_document("instmap1.bwd",
+                std::vector<std::uint8_t>((std::istreambuf_iterator<char>(instmap)), std::istreambuf_iterator<char>()));
         }
         // FUN_10001d73: the enemy lance goes to en01..05star.bwd at skill rows DAT_1007618c
         // - 2 (8 - 2) down, one row lower per star. MW2DIF.CFG +5 moves the start: easy

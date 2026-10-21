@@ -1614,6 +1614,180 @@ ShellCanvas ShellMechLab::render(int mouse_x, int mouse_y) const {
 
 namespace {
 
+// 0x100877b0, the Trials' worlds (a null ends the list).
+constexpr std::array<const char*, 10> kTrials{"jackscn1", "chedscn1", "edamscn1", "provscn1", "goudscn1", "colbscn1",
+    "goatscn1", "whizscn1", "ricoscn1", "swisscn1"};
+// 0x10087818: the clan pictures each side cycles through.
+constexpr std::array<const char*, 6> kClanPictures{"wiawolf", "wiajf", "wiaghost", "wiasmoke", "wianova", "wiasteel"};
+constexpr std::array<const char*, 6> kFormationNames{"Echelon Left", "Echelon Right", "Line Abreast", "Line Astern",
+    "V-Form", "Wedge"};
+
+// FUN_10019c02: the Trials' chassis count by the player's pilot.
+std::int32_t trials_chassis_count(const ShellStars& stars) {
+    const auto& pilot = stars.stars[0].members[0].pilot;
+    const std::string name(pilot.data(), strnlen(pilot.data(), pilot.size()));
+    return name == "Enzo" ? 0x12 : name == "Hobbes" ? 0x11 : name == "Calvin" ? 0x10 : 0xf;
+}
+
+// FUN_1000591c on a star: its member's chassis, or -1 past the slots or members.
+std::int32_t member_chassis_of(const ShellStarRecord& star, std::int32_t member) {
+    return member < star.slots && member < star.count && member < 3 ? star.members[static_cast<std::size_t>(member)].chassis : -1;
+}
+
+} // namespace
+
+ShellTrials::ShellTrials(const MPackDatabase& database, const std::filesystem::path& directory, const Project& project,
+    ShellStars& stars, std::int32_t& trial, std::uint32_t arrived_from)
+    : directory_(directory), project_(project), stars_(stars), trial_(trial),
+      background_(decode_pcx(database.unpack(9))), text_font_(parse_vfx_font(database.raw(0x20))),
+      label_font_(parse_vfx_font(database.raw(0x1c))) {
+    chassis_count_ = trials_chassis_count(stars_);
+    // 0x10077ff8: 25 hotspots, none labelled but EXIT.
+    hotspots_ = {{209, 371, 420, 452, 0, 0, ""}, {50, 445, 149, 469, 100, 450, "<~EXIT"}, {238, 67, 400, 102, 239, 69, ""},
+        {13, 124, 103, 137, 29, 126, ""}, {13, 138, 103, 151, 29, 140, ""}, {13, 152, 103, 165, 29, 154, ""},
+        {13, 181, 103, 194, 29, 183, ""}, {4, 124, 12, 137, 29, 126, ""}, {4, 138, 12, 151, 29, 140, ""},
+        {4, 152, 12, 165, 29, 154, ""}, {4, 181, 12, 194, 29, 183, ""}, {13, 205, 160, 352, 0, 0, ""},
+        {134, 122, 172, 166, 0, 0, ""}, {134, 168, 172, 200, 0, 0, ""}, {481, 249, 572, 262, 498, 251, ""},
+        {481, 263, 572, 276, 498, 265, ""}, {481, 277, 572, 290, 498, 279, ""}, {481, 306, 572, 319, 498, 308, ""},
+        {472, 249, 480, 262, 498, 251, ""}, {472, 263, 480, 276, 498, 265, ""}, {472, 277, 480, 290, 498, 279, ""},
+        {472, 306, 480, 319, 498, 308, ""}, {482, 330, 629, 477, 0, 0, ""}, {583, 247, 621, 291, 0, 0, ""},
+        {583, 293, 621, 325, 0, 0, ""}};
+    if (arrived_from == 0x40e) trial_ = 0;        // From the main menu: the first Trial
+    if (trial_ < 0 || trial_ >= static_cast<std::int32_t>(kTrials.size())) trial_ = 0;
+    load_trial(arrived_from == 0x40e);
+    slots_[1] = open_slot(directory_, kClanPictures[0], 0xd, 0xcd, 6);
+    slots_[2] = open_slot(directory_, kClanPictures[1], 0x1e3, 0x149, 6);
+    slots_[0x10] = open_slot(directory_, "wialanch", 0xd1, 0x173, 0x24);
+    stars_.set(0, -1, -1, -1, -1);
+}
+
+void ShellTrials::load_trial(bool load_stars) {
+    mission_ = kTrials[static_cast<std::size_t>(trial_)];
+    if (const auto briefing = load_shell_briefing(project_, mission_)) {
+        briefing_ = *briefing;
+        apply_shell_briefing(stars_, briefing_, load_stars);
+        // The planet zooms in (aplanNN, 0x42), then aplanNNc loops (FUN_1001a102).
+        planet_ = briefing_.planet - 1;
+        if (planet_ < 0 || planet_ > 0xb) planet_ = 0;
+        char name[32];
+        std::snprintf(name, sizeof name, "aplan%02d", planet_ + 1);
+        slots_[0] = open_slot(directory_, name, 0x19e, 10, 0x42);
+    } else briefing_ = {};
+    refresh_names();
+}
+
+void ShellTrials::refresh_names() {
+    for (std::size_t star = 0; star < 2; ++star)
+        for (std::size_t member = 0; member < 3; ++member)
+            chassis_[star][member] = member_chassis_of(stars_.stars[star], static_cast<std::int32_t>(member));
+}
+
+void ShellTrials::cycle(std::size_t star, std::size_t member, int direction) {
+    auto c = chassis_[star][member];
+    // Until FUN_10005687 takes it (a chassis over the slot's tonnage is refused).
+    for (int guard = 0; guard < 64; ++guard) {
+        std::string name;
+        if (direction > 0) {
+            if (++c < chassis_count_) name = shell_chassis(c)->prefix;
+            else c = -1;
+        } else {
+            if (--c == -2) c = chassis_count_ - 1;
+            if (c >= 0) name = shell_chassis(c)->prefix;
+        }
+        stars_.set(static_cast<std::int32_t>(star), -1, -1, -1, -1);
+        if (stars_.member(static_cast<std::int32_t>(member), name.c_str(), nullptr) != 0) break;
+    }
+    chassis_[star][member] = member_chassis_of(stars_.stars[star], static_cast<std::int32_t>(member));
+    stars_.set(0, -1, -1, -1, -1);
+}
+
+ShellTrials::Result ShellTrials::click(int x, int y) {
+    Result out;
+    switch (shell_hotspot_at(hotspots_, x, y)) {
+    case 0: // LAUNCH
+        if (slots_[0x10]) slots_[0x10]->show();
+        out.clans = clans_;
+        out.message = 0x410;
+        break;
+    case 1: out.message = 0x40e; break;           // EXIT
+    case 2: // The next Trial, its stars loaded.
+        if (++trial_ >= static_cast<std::int32_t>(kTrials.size())) trial_ = 0;
+        load_trial(true);
+        stars_.set(0, -1, -1, -1, -1);
+        break;
+    case 3: case 4: case 5: cycle(0, static_cast<std::size_t>(shell_hotspot_at(hotspots_, x, y) - 3), 1); break;
+    case 7: case 8: case 9: cycle(0, static_cast<std::size_t>(shell_hotspot_at(hotspots_, x, y) - 7), -1); break;
+    case 14: case 15: case 16: cycle(1, static_cast<std::size_t>(shell_hotspot_at(hotspots_, x, y) - 14), 1); break;
+    case 18: case 19: case 20: cycle(1, static_cast<std::size_t>(shell_hotspot_at(hotspots_, x, y) - 18), -1); break;
+    case 6: case 10: case 17: case 21: { // Formations
+        const int hit = shell_hotspot_at(hotspots_, x, y);
+        const auto star = hit == 6 || hit == 10 ? 0 : 1;
+        auto f = stars_.stars[static_cast<std::size_t>(star)].field_00 + (hit == 6 || hit == 17 ? 1 : -1);
+        if (f > 5) f = 0;
+        if (f < 0) f = 5;
+        stars_.set(star, f, -1, -1, -1);
+        stars_.set(0, -1, -1, -1, -1);
+        break;
+    }
+    case 11: case 22: { // The clan pictures (and camouflage), never both sides the same.
+        const auto side = shell_hotspot_at(hotspots_, x, y) == 11 ? 0u : 1u;
+        auto& pick = clans_[side];
+        if (++pick > 5) pick = 0;
+        if (pick == clans_[1 - side]) ++pick;
+        if (pick > 5) pick = 0;
+        slots_[side + 1] = side == 0 ? open_slot(directory_, kClanPictures[static_cast<std::size_t>(pick)], 0xd, 0xcd, 6)
+                                     : open_slot(directory_, kClanPictures[static_cast<std::size_t>(pick)], 0x1e3, 0x149, 6);
+        break;
+    }
+    case 12: case 23: // The mech lab for that star.
+        stars_.set(shell_hotspot_at(hotspots_, x, y) == 12 ? 0 : 1, -1, -1, -1, -1);
+        out.message = 0x40f;
+        break;
+    case 13: case 24: // Its star configuration.
+        stars_.set(shell_hotspot_at(hotspots_, x, y) == 13 ? 0 : 1, -1, -1, -1, -1);
+        out.message = 0x413;
+        break;
+    default: break;
+    }
+    return out;
+}
+
+void ShellTrials::advance(double ms) {
+    for (auto& slot : slots_)
+        if (slot) slot->advance(ms);
+    if (!slots_[0] || !slots_[0]->active()) { // FUN_10008821(0): the planet's loop
+        char name[32];
+        std::snprintf(name, sizeof name, "aplan%02dc", planet_ + 1);
+        slots_[0] = open_slot(directory_, name, 0x19e, 10, 0x4a);
+    }
+}
+
+ShellCanvas ShellTrials::render(int, int) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    draw_slots(canvas, slots_);
+    auto remap = identity_remap();                // 0x1005f040: glyph 1 to palette 0x22
+    remap[0] = 0xff;
+    remap[1] = 0x22;
+    for (std::size_t i = 0; i < 3; ++i)            // The briefing's lines (FUN_10019737)
+        draw_shell_text(canvas, text_font_, 0xef, 0x45 + static_cast<int>(i) * 12, briefing_.lines[i], remap);
+    for (std::size_t star = 0; star < 2; ++star) {
+        for (std::size_t m = 0; m < 3; ++m) {    // FUN_10019a2b at the member hotspots' label corners
+            const auto& h = hotspots_[(star == 0 ? 3 : 14) + m];
+            const auto* chassis = shell_chassis(chassis_[star][m]);
+            draw_shell_text(canvas, text_font_, h.label_x, h.label_y, chassis ? chassis->name : "[none]", remap);
+        }
+        const auto& h = hotspots_[star == 0 ? 6 : 17]; // FUN_10019ad3
+        draw_shell_text(canvas, text_font_, h.label_x, h.label_y,
+            kFormationNames[static_cast<std::size_t>(std::clamp(stars_.stars[star].field_00, 0, 5))], remap);
+    }
+    draw_shell_text(canvas, label_font_, hotspots_[1].label_x, hotspots_[1].label_y, "~EXIT", shell_hotspot_remap());
+    return canvas;
+}
+
+namespace {
+
 constexpr std::array<int, 19> kTabStops{0, 36, 72, 108, 144, 180, 216, 252, 288, 324, 360, 396, 432, 468, 504, 540, 576,
     612, 640}; // 0x10076260, the last (0x100762a8) for anything past 612
 
@@ -2318,6 +2492,7 @@ ShellParams ShellRunner::hand_over(std::int32_t message, const std::string& miss
             params.pilot = static_cast<std::int32_t>(i);
     params.stars = stars_.stars;               // FUN_100055d0
     params.player_star_current = stars_.current == 0 ? 1 : 0;
+    params.ui_state = trial_;                  // DAT_1005f148
     set_shell_command_line(params, mission, briefing_picture_);
     const auto bytes = encode_shell_params(params);
     std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
@@ -2359,6 +2534,7 @@ void ShellRunner::resume() {
     mode_ = params.mode;
     flag_ = static_cast<std::uint8_t>(params.flag);
     mission_ = shell_command_mission(params);
+    trial_ = params.ui_state;
     stars_.stars = params.stars; // FUN_1000562d
     stars_.current = params.player_star_current ? 0 : 1;
     // DAT_10087c48 = slot +0x114: the clan's selected pilot, as the launch recorded it.
@@ -2390,6 +2566,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     debrief_screen_.reset();
     star_config_.reset();
     mech_lab_.reset();
+    trials_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -2501,6 +2678,16 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             ready_ = std::make_unique<ShellReadyRoom>(database_, directory_, mode_, wparam, cheat, chassis);
             break;
         }
+        if (message == 0x40d || (message == 0x411 && mode_ == 2)) { // FUN_10019d26
+            if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
+                project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
+            if (!project_) { stopped_ = true; break; }
+            mode_ = 2;
+            trials_ = std::make_unique<ShellTrials>(database_, directory_, *project_, stars_, trial_, wparam);
+            mission_ = trials_->mission();
+            if (!trials_->briefing().launch_picture.empty()) briefing_picture_ = trials_->briefing().launch_picture;
+            break;
+        }
         if (message == 0x40f) { // FUN_10015614
             if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
                 project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
@@ -2563,6 +2750,18 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (trials_) {
+        if (click) {
+            const auto result = trials_->click(mouse_x, mouse_y);
+            mission_ = trials_->mission();
+            if (!trials_->briefing().launch_picture.empty()) briefing_picture_ = trials_->briefing().launch_picture;
+            if (result.message == 0x410) { // FUN_10001f1f: the camouflage for the launch
+                const auto bytes = encode_shell_instmap(*project_, result.clans[0], result.clans[1]);
+                std::ofstream(save_directory_ / "instmap1.bwd", std::ios::binary)
+                    .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            }
+            if (result.message) post(*result.message, 0x40d);
+        }
     } else if (mech_lab_) {
         if (click) {
             const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
@@ -2662,6 +2861,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         if (const auto result = ready_->advance(ms); result.message) post(*result.message, 0x411);
     if (star_config_) star_config_->advance(ms, mouse_x, mouse_y, click);
     if (mech_lab_) mech_lab_->advance(ms, mouse_x, mouse_y, click);
+    if (trials_) trials_->advance(ms);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -2703,6 +2903,7 @@ ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (debrief_screen_) return debrief_screen_->render(mouse_x, mouse_y);
     if (star_config_) return star_config_->render(mouse_x, mouse_y);
     if (mech_lab_) return mech_lab_->render(mouse_x, mouse_y);
+    if (trials_) return trials_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }
