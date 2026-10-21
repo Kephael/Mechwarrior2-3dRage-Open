@@ -1116,6 +1116,14 @@ Scene load_world_scene(const Project& project,const Entry& entry,
     return result;
 }
 
+void set_scrolling_ground_visible(Scene& scene,bool visible) {
+    for(auto& object:scene.objects)
+        if(object.id==scene.scrolling_ground&&object.hidden==visible) {
+            object.hidden=!visible;
+            if(visible)native_scene_relink(scene,object);
+        }
+}
+
 bool update_scrolling_ground(Scene& scene,math::Vec3 camera) {
     if(scene.scrolling_cell_size<=0)return false;
     const auto size=scene.scrolling_cell_size;

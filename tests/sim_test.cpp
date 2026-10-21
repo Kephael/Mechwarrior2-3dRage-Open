@@ -181,6 +181,22 @@ void test_commands() {
     assert(!plain.native_paused() && !plain.pause_picture());
 }
 
+// FUN_100175d0 / FUN_1001e990: a player hit over 2.0 through the head armor flashes
+// palette 0x11 (mode 1); the n-th flash lasts trunc(3n / 15 * 362) ticks.
+void test_damage_flash() {
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Simulation sim;
+    sim.init_mech(loadout,{});
+    sim.step(1.0f/181.0f,{});
+    assert(!sim.take_palette_flash());
+    sim.apply_player_damage(mech2::ArmorZone::Head,15.0f,7);
+    sim.step(1.0f/181.0f,{});
+    const auto flash=sim.take_palette_flash();
+    assert(flash && flash->slot==0x11 && flash->mode==1 && flash->ticks==72);
+}
+
 // FUN_100445a0: a class 0x10 object heats a mover inside its collision radius + 2r.
 void test_environment_heat() {
     mech2::MechLoadout loadout;
@@ -698,6 +714,7 @@ int main(int argc, char** argv) {
     test_difficulty_config();
     test_cheats();
     test_commands();
+    test_damage_flash();
     test_environment_heat();
     test_simulation_synthetic();
 

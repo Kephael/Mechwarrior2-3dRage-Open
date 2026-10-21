@@ -108,6 +108,8 @@ struct CockpitRenderOptions {
     std::int32_t ignored_scene_root{-1}; // subtree to skip (FUN_10026490 keeps the player: REPR 4 in mode 0)
     std::int32_t player_scene_root{-1};  // player GPS subtree for the map codes; ignored_scene_root when unset
     std::int32_t only_scene_root{-1};    // render just this subtree (FUN_10029eb0 target view)
+    std::int32_t excluded_scene_root{-1}; // subtree drawn by the backdrop pass instead
+    bool unlimited_far{false};           // 0x1002ee20 cull: no far-distance test (far 2^31)
     bool clear_to_sky{true};
     // Persistent cockpit display state; the simulation's copy is used when null.
     NativeHudState* hud_state{};

@@ -79,6 +79,9 @@ struct SceneObject {
     // pick FUN_1002b370's sort key and 0x100 queues the node whole. The runtime 0x1000
     // (hidden, FUN_1000e3e0) is `hidden` here; 0x800 and 0x200 have no draw effect.
     std::uint16_t node_word{0x8000};
+    // Node word bits 0xf0 (FUN_10029460 / FUN_10029480 / FUN_10010460): the zone damage level 0..15 that
+    // image enhancement colours mech parts by.
+    std::uint8_t damage_level{};
     bool hidden{false}; // GT rubble object until its intact structure is destroyed
     std::uint64_t render_relink{}; // A later FUN_1000e420/0x10026160 head insertion.
     std::uint16_t mesh_id{};
@@ -290,6 +293,9 @@ void recompute_scene_world_transforms(Scene& scene);
 // FUN_10011ad0, once per camera update: moves the SCRG object to the camera's ground cell.
 // Returns true when it moved (world transforms then need recomputing).
 bool update_scrolling_ground(Scene& scene, math::Vec3 camera);
+// FUN_10011c30 (the terrain textmaps setter): hides the SCRG node (FUN_10010080) or shows
+// it again (FUN_100100b0).
+void set_scrolling_ground_visible(Scene& scene, bool visible);
 
 // FUN_10025c20: the SNDTABLE (TABL 11) ID of a sound name, compared case-insensitively;
 // -1 when absent. Used by the ASND handler (0x1003bdf8) when the ASND word is -1.

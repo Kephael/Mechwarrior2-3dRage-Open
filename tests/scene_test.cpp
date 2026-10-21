@@ -303,6 +303,12 @@ void scrolling_ground() {
     scene.scrolling_by_distance=false;
     check(mech2::update_scrolling_ground(scene,{40000,0,-100}),"a childless node snaps every update");
     check(scene.scrolling_cell_x==2&&scene.scrolling_cell_z==0,"childless cells truncate toward zero");
+    // FUN_10011c30: terrain textmaps off hides the node; on shows and relinks it.
+    mech2::set_scrolling_ground_visible(scene,false);
+    check(scene.objects[0].hidden,"terrain textmaps off hides the SCRG ground");
+    const auto clock=scene.render_relink_clock;
+    mech2::set_scrolling_ground_visible(scene,true);
+    check(!scene.objects[0].hidden&&scene.render_relink_clock>clock,"turning them on shows and relinks it");
 }
 
 int main(int argc,char** argv) {

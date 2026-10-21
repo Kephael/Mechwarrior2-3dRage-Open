@@ -308,18 +308,6 @@
    "note": "Hash table of loose voice names (101 buckets, 200 names); NativeSoundRuntime::load_loose_voices keys them in a std map"
   },
   {
-   "from": "0x10004720",
-   "status": "gap",
-   "force": true,
-   "note": "World frame render: the first class-0x90 object (Trial arena dome) is drawn first as a backdrop with no far clip"
-  },
-  {
-   "from": "0x10007c20",
-   "status": "gap",
-   "force": true,
-   "note": "Builds the 16 gamma curves (1/(level/16 + 0.5)) applied to palette uploads at mw2snd.cfg +0x28's level"
-  },
-  {
    "from": "0x1000d920",
    "status": "absorbed",
    "force": true,
@@ -842,18 +830,6 @@
    "note": "Geometry face index append (BWD mesh loading)"
   },
   {
-   "from": "0x10029460",
-   "status": "gap",
-   "force": true,
-   "note": "Node damage level store (word +0 bits 0xf0), see FUN_10010460"
-  },
-  {
-   "from": "0x10029480",
-   "status": "gap",
-   "force": true,
-   "note": "Node damage level read (word +0 & 0x7ef0)"
-  },
-  {
    "from": "0x100294b0",
    "status": "absorbed",
    "force": true,
@@ -948,18 +924,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Near-plane clipping of a polygon (render_world_scene_geometry)"
-  },
-  {
-   "from": "0x1002c150",
-   "status": "gap",
-   "force": true,
-   "note": "Texture animation tick (TextureTable::advance is not driven in play)"
-  },
-  {
-   "from": "0x1002c880",
-   "status": "gap",
-   "force": true,
-   "note": "Per-frame mode-15 average colour of animated textures (with texture animation)"
   },
   {
    "from": "0x1002e0d0",
@@ -1580,12 +1544,6 @@
    "note": "Inside FUN_1000c5d0: a mover touching a lying detached part kicks it (FUN_10015d30) with sound 0xb5"
   },
   {
-   "from": "0x10010460",
-   "status": "gap",
-   "force": true,
-   "note": "Zone damage level written to the zone objects (word +0 bits 0xf0) for image enhancement"
-  },
-  {
    "from": "0x1001df20",
    "status": "absorbed",
    "force": true,
@@ -1651,12 +1609,6 @@
    "status": "library",
    "force": true,
    "note": "Miles VFX palette colour get"
-  },
-  {
-   "from": "0x10007cb0",
-   "status": "gap",
-   "force": true,
-   "note": "Reloads the palette at a gamma level (gamma, gap 3)"
   },
   {
    "from": "0x10008530",
@@ -1821,12 +1773,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10011c30",
-   "status": "gap",
-   "force": true,
-   "note": "Terrain textmaps: hides / shows the SCRG scrolling ground node"
-  },
-  {
    "from": "0x10012c30",
    "status": "absorbed",
    "force": true,
@@ -1867,12 +1813,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
-  },
-  {
-   "from": "0x1001c130",
-   "status": "gap",
-   "force": true,
-   "note": "Player damage palette flash (slot 0x11)"
   },
   {
    "from": "0x10021cb0",
@@ -2625,18 +2565,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10007ce0",
-   "status": "gap",
-   "force": true,
-   "note": "Palette entry through the gamma curve for the display drivers (gamma, gap 3)"
-  },
-  {
-   "from": "0x10010140",
-   "status": "gap",
-   "force": true,
-   "note": "Unlinks the class-0x90 backdrop object from the draw and collision lists (gap 2)"
-  },
-  {
    "from": "0x10015d30",
    "status": "gap",
    "force": true,
@@ -2653,6 +2581,30 @@
    "status": "gap",
    "force": true,
    "note": "Writes mw2snd.cfg at SimMain exit (gap 10)"
+  },
+  {
+   "from": "0x10007c20",
+   "status": "platform",
+   "force": true,
+   "note": "Gamma curves for the 8-bit display drivers' palette uploads; the ATI edition runs a 16-bit display (SetDisplayMode 16, no hardware palette), so the curve never reaches the screen"
+  },
+  {
+   "from": "0x10007cb0",
+   "status": "platform",
+   "force": true,
+   "note": "Gamma curves for the 8-bit display drivers' palette uploads; the ATI edition runs a 16-bit display (SetDisplayMode 16, no hardware palette), so the curve never reaches the screen"
+  },
+  {
+   "from": "0x10007ce0",
+   "status": "platform",
+   "force": true,
+   "note": "Gamma curves for the 8-bit display drivers' palette uploads; the ATI edition runs a 16-bit display (SetDisplayMode 16, no hardware palette), so the curve never reaches the screen"
+  },
+  {
+   "from": "0x1000e320",
+   "status": "absorbed",
+   "force": true,
+   "note": "Moves a node to the third render list (the backdrop); collision links stay"
   }
  ],
  "MW2SHELL.DLL": [

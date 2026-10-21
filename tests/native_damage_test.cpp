@@ -284,6 +284,31 @@ void test_wreck_controller() {
 
 } // namespace
 
+// 0x10017804: the hit side's level 15 - trunc(3 * (armor + structure) / capacity), for the
+// caller's zone (before the centre-torso spread), and the damage flash conditions.
+void test_damage_level_and_flash() {
+    auto state = mech();
+    auto& zone = state.zones[1];
+    zone.front_armor = 10.0f;
+    zone.internal_structure = 10.0f;
+    zone.flags = 0x24; // Front capacity 4, rear 2.
+    mech2::NativeRandomSequence random;
+    mech2::NativeDamageContext npc;
+    npc.player = false;
+    auto result = mech2::native_apply_damage(state, 2, 5.0f, random, npc);
+    check(result.level_zone == 2 && result.level == 4, "front level 15 - trunc(45 / 4)");
+    check(!result.flash, "an NPC hit never flashes");
+    result = mech2::native_apply_damage(state, 2, 1.0f, random, npc, true);
+    check(result.level == 15 - static_cast<int>(3.0f * (3.0f + 10.0f) / 2.0f), "rear level from the rear capacity");
+    mech2::NativeDamageContext player;
+    auto head = mech();
+    head.zones[0].front_armor = 2.0f;
+    head.zones[0].internal_structure = 100.0f;
+    check(mech2::native_apply_damage(head, 1, 5.0f, random, player).flash, "a head breach over 2.0 flashes");
+    auto torso = mech();
+    check(!mech2::native_apply_damage(torso, 2, 50.0f, random, player).flash, "the left torso does not");
+}
+
 int main() {
     try {
         test_mek_metadata_and_initialization();
@@ -291,6 +316,7 @@ int main() {
         test_ammo_selection_and_explosion();
         test_destruction_and_damage();
         test_wreck_controller();
+        test_damage_level_and_flash();
         std::cout << "Native damage runtime checks passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

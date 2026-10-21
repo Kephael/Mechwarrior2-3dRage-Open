@@ -25,6 +25,7 @@ void emit(NativeDamageResult& out, NativeDamageEventKind kind,
 void append(NativeDamageResult& out, NativeDamageResult other) {
     out.changed = out.changed || other.changed;
     out.destroyed = out.destroyed || other.destroyed;
+    out.flash = out.flash || other.flash;
     out.events.insert(out.events.end(), other.events.begin(), other.events.end());
 }
 
@@ -201,6 +202,7 @@ NativeDamageResult native_component_critical(NativeDamageState& state,
             }
             if (!silent && bin.rounds != 0) {
                 if (context.player) {
+                    out.flash = true; // 0x10016f1f
                     if (state.power_state == 2)
                         emit(out, NativeDamageEventKind::Sound, 0, 0, 0xd0, 0, 0x10031960);
                     emit(out, NativeDamageEventKind::Sound, 0, 0, 0xbc, 0, 0x100319f0);
@@ -352,6 +354,7 @@ NativeDamageResult native_apply_damage(NativeDamageState& state,
     if (!context.damage_enabled || (context.player && context.damage_immune) ||
         !local_damage(context) || damage <= 1.0e-7f) return {};
     get_zone(state, zone_number);
+    const auto hit_zone = zone_number; // The caller's zone, before the centre-torso spread.
     if (zone_number == 3) zone_number = static_cast<std::uint16_t>(2 + random.next(3));
     auto& zone = get_zone(state, zone_number);
     auto& armor = rear && zone_number >= 2 && zone_number <= 4 ? zone.rear_armor : zone.front_armor;
@@ -365,6 +368,9 @@ NativeDamageResult native_apply_damage(NativeDamageState& state,
         zone.flags |= 0x4000;
         zone.internal_structure += armor;
         armor = 0.0f;
+        // 0x10017761: a player hit over 2.0 through the head or centre torso flashes.
+        if (context.player && (hit_zone == 1 || hit_zone == 3) && state.power_state != 4 && damage > 2.0f)
+            out.flash = true;
         if (zone.internal_structure < 1.0e-7f) {
             append(out, native_destroy_zone(state, zone_number, random, context));
             return out;
@@ -381,6 +387,12 @@ NativeDamageResult native_apply_damage(NativeDamageState& state,
             const auto slot = random.next(static_cast<std::uint32_t>(zone.critical_slots.size()));
             append(out, native_component_critical(state, zone_number, slot, random, context));
         }
+    }
+    const bool rear_side = &armor == &zone.rear_armor;
+    const unsigned capacity = rear_side ? (zone.flags >> 4) & 0x0fu : zone.flags & 0x0fu;
+    if (capacity != 0) {
+        out.level_zone = static_cast<std::int16_t>(hit_zone);
+        out.level = 15 - static_cast<std::int32_t>(3.0f * (armor + zone.internal_structure) / static_cast<float>(capacity));
     }
     return out;
 }

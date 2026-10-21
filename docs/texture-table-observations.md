@@ -113,3 +113,13 @@ not been performed.
 Next steps are to integrate include expansion with explicit scope rules, decode
 CEL RGB555 using binary-backed format evidence, and connect WTBO material slots
 to binding IDs in the renderer. Those are separate from this state machine.
+
+## In play
+
+SimMain advances the table every frame (`FUN_1002c150` at `0x1000992f`) with the
+simulation tick, and `FUN_1002c880` recomputes the mode-15 average colour of each animated
+binding's current frame. `load_scene_materials` keeps the world BWD's table whole (groups,
+periods, modes), decodes every frame of each bound group, and fills bindings still empty
+from the fallback libraries as one-frame groups taken from the top; the viewer advances it
+with `Simulation::simulation_ticks()` before each frame. 114 BWDs have animated bindings
+(AMY_SCN1 389, MW2_XPL1 179).

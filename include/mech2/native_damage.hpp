@@ -84,6 +84,12 @@ struct NativeDamageResult {
     std::vector<NativeDamageEvent> events;
     bool destroyed{}; // A new accepted destruction, not a repeat notification.
     bool changed{};
+    // DAT_10181060: the player's damage flash (FUN_1001e990 -> FUN_1001c130) is due.
+    bool flash{};
+    // 0x10017804 -> FUN_10010460: 15 - trunc(3 * (armor + structure) / capacity) for the hit
+    // side, written into the mover's nodes whose location is level_zone (the caller's zone).
+    std::int16_t level_zone{-1};
+    std::int32_t level{};
 };
 
 // FUN_1001c1d0 effect request: FUN_100433b0(owner +0x114, type, at, at).

@@ -114,7 +114,9 @@ public:
     [[nodiscard]] bool xray() const noexcept { return xray_; }
     // FUN_1002a970(slot, ticks, 2) requested this frame: the palette jumps to the PALG slot,
     // then FUN_1002a910 fades back to the previous one over `ticks`.
-    struct PaletteFlash { std::uint8_t slot{}; std::int32_t ticks{}; };
+    // FUN_1002a970(slot, ticks, mode): mode 2 jumps to the slot in one step and fades back over
+    // `ticks`; mode 1 fades there over ticks / 2 and back over ticks / 2.
+    struct PaletteFlash { std::uint8_t slot{}; std::int32_t ticks{}; std::int32_t mode{2}; };
     [[nodiscard]] std::optional<PaletteFlash> take_palette_flash() noexcept { return std::exchange(palette_flash_, std::nullopt); }
     [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_config() const noexcept { return difficulty_config_; }
     // Detached parts still flying or lying (DAT_1011a8f0 records in use).
@@ -415,6 +417,8 @@ private:
     void apply_cheat(NativeCheat cheat);
     void advance_nuke(std::int32_t elapsed_ticks); // FUN_10044860
     std::optional<PaletteFlash> palette_flash_;
+    bool damage_flash_pending_{};      // DAT_10181060
+    std::int32_t damage_flash_count_{}; // DAT_101810dc
     // Raw ids of mover parts no longer on their mover: {owner (-1 player, else unit), raw id}.
     std::vector<std::pair<std::int32_t, std::int16_t>> detached_parts_;
     float thermal_heat_last_{};            // Heat after the previous FUN_10016360 (its fVar4 sign).
@@ -551,7 +555,9 @@ private:
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
     void apply_environment_heat(std::int32_t elapsed_ticks); // FUN_100445a0
-    void detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events); // FUN_100104d0
+    // FUN_100104d0 for the events' detached zones, then FUN_10010460 for a hit's damage level.
+    void detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events,
+        std::int16_t level_zone = -1, std::int32_t level = 0);
     void advance_chunks();                                          // FUN_100159c0
     void damage_chunk(std::size_t index, float damage);             // FUN_10015ad0
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60

@@ -92,6 +92,28 @@ void render_tests(){
     options.only_scene_root=7;
     mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
     check(std::isfinite(fb.zbuffer()[100*320+160]),"only_scene_root keeps its own subtree");
+    // 0x100047c0's backdrop pass: no far-distance cull; the main pass excludes its root.
+    camera.set_clip_planes(1,50);
+    mech2::render_sky_and_horizon(fb,camera,planet,material);
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(!std::isfinite(fb.zbuffer()[100*320+160]),"beyond the far plane the normal pass culls");
+    options.unlimited_far=true;
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(std::isfinite(fb.zbuffer()[100*320+160]),"the backdrop pass has no far limit");
+    options.unlimited_far=false;camera.set_clip_planes(1,1000);options.only_scene_root=-1;options.excluded_scene_root=7;
+    mech2::render_sky_and_horizon(fb,camera,planet,material);
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    check(!std::isfinite(fb.zbuffer()[100*320+160]),"the main pass leaves the backdrop out");
+    options.excluded_scene_root=-1;
+    // LAB_1002a210: enhancement colours a mover part (+2 & 0x100) by its damage level.
+    scene.objects[0].flags=0x100;scene.objects[0].damage_level=5;
+    material.image_enhancement=true;material.palette.colors[3]={0,0,255};
+    material.palette_floats=mech2::build_palette_float_table(material.palette);
+    fb.clear(255,255,255);
+    mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
+    bool damaged=false;for(int y=0;y<200;++y)for(int x=0;x<320;++x){const auto c=fb.get_pixel(x,y);damaged=damaged||(c.r==0&&c.g==0&&c.b>240);}
+    check(damaged,"a damaged part's edges take colour 3");
+    material.image_enhancement=false;scene.objects[0].flags=0;scene.objects[0].damage_level=0;
     // FUN_10027460: first 4-byte strncmp match wins; missing missions keep the defaults.
     const auto par=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0  anim_rate=0.000275\n"
         "mission=amy_ tile_sky=9.0 tile_ground=1.0 anim_rate=0.1\n","amy_scn1.bwd");

@@ -214,6 +214,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
     std::vector<Node> nodes;
     std::vector<std::uint16_t> words;
     CockpitCamera culling=camera;culling.set_viewport(fb.width(),fb.height());
+    if(options.unlimited_far)culling.set_clip_planes(culling.near_clip(),2147483648.0f); // FUN_1002e9f0(0x4f000000)
     const float focal=culling.focal_length(static_cast<float>(fb.width()));
     const float near_z=std::max(culling.near_clip(),options.near_z);
     const float lod_scale=focal/(std::max(1.0f,options.display_detail)*160.0f);
@@ -231,6 +232,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
             for(const auto& unit:scene.gps_units)if(unit.root_object_id==ancestor->id)
                 code=native_mover_part_code(static_cast<std::uint16_t>(object.flags));
             if(options.ignored_scene_root>=0&&ancestor->id==options.ignored_scene_root)skip=true;
+            if(options.excluded_scene_root>=0&&ancestor->id==options.excluded_scene_root)skip=true;
             if(ancestor->id==options.only_scene_root)inside=true;
             if(ancestor->hidden)skip=true;
             const auto parent=object_by_id.find(ancestor->parent_id);
@@ -259,7 +261,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
         const auto& n=nodes[i];depth=camera.world_to_camera(n.center).z;
         const auto delta=difference(n.center,camera.eye_position());
         const float far=camera.far_clip()+n.radius;
-        return n.skip||dot(delta,delta)>far*far||!culling.is_sphere_visible(n.center,n.radius);
+        return n.skip||(!options.unlimited_far&&dot(delta,delta)>far*far)||!culling.is_sphere_visible(n.center,n.radius);
     };
     const auto walk=[&](std::size_t i,float depth,NativeDrawQueue& queue) {
         const auto& object=*nodes[i].object;
@@ -292,7 +294,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                 for(const auto k:face.indices) {
                     auto v=vertices[k];
                     if(options.enable_lighting&&sun.light_flags==0)v.shade=native_vertex_light(sun,world_normals[k],p0);
-                    all&=v.cam_z<near_z?1u:v.cam_z>camera.far_clip()?2u:0u;
+                    all&=v.cam_z<near_z?1u:!options.unlimited_far&&v.cam_z>camera.far_clip()?2u:0u;
                     in.push_back(v);
                 }
                 if(all==1||all==2)continue;
@@ -329,9 +331,10 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                     if(queue.polygon(static_cast<std::int32_t>(polygons.size()),depths)) {
                         auto attr=native_texture_face_attr(nodes[i].code,face.attr,materials.texture_disable_mask);
                         if(materials.image_enhancement) {
-                            // Default enhancement hook, LAB_1002a210..0x1002a27b.
+                            // Default enhancement hook, LAB_1002a210..0x1002a27b: mover parts (+2 &
+                            // 0x100) take the node word's damage level (+0 & 0xf0), not the class bits.
                             const auto code=nodes[i].code;
-                            const auto subtype=(code&0xf0u)>>4;
+                            const unsigned subtype=nodes[i].object->damage_level;
                             const unsigned color=(code&0x200u)?7u:(code&0x400u)?11u:
                                 (code&0x100u)?(subtype<1?7u:subtype<12?3u:11u):8u;
                             attr=static_cast<std::uint16_t>(0x2000u|color);
@@ -863,7 +866,23 @@ void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& ca
             world=&combined;
         }
     }
-    if(world)render_world_scene_geometry(fb,view,*world,materials,sun,planet,options);
+    if(world) {
+        // 0x100047c0 (FUN_10004720 at load): the first class-0x90 world object (the Trial
+        // arena domes) leaves the world tree (FUN_10010140) and is drawn first, behind
+        // everything, with the far plane at 2^31 and cull 0x1002ee20 (no distance test).
+        const auto backdrop=std::find_if(world->objects.begin(),world->objects.end(),[](const SceneObject& o) {
+            return o.parent_id<0&&(o.flags&0xf0u)==0x90u;
+        });
+        auto world_options=options;
+        if(backdrop!=world->objects.end()&&options.only_scene_root<0) {
+            auto backdrop_options=options;
+            backdrop_options.only_scene_root=backdrop->id;
+            backdrop_options.unlimited_far=true;
+            render_world_scene_geometry(fb,view,*world,materials,sun,planet,backdrop_options);
+            world_options.excluded_scene_root=backdrop->id;
+        }
+        render_world_scene_geometry(fb,view,*world,materials,sun,planet,world_options);
+    }
     if(options.enable_cockpit_frame)render_cockpit_canopy_frame(fb,resources,materials,options.view_mode);
     render_cockpit_hud_and_mfds(fb,view,resources,sim,options,&materials.palette,world,&materials,&sun,&planet);
 }

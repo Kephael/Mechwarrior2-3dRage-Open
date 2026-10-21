@@ -946,3 +946,33 @@ player's REPR-4 model. They are not 2D art.
   match in place and colour. The window's top edge is about 15 px lower in the port.
   Hardware Gouraud interpolation is not reproduced bit for bit.
 
+
+## Backdrop, damage levels and the damage flash
+
+- **Backdrop.** `FUN_10004720` at load finds the first class-0x90 object in the world list
+  (`DAT_1017d7b0`), moves it to the third render list (`FUN_10010140` -> `FUN_1000e320`;
+  its collision links stay) and `0x100047c0` draws it first each frame with the far plane
+  at 2^31 (`FUN_1002e9f0(0x4f000000)`) and cull `0x1002ee20`, which has no distance test.
+  The shipped class-0x90 objects are the Trial arena domes (TL1MARDM in BLON/MARO, TL1SIDWK
+  and TL1PDSTL in GOLD). The class-0xa0 pass (near 8, internal view) has no shipped
+  objects. Port: `render_first_person_cockpit`'s backdrop pass (`unlimited_far`,
+  `excluded_scene_root`).
+- **Damage levels.** After every hit that keeps the zone, `FUN_100175d0` (`0x10017804`)
+  computes `15 - trunc(3 * (armor / scale + structure) / capacity)` for the hit side and
+  `FUN_10010460` raises the node word's bits 0xf0 (`FUN_10029460`, keeping the maximum)
+  of the mover's nodes whose location is the caller's zone. Image enhancement
+  (`LAB_1002a210..0x1002a27b`) colours mover parts by that level: 0 white (7), 1..11
+  colour 3, 12..15 colour 11. Port: `NativeDamageResult::level`, `SceneObject::damage_level`.
+- **Damage flash.** `DAT_10181060` is set by the player's ammo explosion (`0x10016f1f`) and
+  by a player hit over 2.0 that breaches the head or centre-torso armour outside power
+  state 4 (`0x10017783`). `FUN_1001e990` then counts it (`DAT_101810dc`) and
+  `FUN_1001c130(3n)` fades to palette 0x11 with `FUN_1002a970(0x11, ticks, 1)`, ticks
+  `trunc(3n / 15 * 362)` (362 from the sixth). Mode 1 fades there over ticks / 2 and back
+  over ticks / 2; mode 2 (the enolagay blast) jumps there and fades back over ticks.
+- **Gamma.** mw2snd.cfg +0x28 (shipped 9) picks one of 16 curves (`FUN_10007c20`)
+  applied by `0x10007ce0` to the 8-bit display drivers' palette uploads. The ATI edition
+  sets a 16-bit display mode, so the curve never reaches the screen; the menu record that
+  would set it ("Unused", `0x10199780`) is referenced by no menu item.
+- **SCRG and terrain textmaps.** `FUN_10011c30` (from the terrain textmaps setter
+  `FUN_100629b0`) hides the scrolling ground node (`FUN_10010080`) and stops it following
+  (`DAT_1017f7b8`), or shows it again. Port: `set_scrolling_ground_visible`.

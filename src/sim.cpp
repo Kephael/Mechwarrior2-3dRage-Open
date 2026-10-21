@@ -400,8 +400,9 @@ void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer
 }
 
 void Simulation::apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer, bool aborted) {
+    damage_flash_pending_ = damage_flash_pending_ || result.flash;
     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
-    detach_zones(-1,result.events);
+    detach_zones(-1,result.events,result.level_zone,result.level);
     if (result.destroyed && native_ai_bound_)
         record_mover_destroyed(native_ai_.player, killer == -2 ? attacker_mover(native_damage_.last_attacker) : killer, aborted);
     // FUN_1001e940 (player only): each accepted RNG(10) draw raises one instrument level.
@@ -1819,6 +1820,15 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         queue_sound(request);
     }
     power_sound_phase_=power;
+    // FUN_1001e990 -> FUN_1001c130: a pending damage flash fades to palette 0x11 and back;
+    // the n-th flash lasts trunc(3n / 15 * 362) ticks, 362 from the sixth on.
+    if (damage_flash_pending_) {
+        damage_flash_pending_ = false;
+        const auto n = ++damage_flash_count_ * 3;
+        const auto ticks = n > 15 ? 0x16a : static_cast<std::int32_t>(
+            static_cast<float>(n) * std::bit_cast<float>(0x3d888889u) * 362.0f);
+        palette_flash_ = PaletteFlash{0x11, ticks, 1};
+    }
     if (state_.power_phase==NativePowerPhase::Dying && !native_damage_.controller_stopped) {
         // FUN_1001a530 case 4 applies to the player as well as NPCs. +0x8c
         // is the same word used by startup and the destruction controller.
@@ -3017,7 +3027,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
             context.attacker_id = proj.shooter_id;
             const auto result = native_apply_damage(unit.damage, location, proj.damage, random_, context, rear);
             damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
-            detach_zones(static_cast<std::int32_t>(index), result.events);
+            detach_zones(static_cast<std::int32_t>(index), result.events, result.level_zone, result.level);
             unit.health.read_native_health(unit.damage);
             if (result.destroyed) record_mover_destroyed(attacker_mover(victim), attacker_mover(proj.shooter_id), false);
             if (result.destroyed || unit.health.is_destroyed()) {
@@ -3058,7 +3068,8 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
         [](const auto& entry){return !entry.active;});
 }
 
-void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events) {
+void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events,
+    std::int16_t level_zone, std::int32_t level) {
     if (!bound_scene_) return;
     const std::int32_t root = owner < 0 ? player_scene_root_
         : (static_cast<std::size_t>(owner) < ai_.units().size() ? ai_.units()[static_cast<std::size_t>(owner)].scene_root_id : -1);
@@ -3121,6 +3132,11 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
             native_scene_relink(*bound_scene_, object);
         }
     }
+    // FUN_10010460: a level of 1..15 raises the zone's nodes (word +0 bits 0xf0).
+    if (level > 0 && level < 16 && level_zone > 0)
+        for (std::size_t i = 0; i < objects.size(); ++i)
+            if (location_of(objects[i].id) == level_zone && objects[i].damage_level < level && under_root(i))
+                objects[i].damage_level = static_cast<std::uint8_t>(level);
     rebuild_static_obstacles();
 }
 
@@ -3229,7 +3245,7 @@ void Simulation::apply_native_effect_areas() {
                 else {
                     if(result.destroyed) record_mover_destroyed(attacker_mover(unit_index),attacker_mover(area.shooter),false);
                     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
-                    detach_zones(unit_index,result.events);
+                    detach_zones(unit_index,result.events,result.level_zone,result.level);
                     auto& unit=ai_.units()[static_cast<std::size_t>(unit_index)];
                     unit.health.read_native_health(damage);
                     if(result.destroyed) report_npc_destroyed(static_cast<std::size_t>(unit_index));

@@ -398,29 +398,33 @@ SceneMaterialContext load_scene_materials(
     }
 
     // 2. Populate TextureTable from bwd_entry (if provided) and fallback *MAP1.BWD / MW2_XPL1.BWD libraries
+    // The first table (the world's, INCLs included) is kept whole: its BMPJ groups, BSEC
+    // periods and BMEN modes animate (FUN_1002c150). Later tables only fill bindings that
+    // are still empty, each as a one-frame group taken from the top.
+    bool adopted = false;
+    int free_group = static_cast<int>(TextureTable::capacity) - 1;
+    const auto merge = [&](const TextureTable& sub_table) {
+        if (!adopted) {
+            ctx.texture_table = sub_table;
+            adopted = true;
+            return;
+        }
+        for (int b = 0; b < static_cast<int>(TextureTable::capacity); ++b) {
+            const auto img_id = sub_table.image_id(b);
+            if (!img_id || ctx.texture_table.image_id(b).has_value()) continue;
+            while (free_group >= 0 && ctx.texture_table.group(free_group)[0] > 0) --free_group;
+            if (free_group < 0) return;
+            ctx.texture_table.add_frame(*img_id, free_group);
+            ctx.texture_table.bind(b, free_group--);
+        }
+    };
     auto try_merge_bwd = [&](const Entry& e) {
         try {
             BwdWalkOptions walk_opts{};
-            auto sub_table = load_texture_table_recursive(project, e, walk_opts);
-            for (int b = 0; b < static_cast<int>(TextureTable::capacity); ++b) {
-                if (auto img_id = sub_table.image_id(b)) {
-                    if (!ctx.texture_table.image_id(b).has_value()) {
-                        ctx.texture_table.add_frame(*img_id, b);
-                        ctx.texture_table.bind(b, b);
-                    }
-                }
-            }
+            merge(load_texture_table_recursive(project, e, walk_opts));
         } catch (...) {
             try {
-                auto sub_table = load_texture_table(project, e);
-                for (int b = 0; b < static_cast<int>(TextureTable::capacity); ++b) {
-                    if (auto img_id = sub_table.image_id(b)) {
-                        if (!ctx.texture_table.image_id(b).has_value()) {
-                            ctx.texture_table.add_frame(*img_id, b);
-                            ctx.texture_table.bind(b, b);
-                        }
-                    }
-                }
+                merge(load_texture_table(project, e));
             } catch (...) {}
         }
     };
@@ -460,16 +464,23 @@ SceneMaterialContext load_scene_materials(
         }
     }
 
+    // Every frame of a bound group, so animated bindings can switch frames (their mode-15
+    // average, FUN_1002c880 per frame, follows the current image).
     for (int b = 0; b < static_cast<int>(TextureTable::capacity); ++b) {
-        const auto img_id = ctx.texture_table.image_id(b);
-        if (!img_id || ctx.cel_images.contains(*img_id)) continue;
-        const auto it = cel_entries.find(*img_id);
-        if (it == cel_entries.end()) continue;
-        try {
-            auto decoded = decode_cel(project.data(*it->second));
-            ctx.cel_average_colors.emplace(*img_id, compute_average_color(decoded));
-            ctx.cel_images.emplace(*img_id, std::move(decoded));
-        } catch (...) {}
+        const auto& binding = ctx.texture_table.binding(b);
+        if (binding.group < 0) continue;
+        for (const auto frame : ctx.texture_table.group(binding.group)) {
+            if (frame < 1) break;
+            const auto img_id = static_cast<std::uint16_t>(frame);
+            if (ctx.cel_images.contains(img_id)) continue;
+            const auto it = cel_entries.find(img_id);
+            if (it == cel_entries.end()) continue;
+            try {
+                auto decoded = decode_cel(project.data(*it->second));
+                ctx.cel_average_colors.emplace(img_id, compute_average_color(decoded));
+                ctx.cel_images.emplace(img_id, std::move(decoded));
+            } catch (...) {}
+        }
     }
 
     return ctx;

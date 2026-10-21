@@ -411,6 +411,35 @@ void test_mode4_vertex_color() {
     check(c.r >= 75 && c.g >= 92 && c.b >= 105, "Mode 4 skips the light when 0 < u < 48");
 }
 
+// FUN_1002c150: the world's BMPJ groups keep their frames and periods, every frame is
+// decoded, and advancing the table steps an animated binding to another image.
+void test_corpus_texture_animation(const char* prj_path) {
+    const auto project = mech2::Project::load(prj_path);
+    const mech2::Entry* world = nullptr;
+    for (const auto& entry : project.entries())
+        if (entry.category == "BWD" && entry.filename == "AMY_SCN1.BWD") world = &entry;
+    check(world != nullptr, "AMY_SCN1.BWD must exist in MW2.PRJ");
+    auto materials = mech2::load_scene_materials(project, world);
+    int animated = -1;
+    for (int b = 0; b < static_cast<int>(mech2::TextureTable::capacity) && animated < 0; ++b) {
+        const auto& binding = materials.texture_table.binding(b);
+        if (binding.group < 0 || binding.period == 0 || binding.mode == 0 || binding.state < 0) continue;
+        const auto& frames = materials.texture_table.group(binding.group);
+        if (frames[0] > 0 && frames[1] > 0 && frames[0] != frames[1]) animated = b;
+    }
+    check(animated >= 0, "AMY_SCN1 keeps an animated texture binding");
+    const auto& frames = materials.texture_table.group(materials.texture_table.binding(animated).group);
+    for (const auto frame : frames) {
+        if (frame < 1) break;
+        check(materials.cel_images.contains(static_cast<std::uint16_t>(frame)), "every animation frame is decoded");
+    }
+    const auto first = materials.texture_table.image_id(animated);
+    const auto period = materials.texture_table.binding(animated).period;
+    materials.texture_table.advance(1);
+    materials.texture_table.advance(1u + period);
+    check(materials.texture_table.image_id(animated) != first, "advancing one period changes the frame");
+}
+
 int main(int argc, char** argv) {
     try {
         test_c3d_vertex_and_clipper();
@@ -422,6 +451,7 @@ int main(int argc, char** argv) {
         test_mode3_sprite();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
+            test_corpus_texture_animation(argv[1]);
         }
         std::cout << "3D software rasterizer and ATI3DCIF pipeline tests passed\n";
         return 0;

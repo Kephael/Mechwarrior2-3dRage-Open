@@ -906,13 +906,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     auto advance_palette = [&]() {
         // Instrument 0 damage (DAT_101124c0 +6 > 0) blocks and cancels night vision.
         const bool instrument0_damaged = sim.native_hud().instrument_damage[kInstrumentPanel] > 0;
-        // FUN_1002a970(slot, ticks, 2) (the enolagay blast): one step to the slot; once it
-        // completes FUN_1002a910 fades back to the previous slot over `ticks`.
+        // FUN_1002a970(slot, ticks, 2) (the enolagay blast): one step to the slot; mode 1 (the
+        // damage flash) fades there over ticks / 2. Once it completes FUN_1002a910 fades back
+        // to the previous slot over `ticks` (mode 2) or ticks / 2 (mode 1).
         if (const auto flash = sim.take_palette_flash(); flash && mission_palette) {
             const auto back = palette_slot;
             const auto elapsed = std::max(1, sim.last_elapsed_ticks());
-            begin_fade({flash->slot, elapsed});
-            flash_return = NativeDayClock::Fade{back, flash->ticks};
+            const auto half = flash->ticks >> 1;
+            begin_fade({flash->slot, flash->mode == 1 ? half : elapsed});
+            flash_return = NativeDayClock::Fade{back, flash->mode == 1 ? half : flash->ticks};
         } else if (flash_return && !palette_fade.active()) {
             begin_fade(*flash_return);
             flash_return.reset();
@@ -1003,6 +1005,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (!options.difficulty_config.empty()) sim.set_difficulty_config(options.difficulty_config); // 0x100092e8
     render_options.hud_panels = sim.difficulty_config()[9] != 0; // FUN_1001e3c0: config +9
     std::int64_t camera_clock = sim.simulation_ticks();
+    bool scrolling_ground_shown = true; // DAT_1017f7b8
     std::optional<SoftwareFramebuffer> framebuffer;
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
@@ -1018,8 +1021,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         const NativeCameraPose eye{player_eye(state), state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0.0f};
         const std::int64_t now = sim.simulation_ticks();
         sim.update_native_camera(eye, now - camera_clock);
+        // FUN_10011c30: with terrain textmaps off the SCRG ground is hidden and stops
+        // following (DAT_1017f7b8); turning them on shows it again.
+        const bool scrolling = sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)] != 0;
+        if (scrolling != scrolling_ground_shown && world_scene.scrolling_ground >= 0) {
+            scrolling_ground_shown = scrolling;
+            set_scrolling_ground_visible(world_scene, scrolling);
+        }
         // FUN_1002cde0 ends with FUN_10011ad0: the SCRG ground follows the camera.
-        if (update_scrolling_ground(world_scene, sim.native_hud().camera.camera.position))
+        if (scrolling_ground_shown && update_scrolling_ground(world_scene, sim.native_hud().camera.camera.position))
             recompute_scene_world_transforms(world_scene);
         camera_clock = now;
         CockpitCamera camera;
@@ -1042,6 +1052,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             (engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)]?0:0x800));
         materials.image_enhancement=engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)]!=0;
         materials.xray=sim.xray();
+        materials.texture_table.advance(static_cast<std::uint32_t>(sim.simulation_ticks())); // FUN_1002c150
         sim.refresh_native_menu();
         sim.update_render_representations(view.camera.position,
             camera.focal_length(static_cast<float>(width))/(render_options.display_detail*160.0f),view.mode==0);
