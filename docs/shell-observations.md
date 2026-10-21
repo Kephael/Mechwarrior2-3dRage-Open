@@ -1193,3 +1193,30 @@ and the item is enabled again.
 port's input has no held button). The effects and music levels take effect in the mixer
 and the sequence volume. The detail flags are written but the port's simulation does not
 read MW2SND.CFG yet.
+
+## Hall of Honor (`FUN_10003599` / `FUN_100039f5`) and The Keshik (`FUN_1000f8f0` / `FUN_1000f9d2`)
+
+Both save the palette, decode their PCX over the screen (`FUN_1001f46f`: 2 and 5, the logo
+and title on black), open amwlogo1 at (120, 4), push their procedure (`FUN_1001d610`) and
+grey their menu item; a left or right press or a key closes them, restoring the screen and
+palette.
+
+**Hall of Honor.** The 20 career records (DAT_1005f260, 0x3c bytes) are qsorted by
+`FUN_100034c0`: rank (+0x10), then honor (+0x14), then campaign position (+0x0c), larger
+first. Header at y 150 in font 0x1c (DAT_10087a20): Pilot (x 0), Clan (125), Rank (200),
+Honor (325), Kills (400), Hit % (460), Last Mission (520). Of the first eight sorted
+records, each that exists takes a row in font 0x20, 16 apart from y 182: the name (+0x28),
+the clan (0x10087b58: Wolf, Jade Falcon, Ghost Bear), the rank name (0x10087ae8), "%d"
+honor, "%d" kills (+0x18), hits × 100 / shots "%d%%" (or "-" with no shots), and the
+title of the campaign entry before the current one (0x10078bc0), or "----" at position 0.
+
+**The Keshik.** The credits are the 512 string pointers at 0x1007fad8 (null: a blank line).
+Each tick (`FUN_1000f9d2`): the band (0, 125) 640 × 335 is filled with 0; from the first
+line still on screen (DAT_1005baf8), lines 20 apart from y = first × 20 + DAT_1005bc00
+(starting at 460) are drawn while y < 460, centred on x 320: '<' in font 0x1b, '>' in 0x1c,
+'~' in 0x1b through a remap with glyph 1 in palette 0x10, others in 0x20 (DAT_10087a18);
+a line above y 105 becomes the first. The strips at y 105 and 460 (20 high) are filled
+with 0 and the top moves up a pixel. A pass of the loop is a tick, so the speed is the
+machine's; the port scrolls 60 pixels a second.
+
+**Port:** `ShellHallOfHonor`, `ShellKeshik` (reading the credits from MW2SHELL.DLL).

@@ -743,6 +743,53 @@ private:
     std::array<std::uint8_t, 0x17> difficulty_{};
 };
 
+// Clan > Hall of Honor (FUN_10003599 / FUN_100039f5): PCX 2, the burning logo, and the
+// career's pilots sorted by rank, honor, then campaign position (all descending,
+// FUN_100034c0); the first eight that exist, one per 16 rows from y = 182, under a header
+// at y = 150 in font 0x1c: Pilot, Clan, Rank, Honor, Kills, Hit %, Last Mission. Any click
+// or key closes it.
+class ShellHallOfHonor {
+public:
+    ShellHallOfHonor(const MPackDatabase& database, const std::filesystem::path& directory,
+        std::span<const PilotRecord> pilots);
+    struct Row { std::string pilot, clan, rank, honor, kills, hit, last_mission; };
+    [[nodiscard]] const std::vector<Row>& rows() const noexcept { return rows_; }
+    void advance(double ms);
+    [[nodiscard]] ShellCanvas render() const;
+
+private:
+    PcxImage background_;
+    VfxFont header_font_, row_font_;
+    std::unique_ptr<ShellSlot> logo_;
+    std::vector<Row> rows_;
+};
+
+// Help > The Keshik (FUN_1000f8f0 / FUN_1000f9d2): the credits from MW2SHELL.DLL's table
+// at 0x1007fad8 (512 lines, null ones blank), scrolling up a pixel per tick from y = 460
+// with a line every 20, inside y 125..459 (the band cleared to 0 each tick, the strips at
+// y 105 and 460 blacked out); '<' lines in font 0x1b, '>' in 0x1c, '~' in 0x1b with glyph 1
+// in palette 0x10, others in 0x20, each centred on x = 320. Any click or key closes it.
+// The tick is one pass of the shell's loop; with this screen's redraw the port takes 60 a
+// second, an estimate.
+class ShellKeshik {
+public:
+    static constexpr double kTickMs = 1000.0 / 60.0;
+    ShellKeshik(const MPackDatabase& database, const std::filesystem::path& directory,
+        std::span<const std::uint8_t> shell_dll);
+    [[nodiscard]] const std::vector<std::string>& lines() const noexcept { return lines_; }
+    void advance(double ms);
+    [[nodiscard]] ShellCanvas render() const;
+
+private:
+    PcxImage background_;
+    VfxFont small_, title_, label_;               // 0x20, 0x1b, 0x1c
+    std::unique_ptr<ShellSlot> logo_;
+    std::vector<std::string> lines_;
+    int top_{0x1cc};                              // DAT_1005bc00
+    std::size_t first_{};                         // DAT_1005baf8
+    double clock_{};
+};
+
 // The shell window's menu bar (MENU 0x68, `LoadMenuA` / `SetMenu` in ShellMain): "&Clan",
 // "&Options" and "&Help" with their items, drawn in Windows 95's system colours above the
 // 640 x 480 client area. Coordinates are the window's: the bar is rows 0..kHeight-1 and
@@ -863,6 +910,8 @@ public:
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
     [[nodiscard]] const ShellDialog* dialog() const noexcept { return dialog_.get(); }
     [[nodiscard]] const ShellCombatVariables* combat_variables() const noexcept { return combat_.get(); }
+    [[nodiscard]] const ShellHallOfHonor* hall_of_honor() const noexcept { return hall_of_honor_.get(); }
+    [[nodiscard]] const ShellKeshik* keshik() const noexcept { return keshik_.get(); }
     // A right-button press (FUN_100011c0): it closes Combat Variables.
     void right_click();
     // HKLM\Software\Activision\MechWarrior 2's QuickTips and ShowDialog (FUN_1001d052, both
@@ -923,6 +972,8 @@ private:
     std::function<void(int)> box_done_;
     std::unique_ptr<ShellDialog> dialog_;             // A modal DIALOG template
     std::unique_ptr<ShellCombatVariables> combat_;    // FUN_100028ca's overlay
+    std::unique_ptr<ShellHallOfHonor> hall_of_honor_; // FUN_10003599's
+    std::unique_ptr<ShellKeshik> keshik_;             // FUN_1000f8f0's
     std::shared_ptr<ShellVoice> combat_voice_;        // DAT_100545d8
     void close_combat_variables();
     void apply_sound_cfg(std::span<const std::uint8_t> cfg);

@@ -426,6 +426,19 @@ int main(int argc, char** argv) {
         runner.right_click();
         check(!runner.combat_variables() && std::filesystem::exists(tips_save / "MW2SND.CFG") &&
             std::filesystem::exists(tips_save / "MW2DIF.CFG"), "a right click saves MW2SND.CFG and MW2DIF.CFG");
+        // Clan > Hall of Honor and Help > The Keshik.
+        runner.menu_click(centre(bar.bar_box(0)).first, centre(bar.bar_box(0)).second);
+        runner.menu_click(centre(bar.item_box(0, 1)).first, centre(bar.item_box(0, 1)).second);
+        check(runner.hall_of_honor() && !runner.hall_of_honor()->rows().empty() &&
+            !runner.hall_of_honor()->rows()[0].pilot.empty(), "the Hall of Honor lists the career");
+        runner.step(10, -1, -1, false, true);
+        check(!runner.hall_of_honor(), "a key closes it");
+        runner.menu_click(centre(bar.bar_box(2)).first, centre(bar.bar_box(2)).second);
+        runner.menu_click(centre(bar.item_box(2, 3)).first, centre(bar.item_box(2, 3)).second);
+        check(runner.keshik() && runner.keshik()->lines().size() == 0x200 &&
+            runner.keshik()->lines()[0] == "<ACTIVISION presents", "the Keshik reads the credits from MW2SHELL.DLL");
+        runner.step(300, 10, 300, true);
+        check(!runner.keshik(), "a click closes it");
         std::filesystem::remove_all(tips_save);
     }
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.

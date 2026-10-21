@@ -3162,6 +3162,131 @@ ShellCanvas ShellCombatVariables::render() const {
     return canvas;
 }
 
+ShellHallOfHonor::ShellHallOfHonor(const MPackDatabase& database, const std::filesystem::path& directory,
+    std::span<const PilotRecord> pilots)
+    : background_(decode_pcx(database.unpack(2))), header_font_(parse_vfx_font(database.raw(0x1c))),
+      row_font_(parse_vfx_font(database.raw(0x20))) {
+    logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8);
+    std::vector<const PilotRecord*> order;
+    for (const auto& p : pilots) order.push_back(&p);
+    // FUN_100034c0 under qsort: rank, then honor, then campaign position, larger first.
+    std::stable_sort(order.begin(), order.end(), [](const PilotRecord* a, const PilotRecord* b) {
+        if (a->rank != b->rank) return a->rank > b->rank;
+        if (a->honor != b->honor) return a->honor > b->honor;
+        return a->mission > b->mission;
+    });
+    static constexpr std::array<const char*, 3> kClans{"Wolf", "Jade Falcon", "Ghost Bear"}; // 0x10087b58
+    for (std::size_t i = 0; i < std::min<std::size_t>(order.size(), 8); ++i) {
+        const auto& p = *order[i];
+        if (!p.exists) continue;
+        Row row;
+        row.pilot = std::string(p.name.data(), strnlen(p.name.data(), p.name.size()));
+        row.clan = p.clan >= 0 && p.clan < 3 ? kClans[static_cast<std::size_t>(p.clan)] : "";
+        row.rank = shell_rank_name(p.rank) ? shell_rank_name(p.rank) : "";
+        row.honor = std::to_string(p.honor);                                   // "%d"
+        row.kills = std::to_string(p.kills);
+        row.hit = p.shots == 0 ? "-" : std::to_string(p.hits * 100 / p.shots) + "%"; // "%d%%"
+        const auto campaign = shell_campaign(p.clan);
+        if (p.mission == 0 || static_cast<std::size_t>(p.mission) > campaign.size()) row.last_mission = "----";
+        else row.last_mission = campaign[static_cast<std::size_t>(p.mission - 1)].title;
+        rows_.push_back(std::move(row));
+    }
+}
+
+void ShellHallOfHonor::advance(double ms) {
+    if (logo_) logo_->advance(ms);
+}
+
+ShellCanvas ShellHallOfHonor::render() const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    if (logo_) logo_->draw(canvas);
+    const auto plain = identity_remap(); // FUN_1001f678 with no remap
+    static constexpr std::array<int, 7> kColumns{0, 0x7d, 200, 0x145, 400, 0x1cc, 0x208};
+    static constexpr std::array<const char*, 7> kHeaders{"Pilot", "Clan", "Rank", "Honor", "Kills", "Hit %", "Last Mission"};
+    for (std::size_t c = 0; c < kColumns.size(); ++c) draw_shell_text(canvas, header_font_, kColumns[c], 0x96, kHeaders[c], plain);
+    int y = 0xb6;
+    for (const auto& row : rows_) {
+        const std::array<const std::string*, 7> cells{&row.pilot, &row.clan, &row.rank, &row.honor, &row.kills, &row.hit,
+            &row.last_mission};
+        for (std::size_t c = 0; c < kColumns.size(); ++c) draw_shell_text(canvas, row_font_, kColumns[c], y, *cells[c], plain);
+        y += 0x10;
+    }
+    return canvas;
+}
+
+ShellKeshik::ShellKeshik(const MPackDatabase& database, const std::filesystem::path& directory,
+    std::span<const std::uint8_t> shell_dll)
+    : background_(decode_pcx(database.unpack(5))), small_(parse_vfx_font(database.raw(0x20))),
+      title_(parse_vfx_font(database.raw(0x1b))), label_(parse_vfx_font(database.raw(0x1c))) {
+    logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8);
+    // 0x1007fad8 in the DLL's data: 512 string pointers (image base 0x10000000).
+    const auto read_va = [&](std::uint32_t va) -> std::optional<std::size_t> {
+        if (shell_dll.size() < 0x40) return std::nullopt;
+        const auto nt = le32(shell_dll, 0x3c);
+        const auto sections = le16(shell_dll, nt + 6);
+        const auto optional = nt + 0x18;
+        const auto base = le32(shell_dll, optional + 0x1c);
+        for (std::size_t i = 0; i < sections; ++i) {
+            const auto at = optional + le16(shell_dll, nt + 0x14) + i * 40;
+            const auto rva = va - base, start = le32(shell_dll, at + 12), size = le32(shell_dll, at + 16);
+            if (rva >= start && rva < start + size) return le32(shell_dll, at + 20) + (rva - start);
+        }
+        return std::nullopt;
+    };
+    if (const auto table = read_va(0x1007fad8))
+        for (std::size_t i = 0; i < 0x200; ++i) {
+            const auto pointer = le32(shell_dll, *table + i * 4);
+            std::string line;
+            if (const auto at = pointer ? read_va(pointer) : std::nullopt)
+                for (auto c = *at; c < shell_dll.size() && shell_dll[c]; ++c) line += static_cast<char>(shell_dll[c]);
+            lines_.push_back(std::move(line));
+        }
+}
+
+void ShellKeshik::advance(double ms) {
+    if (logo_) logo_->advance(ms);
+    for (clock_ += ms; clock_ >= kTickMs; clock_ -= kTickMs) {
+        // FUN_1000f9d2: lines above y 105 drop off the front; the top moves up a pixel.
+        int y = static_cast<int>(first_) * 0x14 + top_;
+        for (auto i = first_; i < 0x200 && y < 0x1cc; ++i, y += 0x14)
+            if (y < 0x69) first_ = i;
+        --top_;
+    }
+}
+
+ShellCanvas ShellKeshik::render() const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    const auto fill = [&](int y0, int h) {
+        std::fill(canvas.pixels.begin() + y0 * ShellCanvas::kWidth, canvas.pixels.begin() + (y0 + h) * ShellCanvas::kWidth,
+            std::uint8_t{0});
+    };
+    fill(0x7d, 0x14f);
+    const auto plain = identity_remap();
+    auto tinted = identity_remap(); // 0x1005bb00: 0 clear, glyph 1 in palette 0x10
+    tinted[0] = 0xff;
+    tinted[1] = 0x10;
+    int y = static_cast<int>(first_) * 0x14 + top_;
+    for (auto i = first_; i < 0x200 && i < lines_.size() && y < 0x1cc; ++i, y += 0x14) {
+        const auto& line = lines_[i];
+        if (y < 0x69 || line.empty()) continue;
+        const VfxFont* font = &small_;
+        const auto* remap = &plain;
+        std::string text = line;
+        if (line[0] == '<') { font = &title_; text = line.substr(1); }
+        else if (line[0] == '>') { font = &label_; text = line.substr(1); }
+        else if (line[0] == '~') { font = &title_; text = line.substr(1); remap = &tinted; }
+        draw_shell_text(canvas, *font, 0x140 - shell_text_width(*font, text) / 2, y, text, *remap);
+    }
+    fill(0x69, 0x14);
+    fill(0x1cc, 0x14);
+    if (logo_) logo_->draw(canvas);
+    return canvas;
+}
+
 ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font) : font_(std::move(font)) {
     // MENUITEMTEMPLATE: a header of two words, then items: flags; an ID unless MF_POPUP
     // (0x10); a wide string. MF_END (0x80) closes a popup, or the bar on a popup.
@@ -3556,7 +3681,9 @@ void ShellRunner::sync_menu(ShellMenuBar& bar) const {
     // FUN_10007d35 greys the menu for a movie-mode movie; FUN_10008aa0 enables every item as
     // a 0x1000 slot closes, and ShellMain's FUN_1001ceac does on a resume.
     bar.enable_all(!(movie_ && movie_->placement() != ShellMovie::Placement::Slot));
-    if (combat_) bar.enable(0x9c94, false); // FUN_100028ca greys its own item until it closes
+    if (combat_) bar.enable(0x9c94, false); // Each greys its own item until it closes
+    if (hall_of_honor_) bar.enable(0x9c42, false);
+    if (keshik_) bar.enable(0x9c92, false);
     bar.check(0x9c72, quick_tips_);
 }
 
@@ -3601,6 +3728,8 @@ void ShellRunner::close_combat_variables() {
 
 void ShellRunner::right_click() {
     if (combat_) close_combat_variables();
+    hall_of_honor_.reset();
+    keshik_.reset();
 }
 
 void ShellRunner::menu_command(int id) {
@@ -3642,8 +3771,13 @@ void ShellRunner::menu_command(int id) {
         combat_voice_ = voices_.back();
         break;
     }
-    default: // Hall of Honor (FUN_10003599), Cockpit Controls (FUN_1000d62f), The Keshik
-             // (FUN_1000f8f0)
+    case 0x9c42: // Hall of Honor
+        hall_of_honor_ = std::make_unique<ShellHallOfHonor>(database_, directory_, pilots_);
+        break;
+    case 0x9c92: // The Keshik
+        keshik_ = std::make_unique<ShellKeshik>(database_, directory_, shell_dll_);
+        break;
+    default: // Cockpit Controls (FUN_1000d62f)
         log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");
         break;
     }
@@ -4020,6 +4154,16 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
         return;
     }
+    // FUN_100039f5 / FUN_1000f9d2: any press or key closes the Hall of Honor and the Keshik.
+    if (hall_of_honor_ || keshik_) {
+        if (hall_of_honor_) hall_of_honor_->advance(ms);
+        if (keshik_) keshik_->advance(ms);
+        if (click || key) {
+            hall_of_honor_.reset();
+            keshik_.reset();
+        }
+        return;
+    }
     if (combat_) { // FUN_1001d610 holds the screen's procedure until it closes.
         combat_->advance(ms);
         if (key) close_combat_variables();
@@ -4259,6 +4403,8 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
 }
 
 ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
+    if (keshik_) return keshik_->render();
+    if (hall_of_honor_) return hall_of_honor_->render();
     if (combat_) return combat_->render();
     if (movie_) return movie_->canvas();
     if (registry_) return registry_->render(mouse_x, mouse_y);
