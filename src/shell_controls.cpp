@@ -141,7 +141,17 @@ std::vector<std::string> pe_strings(std::span<const std::uint8_t> pe, std::uint3
 
 } // namespace
 
-std::vector<GiddiDevice> giddi_devices(int joysticks, std::span<const std::uint8_t> shell_dll) {
+std::string giddi_joystick_class(const GiddiJoystick& j) {
+    const auto has = [&](const char* s) { return j.oem_name.find(s) != std::string::npos; };
+    const bool z = j.caps & 1, r = j.caps & 2, hat = (j.caps & 0x30) == 0x30;
+    if (has("Tracker")) return "tracker";
+    if (has("SideWinder") || (z && r && hat && j.buttons == 8)) return "sidewind";
+    if (has("Flightstick Pro") || (z && hat && j.buttons == 4)) return "fltstick";
+    if (has("Thrustmaster") || (r && hat && j.buttons == 4)) return "tmaster";
+    return "joystick";
+}
+
+std::vector<GiddiDevice> giddi_devices(std::span<const GiddiJoystick> joysticks, std::span<const std::uint8_t> shell_dll) {
     std::vector<GiddiDevice> out;
     // FUN_10048085: the keyboard, 121 buttons and no axes.
     GiddiDevice keyboard{"keyboard", "keyboard", {}, {}, "Keyboard", {}, {}};
@@ -152,20 +162,32 @@ std::vector<GiddiDevice> giddi_devices(int joysticks, std::span<const std::uint8
     // FUN_10047c75: the mouse.
     out.push_back({"mouse", "mouse", {"Down/Up", "Left/Right"}, {"LeftBtn", "MiddleBtn", "RightBtn"}, "Mouse",
         {"Mouse Down/Up Movement", "Mouse Left/Right Movement"}, {"Left button", "Middle button", "Right button"}});
-    for (int j = 1; j <= joysticks; ++j) {
-        // FUN_10046a66 for a joystick with every cap: six axes, 32 buttons, the hat (the caps
-        // and the registry's name are the device's own).
-        GiddiDevice stick{"joystick" + std::to_string(j), "joystick",
-            {"Down/Up", "Left/Right", "Throttle", "Rudder", "5thAxis", "6thAxis"}, {}, "Joystick " + std::to_string(j),
-            {"Down/Up Movement", "Left/Right Movement", "Throttle Control", "Rudder Movement", "5th axis Movement",
-                "6th axis Movement"},
-            {}};
-        for (int b = 1; b <= 32; ++b) {
+    for (std::size_t j = 0; j < joysticks.size(); ++j) {
+        const auto& caps = joysticks[j];
+        const auto number = std::to_string(j + 1);
+        GiddiDevice stick{"joystick" + number, giddi_joystick_class(caps), {"Down/Up", "Left/Right"}, {},
+            caps.oem_name.empty() ? "Joystick " + number : caps.oem_name.substr(0, 63),
+            {"Down/Up Movement", "Left/Right Movement"}, {}};
+        auto axis = [&](const char* name, const char* description) {
+            stick.axes.emplace_back(name);
+            stick.axis_descriptions.emplace_back(description);
+        };
+        if (caps.caps & 1) {
+            if (stick.kind == "tracker") axis("HeadRoll", "Left/Right Head Roll");
+            else axis("Throttle", "Throttle Control");
+        }
+        if (caps.caps & 2) axis("Rudder", "Rudder Movement");
+        if (caps.caps & 4) axis("5thAxis", "5th axis Movement");
+        if (caps.caps & 8) axis("6thAxis", "6th axis Movement");
+        // 0x20 slots of 12 bytes hold the button names.
+        for (int b = 1; b <= std::min(caps.buttons, 32); ++b) {
             stick.buttons.push_back("Button" + std::to_string(b));
             stick.button_descriptions.push_back("Button " + std::to_string(b));
         }
-        for (const auto* n : {"HatUp", "HatRight", "HatDown", "HatLeft"}) stick.buttons.emplace_back(n);
-        for (const auto* n : {"Hat Up", "Hat Right", "Hat Down", "Hat Left"}) stick.button_descriptions.emplace_back(n);
+        if (caps.caps & 0x10) {
+            for (const auto* n : {"HatUp", "HatRight", "HatDown", "HatLeft"}) stick.buttons.emplace_back(n);
+            for (const auto* n : {"Hat Up", "Hat Right", "Hat Down", "Hat Left"}) stick.button_descriptions.emplace_back(n);
+        }
         out.push_back(std::move(stick));
     }
     return out;

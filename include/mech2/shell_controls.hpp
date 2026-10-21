@@ -20,13 +20,28 @@ struct GiddiDevice {
     std::string display;                                   // +0x10: "Keyboard", "Mouse", "Joystick 1"
     std::vector<std::string> axis_descriptions, button_descriptions; // +0x64, +0x6c
 };
+// A joystick as joyGetDevCapsA reports it: the registry's OEM name (empty: none), wCaps
+// (JOYCAPS_HASZ 1, HASR 2, HASU 4, HASV 8, HASPOV 0x10, POV4DIR 0x20) and wNumButtons.
+struct GiddiJoystick {
+    std::string oem_name;
+    std::uint32_t caps{};
+    int buttons{};
+};
+// FUN_10047ab1: the class a joystick's .CPC file is named by. The OEM name holding
+// "Tracker" (case-sensitively) gives "tracker"; "SideWinder", or Z, R and a four-way hat with
+// 8 buttons, "sidewind"; "Flightstick Pro", or Z and a four-way hat with 4 buttons,
+// "fltstick"; "Thrustmaster", or R and a four-way hat with 4 buttons, "tmaster"; else
+// "joystick".
+[[nodiscard]] std::string giddi_joystick_class(const GiddiJoystick& joystick);
 // The keyboard (121 buttons, the table at 0x1008f5a0, the same as MW2.DLL's), the mouse
-// (Down/Up, Left/Right; LeftBtn, MiddleBtn, RightBtn) and `joysticks` joystick1.. of class
-// "joystick" (six axes, Button1..32 and the hat, as MW2.DLL's driver names them; the shell's
-// own joystick driver reports the device's caps, which are not traced).
+// (Down/Up, Left/Right; LeftBtn, MiddleBtn, RightBtn), then joystick1.. (FUN_10046a66):
+// Down/Up and Left/Right, then for its caps Throttle (HeadRoll for a tracker), Rudder,
+// 5thAxis and 6thAxis; Button1..N; HatUp, HatRight, HatDown, HatLeft with a hat. Its display
+// name is the OEM name, else "Joystick N".
 // The descriptions ("Escape Key", "Mouse Down/Up Movement") come from MW2SHELL.DLL's tables
 // at 0x1008f788 and 0x1008f530 when `shell_dll` is given, else they repeat the names.
-[[nodiscard]] std::vector<GiddiDevice> giddi_devices(int joysticks = 0, std::span<const std::uint8_t> shell_dll = {});
+[[nodiscard]] std::vector<GiddiDevice> giddi_devices(std::span<const GiddiJoystick> joysticks = {},
+    std::span<const std::uint8_t> shell_dll = {});
 
 // One of a .CPC file's 148 bindings (4 sets of the 37 actions at 0x1007a8a8), 0x18 bytes.
 struct CockpitBinding {

@@ -172,7 +172,8 @@ MECH2.EXE registers as `LoadCursorA(NULL, IDC_ARROW)` (0x40123f) — the system 
     flag 0x1000, a full-screen movie) holds (0x1001b77a).
 - `FUN_100011f8`, a debug readout: while the right button is held it prints the mouse
   "(%d,%d)" (0x10076000) at (0x230, 0x14) in font +8. It runs when DAT_10087a48 is 0,
-  which ShellMain sets only for an empty command line (its default is 1). Not ported.
+  which ShellMain sets only for an empty command line (its default is 1). MECH2.EXE never
+  passes one (see Sound), so the readout is for running the DLL on its own; not ported.
 - Port: `ShellRunner::cursor_shown()`; the SDL window shows or hides its system cursor
   to match (the window border's WM_NCMOUSEMOVE case does not arise).
 
@@ -1024,8 +1025,11 @@ type-out runs one step per shell tick.
 
 **AIL (WAIL32.DLL).** `FUN_10024d30` starts AIL when music (DAT_10087a3c) or samples
 (DAT_10087a40) are on; both default to 1 and ShellMain clears them (with DAT_10087a48)
-when its command line is empty. What MECH2.EXE passes there is not traced; the port plays
-sound. Samples go through `AIL_waveOutOpen` at 11025 Hz, 8-bit mono (`FUN_10024e09`); music
+when its command line is empty. MECH2.EXE never passes an empty one: its loader
+(0x401448, through the thunk 0x40102d) calls `ShellMain(module, 0, command, flag, hwnd)`,
+first with "intro" (0x40d440, from 0x4018d2) and, after each SimMain, with "sim" (0x40d650,
+from 0x401a16). So in play sound is on, the readout is off and launching works
+(DAT_10087a48 = 1); the port follows that. Samples go through `AIL_waveOutOpen` at 11025 Hz, 8-bit mono (`FUN_10024e09`); music
 through `AIL_midiOutOpen` (the Windows MIDI mapper).
 
 **Sample object (`FUN_10025299`, 0x2c bytes)** over a DATABASE entry (`FUN_1001dae2`, a RIFF
@@ -1230,6 +1234,18 @@ class such as "sidewind" / "fltstick" / "tmaster"), +0x5c / +0x60 the axis and b
 counts, +0x68 / +0x70 their names. The keyboard's names (0x1008f5a0) are MW2.DLL's
 table. Without a "keyboard" device: "Error: keyboard not initialized".
 
+**Joysticks (the driver at 0x1008f370: count `FUN_10046a50`, open `FUN_10046a66`).** Each
+ID below joyGetNumDevs whose joyGetDevCapsA succeeds becomes "joystick%d" (ID + 1). Its
+display name is the registry's OEM name (`FUN_1004794e`: HKLM
+...\MediaResources\Joystick\<szRegKey>\CurrentJoystickSettings "Joystick%dOEMName" names a key
+under ...\MediaProperties\PrivateProperties\Joystick\OEM\ whose "OEMName" it is), else "Joystick %d".
+Axes: Down/Up and Left/Right, then by wCaps Throttle (Z; "HeadRoll" for a tracker), Rudder
+(R), 5thAxis (U), 6thAxis (V); buttons Button1..wNumButtons ("Button %d" described), then
+with JOYCAPS_HASPOV HatUp, HatRight, HatDown, HatLeft. The class (`FUN_10047ab1`, strstr on
+the OEM name, case-sensitive): "Tracker" → tracker; "SideWinder", or Z + R + POV + POV4DIR
+with 8 buttons → sidewind; "Flightstick Pro", or Z + POV + POV4DIR with 4 buttons →
+fltstick; "Thrustmaster", or R + POV + POV4DIR with 4 buttons → tmaster; else joystick.
+
 **giddi\configNN.cpc (0xf20 bytes; `FUN_1000d033` reads, `FUN_1000d147` writes
 config00).** A 0x40-byte name ("Default Config", "Custom Config #%d"), 16 device slots
 {index, 12-byte class}, then 4 × 37 bindings of 0x18 bytes: {type (0 axis, 1 button, 2 a
@@ -1312,6 +1328,10 @@ last one current.
 **Port:** `shell_controls.{hpp,cpp}` (the files, attachment, INPUT.MAP) and
 `ShellCockpitControls` (the editor) from Options; it reads giddi\ from the save
 directory, then the game's, and writes giddi\configNN.cpc and input.map (input.bak) to
-the save directory, where `sim-main` now finds input.map. Joysticks are not enumerated
-(SDL joysticks are not wired to the shell), so only the keyboard and mouse appear; the
-joystick messages use the shell's message box, shortened.
+the save directory, where `sim-main` now finds input.map. Joysticks
+(`giddi_devices`, `giddi_joystick_class`) are the SDL game controllers sim-main reads, in
+the same order, as joystick1..: the controller's name stands in for the OEM name, with
+caps Z, R, U, V and a four-way hat and the 11 buttons before the d-pad (`run_shell`). A
+controller is therefore class "joystick" (JOYSTICK.CPC) unless its name holds one of the
+names above. Plain SDL joysticks that are not game controllers are not offered, as the sim
+does not read them. The joystick messages use the shell's message box, shortened.

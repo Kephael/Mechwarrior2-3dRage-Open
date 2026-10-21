@@ -293,6 +293,21 @@ int main(int argc, char** argv) {
         std::string expected;
         for (const auto c : disc) if (c != '\r') expected += static_cast<char>(c);
         check(map.ok && map.text == expected, "FUN_1000bfab writes the shipped INPUT.MAP");
+        // Joysticks (FUN_10046a66, FUN_10047ab1): the class from the OEM name or the caps.
+        check(giddi_joystick_class({"Microsoft SideWinder 3D Pro", 0, 0}) == "sidewind" &&
+            giddi_joystick_class({"", 0x33, 8}) == "sidewind" && giddi_joystick_class({"", 0x31, 4}) == "fltstick" &&
+            giddi_joystick_class({"", 0x32, 4}) == "tmaster" && giddi_joystick_class({"Tracker", 1, 2}) == "tracker" &&
+            giddi_joystick_class({"Xbox Controller", 0x3f, 11}) == "joystick", "joystick classes");
+        const std::vector<GiddiJoystick> pads{{"Xbox Controller", 0x3f, 11}, {"", 0x11, 2}};
+        const auto with_pads = giddi_devices(pads);
+        check(with_pads.size() == 4 && with_pads[2].name == "joystick1" && with_pads[2].display == "Xbox Controller" &&
+            with_pads[2].axes.size() == 6 && with_pads[2].buttons.size() == 15 && with_pads[2].buttons[11] == "HatUp" &&
+            with_pads[3].display == "Joystick 2" && with_pads[3].axes == std::vector<std::string>{"Down/Up", "Left/Right", "Throttle"} &&
+            with_pads[3].buttons.size() == 6, "joystick devices follow their caps");
+        auto stick_config = decode_control_config(read(directory / "GIDDI" / "JOYSTICK.CPC"));
+        attach_cockpit_devices(stick_config, with_pads);
+        const auto stick_map = cockpit_input_map(stick_config, with_pads);
+        check(stick_map.ok && stick_map.text.find("joystick1\t") != std::string::npos, "JOYSTICK.CPC binds joystick1");
         // The editor (FUN_1000d62f): ACCEPT on the device page writes input.map in the save directory.
         const auto cc_save = std::filesystem::temp_directory_path() / "mech2-shell-controls";
         std::filesystem::remove_all(cc_save);

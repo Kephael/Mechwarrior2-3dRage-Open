@@ -1340,6 +1340,18 @@ void run_shell(ShellRunner& shell) {
         samples = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
         if (samples) SDL_PauseAudioDevice(samples, 0);
     }
+    // The gamepads sim-main reads as joystick1.. (SDL game controllers in index order), as a
+    // joystick with Z, R, U and V, a four-way hat and the buttons before the d-pad.
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) {
+        std::vector<GiddiJoystick> joysticks;
+        for (int i = 0; i < SDL_NumJoysticks(); ++i)
+            if (SDL_IsGameController(i)) {
+                const char* name = SDL_GameControllerNameForIndex(i);
+                joysticks.push_back({name ? name : "", 0x3f, SDL_CONTROLLER_BUTTON_DPAD_UP});
+            }
+        shell.set_joysticks(std::move(joysticks));
+        SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
+    }
     shell.sound_output(samples != 0);
     if (samples) { // The music through FluidSynth, when a SoundFont is found.
         std::string note;

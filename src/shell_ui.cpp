@@ -3327,9 +3327,9 @@ bool nameable(const std::vector<std::string>& names, std::int32_t i) {
 } // namespace
 
 ShellCockpitControls::ShellCockpitControls(const MPackDatabase& database, const std::filesystem::path& directory,
-    std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll)
+    std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll, std::span<const GiddiJoystick> joysticks)
     : directory_(directory), save_directory_(std::move(save_directory)), font_(parse_vfx_font(database.raw(0x20))),
-      palette_(decode_pcx(database.unpack(4)).palette), devices_(giddi_devices(0, shell_dll)) {
+      palette_(decode_pcx(database.unpack(4)).palette), devices_(giddi_devices(joysticks, shell_dll)) {
     logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8);
     // FUN_1000d62f: the device table from the live devices, "NO CONFIG", config00, the count.
     for (std::size_t i = 0; i < devices_.size() && i < 16; ++i) {
@@ -4352,7 +4352,7 @@ void ShellRunner::menu_command(int id) {
         keshik_ = std::make_unique<ShellKeshik>(database_, directory_, shell_dll_);
         break;
     case 0x9c4b: // Cockpit Controls
-        cockpit_ = std::make_unique<ShellCockpitControls>(database_, directory_, save_directory_, shell_dll_);
+        cockpit_ = std::make_unique<ShellCockpitControls>(database_, directory_, save_directory_, shell_dll_, joysticks_);
         break;
     default:
         log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");

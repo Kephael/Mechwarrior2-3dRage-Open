@@ -802,7 +802,8 @@ private:
 class ShellCockpitControls {
 public:
     ShellCockpitControls(const MPackDatabase& database, const std::filesystem::path& directory,
-        std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll);
+        std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll,
+        std::span<const GiddiJoystick> joysticks = {});
     struct Result {
         std::string notice;           // A FUN_10002c19 box
         bool close{};                 // DAT_1007a94c: the screen ends
@@ -965,6 +966,9 @@ public:
     // Yes, the quit hand-over (FUN_10021782 with "exittos" and 0x402).
     void flee();
     [[nodiscard]] bool quit() const noexcept { return quit_; }
+    // The joysticks FUN_1001f9f0 finds (joyGetNumDevs / joyGetDevCapsA), joystick1.. in order,
+    // for Cockpit Controls.
+    void set_joysticks(std::vector<GiddiJoystick> joysticks) { joysticks_ = std::move(joysticks); }
     // The system arrow (MECH2.EXE's class cursor, LoadCursorA(0, IDC_ARROW)) as ShowCursor
     // leaves it (DAT_10087fb8 clear): hidden at a fresh start, shown on a resume, shown by
     // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
@@ -1066,6 +1070,7 @@ private:
     std::array<bool, 2> welcome_shown_{};             // DAT_100872a0 (Wolf), DAT_1008729c (Jade Falcon)
     std::uint32_t arrived_from_{};                    // The wParam the screen opened with
     std::vector<std::uint8_t> shell_dll_;
+    std::vector<GiddiJoystick> joysticks_;
     std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};
     bool cursor_shown_{};
