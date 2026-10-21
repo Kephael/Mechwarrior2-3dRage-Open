@@ -313,15 +313,16 @@ void ShellRegistry::backspace() {
     if (editing() && !entry_.empty()) entry_.pop_back();
 }
 
-void ShellRegistry::finish_entry(std::uint32_t random) {
-    if (!editing()) return;
+bool ShellRegistry::finish_entry(std::uint32_t random) {
+    if (!editing()) return false;
     auto& pilot = pilots_[first_ + static_cast<std::size_t>(editing_)];
     editing_ = -1;
-    if (entry_.empty()) return;
+    if (entry_.empty()) return false;
     for (std::size_t i = first_; i < first_ + 10; ++i) pilots_[i].selected = 0;
     native_create_pilot(pilot, entry_, random);
     current_ = &pilot;
     enabled_[11] = enabled_[12] = true;
+    return true;
 }
 
 void ShellRegistry::answer(bool yes) {
@@ -542,6 +543,10 @@ std::optional<std::uint32_t> ShellHall::advance(double ms) {
     return message;
 }
 
+bool ShellHall::doors_done() const noexcept {
+    return !(slots_[2] && slots_[2]->active()) && !(slots_[3] && slots_[3]->active());
+}
+
 std::optional<std::uint32_t> ShellHall::click(int x, int y, std::int32_t campaign_position) {
     if (pending_ >= 0) return std::nullopt;
     switch (shell_hotspot_at(hotspots_, x, y)) {
@@ -655,6 +660,7 @@ ShellReadyRoom::Result ShellReadyRoom::click(int x, int y, bool ranked) {
             slots_[0] = mode_ == 1 ? open(clip, 0x114, 0xa4, 6) : open(clip, 0x131, 0xb9, 6);
             pending_ = 0;
             after_ = 0x40f;
+            out.table_clip = true;
         }
         break;
     case 2: // STAR CONFIG
@@ -854,7 +860,7 @@ ShellStarConfig::Result ShellStarConfig::click(int x, int y, bool double_click) 
     }
     switch (hit) {
     case 0: out.message = 0x411; break;                       // EXIT CONFIG
-    case 1: out.message = 0x40f; out.starmate = false; break; // MECH LAB
+    case 1: out.message = 0x40f; out.starmate = false; out.sound = ShellSoundCue{0x66, 0x32}; break; // MECH LAB
     case 2: star_.field_00 = star_.field_00 + 1 > 5 ? 0 : star_.field_00 + 1; refresh(); break;
     case 3: star_.field_00 = star_.field_00 - 1 < 0 ? 5 : star_.field_00 - 1; refresh(); break;
     case 4: if (star_.count < star_.slots) ++star_.count; refresh(); break;
@@ -863,11 +869,13 @@ ShellStarConfig::Result ShellStarConfig::click(int x, int y, bool double_click) 
         for (std::size_t position = 0; position < 3; ++position)
             if (place(position).place == hit - 6) {
                 star_.field_04 = place(position).member;
-                out = {0x40f, true};
+                out.message = 0x40f;
+                out.starmate = true;
             }
         break;
     default: break;
     }
+    if (hit >= 2 && hit <= 8) out.sound = ShellSoundCue{0x65, 0x32}; // FUN_10006be0: DAT_10056914
     // FUN_10005d7e: a click on a starmate's name (the player's own only in the Trials).
     const auto& text = mode_ == 1 ? kFalconText : kWolfText;
     for (std::size_t position = 0; position < 3 && !out.message; ++position) {
@@ -887,7 +895,8 @@ ShellStarConfig::Result ShellStarConfig::click(int x, int y, bool double_click) 
             if (x < p.x - 50 || x > p.x + 50 || y < p.y - 100 || y > p.y) continue;
             if (p.member < 0 || p.member > 2 || star_.members[static_cast<std::size_t>(p.member)].chassis < 0) continue;
             star_.field_04 = p.member;
-            out = {0x40f, true};
+            out.message = 0x40f;
+            out.starmate = true;
             break;
         }
     return out;
@@ -1085,7 +1094,19 @@ ShellMechLab::ShellMechLab(const MPackDatabase& database, const std::filesystem:
         if (variant_ < 100) enabled_[10] = false;
     } else
         enabled_[0] = enabled_[6] = enabled_[7] = enabled_[10] = false;
+    chassis_sound();
     load();
+}
+
+void ShellMechLab::chassis_sound() {
+    if (const auto* chassis = shell_chassis(chassis_); chassis && chassis->sound >= 0)
+        sounds_.push_back({chassis->sound, 0x28, true});
+}
+
+std::vector<ShellSoundCue> ShellMechLab::take_sounds() {
+    std::vector<ShellSoundCue> out;
+    out.swap(sounds_);
+    return out;
 }
 
 void ShellMechLab::load() {
@@ -1217,7 +1238,12 @@ std::vector<ShellMechLab::Entry> ShellMechLab::sub_entries() const {
     const auto& m = mech_;
     auto* self = const_cast<ShellMechLab*>(this);
     const auto none = std::function<void(bool)>{};
-    const auto act = [self](void (MechLabMech::*f)()) { return [self, f](bool) { (self->mech_.*f)(); }; };
+    const auto act = [self](void (MechLabMech::*f)()) {
+        return [self, f](bool) {
+            if (f == &MechLabMech::next_section) self->sounds_.push_back({0x50, 0x28}); // FUN_100134f5
+            (self->mech_.*f)();
+        };
+    };
     const auto label = [&](int x, std::uint32_t y, std::string text) { e.push_back({x, y, -1, -1, std::move(text), kNormal, false, none}); };
     const auto button = [&](int x, std::uint32_t y, int w, std::string text, std::function<void(bool)> f) {
         e.push_back({x, y, w, -1, std::move(text), kHighlight, false, std::move(f)});
@@ -1226,7 +1252,10 @@ std::vector<ShellMechLab::Entry> ShellMechLab::sub_entries() const {
         for (std::int32_t s = 0; s < 8; ++s) {
             const auto& r = kDiagram[static_cast<std::size_t>(s)];
             e.push_back({r[0], static_cast<std::uint32_t>(r[1]), r[2], r[3], std::nullopt, kNormal, false,
-                [self, s](bool) { self->mech_.section = s; }}); // FUN_10013537
+                [self, s](bool) { // FUN_10013537: 0x50 at volume 40
+                    self->sounds_.push_back({0x50, 0x28});
+                    self->mech_.section = s;
+                }});
         }
     };
     switch (sub_) {
@@ -1491,6 +1520,7 @@ ShellMechLab::Result ShellMechLab::click(int x, int y, bool double_click) {
     switch (hotspot) {
     case 0: out.message = 0x411; break;
     case 1: // STAR CONFIG: a starmate's 'Mech is taken first.
+        sounds_.push_back({0x66, 0x32});
         if (!starmate_) out.message = 0x413;
         else if (!assign()) out.notice = kTooHeavy;      // 0x10086c80
         else out.message = 0x413;
@@ -1500,11 +1530,13 @@ ShellMechLab::Result ShellMechLab::click(int x, int y, bool double_click) {
         if (chassis_ >= chassis_count_) chassis_ = 0;
         if (chassis_ < 0) chassis_ = chassis_count_ - 1;
         variant_ = 0;
+        chassis_sound();
         load();
         enabled_[6] = chassis_ < 0xf && !starmate_;
         enabled_[10] = false;
         break;
     case 4: case 5: // NEXT / PREV VARIANT
+        sounds_.push_back({0x65, 0x32});
         step_variant(hotspot == 4 ? 1 : -1);
         enabled_[10] = variant_ >= 100;
         break;
@@ -1538,6 +1570,7 @@ ShellMechLab::Result ShellMechLab::click(int x, int y, bool double_click) {
         break;
     default: break;
     }
+    out.sounds = take_sounds();
     return out;
 }
 
@@ -2061,6 +2094,18 @@ std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const Shel
 
 namespace {
 
+} // namespace
+
+std::size_t shell_page_ticks(const ShellTextPage& page) {
+    ShellCanvas scratch;
+    const VfxFont none{};
+    std::size_t ticks = 0;
+    for (const auto& line : page.lines) ticks += draw_shell_line(scratch, none, line, {}, {}) + 1;
+    return ticks;
+}
+
+namespace {
+
 // FUN_10021356: each tick steps the first unfinished line (FUN_100190fd / FUN_10018c80);
 // the tick after a line's last step only marks it done.
 void draw_typed_page(ShellCanvas& canvas, const VfxFont& font, const ShellTextPage& page,
@@ -2102,9 +2147,10 @@ std::array<std::uint8_t, 256> shell_link_remap() noexcept {
 }
 
 ShellViewer::ShellViewer(const MPackDatabase& archive, std::int32_t topic, const VfxFont& font, const VfxFont& title_font,
-    const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial)
+    const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial, std::shared_ptr<ShellVoice> topic_sound)
     : archive_(&archive), font_(&font), title_font_(&title_font), label_font_(&label_font), table_(std::move(table)),
-      initial_(initial) {
+      initial_(initial), topic_sound_(std::move(topic_sound)) {
+    if (topic_sound_) topic_sound_->start(); // FUN_10022c0b
     for (std::size_t i = 0; i < std::min(initial_, table_.size()); ++i) spots_.push_back({table_[i], static_cast<int>(i)});
     add(3);
     // FUN_10022c0b
@@ -2197,6 +2243,7 @@ void ShellViewer::add(int record) {
 void ShellViewer::show_links() {
     typed_ = 0;                                   // FUN_1002129a: the page types out again
     clock_ = 0;
+    if (typing_ && !typing_->playing()) typing_->start();
     if (page_ < 0 || static_cast<std::size_t>(page_) >= pages_.size()) return;
     for (const auto& link : pages_[static_cast<std::size_t>(page_)].links)
         spots_.push_back({{link.x1, link.y1, link.x2, link.y2, 0, 0, ""}, link.id + 4});
@@ -2275,7 +2322,8 @@ std::uint32_t ShellViewer::act(int hit) {
             for (const auto& link : links_)
                 if (link.hotspot == hit) {
                     child_ = std::make_unique<ShellViewer>(*archive_, link.topic, *font_, *title_font_, *label_font_, table_,
-                        initial_);
+                        initial_, topic_sound_);
+                    if (typing_) child_->typing_sound(typing_);
                     break;
                 }
         break;
@@ -2287,6 +2335,15 @@ void ShellViewer::advance(double ms) {
     if (child_) { child_->advance(ms); return; }
     clock_ += ms;
     while (clock_ >= kShellTickMs) { clock_ -= kShellTickMs; ++typed_; }
+    if (typing_ && page_ >= 0 && static_cast<std::size_t>(page_) < pages_.size() &&
+        typed_ >= shell_page_ticks(pages_[static_cast<std::size_t>(page_)]))
+        typing_->stop();
+}
+
+void ShellViewer::typing_sound(std::shared_ptr<ShellVoice> voice) {
+    typing_ = std::move(voice);
+    if (typing_ && !typing_->playing()) typing_->start();
+    if (child_) child_->typing_sound(typing_);
 }
 
 void ShellViewer::draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const {
@@ -2309,7 +2366,8 @@ void ShellViewer::draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const {
     }
 }
 
-ShellArchive::ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode)
+ShellArchive::ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+    ShellSound* sound)
     : background_(decode_pcx(database.unpack(mode == 1 ? 19 : 12))),          // 0x10078cf8
       archive_([&] {
           const std::string wanted = mode == 1 ? "archjf.mw2" : "archwo.mw2";  // 0x100762d8
@@ -2329,7 +2387,11 @@ ShellArchive::ShellArchive(const MPackDatabase& database, const std::filesystem:
               {480, 364, 556, 397, 511, 400, "~NEXT PAGE"}, {67, 358, 120, 410, 92, 400, "~BACK"}}
         : std::vector<ShellHotspot>{{0, 440, 639, 479, 320, 455, "~EXIT"}, {405, 372, 479, 405, 449, 354, "~PREV PAGE"},
               {480, 372, 556, 405, 511, 408, "~NEXT PAGE"}, {67, 358, 120, 410, 92, 408, "~BACK"}};
-    viewer_ = std::make_unique<ShellViewer>(archive_, 1, font_, title_font_, label_font_, std::move(table), 1);
+    if (sound) { // 0x67 at volume 50; FUN_10021f10 starts it and so does topic 1's load.
+        sound_ = sound->load(0x67);
+        sound_->volume(0x32);
+    }
+    viewer_ = std::make_unique<ShellViewer>(archive_, 1, font_, title_font_, label_font_, std::move(table), 1, sound_);
 }
 
 std::optional<std::uint32_t> ShellArchive::click(int x, int y) {
@@ -2366,12 +2428,20 @@ void ShellPagedScreen::advance(double ms) {
     if (viewer_) { viewer_->advance(ms); return; }
     clock_ += ms;
     while (clock_ >= kShellTickMs) { clock_ -= kShellTickMs; ++typed_; }
+    if (typing_ && !pages_.empty() && typed_ >= shell_page_ticks(pages_.front())) typing_->stop(); // FUN_10021356
+}
+
+void ShellPagedScreen::typing_sound(std::shared_ptr<ShellVoice> voice) {
+    typing_ = std::move(voice);
+    if (typing_ && !pages_.empty()) typing_->start(); // FUN_1002129a as the screen opens
 }
 
 void ShellPagedScreen::open_viewer(const std::vector<ShellHotspot>& table) {
     // FUN_100213db stops the type-out, the screen's hotspots go, and FUN_1002326d gets every
     // page with no title (DAT_10079a88 is empty) and four records.
+    if (typing_) typing_->stop(); // FUN_100213db
     viewer_ = std::make_unique<ShellViewer>(pages_, remap_, text_font_, title_font_, label_font_, table, 4);
+    if (typing_) viewer_->typing_sound(typing_);
 }
 
 bool ShellPagedScreen::viewer_click(int x, int y) {
@@ -2391,6 +2461,7 @@ void ShellPagedScreen::viewer_result(std::uint32_t result) {
         viewer_.reset();
         typed_ = 0;
         clock_ = 0;
+        if (typing_) typing_->start(); // FUN_1002129a
     }
 }
 
@@ -2900,7 +2971,7 @@ void ShellRunner::load_mission(const std::string& world, bool load_stars) {
 }
 
 ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory)
-    : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_),
+    : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_), sound_(database_),
       save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
       random_(static_cast<std::uint32_t>(std::time(nullptr))) {
     for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
@@ -3005,6 +3076,12 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     trials_.reset();
     training_.reset();
     archive_.reset();
+    voices_.clear(); // Each screen frees its samples as it goes (FUN_1002538f).
+    menu_intro_.reset();
+    menu_loop_.reset();
+    greeting_.reset();
+    replacing_.reset();
+    training_loop_ = false;
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -3013,8 +3090,11 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     stopped_ = false;
     log_.push_back("message " + hex(message) + " (" + hex(wparam) + ")");
     switch (message) {
-    case 0x40e: // FUN_10005190
+    case 0x40e: // FUN_10005190: 0x68 at volume 120; FUN_100052a5 follows it with 0x4a.
         cursor_shown_ = true;
+        menu_intro_ = sound_.load(0x68);
+        menu_intro_->volume(0x78);
+        menu_intro_->start();
         break;
     case 0x415: // Landing: mwoland for Wolf (0), mjfland for Jade Falcon (1).
         cursor_shown_ = false;
@@ -3032,6 +3112,19 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
         }
         cursor_shown_ = true;
         hall_ = std::make_unique<ShellHall>(database_, directory_, mode_, wparam); // FUN_10004730
+        if (wparam == 0x412 && new_pilot_) { // A new pilot's greeting, 0x69 at volume 127
+            greeting_ = sound_.load(0x69);
+            greeting_->volume(0x7f);
+            if (mode_ == 0) greeting_->start();  // Jade Falcon's waits for the doors (FUN_10004aca).
+            else if (mode_ != 1) greeting_.reset();
+            new_pilot_ = false;
+        }
+        if (mode_ == 0) { // Wolf's hall loop, 0x4f at volume 50
+            voices_.push_back(sound_.load(0x4f));
+            voices_.back()->volume(0x32);
+            voices_.back()->loop_forever();
+            voices_.back()->start();
+        }
         break;
     default:
         if (message == 0x410 && resuming_) { // FUN_10021640's post: no mission is ready.
@@ -3075,6 +3168,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             debrief_success_ = results.status == 2;
             debrief_screen_ = std::make_unique<ShellDebriefScreen>(database_, project_.get(), mode_, mission_,
                 results.status == 2, *pilot, shell_debrief_markup(font, result));
+            debrief_screen_->typing_sound(typing_voice());
             log_.push_back("debrief " + mission_ + ": honor " + std::to_string(result.debrief.honor) + ", career " +
                 std::to_string(result.career_honor));
             break;
@@ -3097,7 +3191,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             if (briefing_screen_->empty()) { // No text: launch at once.
                 briefing_screen_.reset();
                 post(0x410, 0x406);
-            }
+            } else briefing_screen_->typing_sound(typing_voice());
             break;
         }
         if (message == 0x411 && mode_ != 2) { // FUN_1001acd2
@@ -3121,7 +3215,8 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             break;
         }
         if (message == 0x40b) { // FUN_10021f10
-            archive_ = std::make_unique<ShellArchive>(database_, directory_, mode_);
+            archive_ = std::make_unique<ShellArchive>(database_, directory_, mode_, &sound_);
+            archive_->typing_sound(typing_voice());
             archive_from_ = wparam;
             break;
         }
@@ -3135,6 +3230,11 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             if (!project_) { stopped_ = true; break; }
             mode_ = 2;
             trials_ = std::make_unique<ShellTrials>(database_, directory_, *project_, stars_, trial_, wparam);
+            if (wparam == 0x40e) { // FUN_10019d26: 0x52 at volume 30, arriving from the main menu
+                voices_.push_back(sound_.load(0x52));
+                voices_.back()->volume(0x1e);
+                voices_.back()->start();
+            }
             mission_ = trials_->mission();
             if (!trials_->briefing().launch_picture.empty()) briefing_picture_ = trials_->briefing().launch_picture;
             break;
@@ -3147,6 +3247,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             starmate_ = false;
             mech_lab_ = std::make_unique<ShellMechLab>(database_, directory_, save_directory_, *project_, mode_, stars_,
                 starmate, wparam);
+            for (const auto& c : mech_lab_->take_sounds()) cue(c); // FUN_10015614's FUN_1001512d
             break;
         }
         if (message == 0x413) { // FUN_100065da on the active star
@@ -3160,6 +3261,9 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
         }
         if (message == 0x412) { // FUN_10017eb7
             cursor_shown_ = true;
+            voices_.push_back(sound_.load(0x51)); // 0x51 at volume 30
+            voices_.back()->volume(0x1e);
+            voices_.back()->start();
             registry_ = std::make_unique<ShellRegistry>(database_, mode_, pilots_);
             flag_ = 0;
             break;
@@ -3170,7 +3274,82 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     }
 }
 
+std::shared_ptr<ShellVoice> ShellRunner::typing_voice() {
+    auto voice = voices_.emplace_back(sound_.load(0x4d)); // FUN_10020240: looped, volume left at 1
+    voice->loop_forever();
+    return voice;
+}
+
+void ShellRunner::cue(const ShellSoundCue& c) {
+    if (c.replaces) { // FUN_1001512d stops and frees the last, then loads the new one.
+        replacing_ = sound_.load(c.id);
+        replacing_->volume(c.volume);
+        replacing_->start();
+        return;
+    }
+    // A screen keeps one sample object per sound and restarts it (FUN_1002553b).
+    std::shared_ptr<ShellVoice> voice;
+    for (const auto& v : voices_)
+        if (v->id() == c.id) voice = v;
+    if (!voice) voice = voices_.emplace_back(sound_.load(c.id));
+    voice->volume(c.volume);
+    voice->start();
+}
+
+std::vector<std::int16_t> ShellRunner::take_sound() {
+    std::vector<std::int16_t> out;
+    out.swap(sound_buffer_);
+    return out;
+}
+
+void ShellRunner::sound_tick() {
+    // FUN_100052a5: once 0x68 is over, 0x4a loops, fading in from 0 to 30 a step per 500
+    // ticks; each later tick steps the fade.
+    if (screen_ == 0x40e && !movie_) {
+        if (!menu_loop_ && menu_intro_ && !menu_intro_->playing()) {
+            menu_loop_ = sound_.load(0x4a);
+            menu_loop_->loop_forever();
+            menu_loop_->start();
+            menu_loop_->fade(500, 1000, 0, 0x1e);
+        } else if (menu_loop_) menu_loop_->fade_step();
+    }
+    // FUN_10004aca: Jade Falcon's greeting once both doors are done.
+    if (greeting_ && hall_ && !greeting_->playing() && hall_->doors_done()) {
+        greeting_->start();
+        voices_.push_back(std::move(greeting_));
+    }
+    // FUN_10021a10: with the courses open, 0x4c loops at volume 50.
+    if (training_ && !training_loop_ && training_->courses_open()) {
+        training_loop_ = true;
+        voices_.push_back(sound_.load(0x4c));
+        voices_.back()->volume(0x32);
+        voices_.back()->loop_forever();
+        voices_.back()->start();
+    }
+}
+
 void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key) {
+    // AIL mixes in the background, whatever the shell is doing.
+    sound_clock_ += ms * ShellSound::kRate / 1000.0;
+    const auto frames = static_cast<std::size_t>(sound_clock_);
+    sound_clock_ -= static_cast<double>(frames);
+    if (frames) {
+        auto pcm = sound_.mix(frames);
+        if (sound_out_) sound_buffer_.insert(sound_buffer_.end(), pcm.begin(), pcm.end());
+    }
+    for (const auto id : sound_.take_started()) log_.push_back("sound " + std::to_string(id));
+    if (launch_voice_) { // FUN_10025589 holds the shell until the sample ends.
+        if (launch_voice_->playing()) return;
+        launch_voice_.reset();
+        post(0x410, 0x40d);
+        while (!queue_.empty()) {
+            const auto [message, wparam] = queue_.front();
+            queue_.pop_front();
+            dispatch(message, wparam);
+        }
+        return;
+    }
+    for (sound_ticks_ += ms; sound_ticks_ >= kShellTickMs; sound_ticks_ -= kShellTickMs) sound_tick();
     if (box_) { // DialogBoxParamA is modal: nothing else runs until it ends.
         if (click)
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
@@ -3207,6 +3386,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             if (result.message) post(*result.message, 0x412);
             if (registry_->confirming()) // 0x100183bc
                 message_box("Terminate MechWarrior?#Yes|No", [this](int answer) {
+                    if (answer == 0) new_pilot_ = false; // 0x100183e0
                     if (registry_) registry_->answer(answer == 0);
                 });
         }
@@ -3225,15 +3405,19 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             mission_ = trials_->mission();
             if (!trials_->briefing().launch_picture.empty()) briefing_picture_ = trials_->briefing().launch_picture;
             if (result.message == 0x410) { // FUN_10001f1f: the camouflage for the launch
+                // FUN_1001a102 first plays 0x4e (volume 1, never set) through FUN_10025589,
+                // which waits for it to end; the launch follows it.
+                launch_voice_ = sound_.load(0x4e);
+                launch_voice_->start();
                 const auto bytes = encode_shell_instmap(*project_, result.clans[0], result.clans[1]);
                 std::ofstream(save_directory_ / "instmap1.bwd", std::ios::binary)
                     .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-            }
-            if (result.message) post(*result.message, 0x40d);
+            } else if (result.message) post(*result.message, 0x40d);
         }
     } else if (mech_lab_) {
         if (click) {
             const auto result = mech_lab_->click(mouse_x, mouse_y, double_click);
+            for (const auto& c : result.sounds) cue(c);
             if (!result.notice.empty()) {
                 if (result.confirm_delete)
                     message_box(result.notice, [this](int answer) {
@@ -3246,6 +3430,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     } else if (star_config_) {
         if (click) {
             const auto result = star_config_->click(mouse_x, mouse_y, double_click);
+            if (result.sound) cue(*result.sound);
             if (result.message) {
                 starmate_ = result.starmate;
                 post(*result.message, 0x413);
@@ -3286,6 +3471,11 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             const bool ranked = pilot && pilot->mission >= 0 && static_cast<std::size_t>(pilot->mission) < campaign.size() &&
                 campaign[static_cast<std::size_t>(pilot->mission)].ranked;
             const auto result = ready_->click(mouse_x, mouse_y, ranked);
+            if (result.table_clip) { // FUN_1001af4d: 0x64 at volume 50 with the clip
+                voices_.push_back(sound_.load(0x64));
+                voices_.back()->volume(0x32);
+                voices_.back()->start();
+            }
             if (!result.notice.empty()) message_box(result.notice);
             if (result.mission && pilot) { // FREEBIRTHTOAD: jump, save, load
                 pilot->mission = *result.mission;
@@ -3359,7 +3549,9 @@ void ShellRunner::type(char c) {
         return;
     }
     if (!registry_) return;
-    if (c == '\r') registry_->finish_entry(random_.next());
+    if (c == '\r') {
+        if (registry_->finish_entry(random_.next())) new_pilot_ = true; // DAT_10087c4c
+    }
     else if (c == '\b') registry_->backspace();
     else registry_->type(c);
 }
@@ -3387,6 +3579,7 @@ ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
 }
 
 std::vector<std::string> ShellRunner::take_log() {
+    for (const auto id : sound_.take_started()) log_.push_back("sound " + std::to_string(id));
     std::vector<std::string> out;
     out.swap(log_);
     return out;

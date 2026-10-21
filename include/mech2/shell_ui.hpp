@@ -6,6 +6,7 @@
 #include "mech2/shell_career.hpp"
 #include "mech2/shell_mechlab.hpp"
 #include "mech2/shell_params.hpp"
+#include "mech2/shell_sound.hpp"
 #include "mech2/smacker.hpp"
 #include "mech2/winfont.hpp"
 
@@ -107,7 +108,8 @@ public:
     // Name entry (FUN_10016ea1): printable characters, Backspace, Enter to finish.
     void type(char c);
     void backspace();
-    void finish_entry(std::uint32_t random);
+    // Ends name entry; true when it made a pilot (FUN_10018197 sets DAT_10087c4c).
+    bool finish_entry(std::uint32_t random);
     [[nodiscard]] bool editing() const noexcept { return editing_ >= 0; }
     // "Terminate MechWarrior? Yes/No" (FUN_10002c19: 0 is Yes).
     [[nodiscard]] bool confirming() const noexcept { return confirming_; }
@@ -186,6 +188,8 @@ public:
     // registration video, which the caller plays).
     std::optional<std::uint32_t> click(int x, int y, std::int32_t campaign_position);
     [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    // FUN_10004aca's FUN_10008821(2) and (3): both door slots done.
+    [[nodiscard]] bool doors_done() const noexcept;
 
 private:
     std::unique_ptr<ShellSlot> open(const std::string& name, int x, int y, std::uint32_t flags) const;
@@ -210,6 +214,7 @@ public:
     struct Result {
         std::optional<std::uint32_t> message;   // Posted with wParam 0x411.
         std::optional<std::int32_t> mission;    // A FREEBIRTHTOAD jump: the new campaign position.
+        bool table_clip{};                      // MECH LAB's table clip started (with sample 0x64)
         std::string notice;                     // FUN_10002c19's text, when one is shown.
     };
     Result advance(double ms);
@@ -241,6 +246,7 @@ public:
     struct Result {
         std::optional<std::uint32_t> message;  // 0x411 or 0x40f, posted with wParam 0x413
         bool starmate{};                       // DAT_10086694: the mech lab edits member star.field_04
+        std::optional<ShellSoundCue> sound;    // A click's sample
     };
     // FUN_10006be0's click: hotspots, a pilot name (FUN_10005d7e) and a double click on a
     // 'Mech (FUN_10005bc0).
@@ -289,10 +295,13 @@ public:
     struct Result {
         std::optional<std::uint32_t> message;  // Posted with wParam 0x40f
         std::string notice;                    // A FUN_10002c19 box
+        std::vector<ShellSoundCue> sounds;     // Samples started, in order
         bool confirm_delete{};                 // The notice is DELETE's question
     };
     Result click(int x, int y, bool double_click = false);
     void advance(double ms, int mouse_x, int mouse_y, bool pressed);
+    // The samples started outside a click (the chassis's, on entry).
+    [[nodiscard]] std::vector<ShellSoundCue> take_sounds();
     // DELETE after Yes: mek\<variant>.mek goes, then the next variant (FUN_100152a5).
     void delete_variant();
     // FUN_100129a9's variant name entry (FUN_10016ea1, 28 characters under 130 pixels).
@@ -319,6 +328,8 @@ private:
     [[nodiscard]] std::vector<Text> layout(const std::vector<Entry>& entries) const;
     void open_panel(Panel panel);                 // FUN_10012859 and its variants
     void load();                                  // FUN_10014ffa
+    void chassis_sound();                         // FUN_1001512d: the chassis's sample at volume 40
+    std::vector<ShellSoundCue> sounds_;           // Started since the last click or take_sounds()
     void step_variant(int direction);             // FUN_100152a5 / FUN_10015390
     void leave_design();                          // FUN_10015fb7's SAVE / ABORT tail
     std::string save();                           // FUN_1001548c: a notice, or "" when saved
@@ -448,6 +459,8 @@ struct ShellTextPage {
 std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
     const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap,
     std::size_t limit = static_cast<std::size_t>(-1));
+// FUN_10021356's ticks for a whole page: each line's FUN_10018c80 steps and one to mark it done.
+[[nodiscard]] std::size_t shell_page_ticks(const ShellTextPage& page);
 // FUN_10018b00's link colours (DAT_100872e0): glyph 1 to palette 1, 0 transparent.
 [[nodiscard]] std::array<std::uint8_t, 256> shell_link_remap() noexcept;
 
@@ -461,8 +474,10 @@ class ShellViewer {
 public:
     // An archive topic (FUN_10022c0b): 0x100 title, 0x200 text, 0x300 picture, 0x400 link,
     // 0xff00 end. The text is typeset at (0x58, 0x46, 0x1d2, 0xde) with glyph 1 in palette 5.
+    // `topic_sound` (the archive's sample 103) restarts with each topic (FUN_10022c0b).
     ShellViewer(const MPackDatabase& archive, std::int32_t topic, const VfxFont& font, const VfxFont& title_font,
-        const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial);
+        const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial,
+        std::shared_ptr<ShellVoice> topic_sound = nullptr);
     // Pages already laid out (SITUATION, AFTERMATH), drawn through `remap`.
     ShellViewer(std::vector<ShellTextPage> pages, const std::array<std::uint8_t, 256>& remap, const VfxFont& font,
         const VfxFont& title_font, const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial);
@@ -475,6 +490,9 @@ public:
     // BACK, 0xc4 Page Up PREV PAGE, 0xc5 Page Down NEXT PAGE, each a click on that hotspot
     // whether or not it is shown (FUN_1000129a). Other codes do nothing.
     std::uint32_t key(std::uint32_t code);
+    // The typesetter's sample (FUN_10020240: 0x4d looped, volume 1): FUN_1002129a starts it
+    // as a page types out, FUN_10021356 stops it when the page is done.
+    void typing_sound(std::shared_ptr<ShellVoice> voice);
     void advance(double ms);                       // FUN_10021356: the type-out
     void draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const;
     [[nodiscard]] const std::string& title() const noexcept { return title_; }
@@ -510,16 +528,21 @@ private:
     std::size_t typed_{};                           // Steps typed on the current page
     double clock_{};
     std::unique_ptr<ShellViewer> child_;
+    std::shared_ptr<ShellVoice> topic_sound_;
+    std::shared_ptr<ShellVoice> typing_;
 };
 
 // The archive holoprojector (0x40b, FUN_10021f10 / FUN_1002201d): ARCHWO.MW2 (Wolf) or
 // ARCHJF.MW2 at topic 1 over background 12 / 19. Leaving posts the wParam it came with.
 class ShellArchive {
 public:
-    ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode);
+    // `sound`: FUN_10021f10's sample 103 at volume 50, played as each topic opens.
+    ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode,
+        ShellSound* sound = nullptr);
     std::optional<std::uint32_t> click(int x, int y);  // 0x405 / 0x403: leave
     std::optional<std::uint32_t> key(std::uint32_t code);
     void advance(double ms) { viewer_->advance(ms); }
+    void typing_sound(std::shared_ptr<ShellVoice> voice) { viewer_->typing_sound(std::move(voice)); }
     [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
     [[nodiscard]] const ShellViewer& viewer() const noexcept { return *viewer_; }
 
@@ -527,6 +550,7 @@ private:
     PcxImage background_;
     MPackDatabase archive_;
     VfxFont font_, title_font_, label_font_;
+    std::shared_ptr<ShellVoice> sound_;               // DAT_100894d0
     std::unique_ptr<ShellViewer> viewer_;
 };
 
@@ -552,6 +576,8 @@ public:
     [[nodiscard]] const ShellViewer* viewer() const noexcept { return viewer_.get(); }
     // A shell key code while the viewer is open (ShellViewer::key).
     void key(std::uint32_t code);
+    // The typesetter's looped sample (see ShellViewer::typing_sound), started at once.
+    void typing_sound(std::shared_ptr<ShellVoice> voice);
 
 protected:
     ShellPagedScreen(const MPackDatabase& database, std::int32_t mode);
@@ -567,6 +593,7 @@ protected:
     std::size_t typed_{};
     double clock_{};
     std::unique_ptr<ShellViewer> viewer_;
+    std::shared_ptr<ShellVoice> typing_;
 };
 
 // The ORDR text of `name`.BWD in MW2.PRJ, without the last byte (FUN_10003325 writes the
@@ -708,6 +735,11 @@ public:
     // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
     // a full-screen movie (WM_MOUSEMOVE with FUN_100088f7).
     [[nodiscard]] bool cursor_shown() const noexcept { return cursor_shown_; }
+    // The shell's samples. With output on, each step mixes its time into a buffer that
+    // take_sound() hands over (ShellSound::kRate, 16-bit mono).
+    [[nodiscard]] ShellSound& sound() noexcept { return sound_; }
+    void sound_output(bool on) noexcept { sound_out_ = on; }
+    [[nodiscard]] std::vector<std::int16_t> take_sound();
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
@@ -753,6 +785,20 @@ private:
     std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};
     bool cursor_shown_{};
+    void sound_tick();                                // The samples' per-tick work
+    void cue(const ShellSoundCue& c);
+    std::shared_ptr<ShellVoice> typing_voice();
+    ShellSound sound_;
+    std::vector<std::shared_ptr<ShellVoice>> voices_; // The screen's samples (freed on leaving)
+    std::shared_ptr<ShellVoice> menu_intro_, menu_loop_; // DAT_100793d4 (104), DAT_100793d0 (74)
+    std::shared_ptr<ShellVoice> greeting_;            // DAT_100792cc (105), Jade Falcon: after the doors
+    std::shared_ptr<ShellVoice> launch_voice_;        // DAT_10087878 (78), FUN_10025589's wait
+    std::shared_ptr<ShellVoice> replacing_;           // DAT_10086690: the mech lab's chassis sample
+    bool new_pilot_{};                                // DAT_10087c4c
+    bool training_loop_{};
+    double sound_ticks_{}, sound_clock_{};
+    bool sound_out_{};
+    std::vector<std::int16_t> sound_buffer_;
     int last_mouse_x_{-1}, last_mouse_y_{-1};
     // FUN_10002c19: a modal box; `done` gets its result.
     void message_box(const std::string& text, std::function<void(int)> done = {});

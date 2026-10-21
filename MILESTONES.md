@@ -324,7 +324,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   position).
 - [x] The cursor: the system arrow, shown and hidden as ShellMain and ShellWindowProc do
   (ID 0x19 is loaded but never drawn).
-- Not yet: shell sounds and music (including the type-out's
+- [x] Shell samples: every screen's DATABASE WAVs as MW2SHELL starts, loops, fades and
+  frees them, mixed for the window.
+- Not yet: shell music (including the type-out's
   typing sample), QuickTips dialogs, and hands-on verification against the original.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.

@@ -704,7 +704,7 @@ six formations × three positions of {member, x, y, place}.
 | 0x10 | the turntable, a shape: `awomp`/`ajfmp`/`aiamp` + chassis code at (0x146 or 0x136 in the Trials, 0x17f), anchored, 14 a second |
 
 The chassis table's sixth column (0x10086494) is a sound ID that `FUN_1001512d` plays on
-each chassis change (not ported).
+entry and on each chassis change (see Sound).
 
 **Hotspots** (0x10076ff8 / 0x10077d38):
 
@@ -1014,3 +1014,59 @@ first use (`FUN_100175ce`, font DAT_10087a1c = 0x1b, no remap).
 **Port:** `ShellViewer`, `ShellArchive`; `ShellPagedScreen::open_viewer` for SITUATION and
 AFTERMATH; `ShellRunner::key_code` (Home, Page Up and Page Down in the window). The
 type-out runs one step per shell tick.
+
+## Sound
+
+**AIL (WAIL32.DLL).** `FUN_10024d30` starts AIL when music (DAT_10087a3c) or samples
+(DAT_10087a40) are on; both default to 1 and ShellMain clears them (with DAT_10087a48)
+when its command line is empty. What MECH2.EXE passes there is not traced; the port plays
+sound. Samples go through `AIL_waveOutOpen` at 11025 Hz, 8-bit mono (`FUN_10024e09`); music
+through `AIL_midiOutOpen` (the Windows MIDI mapper).
+
+**Sample object (`FUN_10025299`, 0x2c bytes)** over a DATABASE entry (`FUN_1001dae2`, a RIFF
+WAVE, 8-bit mono at 11025 or 22050 Hz, some with a LIST chunk first): +0x10 volume
+(starts at 1), +0x14 loop count (starts at 1; `FUN_100254ff` sets 0, forever).
+- `FUN_10025640(v)`: clamps to 0..127 and sets `AIL_set_sample_volume(master × v >> 16)`;
+  the master (DAT_10087f54, set by the options slider at 0x10002676) is 0x10000.
+- `FUN_1002553b`: loop count, volume, `AIL_start_sample` (from the start).
+- `FUN_100255ce` stops, `FUN_100255fe` is "playing", `FUN_1002538f` frees (and so ends) it.
+- `FUN_10025589`: start, then spin until it ends.
+- `FUN_100253e1(interval, steps, from, to)` / `FUN_1002544a` per tick: a fade, one volume
+  step toward `to` every `interval` ticks while steps remain.
+
+**Who plays what (DATABASE IDs; volume):**
+
+| Screen | Sample |
+| --- | --- |
+| Main menu (`FUN_10005190` / `FUN_100052a5`) | 0x68 (120) on entry; once it ends, 0x4a looped, fading 0 → 30 a step per 500 ticks |
+| Hall (`FUN_10004730`) | Wolf: 0x4f looped (50). A pilot created in the registry (DAT_10087c4c, set by `FUN_10018197`'s name entry, cleared by DELETE) gets 0x69 (127) on arriving from 0x412: at once for Wolf, after both door slots for Jade Falcon (`FUN_10004aca`) |
+| Registry (`FUN_10017eb7`) | 0x51 (30) on entry |
+| Ready room (`FUN_1001af4d`) | 0x64 (50) with MECH LAB's table clip |
+| Star configuration (`FUN_10006be0`) | 0x65 (50) on hotspots 2–8; 0x66 (50) on MECH LAB, freed in the same tick as the screen closes |
+| Mech lab (`FUN_10015614` / `FUN_10015fb7`) | The chassis's sound (40) on entry and NEXT/PREV CHASSIS, replacing the last (`FUN_1001512d`); 0x65 (50) on NEXT/PREV VARIANT; 0x66 (50) on STAR CONFIG; 0x50 (40) on a section change (`FUN_100134f5`, `FUN_10013537`). 0x4b is loaded and looped but never started |
+| Trials (`FUN_10019d26` / `FUN_1001a102`) | 0x52 (30) arriving from the main menu; LAUNCH plays 0x4e through `FUN_10025589` (volume never set: 1) before the launch |
+| Training (`FUN_10021a10`) | 0x4c looped (50) once the courses open |
+| Archive (`FUN_10021f10`, `FUN_10022c0b`) | 0x67 (50), restarted as each topic loads |
+| Typesetter (`FUN_10020240`) | 0x4d looped, volume never set (1): started by `FUN_1002129a`, stopped when every line is typed (`FUN_10021356`) or by `FUN_100213db` |
+| Options (`FUN_100028ca`, not ported) | 0x66 (50) for the volume slider |
+
+Each screen frees its samples as it closes.
+
+**Music (`FUN_1001cb3c(message, mode)`, from ShellWindowProc after each screen message
+when DAT_10087a3c is set).** Tables of 18 dwords for messages 0x406..0x417 at
+0x10087b70 (Trials / mode 2), 0x10087bb8 (Wolf) and 0x10087c00 (Jade Falcon), read as
+`base + message × 4` from 0x10086b58 / 0x10086ba0 / 0x10086be8. An entry of 0 leaves the
+music alone; 0x20000000 stops it; 0x10000000 restarts it; otherwise the DATABASE ID is the
+low 24 bits + DAT_10087fc0 (0x18), unpacked (`FUN_1001dbd0`), and a different ID from the
+one playing replaces it (`FUN_10025018`: loop forever, volume 50, `FUN_10025177`).
+- The 40 XMIDIs (34–73) are five banks of the same eight songs; the shell's base 0x18
+  picks the fourth (58–65).
+- Mode 2: 0x406, 0x40d, 0x40f, 0x413 → 59; 0x40a, 0x40e, 0x410, 0x415, 0x416 stop.
+- Wolf: 0x406, 0x40f, 0x411, 0x413 → 61; 0x407, 0x40b, 0x412 → 60; 0x40d → 59; 0x414 → 62;
+  0x40a, 0x40e, 0x410, 0x415, 0x416 stop.
+- Jade Falcon: 0x406, 0x40f, 0x411, 0x413 → 64; 0x407, 0x40b, 0x412 → 63; 0x40d → 59;
+  0x414 → 65; the same stops.
+
+**Port:** `ShellSound` / `ShellVoice` (`shell_sound.{hpp,cpp}`) mix the samples at
+22050 Hz; `ShellRunner` starts them as above and the SDL window plays the mix. Music is not
+played yet.

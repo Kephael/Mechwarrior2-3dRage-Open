@@ -275,6 +275,29 @@ int main(int argc, char** argv) {
         runner.step(0, 340, 460, true);              // ACCEPT
         check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT opens the hall");
     };
+    // The shell's samples (AIL through waveOut): DATABASE WAVs, and the main menu's 0x68
+    // then 0x4a, fading in a step per 500 ticks (FUN_100052a5).
+    {
+        const MPackDatabase database(read(directory / "DATABASE.MW2"));
+        const auto intro = decode_shell_wav(database.raw(0x68)); // LIST before fmt
+        const auto loop = decode_shell_wav(database.raw(0x4a));
+        check(intro.rate > 0 && !intro.samples.empty() && loop.rate == 11025 && !loop.samples.empty(),
+            "DATABASE WAVs decode");
+        ShellRunner runner(directory, save);
+        runner.sound_output(true);
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        const auto has = [](const std::vector<std::string>& log, const std::string& line) {
+            return std::find(log.begin(), log.end(), line) != log.end();
+        };
+        check(has(runner.take_log(), "sound 104"), "the main menu plays 0x68");
+        const double intro_ms = 1000.0 * static_cast<double>(intro.samples.size()) / intro.rate;
+        for (double t = 0; t < intro_ms + 50; t += 10) runner.step(10, -1, -1, false);
+        check(has(runner.take_log(), "sound 74"), "then loops 0x4a");
+        const auto pcm = runner.take_sound();
+        check(pcm.size() > static_cast<std::size_t>(intro_ms * ShellSound::kRate / 1000.0) &&
+            std::any_of(pcm.begin(), pcm.end(), [](std::int16_t v) { return v != 0; }), "the mix is heard");
+    }
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.
     {
         ShellRunner runner(directory, save);
@@ -307,11 +330,19 @@ int main(int argc, char** argv) {
         runner.step(0, 400, 350, true);               // ARCHIVE HOLOPROJECTOR
         check(runner.screen() == 0x407, "the holoprojector clip plays in the hall first");
         check(run_until(runner, 0x40b), "the holoprojector clip ends in 0x40b");
+        const auto count = [](const std::vector<std::string>& log, const std::string& line) {
+            return std::count(log.begin(), log.end(), line);
+        };
+        auto log = runner.take_log();
+        check(count(log, "sound 79") == 1, "Wolf's hall loops 0x4f");
+        check(count(log, "sound 103") == 1 && count(log, "sound 77") == 1,
+            "the archive plays 0x67 and its typesetter loops 0x4d");
         const auto* archive = runner.archive();
         check(archive && archive->viewer().title() == "~Clan History" && archive->viewer().page_count() == 1 &&
             archive->viewer().hotspot_ids().size() > 4, "ARCHWO.MW2 topic 1 with its links");
         runner.step(0, 150, 133, true);               // "The Clans"
         check(archive->viewer().child() != nullptr, "a link opens its topic");
+        check(count(runner.take_log(), "sound 103") == 1, "and 0x67 plays again (FUN_10022c0b)");
         runner.step(0, 90, 380, true);                // BACK out of the child
         check(runner.screen() == 0x40b && !archive->viewer().child(), "BACK on its first page closes the child");
         runner.step(0, 90, 380, true);                // BACK on the first topic page
@@ -622,6 +653,8 @@ int main(int argc, char** argv) {
         runner.step(0, 50, 300, true);                // Friendly clan picture
         check(trials->clans()[0] == 2, "the clan picture skips the enemy's");
         runner.step(0, 300, 400, true);               // LAUNCH
+        check(runner.screen() == 0x40d && !runner.launch(), "LAUNCH waits for sample 0x4e (FUN_10025589)");
+        for (int i = 0; i < 300 && runner.screen() == 0x40d; ++i) runner.step(10, -1, -1, false);
         check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x40d &&
             runner.launch()->ui_state == 1 && shell_command_mission(*runner.launch()) == "chedscn1" &&
             std::filesystem::exists(save / "instmap1.bwd"), "LAUNCH hands over chedscn1 and its camouflage");

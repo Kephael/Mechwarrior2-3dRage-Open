@@ -1326,6 +1326,18 @@ void run_shell(ShellRunner& shell) {
     SDL_AudioDeviceID audio = 0;
     const ShellMovie* audio_movie = nullptr;
     const bool have_audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
+    // The shell's samples on a device of their own.
+    SDL_AudioDeviceID samples = 0;
+    if (have_audio) {
+        SDL_AudioSpec want{};
+        want.freq = static_cast<int>(ShellSound::kRate);
+        want.format = AUDIO_S16SYS;
+        want.channels = 1;
+        want.samples = 1024;
+        samples = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
+        if (samples) SDL_PauseAudioDevice(samples, 0);
+    }
+    shell.sound_output(samples != 0);
     int mouse_x = -1, mouse_y = -1;
     SDL_StartTextInput();
     auto last = SDL_GetTicks();
@@ -1371,6 +1383,12 @@ void run_shell(ShellRunner& shell) {
                 if (audio) SDL_PauseAudioDevice(audio, 0);
             }
         }
+        if (samples) {
+            const auto pcm = shell.take_sound();
+            // Drop what would queue past a quarter second, so a stall cannot build latency.
+            if (!pcm.empty() && SDL_GetQueuedAudioSize(samples) < ShellSound::kRate / 2)
+                SDL_QueueAudio(samples, pcm.data(), static_cast<Uint32>(pcm.size() * sizeof(std::int16_t)));
+        }
         if (auto* movie = shell.movie()) {
             const auto pcm = movie->take_audio();
             if (audio && !pcm.empty()) SDL_QueueAudio(audio, pcm.data(), static_cast<Uint32>(pcm.size()));
@@ -1384,6 +1402,7 @@ void run_shell(ShellRunner& shell) {
         SDL_Delay(10);
     }
     if (audio) SDL_CloseAudioDevice(audio);
+    if (samples) SDL_CloseAudioDevice(samples);
     if (have_audio) SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 

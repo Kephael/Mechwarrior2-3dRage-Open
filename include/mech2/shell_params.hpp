@@ -51,14 +51,15 @@ void set_shell_command_line(ShellParams& params, const std::string& mission,
 [[nodiscard]] std::string shell_command_mission(const ShellParams& params);
 
 // The chassis table at 0x10086480 (stride 0x18): the clip code (awo<code>tbl, awosc<code>),
-// the MEK prefix, the model and display names, tons and a rating.
+// the MEK prefix, the model and display names, tons, and the DATABASE sample the mech lab
+// plays for it (0x10086494, FUN_1001512d; -1 none).
 struct ShellChassis {
     const char* code;
     const char* prefix;
     const char* model;
     const char* name;
     std::int32_t tons;
-    std::int32_t rating;
+    std::int32_t sound;
 };
 [[nodiscard]] const ShellChassis* shell_chassis(std::int32_t chassis) noexcept; // nullptr outside 0..17
 // 0x10086490: chassis tonnage by index (stride 0x18), 18 chassis; 0 outside.
