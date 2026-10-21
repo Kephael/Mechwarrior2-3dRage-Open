@@ -143,8 +143,15 @@ with the display size `DAT_10178af4` `{w, h}`.
 **Callbacks and power state.** `FUN_1001e610` runs every frame for the player.
 `DAT_101814a0` (TOGGLE_HUD) gates everything. Mover `+0xa0` is the power state:
 2 runs every `+0x7c` callback and then `FUN_10022500`; 1 runs `+0x78`; 0 and 3 run
-`+0x80`; 4 and 5 draw nothing. Only instruments 2 and 13 have `+0x78/+0x80`
-callbacks. Instrument callbacks: 2 `FUN_10011c80`, 3..12 `FUN_1001eaf0`, 13
+`+0x80`; 4 and 5 draw nothing. Instruments 2 and 13 have `+0x78/+0x80` callbacks;
+the weapon rows 3..12 have a `+0x78` too (`FUN_1001ec70`, installed beside
+`FUN_1001eaf0` at `0x1001e02d`). While powering up it draws the weapon's name alone
+(`+0x10`, no ammunition, no selection box) in colour 0x0e, and only once the
+instrument's `+0x08` is below the mission clock `DAT_1017ef94`. `+0x08` comes from
+`DAT_10181068[i]` through `+0x50` (`0x1001e436`): 362 for the radar, 181 for most
+instruments, and 543, 573, 603, 633, 663, 814, 784, 754, 724 and 693 for rows 3..12,
+so the rows come up one at a time 3.0 to 4.5 s after the mission starts (later
+power-ups show them at once). Only `FUN_1001ec70` reads `+0x08`. Instrument callbacks: 2 `FUN_10011c80`, 3..12 `FUN_1001eaf0`, 13
 `FUN_100215d0`, 14 `FUN_10021110`, 15 `LAB_10017f40` (mission objectives), 16
 `FUN_100181d0` (multiplayer messages), 17 `LAB_10018790` (AUTOPILOT when `+0xbc`
 is 1 or 2), 18 `FUN_10018830`, 19 `FUN_10018930` (MASC, `DAT_101808d4`), 20

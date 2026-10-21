@@ -36,6 +36,13 @@ std::uint32_t float_bits(float value) noexcept {
 }
 constexpr std::int32_t kWindowPane = -1;
 
+// DAT_10181068: each instrument's +0x08 (set through +0x50 at 0x1001e436), a mission-clock
+// tick the weapon rows' power-up callback FUN_1001ec70 waits for. The rows come up one by
+// one, 543..814 ticks (3.0..4.5 s) after the mission starts.
+constexpr std::array<std::int32_t, kNativeInstrumentCount> kStartTicks{
+    362, 181, 181, 543, 573, 603, 633, 663, 814, 784, 754, 724, 693, 181, 181, 181, 181, 181, 181, 181, 181, 181,
+    181, 0, 0, 0};
+
 // DAT_10180e40: 16.16 text origins inside each pane.
 constexpr std::array<std::array<std::int32_t, 2>, kNativeInstrumentCount> kTextFractions{{
     {0, 0}, {0, 0}, {0, 0}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520}, {4588, 8520},
@@ -1821,7 +1828,8 @@ void draw_hud_frame(NativeHudState& state, const NativeHudLayout& layout, const 
     // but 2, ahead of the TOGGLE_HUD and power-state 4/5 tests.
     if (in.power_state != 2 && layout.visible[kInstrumentMultiplayer]) draw_multiplayer(c);
     // FUN_1001e610: power state 2 runs every +0x7c callback; 4 and 5 draw nothing.
-    // Power state 1 runs +0x78 and 0/3 run +0x80; only instruments 2 and 13 have them.
+    // Power state 1 runs +0x78 (instruments 2, 13 and the weapon rows) and 0/3 run +0x80
+    // (2 and 13).
     // FUN_1001e610 skips every instrument when DAT_101814a0 (TOGGLE_HUD) is clear.
     if (in.power_state == 4 || in.power_state == 5 || !state.hud) return;
     const auto shown = [&](std::size_t i) { return layout.visible[i]; };
@@ -1847,6 +1855,17 @@ void draw_hud_frame(NativeHudState& state, const NativeHudLayout& layout, const 
         if (shown(kInstrumentDamage) && state.damage_mode >= 3)
             animate(kInstrumentDamage, state.damage_transition, state.damage_power,
                 [&](const Context& cc) { draw_damage_display(cc, paperdoll); });
+        // The weapon instruments' +0x78 (FUN_1001ec70, installed beside FUN_1001eaf0 at
+        // 0x1001e02d): while powering up, each weapon's name alone (+0x10, no ammo, no
+        // selection box) in the standing colour 0x0e, once the row's start tick +0x08 is
+        // below DAT_1017ef94. They have no +0x80.
+        if (up)
+            for (std::size_t i = kInstrumentWeaponFirst; i < kInstrumentWeaponFirst + 10; ++i) {
+                if (!shown(i) || kStartTicks[i] >= in.now) continue;
+                const auto slot = i < 8 ? 2 * (i - 3) : 2 * (i - 8) + 1;
+                const auto& w = in.weapons[slot];
+                if (w.catalog >= 0) c.origin_text(i, std::string(native_weapon_hud_tag(w.catalog)), 0x0e);
+            }
         if (shown(kInstrumentTargetView) && state.target_view_mode != 0)
             animate(kInstrumentTargetView, state.target_transition, state.target_power,
                 [&](const Context& cc) { draw_target_view(cc); });

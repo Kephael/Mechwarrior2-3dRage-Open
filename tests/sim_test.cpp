@@ -717,6 +717,8 @@ void test_power_up_clears_controls() {
     mech2::Simulation sim;
     sim.set_mission_power_up(true);
     sim.init_mech(loadout,{});
+    // Before the first update the HUD sees +0xa0 = 0 (FUN_10019460, 0x1001954c), not a powered 'Mech.
+    assert(sim.state().power_phase==mech2::NativePowerPhase::StartupRequested);
     mech2::NativeControlRecord record;
     sim.set_control_record(&record);
     namespace c=mech2::native_control;

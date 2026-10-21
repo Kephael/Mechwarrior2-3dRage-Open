@@ -123,6 +123,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     thermal_power_ = {};
     thermal_heat_last_ = 0.0f;
     thermal_power_.startup_requested = mission_power_up_; // +0xa0 = 0: FUN_1001a530 powers up.
+    state_.power_phase = native_power_phase(thermal_power_); // The first frame sees +0xa0 = 0.
     power_sound_phase_ = 0;
     random_ = NativeRandomSequence{};
     leg_center_ = {};
@@ -691,6 +692,7 @@ void Simulation::respawn_player() {
     thermal_power_ = {};
     thermal_heat_last_ = 0.0f;
     thermal_power_.startup_requested = mission_power_up_; // FUN_10019460 (0x1001954c): +0xa0 = 0.
+    state_.power_phase = native_power_phase(thermal_power_); // The first frame sees +0xa0 = 0.
     masc_ = {};
     leg_center_ = {};
     cooling_damage_delta_ = 0;

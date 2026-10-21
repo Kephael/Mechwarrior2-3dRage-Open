@@ -57,6 +57,19 @@ The canned minute:
   overwrote its base slot with 0x11, so a second flash during the first left the screen
   red for the rest of the mission. The flash no longer changes the base slot.
 
+- **Power-up screen.** Three differences:
+  - The port drew its whole HUD on the first frame. Its power state only left "powered"
+    on the first update, and the headless shot at 0 s was taken before any update.
+    The original's first frame follows its first update: a probe of `DAT_10112528` and
+    `DAT_10178afc` shows its HUD first runs in power state 1. The power state now starts
+    at 0 (`FUN_10019460`, `0x1001954c`), and shot t is the frame drawn after update t.
+  - The power-state-1 weapon names were missing. The weapon rows' `+0x78` is
+    `FUN_1001ec70`.
+  - The names come up one row at a time at the instrument start ticks `DAT_10181068`
+    (543..814, 3.0 to 4.5 s), as in the original's 4 s frame.
+
+  See [cockpit-rendering-observations.md](cockpit-rendering-observations.md).
+
 ### Matching after the fixes
 
 - Instrument layout, weapon list (LPLAS / MPLAS / LRM20 120), compass, radar, paperdoll,
@@ -91,11 +104,17 @@ The canned minute:
   that never renders follows a different path on the ramp. The likely link is the per-frame
   representation choice for the player model, whose gait gates speed. The original draws
   every update, so comparison runs (`--shot-dir`) now render every update too.
-- **Power-up screen.** At 5 s the original draws the cockpit view with a partly started
-  HUD (radar, weapon names without ammo). The port's view is black. At 0 s the original
-  draws no HUD; the port draws it all.
-- **Reverse.** Backspace then throttle 4 shows -12 kph in the original at 50 s. The port
-  moved backwards only slowly and shows 0 kph.
+- **Radar during power-up.** The original's radar transition runs. A probe build of the shim
+  logged `DAT_10178afc` = 1 and the transition accumulator at `0x1017e2c0` climbing to 181
+  ticks by frame 38, with the rect at `0x1017e2a0` growing from the pane centre. Yet no radar
+  pixel reaches the screen until it ends, and then the whole radar appears at once. The port
+  draws the growing radar (`FUN_10004140` into the transition rect, as read). Why the
+  original's transition draws nothing is not found.
+- **Reverse: no bug.** Backspace then throttle 4 shows -12 kph in the original at 50 s,
+  and 0 kph in the port. On its own, after power-up on open ground, the port backs up at
+  -13 kph (HUD and telemetry). In the scripted run the port's 'Mech was already losing
+  parts (one detached at tick 965) and covered about 82 units/s against about 247
+  undamaged. This is the same damage difference as under Survival.
 - **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
   port. This follows from the longer turn on the ramp, since turning lowers the throttle
   target.

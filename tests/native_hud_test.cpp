@@ -393,6 +393,32 @@ void power_transitions() {
     std::cout << "[PASS] FUN_100041f0/FUN_10004460/FUN_10012000 power transitions\n";
 }
 
+void power_up_weapon_names() {
+    const auto cpit = shipped_cpit();
+    const auto layout = native_hud_layout(&cpit, 320, 200);
+    NativeHudState state;
+    state.damage_mode = 0;
+    NativeHudInput in;
+    in.power_state = 1;
+    in.weapons[0] = {0, 1, 1, 12};  // Instrument 3, start tick 543.
+    in.weapons[1] = {23, 0, 0, -1}; // Instrument 8, start tick 814.
+    in.now = 543;
+    Recorder early;
+    draw_native_hud(state, layout, in, {}, early);
+    check(!early.find("LRM20") && !early.find("MLASER"), "FUN_1001ec70 waits until +0x08 < DAT_1017ef94");
+    in.now = 600;
+    Recorder mid;
+    draw_native_hud(state, layout, in, {}, mid);
+    const auto* lrm = mid.find("LRM20");
+    check(lrm && lrm->x == 218 && lrm->y == 16 && lrm->color == 0x0e && !mid.find("LRM20 12") && !mid.find("MLASER"),
+          "instrument 3 shows its name alone in 0x0e; instrument 8 is not yet due");
+    in.now = 815;
+    Recorder late;
+    draw_native_hud(state, layout, in, {}, late);
+    check(late.find("LRM20") && late.find("MLASER"), "every row is up after 814 ticks");
+    std::cout << "[PASS] FUN_1001ec70 power-up weapon names and DAT_10181068 start ticks\n";
+}
+
 void animations() {
     // MW2PIT.BWD layout: REV, DTBL, then ANM2 {flags 0, period 18, kind 1, SHP 181}.
     std::vector<std::uint8_t> bwd{'B', 'W', 'D', 0, 36, 0, 0, 0, 20, 0, 0, 0,
@@ -958,6 +984,7 @@ int main() {
     map_hooks();
     map_draw();
     power_transitions();
+    power_up_weapon_names();
     animations();
     instrument_damage();
     objectives();

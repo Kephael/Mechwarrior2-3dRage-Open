@@ -1232,7 +1232,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         int next_shot = 0;
         if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
         const auto shoot = [&](int t) {
-            if (t == 0) render_sim_frame(renderer.get(), options.width, options.height, texture);
             char name[32];
             std::snprintf(name, sizeof name, "port%03d.bmp", next_shot);
             if (SDL_SaveBMP(surface.get(), (*options.shot_dir / name).string().c_str()) != 0) sdl_error("Save shot");
@@ -1251,7 +1250,6 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
-            if (options.shot_dir && t * 0.05f >= next_shot * options.shot_interval - 1e-4f) shoot(t);
             if (input) {
                 for (auto it = releases.begin(); it != releases.end();) {
                     if (it->second > t) { ++it; continue; }
@@ -1327,6 +1325,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             // feeds back into the simulation.
             if (!options.commands.empty() || !options.keys.empty() || options.shot_dir)
                 render_sim_frame(renderer.get(), options.width, options.height, texture);
+            // Shot t is the frame drawn after update t, as the original's first frame follows
+            // its first update (its HUD never sees the power state 0 of the first update).
+            if (options.shot_dir && t * 0.05f >= next_shot * options.shot_interval - 1e-4f) shoot(t);
         }
         write_mission_results();
         // Headless native mix of whatever the steps requested (8-bit stereo, 11025 Hz).
