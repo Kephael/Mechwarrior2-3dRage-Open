@@ -3287,6 +3287,566 @@ ShellCanvas ShellKeshik::render() const {
     return canvas;
 }
 
+struct ShellCockpitControls::Entry {
+    int x{};
+    std::uint32_t y{};                // A high bit: rows of the previous height plus the low nibble
+    int w{-1}, h{-1};
+    std::optional<std::string> text;  // nullopt: the draw function made no sprite
+    int ink{};
+    bool after_previous{};            // x is the previous sprite's right edge + 1 (param_1[-5] + 0x2d)
+    bool fit_width{};                 // FUN_10009992 sets the width to its sprite's for a pair
+    bool line{};                      // FUN_1000b4bd: a line down to y 470 in colour 0x10
+    int id{-1};                       // The click (Click below)
+};
+
+namespace {
+
+enum Click {
+    kToggleDevice, kNoJoysticks, kControlPanel, kRefresh, kAccept, kCustom, kAbort, kCycleSet, kSign, kModifier,
+    kControl, kSecond, kAxis, kScroll, kButton, kSelectDevice, kEditName, kReset, kLoad, kSave, kAcceptExit
+};
+constexpr int kClickShift = 8;        // id = click << 8 | argument
+constexpr std::uint32_t kCcSame = 0x80000000u, kCcNext = 0x80000011u, kCcGap = 0x80000022u;
+constexpr std::array<const char*, 31> kRowLabels{"Throttle ", "Chassis ", "Turret Turn", "Turret Tilt", "Eye Point ",
+    "Eye Point ", "Eye Point ", "Recenter Torso", "Glance Left", "Glance Right", "Glance Up", "Glance Down",
+    "Jump Jets On", "Jump Jets Front", "Jump Jets Back", "Jump Jets Left", "Jump Jets Right", "Fire Weapon",
+    "Cycle Weapon", "Cycle Group", "Fire Group 1", "Fire Group 2", "Fire Group 3", "Group Toggle", "Target Next",
+    "Target Prev", "Target Reticle", "Target Friendly", "Nearest Enemy", "Inspect Target", "Next Nav Point"}; // 0x1007a620
+constexpr std::array<const char*, 8> kSigns{"-/+", "+/-", "L/R", "R/L", "D/U", "U/D", "I/O", "O/I"}; // 0x1007a9e0
+constexpr std::array<int, 7> kSignKind{0, 1, 1, 2, 1, 2, 3};                                        // The rows' param[10]
+constexpr std::array<const char*, 5> kModifiers{"~--", "~Ctrl", "~Alt", "~--", "~Shft"};            // 0x1007aa20
+constexpr std::array<const char*, 4> kSets{"Primary Controls", "Secondary Controls", "Tertiary Controls",
+    "Quaternary Controls"};                                                                         // 0x1007a9b0
+constexpr std::array<const char*, 5> kSlots{"Default", "Custom 1", "Custom 2", "Custom 3", "Custom 4"}; // 0x1007aa70
+
+bool nameable(const std::vector<std::string>& names, std::int32_t i) {
+    return i >= 0 && static_cast<std::size_t>(i) < names.size() && !names[static_cast<std::size_t>(i)].empty() &&
+        names[static_cast<std::size_t>(i)][0] != '*';
+}
+
+} // namespace
+
+ShellCockpitControls::ShellCockpitControls(const MPackDatabase& database, const std::filesystem::path& directory,
+    std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll)
+    : directory_(directory), save_directory_(std::move(save_directory)), font_(parse_vfx_font(database.raw(0x20))),
+      palette_(decode_pcx(database.unpack(4)).palette), devices_(giddi_devices(0, shell_dll)) {
+    logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8);
+    // FUN_1000d62f: the device table from the live devices, "NO CONFIG", config00, the count.
+    for (std::size_t i = 0; i < devices_.size() && i < 16; ++i) {
+        config_.devices[i].index = static_cast<std::int32_t>(i);
+        std::memcpy(config_.devices[i].kind_bytes.data(), devices_[i].kind.data(), std::min<std::size_t>(devices_[i].kind.size(), 12));
+    }
+    std::memcpy(config_.name_bytes.data(), "NO CONFIG", 10);
+    reset_bindings();
+    load(0);
+    count_devices();
+}
+
+std::optional<std::vector<std::uint8_t>> ShellCockpitControls::read(const std::string& name) const {
+    for (const auto& folder : {save_directory_, directory_}) {
+        std::error_code error;
+        for (const auto& sub : std::filesystem::directory_iterator(folder, error)) {
+            auto dir = sub.path().filename().string();
+            for (auto& c : dir) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (dir != "giddi" || !sub.is_directory()) continue;
+            for (const auto& file : std::filesystem::directory_iterator(sub.path(), error)) {
+                auto n = file.path().filename().string();
+                for (auto& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (n == name) {
+                    std::ifstream in(file.path(), std::ios::binary);
+                    return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
+                }
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void ShellCockpitControls::write(const std::string& name, std::span<const std::uint8_t> bytes) const {
+    std::filesystem::create_directories(save_directory_ / "giddi");
+    std::ofstream(save_directory_ / "giddi" / name, std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+CockpitBinding& ShellCockpitControls::row_binding(std::size_t action) noexcept {
+    return config_.bindings[static_cast<std::size_t>(set_) * 37 + action];
+}
+
+const CockpitBinding& ShellCockpitControls::row(std::size_t action) const noexcept {
+    return config_.bindings[static_cast<std::size_t>(set_) * 37 + action];
+}
+
+void ShellCockpitControls::reset_bindings() { // FUN_1000cb4b
+    for (std::size_t i = 0; i < config_.bindings.size(); ++i) config_.bindings[i] = unbound_binding(i % 37);
+    set_ = 0;
+    slot_ = 0;
+}
+
+void ShellCockpitControls::count_devices() { // FUN_1000c51c
+    for (std::size_t i = 0; i < used_.size(); ++i) used_[i] = i < devices_.size() && devices_[i].name == "keyboard";
+    for (std::size_t i = 0; i < config_.bindings.size(); ++i) {
+        auto& b = config_.bindings[i];
+        if (b.device < 0) continue;
+        if (static_cast<std::size_t>(b.device) < devices_.size()) used_[static_cast<std::size_t>(b.device)] = true;
+        else b = {i < 7 ? 0 : 1, -1, 0, 0, -1, -1}; // FUN_1000cade with the raw index
+    }
+    used_count_ = 0;
+    for (std::size_t i = 0; i < used_.size(); ++i) {
+        if (i >= devices_.size() || !used_[i] || used_count_ > 3) used_[i] = false;
+        else {
+            ++used_count_;
+            current_ = static_cast<std::int32_t>(i);
+        }
+    }
+}
+
+bool ShellCockpitControls::load(int slot) { // FUN_1000d033
+    slot_ = slot;
+    char name[32];
+    std::snprintf(name, sizeof name, "config%02d.cpc", slot);
+    const auto bytes = read(name);
+    if (!bytes || bytes->size() < 0xf20) return false;
+    config_ = decode_control_config(*bytes);
+    attach_cockpit_devices(config_, devices_);
+    count_devices();
+    set_ = 0;
+    return true;
+}
+
+std::string ShellCockpitControls::save(int slot) { // FUN_1000d147
+    slot_ = slot;
+    const auto name = config_.name();
+    char buffer[64];
+    if (slot != 0) {
+        if (name == "Default Config" || name.compare(0, 15, "Custom Config #") == 0) {
+            std::snprintf(buffer, sizeof buffer, "Custom Config #%d", slot);
+            std::memcpy(config_.name_bytes.data(), buffer, std::strlen(buffer) + 1);
+        }
+    }
+    std::snprintf(buffer, sizeof buffer, "config%02d.cpc", slot);
+    write(buffer, encode_control_config(config_));
+    if (slot == 0) return {};
+    std::snprintf(buffer, sizeof buffer, "Configuration %d Saved.#Ok", slot);
+    return buffer;
+}
+
+void ShellCockpitControls::merge_defaults() { // FUN_1000d2fc
+    const auto saved = current_;
+    reset_bindings();
+    for (std::size_t i = 0; i < 16; ++i) {
+        if (!used_[i]) continue;
+        current_ = static_cast<std::int32_t>(i);
+        // FUN_1000cd74: giddi\<class>.cpc, its name and device table in place of ours.
+        const auto bytes = read(devices_[i].kind + ".cpc");
+        if (!bytes || bytes->size() < 0xf20) continue;
+        auto file = decode_control_config(*bytes);
+        attach_cockpit_devices(file, devices_);
+        config_.name_bytes = file.name_bytes;
+        config_.devices = file.devices;
+        for (std::size_t set = 0; set < 4; ++set)
+            for (std::size_t action = 0; action < 37; ++action) {
+                const auto& loaded = file.bindings[set * 37 + action];
+                if (loaded.device != current_) continue;
+                // The first set whose binding differs: a free one takes it, a bound one passes.
+                for (std::size_t k = 0; k < 4; ++k) {
+                    auto& mine = config_.bindings[k * 37 + action];
+                    const bool same = mine.device == loaded.device && mine.type == loaded.type &&
+                        mine.modifiers == loaded.modifiers && mine.control == loaded.control &&
+                        mine.second_control == loaded.second_control && mine.second_modifiers == loaded.second_modifiers;
+                    if (same) break;
+                    if (mine.device < 0) {
+                        mine = loaded;
+                        break;
+                    }
+                }
+            }
+        set_ = 0;
+    }
+    std::memcpy(config_.name_bytes.data(), "Default Config", 15);
+    current_ = saved;
+}
+
+std::vector<ShellCockpitControls::Entry> ShellCockpitControls::entries() const {
+    std::vector<Entry> e;
+    const auto text = [](std::string t) { return std::optional<std::string>(std::move(t)); };
+    const auto click = [](Click c, int argument = 0) { return static_cast<int>(c) << kClickShift | (argument & 0xff); };
+    const auto device_name = [&](std::size_t i) -> std::optional<std::string> { // FUN_1000b1ff / FUN_1000b0dc
+        if (i >= devices_.size()) return std::nullopt;
+        auto name = devices_[i].display;
+        while (shell_text_width(font_, name) > 0xaf && name.size() > 4) name = name.substr(0, name.size() - 4) + "...";
+        return name;
+    };
+    e.push_back({172, 120, -1, -1, std::nullopt, 0, false, false, true});
+    e.push_back({477, 120, -1, -1, std::nullopt, 0, false, false, true});
+    if (page_ == 0) { // 0x1007ca90
+        e.push_back({0, 110, -1, -1, text("Current Config:"), 2});
+        e.push_back({80, kCcSame, -1, -1, text(config_.name()), 2});
+        e.push_back({0, kCcGap, -1, -1, text("SELECT INPUT DEVICES"), 2});
+        for (std::size_t i = 0; i < 12; ++i) {
+            int ink = used_[i] ? 1 : used_count_ > 3 ? 2 : 0;
+            e.push_back({0, i == 0 ? kCcGap : kCcNext, 100, -1, device_name(i), ink, false, false, false,
+                click(kToggleDevice, static_cast<int>(i))});
+        }
+        e.push_back({0, kCcNext, 100, -1, devices_.size() < 3 ? text("No joysticks configured") : std::nullopt, 1, false,
+            false, false, click(kNoJoysticks)});
+        e.push_back({0, kCcGap, 100, -1, text("JOYSTICK CONTROL PANEL"), 0, false, false, false, click(kControlPanel)});
+        e.push_back({0, kCcGap, 100, -1, text("REFRESH"), 0, false, false, false, click(kRefresh)});
+        e.push_back({0, 400, 100, -1, text("ACCEPT"), 0, false, false, false, click(kAccept)});
+        e.push_back({0, 420, 100, -1, text("CUSTOM CONFIGURATION"), 0, false, false, false, click(kCustom)});
+        e.push_back({0, 440, 100, -1, text("ABORT"), 0, false, false, false, click(kAbort)});
+        return e;
+    }
+    // 0x1007ac70: the binding grid.
+    const auto* current = current_ >= 0 && static_cast<std::size_t>(current_) < devices_.size()
+        ? &devices_[static_cast<std::size_t>(current_)] : nullptr;
+    e.push_back({175, 110, -1, -1, text("GAME CONTROLS"), 2});
+    e.push_back({325, kCcSame, -1, -1, text(kSets[static_cast<std::size_t>(set_)]), 0, false, false, false, click(kCycleSet)});
+    for (std::size_t r = 0; r < kRowLabels.size(); ++r) {
+        const auto& b = row(r);
+        e.push_back({175, r == 0 ? kCcGap : kCcNext, -1, -1, text(kRowLabels[r]), 2});
+        if (r < 7) // FUN_10009dfe
+            e.push_back({225, kCcSame, -1, -1,
+                text(kSigns[static_cast<std::size_t>(kSignKind[r] * 2 + ((b.modifiers & 0x80000000u) ? 1 : 0))]), 0, true,
+                false, false, click(kSign, static_cast<int>(r))});
+        e.push_back({260, kCcSame, 20, -1, text(kModifiers[std::min<std::size_t>(b.modifiers & 7, 4)]), 0, false, false,
+            false, click(kModifier, static_cast<int>(r))});
+        // FUN_10009992: "<device> <control>", the keyboard as "key".
+        const auto* d = b.device >= 0 && static_cast<std::size_t>(b.device) < devices_.size()
+            ? &devices_[static_cast<std::size_t>(b.device)] : nullptr;
+        std::string cell = "----";
+        if (d) {
+            const auto& names = b.type == 0 ? d->axes : d->buttons;
+            cell = (d->name == "keyboard" ? std::string("key") : d->name) + " " +
+                (nameable(names, b.control) ? names[static_cast<std::size_t>(b.control)] : std::string("----"));
+        }
+        const bool picked = static_cast<int>(r) == selected_;
+        e.push_back({285, kCcSame, 100, -1, text(cell), picked && half_ == 0 ? 1 : 0, false, b.type == 2, false,
+            click(kControl, static_cast<int>(r))});
+        if (r < 7) { // FUN_10009b96: "/<second control>" for a pair
+            std::optional<std::string> second;
+            if (d && b.type == 2)
+                second = "/" + (nameable(d->buttons, b.second_control) ? d->buttons[static_cast<std::size_t>(b.second_control)]
+                                                                      : std::string("----"));
+            e.push_back({345, kCcSame, 50, -1, second, picked && half_ == 1 ? 1 : 0, true, false, false,
+                click(kSecond, static_cast<int>(r))});
+        }
+    }
+    // The current device's controls (FUN_1000affe: "Joystick N" or its name).
+    std::optional<std::string> header;
+    if (current) {
+        if (current->name.compare(0, 8, "joystick") == 0) {
+            const auto digit = current->name.find_first_of("1234567890");
+            header = "Joystick " + (digit == std::string::npos ? std::string() : current->name.substr(digit));
+        } else header = current->display;
+    }
+    e.push_back({480, 110, -1, -1, header, 2});
+    e.push_back({480, kCcGap, -1, -1, text("Directional"), 2});
+    const int selected_type = selected_ >= 0 ? row(static_cast<std::size_t>(selected_)).type : -1;
+    for (std::size_t a = 0; a < 7; ++a) { // FUN_1000a8db
+        std::optional<std::string> axis;
+        if (current && a < current->axes.size() && !current->axes[a].empty() && a < current->axis_descriptions.size() &&
+            !current->axis_descriptions[a].empty())
+            axis = current->axis_descriptions[a];
+        e.push_back({480, a == 0 ? kCcGap : kCcNext, 100, -1, axis, selected_ < 0 || selected_type == 1 ? 2 : 0, false,
+            false, false, click(kAxis, static_cast<int>(a))});
+    }
+    e.push_back({480, kCcGap, -1, -1, text("Buttons"), 2});
+    const int buttons = current ? static_cast<int>(current->buttons.size()) : 0;
+    e.push_back({600, kCcGap, 10, -1, buttons >= 0x13 ? text("\x01") : std::nullopt, scroll_ == 0 ? 2 : 0, false, false,
+        false, click(kScroll, -1)});
+    for (int k = 0; k < 18; ++k) { // FUN_1000a9f5
+        const int i = k + scroll_;
+        std::optional<std::string> label;
+        int ink = 0;
+        if (current && i < buttons) {
+            const auto& name = current->buttons[static_cast<std::size_t>(i)];
+            const auto& description = static_cast<std::size_t>(i) < current->button_descriptions.size()
+                ? current->button_descriptions[static_cast<std::size_t>(i)] : std::string();
+            if (name.empty() || description.empty()) { label = "----"; ink = 2; }
+            else { label = description; if (name[0] == '*') ink = 2; }
+            if (selected_ < 0) ink = 2;
+        }
+        e.push_back({480, k == 0 ? kCcSame : kCcNext, 100, -1, label, ink, false, false, false, click(kButton, k)});
+    }
+    e.push_back({600, kCcSame, 10, -1, buttons >= 0x13 ? text("\x02") : std::nullopt,
+        scroll_ >= buttons - 0x12 ? 2 : 0, false, false, false, click(kScroll, 1)});
+    // The devices and the configuration files.
+    e.push_back({0, 110, -1, -1, text("INPUT DEVICES"), 2});
+    for (std::size_t i = 0; i < 12; ++i) {
+        int ink = !used_[i] ? 2 : 0;
+        if (static_cast<std::int32_t>(i) == current_) ink = 1;
+        e.push_back({0, i == 0 ? kCcGap : kCcNext, 100, -1, device_name(i), ink, false, false, false,
+            click(kSelectDevice, static_cast<int>(i))});
+    }
+    e.push_back({0, kCcGap, -1, -1, text("Current Config:"), 2});
+    e.push_back({90, kCcSame, -1, -1, text(kSlots[static_cast<std::size_t>(std::clamp(slot_, 0, 4))]), 2});
+    e.push_back({20, kCcNext, 150, -1, text(config_.name() + (editing_ ? "_" : "")), 0, false, false, false, click(kEditName)});
+    e.push_back({0, kCcGap, -1, -1, text("RESET DEFAULTS"), 0, false, false, false, click(kReset)});
+    for (int n = 1; n <= 4; ++n)
+        e.push_back({0, n == 1 ? kCcGap : kCcNext, -1, -1, text("Load Custom " + std::to_string(n)), 0, false, false,
+            false, click(kLoad, n)});
+    for (int n = 1; n <= 4; ++n)
+        e.push_back({0, n == 1 ? kCcGap : kCcNext, -1, -1, text("Save Custom " + std::to_string(n)), 0, false, false,
+            false, click(kSave, n)});
+    e.push_back({0, kCcGap, -1, -1, text("ACCEPT CONFIG AND EXIT"), 0, false, false, false, click(kAcceptExit)});
+    e.push_back({0, kCcGap, -1, -1, text("ABORT"), 0, false, false, false, click(kAbort)});
+    return e;
+}
+
+std::vector<ShellCockpitControls::Cell> ShellCockpitControls::layout(const std::vector<Entry>& list) const {
+    std::vector<Cell> out;
+    int previous_y = 0, previous_h = 0, previous_right = 0;
+    const int text_h = static_cast<int>(font_.point_height);
+    for (const auto& e : list) { // FUN_1000fe1d, then the draw functions' adjustments
+        int y = static_cast<int>(e.y);
+        if (e.y & 0x80000000u) y = static_cast<int>((e.y & 0xff0) >> 4) * previous_h + static_cast<int>(e.y & 0xf) + previous_y;
+        int x = e.after_previous ? previous_right : e.x;
+        int sprite_x = x, sprite_w = 0;
+        if (e.text) {
+            auto body = *e.text;
+            if (!body.empty() && body[0] == '~') {
+                body.erase(body.begin());
+                sprite_w = shell_text_width(font_, body);
+                sprite_x = x + (e.w > 0 ? e.w / 2 : 0) - sprite_w / 2;
+            } else sprite_w = shell_text_width(font_, body);
+        }
+        int w = e.w, h = e.h;
+        if (e.fit_width && e.text) w = sprite_w;
+        if (w == -1) w = e.text ? sprite_w : 0;
+        if (h == -1) h = e.text ? text_h : previous_h;
+        previous_y = y;
+        previous_h = h;
+        if (e.text) previous_right = sprite_x + sprite_w;
+        out.push_back({x, y, w, h, e.text.value_or(""), e.ink, e.line, e.id >= 0, e.id});
+    }
+    return out;
+}
+
+std::vector<ShellCockpitControls::Cell> ShellCockpitControls::cells() const { return layout(entries()); }
+
+ShellCockpitControls::Result ShellCockpitControls::click(int x, int y, bool right) {
+    Result out;
+    if (editing_) { editing_ = false; return out; }
+    // FUN_1000d97f: a left press, or a right one on page 1, reaches the cell; a right press on
+    // page 0 ends the screen.
+    if (right && page_ == 0) { out.close = true; return out; }
+    int id = -1;
+    for (const auto& c : cells())
+        if (c.clickable && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h) { id = c.id; break; }
+    if (id < 0) return out;
+    const auto action = static_cast<Click>(id >> kClickShift);
+    const int argument = static_cast<std::int8_t>(id & 0xff);
+    const auto* current = current_ >= 0 && static_cast<std::size_t>(current_) < devices_.size()
+        ? &devices_[static_cast<std::size_t>(current_)] : nullptr;
+    const auto step = [&](CockpitBinding& b, int which) { // FUN_1000a0d7: the next nameable control
+        const auto* d = b.device >= 0 && static_cast<std::size_t>(b.device) < devices_.size()
+            ? &devices_[static_cast<std::size_t>(b.device)] : nullptr;
+        if (!d) return;
+        const auto& names = b.type == 0 ? d->axes : d->buttons;
+        int i = which == 0 ? b.control : b.second_control;
+        if (i < 0) i = -1;
+        do ++i; while (i < static_cast<int>(names.size()) && !nameable(names, i));
+        if (i >= static_cast<int>(names.size())) { b.device = -1; i = -1; }
+        (which == 0 ? b.control : b.second_control) = i;
+    };
+    const auto clear = [&](CockpitBinding& b, int row) {
+        b.device = -1;
+        if (b.type == 2) b.type = 0;
+        b.modifiers = b.second_modifiers = 0;
+        b.control = b.second_control = -1;
+        selected_ = row;
+        half_ = 0;
+    };
+    const auto follow = [&] { // FUN_10009ff0: the button list scrolls to the cell's control
+        if (selected_ < 0 || !current) return;
+        const auto& b = row(static_cast<std::size_t>(selected_));
+        if (b.device != current_ || b.type == 0) return;
+        scroll_ = std::max(half_ == 1 ? b.second_control : b.control, 0);
+        if (static_cast<int>(current->buttons.size()) <= scroll_ + 0x12) scroll_ = static_cast<int>(current->buttons.size()) - 0x12;
+        scroll_ = std::max(scroll_, 0);
+    };
+    switch (action) {
+    case kToggleDevice: { // FUN_1000b322: the keyboard stays; at most four
+        const auto i = static_cast<std::size_t>(argument);
+        if (i >= devices_.size() || config_.devices[i].kind() == "keyboard") break;
+        if (!used_[i]) {
+            if (used_count_ < 4) { ++used_count_; dirty_ = true; used_[i] = true; current_ = argument; }
+        } else {
+            --used_count_;
+            dirty_ = true;
+            used_[i] = false;
+            if (argument == current_) do --current_; while (current_ > 0 && !used_[static_cast<std::size_t>(current_)]);
+        }
+        break;
+    }
+    case kNoJoysticks: // FUN_1000b5ee: message 0x66 (a MessageBoxA)
+        if (devices_.size() < 3) out.notice = "There are no joystick devices|currently configured.#Ok";
+        break;
+    case kControlPanel: break; // FUN_1000b727 runs control.exe joy.cpl
+    case kRefresh: merge_defaults(); break; // FUN_1000b681
+    case kAccept: // FUN_1000b557
+        if (dirty_) merge_defaults();
+        [[fallthrough]];
+    case kAcceptExit: { // FUN_1000d3a0
+        auto map = cockpit_input_map(config_, devices_);
+        if (!map.ok) {
+            out.notice = "Error: Sim can not|handle that many controls.#Ok";
+        } else {
+            std::error_code error;
+            std::filesystem::remove(save_directory_ / "input.bak", error);
+            std::filesystem::rename(save_directory_ / "input.map", save_directory_ / "input.bak", error);
+            std::ofstream(save_directory_ / "input.map", std::ios::binary) << map.text;
+            (void)save(0);
+            out.notice = "Cockpit Control Configured.#Ok";
+            out.close = true;
+        }
+        if (action == kAccept) out.close = true;
+        break;
+    }
+    case kCustom: // FUN_1000b6d2
+        if (dirty_) merge_defaults();
+        page_ = 1;
+        break;
+    case kAbort: out.close = true; break;
+    case kCycleSet: set_ = (set_ + 1) % 4; break; // FUN_10009dab
+    case kSign: row_binding(static_cast<std::size_t>(argument)).modifiers ^= 0x80000000u; break; // FUN_10009e8e
+    case kModifier: { // FUN_10009f1e: none, Ctrl, Shift
+        auto& m = row_binding(static_cast<std::size_t>(argument)).modifiers;
+        if ((m & 7) == 0) m |= 1;
+        else if ((m & 7) == 1) m = (m & ~1u) | 4;
+        else if ((m & 7) == 4) m &= ~7u;
+        break;
+    }
+    case kControl: { // FUN_1000a1ee
+        auto& b = row_binding(static_cast<std::size_t>(argument));
+        if (right) { clear(b, argument); break; }
+        if (argument == selected_ && half_ == 0 && current) {
+            if (b.type == 0) {
+                if (!current->axes.empty()) {
+                    if (b.device == current_) step(b, 0);
+                    else { b.device = current_; b.control = 0; }
+                }
+            } else if (b.type == 1) {
+                if (!current->buttons.empty()) {
+                    if (b.device != current_) { b.device = current_; b.control = -1; }
+                    step(b, 0);
+                }
+            } else if (b.device == current_) {
+                step(b, 0);
+                if (b.control < 0) {
+                    if (b.second_control < 0) b.type = 0;
+                    else b.device = current_;
+                }
+            } else if (current->buttons.empty()) {
+                if (!current->axes.empty()) { b.type = 0; b.device = current_; b.control = b.second_control = -1; step(b, 0); }
+            } else { b.device = current_; b.control = b.second_control = -1; step(b, 0); }
+        } else { selected_ = argument; half_ = 0; }
+        follow();
+        break;
+    }
+    case kSecond: { // FUN_1000a613
+        auto& b = row_binding(static_cast<std::size_t>(argument));
+        if (right) { clear(b, argument); break; }
+        if (argument == selected_ && half_ == 1 && current) {
+            if (b.device == current_) {
+                step(b, 1);
+                if (b.second_control < 0) {
+                    if (b.control < 0) { b.type = 0; half_ = 0; }
+                    else b.device = current_;
+                }
+            } else if (current->buttons.empty()) {
+                if (!current->axes.empty()) { b.device = current_; b.type = 0; b.control = 0; b.second_control = -1; half_ = 0; }
+            } else { b.device = current_; b.control = -1; b.second_control = 0; }
+        } else if (b.type == 2) { selected_ = argument; half_ = 1; }
+        follow();
+        break;
+    }
+    case kAxis: { // FUN_1000ab17
+        if (selected_ < 0 || !current || argument >= static_cast<int>(current->axes.size())) break;
+        auto& b = row_binding(static_cast<std::size_t>(selected_));
+        if (b.type == 1) break;
+        b = {0, current_, b.modifiers, b.second_modifiers, argument, -1};
+        half_ = 0;
+        break;
+    }
+    case kScroll: { // FUN_1000acd2 (doubled with the right button)
+        if (!current) break;
+        scroll_ += argument * (right ? 2 : 1);
+        scroll_ = std::clamp(scroll_, 0, std::max(static_cast<int>(current->buttons.size()) - 0x12, 0));
+        break;
+    }
+    case kButton: { // FUN_1000adae
+        const int i = argument + scroll_;
+        if (selected_ < 0 || !current || !nameable(current->buttons, i)) break;
+        auto& b = row_binding(static_cast<std::size_t>(selected_));
+        if (half_ == 1) {
+            if (b.device != current_) { b.device = current_; b.control = -1; }
+            b.second_control = i;
+            if (b.control < 0) half_ = 0;
+        } else {
+            if (b.type == 0) { b.type = 2; b.second_control = -1; }
+            if (b.device != current_) b.second_control = -1;
+            b.device = current_;
+            b.control = i;
+            if (b.type == 2 && b.second_control < 0) half_ = 1;
+        }
+        break;
+    }
+    case kSelectDevice: // FUN_1000b46d
+        if (used_[static_cast<std::size_t>(argument)] && static_cast<std::size_t>(argument) < devices_.size()) {
+            current_ = argument;
+            scroll_ = 0;
+        }
+        break;
+    case kEditName: editing_ = true; break; // FUN_1000989e
+    case kReset: merge_defaults(); break;
+    case kLoad: load(argument); break;
+    case kSave: out.notice = save(argument); break;
+    }
+    return out;
+}
+
+ShellCockpitControls::Result ShellCockpitControls::key(char c) {
+    Result out;
+    if (editing_) { // FUN_1000946f: up to 0x3e characters inside 150 pixels
+        auto name = config_.name();
+        if (c == '\r' || c == '\x1b') editing_ = false;
+        else if (c == '\b') { if (!name.empty()) name.pop_back(); }
+        else if (c >= 0x20 && c < 0x7f && name.size() < 0x3e && shell_text_width(font_, name + c + "_") < 150) name += c;
+        config_.name_bytes.fill(0);
+        std::memcpy(config_.name_bytes.data(), name.data(), name.size());
+        return out;
+    }
+    if (c == '\x1b') out.close = true; // FUN_10016bd9 returns 3 for Escape
+    return out;
+}
+
+void ShellCockpitControls::advance(double ms) {
+    if (logo_) logo_->advance(ms);
+}
+
+ShellCanvas ShellCockpitControls::render() const {
+    ShellCanvas canvas; // FUN_1001f990 cleared PCX 4 away; its palette stays.
+    canvas.palette = palette_;
+    if (logo_) logo_->draw(canvas);
+    auto plain = identity_remap(), highlight = identity_remap(), dim = identity_remap();
+    highlight[0] = dim[0] = 0xff;
+    highlight[1] = 0x10; // 0x10058920
+    dim[1] = 7;          // 0x10058a20
+    for (const auto& c : cells()) {
+        if (c.line) { // FUN_1001eff7(x, y, x, 0x1d6, 0x10)
+            for (int y = c.y; y <= 0x1d6 && y < ShellCanvas::kHeight; ++y)
+                canvas.pixels[static_cast<std::size_t>(y * ShellCanvas::kWidth + c.x)] = 0x10;
+            continue;
+        }
+        if (c.text.empty()) continue;
+        const auto& remap = c.ink == 1 ? highlight : c.ink == 2 ? dim : plain;
+        const int x = !c.text.empty() && c.text[0] == '~' ? c.x + c.w / 2 : c.x;
+        draw_shell_text(canvas, font_, x, c.y, c.text, remap);
+    }
+    return canvas;
+}
+
 ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font) : font_(std::move(font)) {
     // MENUITEMTEMPLATE: a header of two words, then items: flags; an ID unless MF_POPUP
     // (0x10); a wide string. MF_END (0x80) closes a popup, or the bar on a popup.
@@ -3684,6 +4244,7 @@ void ShellRunner::sync_menu(ShellMenuBar& bar) const {
     if (combat_) bar.enable(0x9c94, false); // Each greys its own item until it closes
     if (hall_of_honor_) bar.enable(0x9c42, false);
     if (keshik_) bar.enable(0x9c92, false);
+    if (cockpit_) bar.enable(0x9c4b, false);
     bar.check(0x9c72, quick_tips_);
 }
 
@@ -3726,7 +4287,20 @@ void ShellRunner::close_combat_variables() {
     log_.push_back("combat variables saved");
 }
 
+void ShellRunner::cockpit_result(const ShellCockpitControls::Result& result) {
+    if (!result.notice.empty()) message_box(result.notice);
+    if (result.close) { // FUN_1000d97f's end
+        cockpit_.reset();
+        log_.push_back("cockpit controls closed");
+    }
+}
+
 void ShellRunner::right_click() {
+    if (box_ || dialog_) return;
+    if (cockpit_) {
+        cockpit_result(cockpit_->click(last_mouse_x_, last_mouse_y_, true));
+        return;
+    }
     if (combat_) close_combat_variables();
     hall_of_honor_.reset();
     keshik_.reset();
@@ -3777,7 +4351,10 @@ void ShellRunner::menu_command(int id) {
     case 0x9c92: // The Keshik
         keshik_ = std::make_unique<ShellKeshik>(database_, directory_, shell_dll_);
         break;
-    default: // Cockpit Controls (FUN_1000d62f)
+    case 0x9c4b: // Cockpit Controls
+        cockpit_ = std::make_unique<ShellCockpitControls>(database_, directory_, save_directory_, shell_dll_);
+        break;
+    default:
         log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");
         break;
     }
@@ -4154,6 +4731,11 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
         return;
     }
+    if (cockpit_) { // FUN_1000d97f
+        cockpit_->advance(ms);
+        if (click) cockpit_result(cockpit_->click(mouse_x, mouse_y));
+        return;
+    }
     // FUN_100039f5 / FUN_1000f9d2: any press or key closes the Hall of Honor and the Keshik.
     if (hall_of_honor_ || keshik_) {
         if (hall_of_honor_) hall_of_honor_->advance(ms);
@@ -4372,6 +4954,10 @@ void ShellRunner::type(char c) {
         if (const auto result = box_->key(c)) close_box(*result);
         return;
     }
+    if (cockpit_ && !box_) {
+        cockpit_result(cockpit_->key(c));
+        return;
+    }
     if (dialog_) {
         if (const auto command = dialog_->key(c); command && dialog_command_(*command)) {
             log_.push_back("dialog " + hex(dialog_->id()) + " closed");
@@ -4403,6 +4989,7 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
 }
 
 ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
+    if (cockpit_) return cockpit_->render();
     if (keshik_) return keshik_->render();
     if (hall_of_honor_) return hall_of_honor_->render();
     if (combat_) return combat_->render();

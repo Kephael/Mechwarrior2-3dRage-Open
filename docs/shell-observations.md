@@ -1268,6 +1268,50 @@ input.map by `FUN_1000d3a0`).**
   controls" and nothing is replaced.
 - CONFIG00.CPC on the disc gives the disc's INPUT.MAP exactly (the port's test).
 
-**Port:** `shell_controls.{hpp,cpp}`: `decode_control_config` / `encode_control_config`,
-`attach_cockpit_devices`, `cockpit_input_map`, `giddi_devices`. The editor screen itself
-is not ported yet.
+**The editor (`FUN_1000d62f` / `FUN_1000d97f`).** PCX 4 is decoded for its palette and the
+screen cleared (`FUN_1001f990`); amwlogo1 at (120, 4); everything else is text in font
+0x20 (identity remap; highlighted: glyph 1 → 0x10, 0x10058920; dim: glyph 1 → 7,
+0x10058a20) laid out by `FUN_1000fe1d`, plus lines at x 172 and 477 from y 120 to 470 in
+colour 0x10 (`FUN_1000b4bd`). Start-up: the device table from the live devices, the name
+"NO CONFIG", every binding unbound (`FUN_1000cb4b`: actions 0..6 axes, the rest buttons),
+config00.cpc (`FUN_1000d033`), then `FUN_1000c51c`: the keyboard and every device a
+binding names are in use (at most four; a binding naming a missing device is reset), the
+last one current.
+
+- Page 0 (0x1007ca90): "Current Config:" and the name; "SELECT INPUT DEVICES" and twelve
+  device rows (+0x10 display names, shortened with "..." to 175 pixels; in use:
+  highlighted, otherwise dim once four are in use; a click toggles one other than the
+  keyboard, `FUN_1000b322`); "No joysticks configured" with fewer than three devices
+  (message 0x66); JOYSTICK CONTROL PANEL (control.exe joy.cpl); REFRESH (`FUN_1000d2fc`);
+  ACCEPT (y 400: defaults first if devices changed, then `FUN_1000d3a0`, and the screen
+  ends); CUSTOM CONFIGURATION (y 420, to page 1); ABORT (y 440). A right press ends it.
+- Page 1 (0x1007ac70): "GAME CONTROLS" and the set ("Primary" … "Quaternary Controls", a
+  click cycles); 31 rows of a label (0x1007a620), for rows 0..6 a sign pair right after it
+  ("-/+", "L/R", "D/U", "I/O" or reversed with bit 31; a click flips it), the modifier at
+  260 ("~--", "~Ctrl", "~Shft": a click cycles none → Control → Shift), the control at 285
+  ("key Home", "mouse LeftBtn": the device's +4 name, "key" for the keyboard, then the
+  control's name, or "----"; highlighted when chosen), and for a pair "/<second>" right
+  after it. The right column: the current device ("Joystick N" or its name), "Directional"
+  (seven axis descriptions; a click makes the chosen row that axis), "Buttons" with ↑ / ↓
+  (glyphs 1 and 2, at 19 buttons or more) and 18 button descriptions from a scroll offset
+  (a click binds the chosen half; a button on an axis row makes it a pair). The left
+  column: INPUT DEVICES (a click makes an in-use device current), "Current Config:" with
+  "Default" / "Custom N" and the editable name, RESET DEFAULTS, Load Custom 1..4, Save
+  Custom 1..4, ACCEPT CONFIG AND EXIT, ABORT.
+- A row's control cell, clicked when chosen, steps to the device's next nameable control
+  (`FUN_1000a0d7`: not empty, not '*'; past the end the binding is unbound); a right
+  click clears it (`FUN_1000a1ee` / `FUN_1000a613`).
+- Escape ends the screen on either page (`FUN_10016bd9`'s 3).
+- RESET DEFAULTS (`FUN_1000d2fc` / `FUN_1000cd74`): every binding unbound, then for each
+  device in use giddi\<class>.cpc, each of whose bindings for that device takes the first
+  set where the action is unbound (stopping at an identical one); the name becomes
+  "Default Config". Save Custom N (`FUN_1000d147`) renames "Default Config" or "Custom
+  Config #…" to "Custom Config #N" and says "Configuration N Saved.#Ok".
+- The joystick messages (0x65, 0x66, 100) go through MessageBoxA "MechWarrior 2 Message".
+
+**Port:** `shell_controls.{hpp,cpp}` (the files, attachment, INPUT.MAP) and
+`ShellCockpitControls` (the editor) from Options; it reads giddi\ from the save
+directory, then the game's, and writes giddi\configNN.cpc and input.map (input.bak) to
+the save directory, where `sim-main` now finds input.map. Joysticks are not enumerated
+(SDL joysticks are not wired to the shell), so only the keyboard and mouse appear; the
+joystick messages use the shell's message box, shortened.

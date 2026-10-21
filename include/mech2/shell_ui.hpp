@@ -4,6 +4,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
 #include "mech2/shell_career.hpp"
+#include "mech2/shell_controls.hpp"
 #include "mech2/shell_mechlab.hpp"
 #include "mech2/shell_params.hpp"
 #include "mech2/shell_music.hpp"
@@ -790,6 +791,76 @@ private:
     double clock_{};
 };
 
+// Options > Cockpit Controls (FUN_1000d62f / FUN_1000d97f): the GIDDI configuration
+// editor, drawn on black (PCX 4 gives only the palette) in font 0x20 with the burning logo.
+// Page 0 (table 0x1007ca90) picks up to four input devices; page 1 (0x1007ac70, CUSTOM
+// CONFIGURATION) edits the four binding sets: a row's control cell is chosen, then an axis
+// or button of the current device is clicked; the cell again steps to the next control
+// (FUN_1000a0d7); a right click clears it. ACCEPT writes input.map (FUN_1000d3a0) and
+// giddi\config00.cpc; Load / Save Custom N use giddi\config0N.cpc; RESET DEFAULTS merges
+// each device's giddi\<class>.cpc. Files are read from the save directory, then the game's.
+class ShellCockpitControls {
+public:
+    ShellCockpitControls(const MPackDatabase& database, const std::filesystem::path& directory,
+        std::filesystem::path save_directory, std::span<const std::uint8_t> shell_dll);
+    struct Result {
+        std::string notice;           // A FUN_10002c19 box
+        bool close{};                 // DAT_1007a94c: the screen ends
+    };
+    Result click(int x, int y, bool right = false);
+    Result key(char c);               // Escape ends it (FUN_10016bd9's 3); typing edits the name
+    void advance(double ms);
+    [[nodiscard]] ShellCanvas render() const;
+    [[nodiscard]] int page() const noexcept { return page_; }
+    [[nodiscard]] const ControlConfig& config() const noexcept { return config_; }
+    [[nodiscard]] const std::vector<GiddiDevice>& devices() const noexcept { return devices_; }
+    [[nodiscard]] bool used(std::size_t device) const noexcept { return device < used_.size() && used_[device]; }
+    // A laid-out cell: where FUN_1000fe1d put it and what it shows.
+    struct Cell {
+        int x{}, y{}, w{}, h{};
+        std::string text;
+        int ink{};                    // 0 plain, 1 highlighted (0x10058920), 2 dim (0x10058a20)
+        bool line{}, clickable{};
+        int id{};                     // Which control it is (for clicks)
+    };
+    [[nodiscard]] std::vector<Cell> cells() const;
+    // The binding a page-1 row shows (the current set's).
+    [[nodiscard]] const CockpitBinding& row(std::size_t action) const noexcept;
+    [[nodiscard]] int selected_row() const noexcept { return selected_; }
+    [[nodiscard]] int set() const noexcept { return set_; }
+    [[nodiscard]] std::int32_t current_device() const noexcept { return current_; }
+
+private:
+    struct Entry;
+    [[nodiscard]] std::vector<Entry> entries() const;
+    [[nodiscard]] std::vector<Cell> layout(const std::vector<Entry>& list) const;
+    CockpitBinding& row_binding(std::size_t action) noexcept;
+    void reset_bindings();            // FUN_1000cb4b
+    void count_devices();             // FUN_1000c51c
+    bool load(int slot);              // FUN_1000d033
+    std::string save(int slot);       // FUN_1000d147: its notice
+    void merge_defaults();            // FUN_1000d2fc / FUN_1000cd74
+    std::optional<std::vector<std::uint8_t>> read(const std::string& name) const;
+    void write(const std::string& name, std::span<const std::uint8_t> bytes) const;
+    std::filesystem::path directory_, save_directory_;
+    VfxFont font_;
+    Palette palette_;
+    std::unique_ptr<ShellSlot> logo_;
+    std::vector<GiddiDevice> devices_;
+    ControlConfig config_;
+    std::array<bool, 16> used_{};     // DAT_100587e0
+    int used_count_{};                // DAT_1007a958
+    std::int32_t current_{};          // DAT_1007a460
+    int page_{};                      // DAT_1007a954
+    int set_{};                       // DAT_1007a93c
+    int selected_{-1};                // DAT_1007a458
+    int half_{};                      // DAT_1007a45c
+    int scroll_{};                    // DAT_1007a944
+    int slot_{};                      // DAT_1007a948
+    bool dirty_{};                    // DAT_1007a950
+    bool editing_{};                  // FUN_1000989e's name entry
+};
+
 // The shell window's menu bar (MENU 0x68, `LoadMenuA` / `SetMenu` in ShellMain): "&Clan",
 // "&Options" and "&Help" with their items, drawn in Windows 95's system colours above the
 // 640 x 480 client area. Coordinates are the window's: the bar is rows 0..kHeight-1 and
@@ -912,6 +983,7 @@ public:
     [[nodiscard]] const ShellCombatVariables* combat_variables() const noexcept { return combat_.get(); }
     [[nodiscard]] const ShellHallOfHonor* hall_of_honor() const noexcept { return hall_of_honor_.get(); }
     [[nodiscard]] const ShellKeshik* keshik() const noexcept { return keshik_.get(); }
+    [[nodiscard]] const ShellCockpitControls* cockpit_controls() const noexcept { return cockpit_.get(); }
     // A right-button press (FUN_100011c0): it closes Combat Variables.
     void right_click();
     // HKLM\Software\Activision\MechWarrior 2's QuickTips and ShowDialog (FUN_1001d052, both
@@ -974,6 +1046,8 @@ private:
     std::unique_ptr<ShellCombatVariables> combat_;    // FUN_100028ca's overlay
     std::unique_ptr<ShellHallOfHonor> hall_of_honor_; // FUN_10003599's
     std::unique_ptr<ShellKeshik> keshik_;             // FUN_1000f8f0's
+    std::unique_ptr<ShellCockpitControls> cockpit_;   // FUN_1000d62f's
+    void cockpit_result(const ShellCockpitControls::Result& result);
     std::shared_ptr<ShellVoice> combat_voice_;        // DAT_100545d8
     void close_combat_variables();
     void apply_sound_cfg(std::span<const std::uint8_t> cfg);

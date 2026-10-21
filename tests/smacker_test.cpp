@@ -293,6 +293,48 @@ int main(int argc, char** argv) {
         std::string expected;
         for (const auto c : disc) if (c != '\r') expected += static_cast<char>(c);
         check(map.ok && map.text == expected, "FUN_1000bfab writes the shipped INPUT.MAP");
+        // The editor (FUN_1000d62f): ACCEPT on the device page writes input.map in the save directory.
+        const auto cc_save = std::filesystem::temp_directory_path() / "mech2-shell-controls";
+        std::filesystem::remove_all(cc_save);
+        std::filesystem::create_directories(cc_save);
+        const MPackDatabase database(read(directory / "DATABASE.MW2"));
+        const auto dll = read(directory / "MW2SHELL.DLL");
+        ShellCockpitControls editor(database, directory, cc_save, dll);
+        check(editor.page() == 0 && editor.used(0) && editor.used(1) && editor.config().name() == "Default Config",
+            "Cockpit Controls loads config00 with the keyboard and mouse");
+        const auto find = [&](const std::string& label) {
+            for (const auto& c : editor.cells())
+                if (c.text == label) return std::pair{c.x + 2, c.y + 2};
+            return std::pair{-1, -1};
+        };
+        auto [ax, ay] = find("ACCEPT");
+        const auto accepted = editor.click(ax, ay);
+        std::string written;
+        for (const auto ch : read(cc_save / "input.map")) written += static_cast<char>(ch);
+        check(accepted.close && accepted.notice == "Cockpit Control Configured.#Ok" && written == expected &&
+            std::filesystem::exists(cc_save / "giddi" / "config00.cpc"), "ACCEPT writes the same input.map and config00.cpc");
+        // CUSTOM CONFIGURATION: the target reticle row takes the mouse's right button.
+        ShellCockpitControls custom(database, directory, cc_save, dll);
+        auto [cx, cy] = find("CUSTOM CONFIGURATION");
+        (void)custom.click(cx, cy);
+        check(custom.page() == 1, "CUSTOM CONFIGURATION opens the grid");
+        const auto find2 = [&](const std::string& label) {
+            for (const auto& c : custom.cells())
+                if (c.text == label && c.clickable) return std::pair{c.x + 2, c.y + 2};
+            return std::pair{-1, -1};
+        };
+        auto [rx, ry] = find2("mouse MiddleBtn");      // Target Reticle's control cell
+        (void)custom.click(rx, ry);
+        auto [bx, by] = find2("Right button");
+        (void)custom.click(bx, by);
+        check(custom.row(26).device == 1 && custom.row(26).control == 2, "a button click binds the chosen row");
+        auto [ex, ey] = find2("ACCEPT CONFIG AND EXIT");
+        const auto done = custom.click(ex, ey);
+        std::string map2;
+        for (const auto ch : read(cc_save / "input.map")) map2 += static_cast<char>(ch);
+        check(done.close && map2.find("target_reticle {\n\t+ mouse\tRightBtn\n}") != std::string::npos,
+            "and ACCEPT CONFIG AND EXIT writes it");
+        std::filesystem::remove_all(cc_save);
         if (map.text != expected) {
             std::size_t at = 0;
             while (at < map.text.size() && at < expected.size() && map.text[at] == expected[at]) ++at;

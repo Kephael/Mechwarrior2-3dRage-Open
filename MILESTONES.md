@@ -335,8 +335,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Options > Combat Variables: the volumes, difficulty, heat, detail and altered-reality
   switches, saved to MW2SND.CFG / MW2DIF.CFG (the sim does not yet read the detail flags).
 - [x] Clan > Hall of Honor and Help > The Keshik (the credits, read from MW2SHELL.DLL).
-- Not yet: Options > Cockpit Controls (`FUN_1000d62f`) (`FUN_100028ca`), and hands-on
-  verification against the original (the music is untested by ear against a real GM device).
+- [x] Options > Cockpit Controls: the GIDDI .CPC configurations, the device and binding
+  editor, and INPUT.MAP generation (the disc's CONFIG00.CPC gives the disc's INPUT.MAP),
+  read by `sim-main` from the save directory. Joysticks are not offered yet.
+- Not yet: joysticks in the shell, the right-button coordinate readout (`FUN_100011f8`),
+  and hands-on verification against the original (the music is untested by ear against a
+  real GM device).
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

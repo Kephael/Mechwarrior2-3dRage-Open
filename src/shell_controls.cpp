@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 
 namespace mech2 {
@@ -105,21 +106,73 @@ struct Writer {
 
 } // namespace
 
-std::vector<GiddiDevice> giddi_devices(int joysticks) {
+namespace {
+
+// A table of `count` string pointers at `va` in a PE32 image (empty strings for null ones).
+std::vector<std::string> pe_strings(std::span<const std::uint8_t> pe, std::uint32_t va, std::size_t count) {
+    std::vector<std::string> out;
+    if (pe.size() < 0x40) return out;
+    const auto read_va = [&](std::uint32_t at) -> std::optional<std::size_t> {
+        const auto nt = le32(pe, 0x3c);
+        if (nt + 0x78 > pe.size()) return std::nullopt;
+        const auto sections = static_cast<std::size_t>(pe[nt + 6] | pe[nt + 7] << 8);
+        const auto optional = nt + 0x18;
+        const auto base = le32(pe, optional + 0x1c);
+        const auto table = optional + static_cast<std::size_t>(pe[nt + 0x14] | pe[nt + 0x15] << 8);
+        for (std::size_t i = 0; i < sections; ++i) {
+            const auto s = table + i * 40;
+            if (s + 40 > pe.size()) break;
+            const auto rva = at - base, start = le32(pe, s + 12), size = le32(pe, s + 16);
+            if (rva >= start && rva < start + size) return le32(pe, s + 20) + (rva - start);
+        }
+        return std::nullopt;
+    };
+    const auto table = read_va(va);
+    if (!table) return out;
+    for (std::size_t i = 0; i < count && *table + i * 4 + 4 <= pe.size(); ++i) {
+        const auto pointer = le32(pe, *table + i * 4);
+        std::string text;
+        if (const auto at = pointer ? read_va(pointer) : std::nullopt)
+            for (auto c = *at; c < pe.size() && pe[c]; ++c) text += static_cast<char>(pe[c]);
+        out.push_back(std::move(text));
+    }
+    return out;
+}
+
+} // namespace
+
+std::vector<GiddiDevice> giddi_devices(int joysticks, std::span<const std::uint8_t> shell_dll) {
     std::vector<GiddiDevice> out;
-    GiddiDevice keyboard{"keyboard", "keyboard", {}, {}};
+    // FUN_10048085: the keyboard, 121 buttons and no axes.
+    GiddiDevice keyboard{"keyboard", "keyboard", {}, {}, "Keyboard", {}, {}};
     for (const auto n : native_keyboard_names()) keyboard.buttons.emplace_back(n);
+    keyboard.button_descriptions = pe_strings(shell_dll, 0x1008f788, keyboard.buttons.size());
+    if (keyboard.button_descriptions.size() != keyboard.buttons.size()) keyboard.button_descriptions = keyboard.buttons;
     out.push_back(std::move(keyboard));
-    out.push_back({"mouse", "mouse", {"Down/Up", "Left/Right"}, {"LeftBtn", "MiddleBtn", "RightBtn"}});
+    // FUN_10047c75: the mouse.
+    out.push_back({"mouse", "mouse", {"Down/Up", "Left/Right"}, {"LeftBtn", "MiddleBtn", "RightBtn"}, "Mouse",
+        {"Mouse Down/Up Movement", "Mouse Left/Right Movement"}, {"Left button", "Middle button", "Right button"}});
     for (int j = 1; j <= joysticks; ++j) {
-        // The joystick driver's controls as MW2.DLL's (FUN_10039250): six axes, 32 buttons, the hat.
+        // FUN_10046a66 for a joystick with every cap: six axes, 32 buttons, the hat (the caps
+        // and the registry's name are the device's own).
         GiddiDevice stick{"joystick" + std::to_string(j), "joystick",
-            {"Down/Up", "Left/Right", "Throttle", "Rudder", "5thAxis", "6thAxis"}, {}};
-        for (int b = 1; b <= 32; ++b) stick.buttons.push_back("Button" + std::to_string(b));
+            {"Down/Up", "Left/Right", "Throttle", "Rudder", "5thAxis", "6thAxis"}, {}, "Joystick " + std::to_string(j),
+            {"Down/Up Movement", "Left/Right Movement", "Throttle Control", "Rudder Movement", "5th axis Movement",
+                "6th axis Movement"},
+            {}};
+        for (int b = 1; b <= 32; ++b) {
+            stick.buttons.push_back("Button" + std::to_string(b));
+            stick.button_descriptions.push_back("Button " + std::to_string(b));
+        }
         for (const auto* n : {"HatUp", "HatRight", "HatDown", "HatLeft"}) stick.buttons.emplace_back(n);
+        for (const auto* n : {"Hat Up", "Hat Right", "Hat Down", "Hat Left"}) stick.button_descriptions.emplace_back(n);
         out.push_back(std::move(stick));
     }
     return out;
+}
+
+CockpitBinding unbound_binding(std::size_t action) noexcept {
+    return {action % 37 < 7 ? 0 : 1, -1, 0, 0, -1, -1};
 }
 
 const std::array<const char*, 37>& cockpit_actions() noexcept {
@@ -225,7 +278,7 @@ void attach_cockpit_devices(ControlConfig& c, const std::vector<GiddiDevice>& de
     }
 }
 
-CockpitMap cockpit_input_map(ControlConfig config, const std::vector<GiddiDevice>& devices) {
+CockpitMap cockpit_input_map(ControlConfig& config, const std::vector<GiddiDevice>& devices) {
     auto& bs = config.bindings;
     // The second half of a pair takes its own modifiers, or the first's when it is the same control.
     for (auto& b : bs) {

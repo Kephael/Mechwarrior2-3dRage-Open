@@ -993,6 +993,15 @@ int run(int argc, char** argv) {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
         }
+        // The shell's Cockpit Controls writes input.map beside mw2prm.cfg (FUN_1000d3a0).
+        if (shell_params && !options.input_map) {
+            std::error_code error;
+            for (const auto& file : std::filesystem::directory_iterator(shell_params_directory, error)) {
+                auto name = file.path().filename().string();
+                for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (name == "input.map") options.input_map = file.path();
+            }
+        }
         return mech2::run_playable_sim(project, world_entry, mek_entry, options, ticks, fire);
 #else
         throw std::runtime_error("viewer not built; configure with SDL2 available");

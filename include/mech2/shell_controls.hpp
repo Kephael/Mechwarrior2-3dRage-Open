@@ -17,12 +17,16 @@ struct GiddiDevice {
     std::string name;
     std::string kind;
     std::vector<std::string> axes, buttons;
+    std::string display;                                   // +0x10: "Keyboard", "Mouse", "Joystick 1"
+    std::vector<std::string> axis_descriptions, button_descriptions; // +0x64, +0x6c
 };
 // The keyboard (121 buttons, the table at 0x1008f5a0, the same as MW2.DLL's), the mouse
 // (Down/Up, Left/Right; LeftBtn, MiddleBtn, RightBtn) and `joysticks` joystick1.. of class
 // "joystick" (six axes, Button1..32 and the hat, as MW2.DLL's driver names them; the shell's
 // own joystick driver reports the device's caps, which are not traced).
-[[nodiscard]] std::vector<GiddiDevice> giddi_devices(int joysticks = 0);
+// The descriptions ("Escape Key", "Mouse Down/Up Movement") come from MW2SHELL.DLL's tables
+// at 0x1008f788 and 0x1008f530 when `shell_dll` is given, else they repeat the names.
+[[nodiscard]] std::vector<GiddiDevice> giddi_devices(int joysticks = 0, std::span<const std::uint8_t> shell_dll = {});
 
 // One of a .CPC file's 148 bindings (4 sets of the 37 actions at 0x1007a8a8), 0x18 bytes.
 struct CockpitBinding {
@@ -50,6 +54,8 @@ struct ControlConfig {
 };
 [[nodiscard]] ControlConfig decode_control_config(std::span<const std::uint8_t> bytes);
 [[nodiscard]] std::vector<std::uint8_t> encode_control_config(const ControlConfig& config);
+// FUN_1000cade: an unbound binding; the first seven actions are axes, the rest buttons.
+[[nodiscard]] CockpitBinding unbound_binding(std::size_t action) noexcept;
 // The 37 action names (0x1007a8a8); the last six are null.
 [[nodiscard]] const std::array<const char*, 37>& cockpit_actions() noexcept;
 
@@ -64,7 +70,9 @@ void attach_cockpit_devices(ControlConfig& config, const std::vector<GiddiDevice
 // write their camera twins; every jumpjet_fire_ binding adds a jumpjet_enabled one; and
 // GreyDelete / GreyPageDown always turn the legs with the jump jets enabled. `ok` is false
 // past 40 analog or 90 discrete blocks ("Error: Sim can not handle that many controls").
+// The bindings keep what it does to them (their exclusion bits, then each written binding's
+// modifiers masked with 0x80000007), as the configuration saved after it does.
 struct CockpitMap { std::string text; int analog{}, discrete{}; bool ok{}; };
-[[nodiscard]] CockpitMap cockpit_input_map(ControlConfig config, const std::vector<GiddiDevice>& devices);
+[[nodiscard]] CockpitMap cockpit_input_map(ControlConfig& config, const std::vector<GiddiDevice>& devices);
 
 } // namespace mech2
