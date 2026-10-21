@@ -74,6 +74,9 @@ struct RgbColor {
 struct Image {
     std::uint16_t width{}, height{};
     std::vector<RgbColor> pixels;
+    // 1 where a CEL texel's bit 15 is clear: ATI3DCIF texture op 3 masks those texels
+    // (FUN_100649e0 flag 2, FUN_10064b60 bit 0). Empty when every texel is opaque.
+    std::vector<std::uint8_t> alpha_clear;
 };
 Image decode_cel(std::span<const std::uint8_t> data);
 

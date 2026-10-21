@@ -142,11 +142,13 @@ void test_software_rasterizer_modes() {
     check(after_occluded.r == center_far.r && after_occluded.b == center_far.b,
           "Farther polygon at z=5.0 must be rejected by Z-buffer at z=2.0");
 
-    // 3. Mode 6 (0x6000): Color-key transparency test with all-black texture (must leave background intact)
+    // 3. Texture op 3 (FUN_1002bd20's last argument, modes 3 and 8..11): texels whose bit 15
+    // is clear are transparent. Mode 6 passes 0, so it draws them.
     mech2::Image black_tex;
     black_tex.width = 4;
     black_tex.height = 4;
     black_tex.pixels.assign(16, mech2::RgbColor{0, 0, 0});
+    black_tex.alpha_clear.assign(16, 1);
     ctx.texture_table.add_frame(2, 1);
     ctx.texture_table.bind(257, 1);
     ctx.cel_images[2] = black_tex;
@@ -156,9 +158,16 @@ void test_software_rasterizer_modes() {
         { 0.8f, -0.8f, 1.0f, 4.0f, 4.0f, 1.0f},
         {-0.8f, -0.8f, 1.0f, 0.0f, 4.0f, 1.0f}
     };
-    fb.rasterize_polygon(0x6001, quad_near, 32.0f, ctx, true);
+    fb.rasterize_polygon(0xa001, quad_near, 32.0f, ctx, true);
     const auto after_colorkey = fb.get_pixel(32, 32);
-    check(after_colorkey.b == center_far.b, "Mode 6 black color-key pixels must be transparent");
+    check(after_colorkey.b == center_far.b, "Mode 10 alpha-clear texels must be transparent");
+    {
+        mech2::SoftwareFramebuffer drawn(64, 64);
+        drawn.clear(0, 0, 255);
+        drawn.rasterize_polygon(0x6001, quad_near, 32.0f, ctx, true);
+        const auto mode6 = drawn.get_pixel(32, 32);
+        check(mode6.r == 0 && mode6.g == 0 && mode6.b == 0, "Mode 6 has no texel alpha: clear texels draw");
+    }
 
     // 4. Mode 7 (0x708c): Canopy glass alpha-blending + UV rotation
     fb.rasterize_polygon(0x708c, quad_near, 32.0f, ctx, true);
@@ -363,7 +372,7 @@ void test_screen_polygon_depth_weighting() {
 }
 
 // FUN_1002a530: a mode 3 face is a camera-facing square standing on its (u 0, v 0) and
-// (u 0, v != 0) vertices, keyed on the texture's alpha-clear (black) texels.
+// (u 0, v != 0) vertices, masked on the texture's alpha-clear texels.
 void test_mode3_sprite() {
     mech2::SceneMaterialContext ctx;
     ctx.texture_filter = false;
@@ -371,6 +380,7 @@ void test_mode3_sprite() {
     tex.width = 2;
     tex.height = 2;
     tex.pixels = {{0, 0, 0}, {0, 0, 0}, {20, 200, 20}, {20, 200, 20}};
+    tex.alpha_clear = {1, 1, 0, 0}; // The shrubs' clear texels: black with bit 15 clear.
     ctx.texture_table.add_frame(1, 0);
     ctx.texture_table.bind(36, 0);
     ctx.cel_images[1] = tex;
@@ -383,7 +393,7 @@ void test_mode3_sprite() {
     fb.clear(90, 0, 0);
     fb.rasterize_polygon(0x3240, tri, 100.0f, ctx, true, 0.1f);
     check(fb.get_pixel(35, 30).g == 200 && fb.get_pixel(29, 30).g == 200, "the sprite's lower half is drawn square");
-    check(fb.get_pixel(32, 24).r == 90 && fb.get_pixel(32, 24).g == 0, "black texels are see-through");
+    check(fb.get_pixel(32, 24).r == 90 && fb.get_pixel(32, 24).g == 0, "alpha-clear texels are see-through");
     check(fb.get_pixel(25, 30).r == 90 && fb.get_pixel(39, 30).r == 90, "nothing outside the square");
 }
 

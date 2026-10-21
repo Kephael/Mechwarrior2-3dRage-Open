@@ -252,6 +252,10 @@ Image decode_cel(Bytes data) {
             static_cast<std::uint8_t>((g5 << 3) | (g5 >> 2)),
             static_cast<std::uint8_t>((b5 << 3) | (b5 >> 2))
         };
+        if ((p & 0x8000) == 0) {
+            if (image.alpha_clear.empty()) image.alpha_clear.resize(image.pixels.size());
+            image.alpha_clear[i] = 1;
+        }
     }
     return image;
 }

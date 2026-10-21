@@ -767,7 +767,7 @@ private:
                 s.r=rgb.r;s.g=rgb.g;s.b=rgb.b;
                 c.push_back(s);
             }
-            for(std::size_t k=1;k+1<c.size();++k)sub.rasterize_triangle(c[0],c[k],c[k+1],nullptr,false,false,false,false);
+            for(std::size_t k=1;k+1<c.size();++k)sub.rasterize_triangle(c[0],c[k],c[k+1],nullptr,false,false,false,false,false);
         };
         for(const auto& entry:order){
             if(entry.item<0||static_cast<std::size_t>(entry.item)>=polys.size())continue;

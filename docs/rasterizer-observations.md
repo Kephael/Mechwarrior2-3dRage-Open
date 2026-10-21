@@ -56,8 +56,18 @@ into flag 2, ATI3DCIF state 10 = 3 (texel alpha mask), and `FUN_1002a480` into i
 bit 0. Filtering is state 9 alone. It is set once from the Filter option and never per draw
 (the AMY capture logs one `state 9 = 0x1`), so with the option on every textured mode is
 bilinear, the mode 5 sky included. The port filters all textured modes when
-`SceneMaterialContext::texture_filter` is set. It does not yet mask alpha-clear texels in
-modes 8, 9 and 11: its images keep no alpha bit, and only modes 3, 6 and 10 key black.
+`SceneMaterialContext::texture_filter` is set.
+
+**Texel alpha.** Textures go to the driver as the CEL's raw 16-bit words (`FUN_10024640` loads
+the resource, and `FUN_10064570` copies it), so bit 15 is the alpha. 765 of the 1404 CELs in
+MW2.PRJ have texels with it clear (37% of all texels), nearly all black; 11 have clear texels
+that are not black. With texture op 3 those texels are transparent. That covers modes 3 and
+8–11. Mode 6 passes 0 and draws them, and `DAT_10182534` (modes 6 and 10) only makes the UVs
+affine.
+- The port keeps the bit as `Image::alpha_clear` (`decode_cel`) and masks on it for those
+  modes. Before, it keyed black texels in modes 6 and 10 and in sprites instead.
+- With bilinear filtering, clear texels drop out of the 2x2 blend, and the pixel is clear
+  when the nearest texel is (the shim's rule).
 
 **Mode 3 sprites (`FUN_1002a530`).** The face's vertices are classified by their u/v
 (+0x14/+0x18):

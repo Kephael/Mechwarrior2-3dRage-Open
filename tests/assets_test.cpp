@@ -126,6 +126,11 @@ void cel_pal_tests() {
     check(img.pixels[1].r == 0 && img.pixels[1].g == 255 && img.pixels[1].b == 0, "CEL green pixel");
     check(img.pixels[2].r == 0 && img.pixels[2].g == 0 && img.pixels[2].b == 255, "CEL blue pixel");
     check(img.pixels[3].r == 255 && img.pixels[3].g == 255 && img.pixels[3].b == 255, "CEL white pixel");
+    check(img.alpha_clear.size() == 4 && img.alpha_clear[0] == 1 && img.alpha_clear[3] == 1,
+          "bit 15 clear marks a texel transparent for texture op 3");
+    auto opaque = cel;
+    for (std::size_t i = 4; i < opaque.size(); i += 2) opaque[i + 1] |= 0x80;
+    check(mech2::decode_cel(opaque).alpha_clear.empty(), "an all-opaque CEL keeps no mask");
 
     rejects([&] { mech2::decode_cel(std::span(cel).first(3)); });
     auto bad = cel; put16(bad, 0, 0); rejects([&] { mech2::decode_cel(bad); });

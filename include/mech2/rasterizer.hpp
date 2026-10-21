@@ -178,8 +178,9 @@ public:
         const Image* texture = nullptr,
         bool perspective_uv = true,
         bool bilinear_filter = false,
-        bool color_key_black = false,
-        bool alpha_blend = false) noexcept;
+        bool texel_alpha = false,
+        bool alpha_blend = false,
+        bool decal_bias = false) noexcept;
 
     // Full polygon material dispatcher & clipper matching FUN_10026b30 -> FUN_1002bd20 / FUN_10026f90.
     // Performs near-plane clipping in camera space, projects to screen space, normalizes UVs,

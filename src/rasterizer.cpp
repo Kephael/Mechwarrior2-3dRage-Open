@@ -46,73 +46,51 @@ RgbColor compute_average_color(const Image& img) noexcept {
     };
 }
 
-RgbColor sample_texture_nearest(const Image& tex, float u_norm, float v_norm) noexcept {
+// The texel the ATI3DCIF driver samples: wrapped, as the shim's fetch. With `masked`
+// (texture op 3) a texel whose bit 15 is clear is transparent. Bilinear filtering (state 9)
+// drops clear texels out of the 2x2 blend, and the pixel is clear when the nearest of the
+// four is, as tools/ati3dcif_shim does. Returns false for a clear pixel.
+bool sample_texture(const Image& tex, float u_norm, float v_norm, bool bilinear, bool masked, RgbColor& out) noexcept {
     if (tex.width == 0 || tex.height == 0 || tex.pixels.empty()) {
-        return {255, 255, 255};
+        out = {255, 255, 255};
+        return true;
     }
-    // Wrap normalized coordinates into [0, 1)
+    const int w = static_cast<int>(tex.width), h = static_cast<int>(tex.height);
+    const auto wrap = [](int c, int dim) noexcept { const int m = c % dim; return m < 0 ? m + dim : m; };
+    const bool use_mask = masked && tex.alpha_clear.size() == tex.pixels.size();
+    const auto index = [&](int x, int y) { return static_cast<std::size_t>(wrap(y, h) * w + wrap(x, w)); };
+    const auto clear = [&](std::size_t i) { return use_mask && tex.alpha_clear[i] != 0; };
     float u_frac = u_norm - std::floor(u_norm);
     float v_frac = v_norm - std::floor(v_norm);
-    if (u_frac < 0.0f) u_frac += 1.0f;
-    if (v_frac < 0.0f) v_frac += 1.0f;
-
-    const int tx = std::clamp(static_cast<int>(u_frac * static_cast<float>(tex.width)),
-                              0, static_cast<int>(tex.width) - 1);
-    const int ty = std::clamp(static_cast<int>(v_frac * static_cast<float>(tex.height)),
-                              0, static_cast<int>(tex.height) - 1);
-    return tex.pixels[static_cast<std::size_t>(ty) * tex.width + static_cast<std::size_t>(tx)];
-}
-
-RgbColor sample_texture_bilinear(const Image& tex, float u_norm, float v_norm) noexcept {
-    if (tex.width == 0 || tex.height == 0 || tex.pixels.empty()) {
-        return {255, 255, 255};
+    if (!bilinear) {
+        const auto i = index(std::clamp(static_cast<int>(u_frac * static_cast<float>(w)), 0, w - 1),
+                             std::clamp(static_cast<int>(v_frac * static_cast<float>(h)), 0, h - 1));
+        if (clear(i)) return false;
+        out = tex.pixels[i];
+        return true;
     }
-    float u_frac = u_norm - std::floor(u_norm);
-    float v_frac = v_norm - std::floor(v_norm);
-    if (u_frac < 0.0f) u_frac += 1.0f;
-    if (v_frac < 0.0f) v_frac += 1.0f;
-
-    const float fx = u_frac * static_cast<float>(tex.width) - 0.5f;
-    const float fy = v_frac * static_cast<float>(tex.height) - 0.5f;
+    const float fx = u_frac * static_cast<float>(w) - 0.5f;
+    const float fy = v_frac * static_cast<float>(h) - 0.5f;
     const int x0 = static_cast<int>(std::floor(fx));
     const int y0 = static_cast<int>(std::floor(fy));
     const float tx = fx - static_cast<float>(x0);
     const float ty = fy - static_cast<float>(y0);
-
-    const int w = static_cast<int>(tex.width);
-    const int h = static_cast<int>(tex.height);
-    auto wrap_coord = [](int c, int dim) noexcept {
-        int m = c % dim;
-        return m < 0 ? m + dim : m;
-    };
-    const int wx0 = wrap_coord(x0, w);
-    const int wx1 = wrap_coord(x0 + 1, w);
-    const int wy0 = wrap_coord(y0, h);
-    const int wy1 = wrap_coord(y0 + 1, h);
-
-    const auto& c00 = tex.pixels[static_cast<std::size_t>(wy0 * w + wx0)];
-    const auto& c10 = tex.pixels[static_cast<std::size_t>(wy0 * w + wx1)];
-    const auto& c01 = tex.pixels[static_cast<std::size_t>(wy1 * w + wx0)];
-    const auto& c11 = tex.pixels[static_cast<std::size_t>(wy1 * w + wx1)];
-
-    // If any corner is color-key black (0,0,0), fall back to nearest so decals don't bleed black fringes
-    if ((c00.r == 0 && c00.g == 0 && c00.b == 0) ||
-        (c10.r == 0 && c10.g == 0 && c10.b == 0) ||
-        (c01.r == 0 && c01.g == 0 && c01.b == 0) ||
-        (c11.r == 0 && c11.g == 0 && c11.b == 0)) {
-        return sample_texture_nearest(tex, u_norm, v_norm);
+    const std::array<std::size_t, 4> q{index(x0, y0), index(x0 + 1, y0), index(x0, y0 + 1), index(x0 + 1, y0 + 1)};
+    const std::array<float, 4> wq{(1.0f - tx) * (1.0f - ty), tx * (1.0f - ty), (1.0f - tx) * ty, tx * ty};
+    if (clear(q[(tx < 0.5f ? 0u : 1u) + (ty < 0.5f ? 0u : 2u)])) return false;
+    float r = 0.0f, g = 0.0f, b = 0.0f, total = 0.0f;
+    for (std::size_t k = 0; k < 4; ++k) {
+        if (clear(q[k])) continue;
+        const auto& c = tex.pixels[q[k]];
+        r += wq[k] * c.r;
+        g += wq[k] * c.g;
+        b += wq[k] * c.b;
+        total += wq[k];
     }
-
-    const float w00 = (1.0f - tx) * (1.0f - ty);
-    const float w10 = tx * (1.0f - ty);
-    const float w01 = (1.0f - tx) * ty;
-    const float w11 = tx * ty;
-
-    return {
-        static_cast<std::uint8_t>(std::clamp(c00.r * w00 + c10.r * w10 + c01.r * w01 + c11.r * w11, 0.0f, 255.0f)),
-        static_cast<std::uint8_t>(std::clamp(c00.g * w00 + c10.g * w10 + c01.g * w01 + c11.g * w11, 0.0f, 255.0f)),
-        static_cast<std::uint8_t>(std::clamp(c00.b * w00 + c10.b * w10 + c01.b * w01 + c11.b * w11, 0.0f, 255.0f))
-    };
+    out = {static_cast<std::uint8_t>(std::clamp(r / total, 0.0f, 255.0f)),
+           static_cast<std::uint8_t>(std::clamp(g / total, 0.0f, 255.0f)),
+           static_cast<std::uint8_t>(std::clamp(b / total, 0.0f, 255.0f))};
+    return true;
 }
 
 } // namespace
@@ -563,8 +541,9 @@ void SoftwareFramebuffer::rasterize_triangle(
     const Image* texture,
     bool perspective_uv,
     bool bilinear_filter,
-    bool color_key_black,
-    bool alpha_blend) noexcept {
+    bool texel_alpha,
+    bool alpha_blend,
+    bool decal_bias) noexcept {
     // Compute signed 2x triangle area via 2D edge function
     const float area = (v1.x - v0.x) * (v2.y - v0.y) - (v1.y - v0.y) * (v2.x - v0.x);
     if (std::abs(area) < 1e-5f) return;
@@ -595,7 +574,7 @@ void SoftwareFramebuffer::rasterize_triangle(
                                         static_cast<std::size_t>(px);
 
             // Depth buffer test (slightly bias decal / color-keyed polygons so insignias win coplanar ties)
-            const float depth_bias = color_key_black ? -1e-3f : 0.0f;
+            const float depth_bias = decal_bias ? -1e-3f : 0.0f;
             if (depth_test_ && z_depth + depth_bias > zbuffer_[pix_idx]) continue;
 
             // Interpolate Gouraud lighting / vertex color [0..255]
@@ -617,14 +596,8 @@ void SoftwareFramebuffer::rasterize_triangle(
                     ? (t_interp / w_interp)
                     : t_interp;
 
-                const RgbColor texel = bilinear_filter
-                    ? sample_texture_bilinear(*texture, u_norm, v_norm)
-                    : sample_texture_nearest(*texture, u_norm, v_norm);
-
-                // Mode 6 & Mode 10 (DAT_10182534 = 1): 1-bit color-key transparency on black (0, 0, 0)
-                if (color_key_black && texel.r == 0 && texel.g == 0 && texel.b == 0) {
-                    continue;
-                }
+                RgbColor texel;
+                if (!sample_texture(*texture, u_norm, v_norm, bilinear_filter, texel_alpha, texel)) continue;
 
                 // Modulate texture RGB by vertex shade (C3D_ERS_TMAP_LIGHT = 1 in FUN_100649e0 / FUN_10064b60)
                 out_r = static_cast<std::uint8_t>(std::clamp((texel.r * r_shade) * (1.0f / 255.0f), 0.0f, 255.0f));
@@ -768,7 +741,7 @@ void SoftwareFramebuffer::rasterize_sprite(std::uint16_t face_attr, std::span<co
     const auto clipped = clip_polygon_2d(quad, static_cast<float>(width_ - 1), static_cast<float>(height_ - 1),
                                          ClipMask::All, InterpFlags::TexturedDefault);
     for (std::size_t k = 1; k + 1 < clipped.size(); ++k)
-        rasterize_triangle(clipped[0], clipped[k], clipped[k + 1], tex, false, materials.texture_filter, true, false);
+        rasterize_triangle(clipped[0], clipped[k], clipped[k + 1], tex, false, materials.texture_filter, true, false, false);
 }
 
 void SoftwareFramebuffer::rasterize_screen_polygon(
@@ -855,7 +828,7 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
         // Fan triangulation matching FUN_10063eb0: (v[0], v[k+1], v[k+2])
         for (std::size_t k = 1; k + 1 < clipped_2d.size(); ++k) {
             rasterize_triangle(clipped_2d[0], clipped_2d[k], clipped_2d[k + 1],
-                               nullptr, true, false, false, false);
+                               nullptr, true, false, false, false, false);
         }
         return;
     }
@@ -874,12 +847,16 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     // needs param_6 and DAT_10182534 == 0, so Modes 6 and 10 (which set DAT_10182534 = 1
     // around the call) take w = 1. The texture-perspective option (0x10062a00 sets
     // DAT_10182534 = (value == 0)) is taken as on.
-    // DAT_10182534 (color_key_black): 1 for Modes 6, 10
+    // DAT_10182534 (color_key_black): 1 for Modes 6, 10. On the ATI path it only makes the UVs
+    // affine (w = 1); masking is texel_alpha. The port biases those faces' depth so insignias
+    // win coplanar ties.
     // param_8 (1 for Modes 3, 8, 9, 10, 11) is not a filter: FUN_100649e0 turns it into flag 2,
     // ATI3DCIF state 10 = 3 (texel alpha), and FUN_1002a480 into its own texel-alpha bit.
     // Filtering is state 9 alone, set once from the Filter option (1: bilinear in the
     // driver's table) and never per draw, so it covers every textured mode.
     const bool color_key_black = (mode == 6 || mode == 10);
+    // FUN_1002bd20's last argument: texture op 3 (texel alpha) for modes 3, 8, 9, 10 and 11.
+    const bool texel_alpha = mode == 3 || (mode >= 8 && mode <= 11);
     const bool perspective_uv = !force_affine_textures && materials.texture_perspective && (mode == 5 || mode == 9 || mode == 11 ||
         (!native_affine_keyed_modes && color_key_black));
     const bool bilinear_filter = materials.texture_filter;
@@ -961,8 +938,9 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
             tex,
             perspective_uv,
             bilinear_filter,
-            color_key_black,
-            is_canopy_mode7);
+            texel_alpha,
+            is_canopy_mode7,
+            color_key_black);
     }
 }
 
