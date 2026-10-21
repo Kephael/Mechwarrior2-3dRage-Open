@@ -94,8 +94,8 @@ as developer-only (debug), outside multiplayer:
 
 | Status | Functions | Bytes |
 | --- | ---: | ---: |
-| ported | 716 | 240283 |
-| traced | 1 | 757 |
+| ported | 717 | 241040 |
+| traced | 0 | 0 |
 | absorbed | 280 | 25127 |
 | platform | 126 | 23562 |
 | library | 92 | 110861 |
@@ -285,7 +285,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1000b3b0 | 32 | absorbed | docs/mission-observations.md:117, evidence/rea-systems-session.json:1 |
 | 0x1000b3d0 | 304 | ported | src/shell_career.cpp:169, src/viewer.cpp:848 |
 | 0x1000b500 | 112 | ported *net* | include/mech2/mission_orders.hpp:124 |
-| 0x1000b570 | 16 | absorbed | docs/ai-observations.md:142, docs/physics-gait-runtime-observations.md:220 |
+| 0x1000b570 | 16 | absorbed | docs/ai-observations.md:143, docs/physics-gait-runtime-observations.md:220 |
 | 0x1000b580 | 16 | absorbed | evidence/combat-ledger.json:2319, evidence/combat-ledger.json:2348 |
 | 0x1000b590 | 96 | ported | src/native_ai.cpp:54 |
 | 0x1000b5f0 | 16 | absorbed | evidence/rea-systems-session.json:1 |
@@ -294,7 +294,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1000b700 | 32 | absorbed | evidence/rea-ai-hud-session.json:1, evidence/physics-ledger.json:986 |
 | 0x1000b720 | 176 | absorbed | docs/physics-collision-observations.md:58, evidence/rea-systems-session.json:1 |
 | 0x1000b7d0 | 144 | absorbed | evidence/rea-systems-session.json:1 |
-| 0x1000b860 | 112 | ported | src/collision.cpp:550, include/mech2/collision.hpp:118 |
+| 0x1000b860 | 112 | ported | src/collision.cpp:550, include/mech2/collision.hpp:119 |
 | 0x1000b8d0 | 112 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x1000b940 | 80 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x1000b990 | 16 | absorbed | evidence/combat-ledger.json:3201 |
@@ -309,7 +309,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1000bd50 | 1088 | ported | src/sim.cpp:1570, include/mech2/mover_collision.hpp:13 |
 | 0x1000c190 | 1088 | ported | include/mech2/mover_collision.hpp:36, include/mech2/mover_collision.hpp:52 |
 | 0x1000c5d0 | 11 | ported | include/mech2/collision.hpp:93, include/mech2/collision.hpp:101 |
-| 0x1000c5db | 757 | traced | docs/physics-collision-observations.md:24, docs/function-audit.md:26 |
+| 0x1000c5db | 757 | ported | include/mech2/collision.hpp:101 |
 | 0x1000c8d0 | 144 | ported *net* | include/mech2/physics_effects.hpp:68, include/mech2/sim.hpp:109 |
 | 0x1000c960 | 464 | ported | include/mech2/physics_effects.hpp:62 |
 | 0x1000cb30 | 11 | ported | include/mech2/physics_effects.hpp:68 |
@@ -403,7 +403,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100105e0 | 368 | ported | src/sim.cpp:1575, src/sim.cpp:2963 |
 | 0x10010750 | 208 | ported | src/native_camera.cpp:23, include/mech2/native_camera.hpp:156 |
 | 0x10010820 | 32 | absorbed | evidence/combat-ledger.json:2419, evidence/combat-ledger.json:2434 |
-| 0x10010840 | 80 | ported | include/mech2/collision.hpp:127 |
+| 0x10010840 | 80 | ported | include/mech2/collision.hpp:128 |
 | 0x10010890 | 112 | ported | src/collision.cpp:574 |
 | 0x10010900 | 64 | ported | src/collision.cpp:575 |
 | 0x10010940 | 336 | ported | src/collision.cpp:598, src/sim.cpp:2849 |
@@ -622,7 +622,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100203c0 | 192 | ported | src/native_ai.cpp:458 |
 | 0x10020480 | 16 | absorbed | evidence/combat-ledger.json:2761, evidence/combat-ledger.json:2828 |
 | 0x10020490 | 752 | ported | src/native_ai.cpp:407, src/sim.cpp:1313 |
-| 0x10020780 | 48 | ported | include/mech2/collision.hpp:137, include/mech2/native_ai.hpp:72 |
+| 0x10020780 | 48 | ported | include/mech2/native_ai.hpp:72, include/mech2/collision.hpp:138 |
 | 0x100207b0 | 400 | ported | src/native_ai.cpp:380 |
 | 0x10020940 | 160 | ported | src/native_ai.cpp:395 |
 | 0x100209e0 | 80 | ported | src/native_ai.cpp:499, src/native_ai.cpp:1756 |
@@ -711,7 +711,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100252c0 | 32 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x100252e0 | 112 | ported | src/scene.cpp:1062, src/scene.cpp:1454 |
 | 0x10025350 | 272 | gap | docs/function-audit.md:33, docs/function-audit.md:40 |
-| 0x10025460 | 128 | gap *net* | docs/function-audit.md:40 |
+| 0x10025460 | 128 | gap *net* | docs/function-audit.md:40, docs/original-bugs.md:24 |
 | 0x100254e0 | 256 | gap | docs/physics-gait-runtime-observations.md:427, docs/function-audit.md:33 |
 | 0x100255e0 | 64 | absorbed | evidence/rea-loader-session.json:1 |
 | 0x10025620 | 736 | ported | src/sim.cpp:2860, include/mech2/scene.hpp:318 |
@@ -789,7 +789,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10029840 | 112 | ported | src/cockpit.cpp:622, include/mech2/collision.hpp:51 |
 | 0x100298b0 | 48 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-ai-hud-session.json:1 |
 | 0x100298e0 | 256 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x100299e0 | 336 | ported | src/collision.cpp:22, include/mech2/collision.hpp:123 |
+| 0x100299e0 | 336 | ported | src/collision.cpp:22, include/mech2/collision.hpp:124 |
 | 0x10029b30 | 240 | ported | src/cockpit.cpp:555, include/mech2/native_hud.hpp:340 |
 | 0x10029c20 | 144 | ported | include/mech2/native_hud.hpp:341, include/mech2/native_hud.hpp:356 |
 | 0x10029cb0 | 240 | ported | src/cockpit.cpp:554, include/mech2/native_hud.hpp:340 |
@@ -969,7 +969,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10032060 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10032070 | 192 | dead | MIDI engine-channel pitch bend; the channel (DAT_10183a80) is never allocated |
 | 0x10032130 | 80 | dead | MIDI engine-channel release |
-| 0x10032180 | 48 | dead | docs/audio-observations.md:181 |
+| 0x10032180 | 48 | dead | docs/audio-observations.md:181, docs/original-bugs.md:58 |
 | 0x100321b0 | 575 | ported *net* | src/audio.cpp:77, include/mech2/native_sound.hpp:20 |
 | 0x100323ef | 88 | ported *net* | src/native_sound.cpp:127, include/mech2/native_sound.hpp:25 |
 | 0x10032447 | 57 | ported *net* | src/native_sound.cpp:120, include/mech2/native_sound.hpp:25 |
@@ -1169,7 +1169,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10040a20 | 128 | absorbed | evidence/rea-loader-session.json:1 |
 | 0x10040aa0 | 16 | ported | src/scene.cpp:949 |
 | 0x10040ab0 | 16 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-loader-session.json:1 |
-| 0x10040ac0 | 1152 | ported | src/scene.cpp:1212, include/mech2/collision.hpp:32 |
+| 0x10040ac0 | 1152 | ported | src/scene.cpp:1212, include/mech2/scene.hpp:69 |
 | 0x10040f40 | 48 | absorbed | docs/ai-observations.md:128 |
 | 0x10040f70 | 64 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-gameplay-session.json:1 |
 | 0x10040fb0 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |

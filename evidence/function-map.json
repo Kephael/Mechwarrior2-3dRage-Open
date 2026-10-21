@@ -6,22 +6,20 @@
     "absorbed": 280,
     "library": 92,
     "platform": 126,
-    "ported": 716,
+    "ported": 717,
     "debug": 33,
     "dead": 15,
     "gap": 12,
-    "traced": 1,
     "fragment:ported": 3
    },
    "bytes": {
     "absorbed": 25127,
     "library": 110861,
     "platform": 23562,
-    "ported": 240283,
+    "ported": 241040,
     "debug": 5056,
     "dead": 1568,
     "gap": 1840,
-    "traced": 757,
     "fragment:ported": 734
    },
    "functions": [
@@ -2217,6 +2215,7 @@
      "trace": [
       "docs/cockpit-rendering-observations.md:972",
       "docs/function-audit.md:28",
+      "docs/original-bugs.md:55",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -2273,8 +2272,8 @@
      "trace": [
       "docs/mission-observations.md:382",
       "docs/function-audit.md:46",
-      "tests/play_runtime_test.py:99",
-      "evidence/rea-systems-session.json:1"
+      "docs/original-bugs.md:47",
+      "tests/play_runtime_test.py:99"
      ],
      "unported": [],
      "callers": [
@@ -3374,7 +3373,7 @@
      "status": "absorbed",
      "code": [],
      "trace": [
-      "docs/ai-observations.md:142",
+      "docs/ai-observations.md:143",
       "docs/physics-gait-runtime-observations.md:220",
       "docs/physics-gait-runtime-observations.md:444",
       "evidence/combat-ledger.json:2318"
@@ -3551,7 +3550,7 @@
      "status": "ported",
      "code": [
       "src/collision.cpp:550",
-      "include/mech2/collision.hpp:118"
+      "include/mech2/collision.hpp:119"
      ],
      "trace": [
       "docs/ai-observations.md:112",
@@ -3874,8 +3873,10 @@
      "address": "0x1000c5db",
      "name": "FUN_1000c5db",
      "size": 757,
-     "status": "traced",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "include/mech2/collision.hpp:101"
+     ],
      "trace": [
       "docs/physics-collision-observations.md:24",
       "docs/function-audit.md:26"
@@ -4974,7 +4975,7 @@
      ],
      "trace": [
       "docs/mission-observations.md:343",
-      "docs/ai-observations.md:145",
+      "docs/ai-observations.md:146",
       "docs/ai-mission-observations.md:282",
       "docs/physics-gait-runtime-observations.md:294"
      ],
@@ -5684,7 +5685,7 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "include/mech2/collision.hpp:127"
+      "include/mech2/collision.hpp:128"
      ],
      "trace": [
       "docs/ai-mission-observations.md:221",
@@ -5744,8 +5745,8 @@
      "code": [
       "src/collision.cpp:598",
       "src/sim.cpp:2849",
-      "include/mech2/collision.hpp:122",
-      "include/mech2/native_ai.hpp:68"
+      "include/mech2/native_ai.hpp:68",
+      "include/mech2/native_ai.hpp:165"
      ],
      "trace": [
       "docs/ai-mission-observations.md:214",
@@ -5813,7 +5814,7 @@
      "code": [
       "src/collision.cpp:530",
       "src/collision.cpp:617",
-      "include/mech2/collision.hpp:124"
+      "include/mech2/collision.hpp:125"
      ],
      "trace": [
       "docs/physics-terrain-contact-observations.md:14",
@@ -7523,7 +7524,8 @@
      ],
      "trace": [
       "docs/combat-fidelity-observations.md:396",
-      "docs/function-audit.md:40"
+      "docs/function-audit.md:40",
+      "docs/original-bugs.md:24"
      ],
      "unported": [],
      "callers": [
@@ -7646,8 +7648,8 @@
      "code": [
       "src/sim.cpp:3231",
       "include/mech2/npc_physics.hpp:30",
-      "include/mech2/collision.hpp:103",
-      "include/mech2/sim.hpp:581"
+      "include/mech2/sim.hpp:581",
+      "include/mech2/native_effects.hpp:79"
      ],
      "trace": [
       "docs/physics-mover-collision-observations.md:149",
@@ -8940,7 +8942,7 @@
       "include/mech2/native_damage.hpp:95"
      ],
      "trace": [
-      "docs/ai-observations.md:142",
+      "docs/ai-observations.md:143",
       "docs/physics-gait-runtime-observations.md:218",
       "docs/physics-gait-runtime-observations.md:221",
       "docs/physics-gait-runtime-observations.md:444"
@@ -10317,8 +10319,8 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "include/mech2/collision.hpp:137",
-      "include/mech2/native_ai.hpp:72"
+      "include/mech2/native_ai.hpp:72",
+      "include/mech2/collision.hpp:138"
      ],
      "trace": [
       "docs/ai-mission-observations.md:149",
@@ -10778,7 +10780,7 @@
      ],
      "trace": [
       "docs/ai-observations.md:125",
-      "docs/ai-observations.md:147",
+      "docs/ai-observations.md:148",
       "docs/physics-gait-runtime-observations.md:239",
       "docs/function-audit.md:32"
      ],
@@ -12023,7 +12025,8 @@
      "status": "gap",
      "code": [],
      "trace": [
-      "docs/function-audit.md:40"
+      "docs/function-audit.md:40",
+      "docs/original-bugs.md:24"
      ],
      "unported": [],
      "callers": [
@@ -12957,8 +12960,8 @@
      "code": [
       "src/cockpit.cpp:621",
       "src/sim.cpp:228",
-      "include/mech2/collision.hpp:51",
-      "include/mech2/collision.hpp:61"
+      "include/mech2/sim.hpp:382",
+      "include/mech2/collision.hpp:51"
      ],
      "trace": [
       "docs/physics-collision-observations.md:40",
@@ -13539,7 +13542,7 @@
      "status": "ported",
      "code": [
       "src/collision.cpp:22",
-      "include/mech2/collision.hpp:123"
+      "include/mech2/collision.hpp:124"
      ],
      "trace": [
       "docs/physics-collision-observations.md:75",
@@ -15992,7 +15995,7 @@
       "docs/cockpit-messages-observations.md:12",
       "docs/cockpit-messages-observations.md:30",
       "docs/cockpit-messages-observations.md:69",
-      "evidence/combat-ledger.json:3723"
+      "docs/original-bugs.md:31"
      ],
      "unported": [],
      "callers": [
@@ -16015,8 +16018,8 @@
      "trace": [
       "docs/cockpit-messages-observations.md:35",
       "docs/network-observations.md:73",
-      "evidence/rea-systems-session.json:1",
-      "evidence/combat-ledger.json:3486"
+      "docs/original-bugs.md:30",
+      "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
      "callers": [
@@ -16284,8 +16287,8 @@
      "trace": [
       "docs/audio-observations.md:171",
       "docs/network-observations.md:67",
-      "docs/function-audit.md:51",
-      "evidence/rea-systems-session.json:1"
+      "docs/function-audit.md:54",
+      "docs/original-bugs.md:58"
      ],
      "unported": [],
      "callers": [
@@ -17060,7 +17063,8 @@
      "status": "dead",
      "code": [],
      "trace": [
-      "docs/audio-observations.md:181"
+      "docs/audio-observations.md:181",
+      "docs/original-bugs.md:58"
      ],
      "unported": [],
      "callers": [
@@ -17444,8 +17448,8 @@
      "trace": [
       "docs/network-observations.md:104",
       "docs/network-observations.md:139",
-      "evidence/network-ledger.json:91",
-      "evidence/network-ledger.json:230"
+      "docs/original-bugs.md:40",
+      "evidence/network-ledger.json:91"
      ],
      "unported": [],
      "callers": [
@@ -20847,8 +20851,8 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:1212",
-      "include/mech2/collision.hpp:32",
-      "include/mech2/scene.hpp:69"
+      "include/mech2/scene.hpp:69",
+      "include/mech2/collision.hpp:32"
      ],
      "trace": [
       "docs/physics-collision-observations.md:36",
@@ -26236,7 +26240,7 @@
       "docs/mission-observations.md:40",
       "docs/shell-observations.md:1348",
       "docs/function-audit.md:37",
-      "tests/debrief_test.cpp:218"
+      "docs/original-bugs.md:33"
      ],
      "unported": [],
      "callers": [

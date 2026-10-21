@@ -98,9 +98,10 @@ NativeCollisionResult native_static_collision(
     float mover_radius, float clearance,
     std::span<const NativeStaticObstacle> obstacles, bool spheres = true) noexcept;
 
-// FUN_1000c5d0's class-0x50 branch (0x1000c67c): the first detached part (registered newest
-// first, so ahead of the static spheres) whose sphere holds the endpoint. That contact aborts
-// the type-6 scan with no push-out; the caller kicks the part (FUN_10015d30). -1 for none.
+// FUN_1000c5d0's class-0x50 branch (0x1000c67c, in the body Ghidra splits off at 0x1000c5db):
+// the first detached part (registered newest first, so ahead of the static spheres) whose
+// sphere holds the endpoint. That contact aborts the type-6 scan with no push-out; the caller
+// kicks the part (FUN_10015d30). -1 for none.
 std::int32_t native_detached_part_contact(math::Vec3 position, float mover_radius,
     std::span<const NativeStaticObstacle> parts) noexcept;
 
