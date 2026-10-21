@@ -832,6 +832,15 @@ int main(int argc, char** argv) {
         to_hall(runner, 500);
         runner.step(0, 210, 330, true);               // CADET TRAINING
         check(runner.screen() == 0x414, "the hall opens training");
+        // FUN_10008d53: the intro clip (awotrnwn, track 0 at 22050 Hz) plays its own sound.
+        runner.sound_output(true);
+        (void)runner.take_sound();
+        for (int i = 0; i < 50; ++i) runner.step(10, -1, -1, false);
+        const auto intro = runner.take_sound();
+        int loudest = 0;
+        for (const auto v : intro) loudest = std::max(loudest, std::abs(static_cast<int>(v)));
+        check(!runner.training()->courses_open() && intro.size() > 10000 && loudest > 1000,
+            "the training intro clip plays its sound");
         runner.step(0, 540, 150, true);               // TRIAL before the intro ends: not yet a hotspot
         check(runner.screen() == 0x414 && !runner.launch(), "the courses wait for the intro clip");
         for (int i = 0; i < 3000 && runner.screen() == 0x414; ++i) {

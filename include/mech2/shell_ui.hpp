@@ -163,8 +163,15 @@ public:
     void draw(ShellCanvas& canvas) const;
     [[nodiscard]] bool active() const noexcept { return active_ && !baked_; } // Still open (FUN_10008821).
     [[nodiscard]] bool playing() const noexcept;                     // FUN_10008821: open, not stopped.
+    // DAT_10087a04, the digital driver Smacker plays through: slots opened while it is set
+    // and whose track 0 has sound play that sound (FUN_10008d53). Null: silent slots.
+    static void sound_driver(ShellSound* sound) noexcept;
+    [[nodiscard]] static ShellSound* sound_driver() noexcept;
+    [[nodiscard]] bool has_sound() const noexcept { return stream_ != nullptr; } // Flag 0x2000
 private:
+    void queue_audio();
     std::unique_ptr<SmackerVideo> video_;
+    std::shared_ptr<ShellStream> stream_;
     SmackerFrame frame_;
     VfxShapeTable shapes_;
     double shape_ms_{100};
@@ -938,6 +945,9 @@ class ShellRunner {
 public:
     // MW2REG.CFG is read from `save_directory` (else the game directory) and written there.
     explicit ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory = {});
+    ~ShellRunner();
+    ShellRunner(const ShellRunner&) = delete;
+    ShellRunner& operator=(const ShellRunner&) = delete;
     void post(std::uint32_t message, std::uint32_t wparam = 0);
     // Runs `ms` of time with the mouse at (x, y), clicking first when `click`. A click or
     // `key` ends a movie early (FUN_10007b9e).

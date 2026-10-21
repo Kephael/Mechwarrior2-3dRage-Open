@@ -330,6 +330,13 @@ The disc ships many slots only as shapes: the star configuration's 'Mech picture
 (`AWOSC<code>.SHP`), Jade Falcon's design light (`WJFDSGN.SHP`) and all the Trials buttons.
 `ShellSlot` takes either kind.
 
+**Slot sound (`FUN_10008d53`).** Every Smacker slot opens with all tracks (`0xfe00`). With the
+digital driver up (DAT_10087a04) and sound in track 0 (`SmackSoundInTrack(…, 0x200)`), it is
+reopened with the tracks and flag 0x2000, and SMACKW32 plays the track through MSS; otherwise
+it is reopened without them. The training intro and door clips (`awotrnwn`, `awotrndr`, Jade
+Falcon's `ajf…`) carry 22050 Hz 8-bit sound. Port: `ShellSlot::sound_driver` (set by
+`ShellRunner`) and `ShellStream`, each shown frame's audio queued and mixed at full volume.
+
 **Full-screen movies.** `SmackToBuffer` writes at the slot's (x, y) with no doubling. While
 one plays (`DAT_10087a54`), the window repaints the 320 x 200 rectangle through
 `FUN_1001e9e8`, a display-driver blit (`DAT_100899f4 + 0x20`) whose scaling is not traced.

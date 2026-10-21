@@ -59,6 +59,25 @@ private:
     int interval_{-1}, countdown_{-1}, steps_{-1}, target_{1};
 };
 
+// A Smacker slot's track 0 as SMACKW32 plays it through MSS (FUN_10008d53 reopens a slot
+// whose track 0 has sound with every track, flag 0x2000, when the digital driver
+// DAT_10087a04 is up): each decoded frame's audio is queued and played at full volume,
+// outside the shell's sample master. Dropping it ends the sound (SmackClose).
+class ShellStream {
+public:
+    // One frame's PCM: 8-bit unsigned or 16-bit LE, mono or stereo (mixed down), at `rate`.
+    void push(std::span<const std::uint8_t> pcm, std::uint32_t rate, bool sixteen_bit, bool stereo);
+    // Adds the queued sound to `out` (at `rate` Hz), consuming it.
+    void mix(std::span<float> out, std::uint32_t rate);
+    [[nodiscard]] std::size_t queued() const noexcept { return samples_.size() - read_; }
+
+private:
+    std::vector<std::int16_t> samples_;
+    std::uint32_t rate_{22050};
+    std::size_t read_{};
+    double position_{};
+};
+
 // The shell's samples (AIL through waveOut, 11025 Hz 8-bit mono, FUN_10024e09): DATABASE
 // WAVs by ID (FUN_1001dae2), mixed for the window. The master volume (DAT_10087f54) is
 // 0x10000, so a voice's 0..127 is its AIL volume.
@@ -74,6 +93,8 @@ public:
     void mix_into(std::span<float> out);
     // DAT_10087f54, Combat Variables' EFFECTS level: 0..0x10000 (FUN_10025640's master).
     void master(std::int32_t level) noexcept { master_ = level; }
+    // A Smacker slot's sound, mixed while the slot holds it.
+    [[nodiscard]] std::shared_ptr<ShellStream> open_stream();
     // The IDs started since the last call, oldest first (for tests and the log).
     [[nodiscard]] std::vector<std::int32_t> take_started();
 
@@ -82,6 +103,7 @@ private:
     std::shared_ptr<std::vector<std::int32_t>> started_ = std::make_shared<std::vector<std::int32_t>>();
     std::vector<std::pair<std::int32_t, std::shared_ptr<const ShellPcm>>> cache_;
     std::vector<std::weak_ptr<ShellVoice>> voices_;
+    std::vector<std::weak_ptr<ShellStream>> streams_;
     std::int32_t master_{0x10000};
 };
 

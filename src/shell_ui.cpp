@@ -411,6 +411,19 @@ void ShellSlot::show() noexcept {
     if (flags_ & 0x20) flags_ &= ~0x20u;
 }
 
+namespace {
+ShellSound* g_smacker_sound = nullptr; // DAT_10087a04
+} // namespace
+
+void ShellSlot::sound_driver(ShellSound* sound) noexcept { g_smacker_sound = sound; }
+ShellSound* ShellSlot::sound_driver() noexcept { return g_smacker_sound; }
+
+void ShellSlot::queue_audio() {
+    if (!stream_) return;
+    const auto& track = video_->audio_tracks()[0];
+    stream_->push(frame_.audio[0], track.rate, track.sixteen_bit, track.stereo);
+}
+
 ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint32_t flags, std::uint32_t rate)
     : x_(x), y_(y), flags_(flags) {
     const auto bytes = read_file(file);
@@ -426,14 +439,18 @@ ShellSlot::ShellSlot(const std::filesystem::path& file, int x, int y, std::uint3
         video_ = std::make_unique<SmackerVideo>(bytes);
         width_ = static_cast<int>(video_->width());
         height_ = static_cast<int>(video_->height());
+        // FUN_10008d53: SmackSoundInTrack(0x200) with the driver up reopens it with sound.
+        if (g_smacker_sound && video_->audio_tracks()[0].present) stream_ = g_smacker_sound->open_stream();
     }
     if (flags_ & 0x80) { // FUN_10008d53 / FUN_1000908e: x at the centre, y at the bottom.
         x_ -= width_ / 2;
         y_ -= height_;
     }
     if (!video_) shown_ = 1;
-    else if (video_->next(frame_)) shown_ = 1;
-    else active_ = false;
+    else if (video_->next(frame_)) {
+        shown_ = 1;
+        queue_audio();
+    } else active_ = false;
 }
 
 void ShellSlot::advance(double ms) {
@@ -445,6 +462,7 @@ void ShellSlot::advance(double ms) {
         clock_ -= step;
         if (shown_ < frames && (!video_ || video_->next(frame_))) {
             ++shown_;
+            if (video_) queue_audio();
             continue;
         }
         if (flags_ & 4) flags_ |= 1;                  // Hold the last frame.
@@ -455,7 +473,10 @@ void ShellSlot::advance(double ms) {
         else if (flags_ & 8) {                        // Loop: SmackGoto(1), or shape 0.
             if (video_) {
                 video_->rewind();
-                if (video_->next(frame_)) shown_ = 1;
+                if (video_->next(frame_)) {
+                    shown_ = 1;
+                    queue_audio();
+                }
             } else shown_ = 1;
         } else active_ = false;                       // 0x40000001: close and erase.
     }
@@ -4107,11 +4128,16 @@ void ShellRunner::load_mission(const std::string& world, bool load_stars) {
     log_.push_back("briefing " + world + " (" + briefing_picture_ + ")");
 }
 
+ShellRunner::~ShellRunner() {
+    if (ShellSlot::sound_driver() == &sound_) ShellSlot::sound_driver(nullptr);
+}
+
 ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory)
     : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_), sound_(database_),
       menu_bar_({}, std::nullopt),
       save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
       random_(static_cast<std::uint32_t>(std::time(nullptr))) {
+    ShellSlot::sound_driver(&sound_); // FUN_10024d30: the digital driver Smacker shares
     for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     dialog_font_ = find_ms_sans_serif(directory_, 8);

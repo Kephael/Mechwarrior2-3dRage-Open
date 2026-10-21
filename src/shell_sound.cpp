@@ -98,6 +98,44 @@ void ShellVoice::mix(std::span<float> out, std::uint32_t rate) {
     }
 }
 
+void ShellStream::push(std::span<const std::uint8_t> pcm, std::uint32_t rate, bool sixteen_bit, bool stereo) {
+    if (rate) rate_ = rate;
+    // Drop what has been played before the queue grows.
+    if (read_ > 0 && read_ == samples_.size()) {
+        samples_.clear();
+        read_ = 0;
+        position_ = 0;
+    }
+    const std::size_t width = (sixteen_bit ? 2u : 1u) * (stereo ? 2u : 1u);
+    for (std::size_t at = 0; at + width <= pcm.size(); at += width) {
+        auto sample = [&](std::size_t c) {
+            if (!sixteen_bit) return (static_cast<int>(pcm[at + c]) - 128) * 256;
+            return static_cast<int>(static_cast<std::int16_t>(pcm[at + c * 2] | pcm[at + c * 2 + 1] << 8));
+        };
+        samples_.push_back(static_cast<std::int16_t>(stereo ? (sample(0) + sample(1)) / 2 : sample(0)));
+    }
+}
+
+void ShellStream::mix(std::span<float> out, std::uint32_t rate) {
+    const double step = static_cast<double>(rate_) / rate;
+    for (auto& o : out) {
+        const auto i = read_ + static_cast<std::size_t>(position_);
+        if (i >= samples_.size()) break; // Starved: silence until the next frame's audio.
+        o += static_cast<float>(samples_[i]);
+        position_ += step;
+    }
+    const auto whole = static_cast<std::size_t>(position_);
+    read_ = std::min(samples_.size(), read_ + whole);
+    position_ -= static_cast<double>(whole);
+}
+
+std::shared_ptr<ShellStream> ShellSound::open_stream() {
+    auto stream = std::make_shared<ShellStream>();
+    std::erase_if(streams_, [](const auto& w) { return w.expired(); });
+    streams_.push_back(stream);
+    return stream;
+}
+
 std::shared_ptr<ShellVoice> ShellSound::load(std::int32_t id) {
     std::shared_ptr<const ShellPcm> pcm;
     for (const auto& [cached, p] : cache_)
@@ -118,6 +156,8 @@ void ShellSound::mix_into(std::span<float> out) {
         if (const auto voice = weak.lock()) voice->mix(voices, kRate);
     const float gain = static_cast<float>(master_) / 65536.0f;
     for (std::size_t i = 0; i < out.size(); ++i) out[i] += voices[i] * gain;
+    for (const auto& weak : streams_)
+        if (const auto stream = weak.lock()) stream->mix(out, kRate);
 }
 
 std::vector<std::int16_t> ShellSound::mix(std::size_t frames) {
