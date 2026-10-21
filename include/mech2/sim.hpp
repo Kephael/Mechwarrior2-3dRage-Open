@@ -363,6 +363,7 @@ private:
     // FUN_10026160 posed mech-part spheres for every mover, newest-registered first.
     std::vector<NativeStaticObstacle> native_mover_parts_;
     float pending_victim_heat_{};          // Player mover +0x94 from projectile hits.
+    float thermal_heat_last_{};            // Heat after the previous FUN_10016360 (its fVar4 sign).
     std::vector<float> npc_victim_heat_;   // Per AI unit, consumed by its next heat update.
     void rebuild_native_mover_parts();
     std::int32_t part_owner_player() const noexcept;

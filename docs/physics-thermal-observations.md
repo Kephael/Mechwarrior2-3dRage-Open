@@ -112,9 +112,28 @@ restart. `update_thermal_power` now reconstructs these automatic transitions,
 including their order: pending shutdown is tested before classifying current
 heat. Cooling below 65 while still active does not cancel a pending shutdown;
 reaching the delay shuts down the reactor and starts a fresh restart delay.
-The helper also models flag-8 suppression and cleanup below/equal 65. Manual
-startup/shutdown dispatch, warning sounds/latches, damage immunity and the
-`>100` damage/RNG branch are not implemented by this subset.
+The helper also models flag-8 suppression and cleanup below/equal 65.
+
+**Announcements (player only, `FUN_10016360`).**
+- **Shutdown due.** When the pending shutdown fires, `FUN_10030660(0xd)` says "Shutting
+  down".
+- **65 < heat <= 80.** With the frame's balance positive (`(int)fVar4 > 0`) and the latch
+  DAT_10180350 clear, the latch is set, DAT_10071310 takes the tick, and
+  `FUN_10030660(0)` says "Heat level critical".
+- **80 < heat <= 100.** On first entry (flag 4 clear), flag `0x1000` latches
+  `FUN_10030660(3)` "Shutdown sequence initiated" and `FUN_10031960(0xe9, 100)`.
+- **heat <= 65, no shutdown pending.** The latch clears 724 (`0x2d4`) ticks after its
+  warning, and flag `0x1000` clears.
+
+**Above 100.** The heat branch never schedules a shutdown. A mech that jumps straight past
+100 is therefore not shut down while it stays there. Instead, unless the player is immune
+(MW2DIF.CFG +1, Invulnerability, DAT_1017f0a4 + 1), it is destroyed (`FUN_10016690`) once
+4525 ticks have passed on the shared timer. With an override, `FUN_10016220` runs on
+RNG(4000 / elapsed) < 3.
+
+Port: `update_thermal_power` returns the announcements, and the simulation voices them.
+`thermal_damage_decision` now drives `native_destroy_mech` / `native_heat_ammo_explosion`.
+The port does not read MW2DIF.CFG, so the player is never immune.
 
 ## Implementation and validation
 

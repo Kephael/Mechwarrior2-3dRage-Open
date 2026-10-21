@@ -27,6 +27,16 @@ struct ThermalPowerState {
     bool starting{}; // Native state 1; transition_tick is its absolute deadline.
     NativePowerCommand pending_command{}; // Native DAT_101808ec latch.
     int terminal_state{}; // Native lifecycle states4/5, retained after damage.
+    bool shutdown_announced{}; // Native flag 0x1000: "Shutdown sequence initiated" said.
+    bool critical_warned{};    // DAT_10180350: "Heat level critical" latch (player).
+    std::uint32_t critical_tick{}; // DAT_10071310: when it was said.
+};
+
+// The player's FUN_10016360 announcements: FUN_10030660(0) "Heat level critical",
+// FUN_10030660(3) "Shutdown sequence initiated" with FUN_10031960(0xe9, 100), and
+// FUN_10030660(0xd) "Shutting down".
+struct ThermalPowerEvents {
+    bool critical{}, shutdown_initiated{}, shutting_down{};
 };
 
 NativePowerPhase native_power_phase(const ThermalPowerState& state);
@@ -49,7 +59,10 @@ void advance_power_startup(ThermalPowerState& state, std::uint32_t now_tick,
 
 // FUN_10016360 automatic power transitions after this frame's heat balance.
 // Automatic restart enters state 0, then the normal startup sequence above.
-void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick);
+// `heat_delta` is this frame's balance (incoming minus cooling, fVar4); the critical
+// warning needs it positive.
+ThermalPowerEvents update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick,
+    float heat_delta = 0.0f);
 
 enum class ThermalDamageAction { None, Destroy, AmmoExplosion, UnsupportedClockStep };
 struct ThermalDamageDecision {

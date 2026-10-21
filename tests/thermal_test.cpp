@@ -86,6 +86,37 @@ int main() {
     mech2::update_thermal_power(power, 65, 4001);
     check(!power.shutdown_pending && !power.override_shutdown);
 
+    // FUN_10016360's announcements: the critical warning needs rising heat and latches for
+    // 724 ticks below 65; "Shutdown sequence initiated" once per excursion; "Shutting down".
+    power = {};
+    auto events = mech2::update_thermal_power(power, 70, 10, 0.0f);
+    check(!events.critical && !power.critical_warned);
+    events = mech2::update_thermal_power(power, 71, 11, 1.0f);
+    check(events.critical && power.critical_warned && power.critical_tick == 11);
+    events = mech2::update_thermal_power(power, 72, 12, 1.0f);
+    check(!events.critical);
+    events = mech2::update_thermal_power(power, 85, 13, 1.0f);
+    check(events.shutdown_initiated && power.shutdown_announced && power.shutdown_pending);
+    events = mech2::update_thermal_power(power, 101, 14, 1.0f);
+    check(!events.shutdown_initiated && !events.shutting_down);
+    events = mech2::update_thermal_power(power, 101, 13 + 1087, 1.0f);
+    check(events.shutting_down && power.shutdown);
+    power = {};
+    power.critical_warned = true;
+    power.critical_tick = 0;
+    power.shutdown_announced = true;
+    mech2::update_thermal_power(power, 60, 724);
+    check(power.critical_warned && !power.shutdown_announced);
+    mech2::update_thermal_power(power, 60, 725);
+    check(!power.critical_warned);
+    // Straight past 100: no shutdown is scheduled, and the shared timer's age decides.
+    power = {};
+    power.transition_tick = 100;
+    mech2::update_thermal_power(power, 120, 200, 5.0f);
+    check(!power.shutdown_pending);
+    check(mech2::thermal_damage_decision(power, 120, 100 + 4525, 1).action == mech2::ThermalDamageAction::None);
+    check(mech2::thermal_damage_decision(power, 120, 100 + 4526, 1).action == mech2::ThermalDamageAction::Destroy);
+
     // The original tick clock wraps; short elapsed intervals remain valid.
     power = {};
     mech2::update_thermal_power(power, 90, 0xfffffff0u);

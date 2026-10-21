@@ -69,8 +69,10 @@ void advance_power_startup(ThermalPowerState& state, std::uint32_t now_tick,
     }
 }
 
-void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick) {
-    if(state.terminal_state>=4) return;
+ThermalPowerEvents update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t now_tick,
+    float heat_delta) {
+    ThermalPowerEvents events;
+    if(state.terminal_state>=4) return events;
     // Pending shutdown is checked before classifying the new heat value. Cooling
     // into the safe region does not cancel a previously scheduled shutdown.
     if (state.shutdown_pending && !state.override_shutdown && !state.shutdown &&
@@ -80,14 +82,31 @@ void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t no
         state.starting = false;
         state.startup_requested = false;
         state.transition_tick = now_tick;
+        events.shutting_down = true; // FUN_10030660(0xd)
     }
-    if (heat > kThermalDamageHeat) return; // Native explosion/damage branch, not implemented here.
+    if (heat > kThermalDamageHeat) return events; // thermal_damage_decision
     if (heat > kThermalShutdownWarningHeat) {
         if (!state.shutdown_pending) {
             state.shutdown_pending = true;
             state.transition_tick = now_tick;
+            if (!state.shutdown_announced) {
+                state.shutdown_announced = true;
+                events.shutdown_initiated = true;
+            }
         }
-    } else if (heat <= kThermalCriticalHeat && state.shutdown_pending) {
+    } else if (heat > kThermalCriticalHeat) {
+        if (!state.critical_warned && heat_delta > 0.0f) { // (int)fVar4 > 0
+            state.critical_warned = true;
+            state.critical_tick = now_tick;
+            events.critical = true;
+        }
+    } else if (!state.shutdown_pending) {
+        // 0x2d4 ticks after the warning the latch may be said again; flag 0x1000 clears.
+        if (state.critical_warned && std::bit_cast<std::int32_t>(now_tick - state.critical_tick) >
+                                         static_cast<std::int32_t>(kThermalRestartDelayTicks))
+            state.critical_warned = false;
+        state.shutdown_announced = false;
+    } else {
         if (state.shutdown && std::bit_cast<std::int32_t>(now_tick - state.transition_tick) >
                                   static_cast<std::int32_t>(kThermalRestartDelayTicks)) {
             state.shutdown = false;
@@ -100,6 +119,7 @@ void update_thermal_power(ThermalPowerState& state, float heat, std::uint32_t no
             state.shutdown_pending = false;
         }
     }
+    return events;
 }
 
 ThermalDamageDecision thermal_damage_decision(const ThermalPowerState& state,

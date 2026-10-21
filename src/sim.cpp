@@ -121,6 +121,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     tick_remainder_ = 0.0;
     simulation_ticks_ = 0;
     thermal_power_ = {};
+    thermal_heat_last_ = 0.0f;
     thermal_power_.startup_requested = mission_power_up_; // +0xa0 = 0: FUN_1001a530 powers up.
     power_sound_phase_ = 0;
     random_ = NativeRandomSequence{};
@@ -635,6 +636,7 @@ void Simulation::respawn_player() {
     state_.jump = initialize_native_jump(loadout_.jump_jets, static_cast<float>(loadout_.walk_mp));
     state_.weapon_cooldowns.assign(loadout_.weapons.size(), 0.0f);
     thermal_power_ = {};
+    thermal_heat_last_ = 0.0f;
     thermal_power_.startup_requested = mission_power_up_; // FUN_10019460 (0x1001954c): +0xa0 = 0.
     masc_ = {};
     leg_center_ = {};
@@ -1552,7 +1554,37 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     hud_reverse_ = controls.throttle < 0.0f;
     hud_throttle_ = std::abs(std::clamp(controls.throttle, -1.0f, 1.0f));
     thermal_power_.shutdown = state_.shutdown;
-    update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_);
+    const auto thermal_events = update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_,
+                                                     state_.current_heat - thermal_heat_last_);
+    thermal_heat_last_ = state_.current_heat;
+    // FUN_10016360's player announcements.
+    if (thermal_events.critical) (void)messages_.push_message(0, -1, simulation_ticks_);
+    if (thermal_events.shutdown_initiated) {
+        (void)messages_.push_message(3, -1, simulation_ticks_);
+        NativeSoundRequest request; request.sound = 0xe9; queue_sound(request); // FUN_10031960(0xe9, 100)
+    }
+    if (thermal_events.shutting_down) (void)messages_.push_message(0xd, -1, simulation_ticks_);
+    // Above 100: without an override, FUN_10016690 once 4525 ticks have passed on the shared
+    // timer; with one, RNG(4000 / elapsed) < 3 runs FUN_10016220. MW2DIF.CFG +1
+    // (invulnerability, DAT_1017f0a4 + 1) is not read by the port, so the player is never immune.
+    if (thermal_power_.terminal_state != 4 && thermal_power_.terminal_state != 5) {
+        auto decision = thermal_damage_decision(thermal_power_, state_.current_heat, simulation_ticks_,
+                                                elapsed_ticks);
+        if (decision.random_bound != 0)
+            decision = thermal_damage_decision(thermal_power_, state_.current_heat, simulation_ticks_, elapsed_ticks,
+                                               false, random_.next(decision.random_bound));
+        if (decision.action == ThermalDamageAction::Destroy || decision.action == ThermalDamageAction::AmmoExplosion) {
+            sync_native_damage_input();
+            auto context = damage_context_;
+            context.player = true;
+            context.victim_id = part_owner_player();
+            context.attacker_id = context.victim_id;
+            apply_native_damage_result(decision.action == ThermalDamageAction::Destroy
+                    ? native_destroy_mech(native_damage_, context)
+                    : native_heat_ammo_explosion(native_damage_, random_, context),
+                native_ai_bound_ ? native_ai_.player : -1);
+        }
+    }
     const auto jitter=thermal_power_.startup_requested ? random_.next(kPowerStartupJitterTicks) : 0;
     const bool startup_requested=thermal_power_.startup_requested;
     advance_power_startup(thermal_power_,simulation_ticks_,jitter);
