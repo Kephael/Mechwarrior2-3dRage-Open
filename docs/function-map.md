@@ -52,8 +52,6 @@ as developer-only (debug), outside multiplayer:
 - MW2.DLL 0x10029580 (32 bytes, debug): Object-tree walk with a callback, for the debug overlay's counts
 - MW2.DLL 0x10029670 (112 bytes, debug): Polygon / vertex count for the debug overlay
 - MW2.DLL 0x1002e140 (16 bytes, gap): callers 0x10024cc0
-- MW2.DLL 0x10030550 (48 bytes, gap): Voice and sample pause / resume while paused; the port pauses only the CD track
-- MW2.DLL 0x10030580 (128 bytes, gap): Voice and sample pause / resume while paused; the port pauses only the CD track
 - MW2.DLL 0x10033db0 (160 bytes, gap): Network WE receive: remote weapons fired (not applied by the sim)
 - MW2.DLL 0x10033f60 (416 bytes, gap): Network CO receive: collision impulse and sound 0xf0 (not applied by the sim)
 - MW2.DLL 0x1003a520 (224 bytes, debug): SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported
@@ -96,7 +94,7 @@ as developer-only (debug), outside multiplayer:
 
 | Status | Functions | Bytes |
 | --- | ---: | ---: |
-| ported | 714 | 240107 |
+| ported | 716 | 240283 |
 | traced | 1 | 757 |
 | absorbed | 280 | 25127 |
 | platform | 126 | 23562 |
@@ -104,7 +102,7 @@ as developer-only (debug), outside multiplayer:
 | dead | 15 | 1568 |
 | debug | 33 | 5056 |
 | multiplayer | 0 | 0 |
-| gap | 14 | 2016 |
+| gap | 12 | 1840 |
 | missing | 0 | 0 |
 | unreached | 0 | 0 |
 | fragment:ported | 3 | 734 |
@@ -246,7 +244,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10008670 | 32 | debug | docs/mission-observations.md:100 |
 | 0x10008690 | 176 | platform | callers 0x10008ca0 |
 | 0x10008740 | 208 | platform | evidence/rea-session.json:1, evidence/rea-systems-session.json:1 |
-| 0x10008810 | 448 | ported | src/sim.cpp:1440, include/mech2/sim.hpp:422 |
+| 0x10008810 | 448 | ported | src/sim.cpp:1440, include/mech2/sim.hpp:423 |
 | 0x100089d0 | 96 | platform | evidence/rea-systems-session.json:1 |
 | 0x10008a30 | 16 | ported *net* | include/mech2/native_net.hpp:55 |
 | 0x10008a40 | 16 | ported *net* | include/mech2/native_net.hpp:300 |
@@ -301,7 +299,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1000b940 | 80 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x1000b990 | 16 | absorbed | evidence/combat-ledger.json:3201 |
 | 0x1000b9a0 | 208 | ported | src/ai.cpp:25, src/ai.cpp:120 |
-| 0x1000ba70 | 32 | ported | include/mech2/native_gait.hpp:27, include/mech2/sim.hpp:510 |
+| 0x1000ba70 | 32 | ported | include/mech2/native_gait.hpp:27, include/mech2/sim.hpp:511 |
 | 0x1000ba90 | 48 | ported | src/sim.cpp:3522, include/mech2/native_gait.hpp:21 |
 | 0x1000bac0 | 32 | ported | src/sim.cpp:1663, src/sim.cpp:2070 |
 | 0x1000bae0 | 48 | ported | src/sim.cpp:1671, include/mech2/sim.hpp:45 |
@@ -398,7 +396,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100103e0 | 64 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-material-session.json:1 |
 | 0x10010420 | 64 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10010460 | 112 | ported *net* | src/sim.cpp:3139, include/mech2/native_damage.hpp:89 |
-| 0x100104d0 | 80 | ported *net* | src/sim.cpp:3130, include/mech2/sim.hpp:572 |
+| 0x100104d0 | 80 | ported *net* | src/sim.cpp:3130, include/mech2/sim.hpp:573 |
 | 0x10010520 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10010530 | 32 | absorbed | docs/physics-collision-observations.md:38, docs/physics-gait-runtime-observations.md:292 |
 | 0x10010550 | 144 | ported | src/scene.cpp:1201, include/mech2/scene.hpp:197 |
@@ -492,15 +490,15 @@ as developer-only (debug), outside multiplayer:
 | 0x10015640 | 176 | ported | src/native_effects.cpp:182, src/sim.cpp:3231 |
 | 0x100156f0 | 304 | ported | src/native_effects.cpp:41, src/sim.cpp:3232 |
 | 0x10015820 | 288 | ported | src/sim.cpp:3157, src/sim.cpp:3169 |
-| 0x10015940 | 80 | ported | src/sim.cpp:3157, include/mech2/sim.hpp:582 |
-| 0x10015990 | 48 | ported | src/sim.cpp:3180, include/mech2/sim.hpp:584 |
+| 0x10015940 | 80 | ported | src/sim.cpp:3157, include/mech2/sim.hpp:583 |
+| 0x10015990 | 48 | ported | src/sim.cpp:3180, include/mech2/sim.hpp:585 |
 | 0x100159c0 | 112 | ported | src/sim.cpp:1906, src/sim.cpp:3285 |
 | 0x10015a30 | 160 | ported | src/sim.cpp:3262 |
-| 0x10015ad0 | 48 | ported | src/sim.cpp:2991, include/mech2/sim.hpp:406 |
+| 0x10015ad0 | 48 | ported | src/sim.cpp:2991, include/mech2/sim.hpp:407 |
 | 0x10015b00 | 560 | ported | src/sim.cpp:3277, include/mech2/native_effects.hpp:75 |
 | 0x10015d30 | 224 | ported | src/sim.cpp:3231, include/mech2/npc_physics.hpp:30 |
 | 0x10015e10 | 80 | ported | src/sim.cpp:247 |
-| 0x10015e60 | 80 | ported | src/sim.cpp:3253, include/mech2/sim.hpp:584 |
+| 0x10015e60 | 80 | ported | src/sim.cpp:3253, include/mech2/sim.hpp:585 |
 | 0x10015eb0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10015ee0 | 192 | ported | src/sim.cpp:3384, include/mech2/native_effects.hpp:51 |
 | 0x10015fa0 | 80 | absorbed *net* | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
@@ -900,51 +898,51 @@ as developer-only (debug), outside multiplayer:
 | 0x1002f8a0 | 48 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002f8d0 | 48 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002f900 | 64 | platform | MCI CD audio (NativeCdAudio) |
-| 0x1002f940 | 160 | ported | include/mech2/native_sound.hpp:211 |
+| 0x1002f940 | 160 | ported | include/mech2/native_sound.hpp:216 |
 | 0x1002f9e0 | 48 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fa10 | 176 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fac0 | 16 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fad0 | 80 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fb20 | 32 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fb40 | 112 | platform | MCI CD audio (NativeCdAudio) |
-| 0x1002fbb0 | 128 | ported | src/native_sound.cpp:741 |
-| 0x1002fc30 | 224 | ported | src/native_sound.cpp:741, include/mech2/native_sound.hpp:211 |
-| 0x1002fd10 | 272 | ported | include/mech2/native_sound.hpp:212 |
+| 0x1002fbb0 | 128 | ported | src/native_sound.cpp:758 |
+| 0x1002fc30 | 224 | ported | src/native_sound.cpp:758, include/mech2/native_sound.hpp:216 |
+| 0x1002fd10 | 272 | ported | include/mech2/native_sound.hpp:217 |
 | 0x1002fe20 | 48 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fe50 | 112 | platform | MCI CD audio (NativeCdAudio) |
 | 0x1002fec0 | 16 | platform | MCI CD audio (NativeCdAudio) |
-| 0x1002fed0 | 32 | ported *net* | include/mech2/native_sound.hpp:220 |
-| 0x1002fef0 | 64 | ported | include/mech2/native_sound.hpp:213, include/mech2/native_sound.hpp:225 |
-| 0x1002ff30 | 16 | ported | src/sim.cpp:2328, src/viewer.cpp:1433 |
+| 0x1002fed0 | 32 | ported *net* | include/mech2/native_sound.hpp:225 |
+| 0x1002fef0 | 64 | ported | include/mech2/native_sound.hpp:218, include/mech2/native_sound.hpp:230 |
+| 0x1002ff30 | 16 | ported | src/sim.cpp:2328, src/viewer.cpp:1443 |
 | 0x1002ff40 | 640 | ported | include/mech2/cockpit_messages.hpp:14, include/mech2/cockpit_messages.hpp:66 |
 | 0x100301c0 | 112 | ported *net* | include/mech2/cockpit_messages.hpp:75 |
 | 0x10030230 | 432 | ported *net* | src/cockpit_messages.cpp:202, src/sim.cpp:2302 |
 | 0x100303e0 | 80 | ported | src/sim.cpp:2327 |
 | 0x10030430 | 192 | ported *net* | include/mech2/native_net.hpp:115, include/mech2/native_net.hpp:142 |
-| 0x100304f0 | 96 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
-| 0x10030550 | 48 | gap | Voice and sample pause / resume while paused; the port pauses only the CD track |
-| 0x10030580 | 128 | gap | Voice and sample pause / resume while paused; the port pauses only the CD track |
+| 0x100304f0 | 96 | absorbed | include/mech2/cockpit_messages.hpp:81 |
+| 0x10030550 | 48 | ported | src/viewer.cpp:1428, include/mech2/cockpit_messages.hpp:80 |
+| 0x10030580 | 128 | ported | src/viewer.cpp:1429, include/mech2/native_sound.hpp:169 |
 | 0x10030600 | 96 | ported | src/native_ai.cpp:1200, include/mech2/native_ai.hpp:167 |
 | 0x10030660 | 48 | ported | src/thermal.cpp:85, src/native_camera.cpp:113 |
 | 0x10030690 | 32 | ported | src/native_damage.cpp:46, src/native_damage.cpp:185 |
 | 0x100306b0 | 160 | ported | include/mech2/native_sound.hpp:140, include/mech2/mission_orders.hpp:87 |
 | 0x10030750 | 720 | ported | src/native_menu.cpp:88, src/sim.cpp:2326 |
-| 0x10030a20 | 208 | ported *net* | src/native_sound.cpp:646, src/viewer.cpp:1308 |
-| 0x10030af0 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:222 |
-| 0x10030b40 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:223 |
+| 0x10030a20 | 208 | ported *net* | src/native_sound.cpp:663, src/viewer.cpp:1308 |
+| 0x10030af0 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:227 |
+| 0x10030b40 | 80 | ported | src/viewer.cpp:1426, include/mech2/native_sound.hpp:228 |
 | 0x10030b90 | 32 | absorbed | Stops the mission music at exit (NativeCdAudio) |
-| 0x10030bb0 | 64 | ported | src/viewer.cpp:1432, include/mech2/native_sound.hpp:213 |
+| 0x10030bb0 | 64 | ported | src/viewer.cpp:1442, include/mech2/native_sound.hpp:218 |
 | 0x10030bf0 | 48 | ported | src/sim.cpp:2415 |
 | 0x10030c20 | 192 | ported *net* | src/sim.cpp:2415 |
 | 0x10030ce0 | 64 | ported | src/main.cpp:1028, include/mech2/native_menu.hpp:110 |
-| 0x10030d20 | 32 | ported | src/viewer.cpp:1425 |
-| 0x10030d40 | 16 | ported | src/viewer.cpp:1426 |
-| 0x10030d50 | 96 | ported | src/viewer.cpp:1290, include/mech2/native_sound.hpp:176 |
+| 0x10030d20 | 32 | ported | src/viewer.cpp:1425, src/viewer.cpp:1427 |
+| 0x10030d40 | 16 | ported | src/viewer.cpp:1426, src/viewer.cpp:1428 |
+| 0x10030d50 | 96 | ported | src/viewer.cpp:1290, include/mech2/native_sound.hpp:180 |
 | 0x10030db0 | 64 | dead | MIDI out open for the MIDI music |
 | 0x10030df0 | 1344 | ported | src/native_sound.cpp:295, include/mech2/cockpit_messages.hpp:34 |
 | 0x10031330 | 320 | ported | include/mech2/native_sound.hpp:36 |
 | 0x10031470 | 144 | absorbed | callers 0x10030ce0 |
-| 0x10031500 | 480 | ported *net* | src/native_sound.cpp:537, src/sim.cpp:2415 |
+| 0x10031500 | 480 | ported *net* | src/native_sound.cpp:554, src/sim.cpp:2415 |
 | 0x100316e0 | 336 | ported | src/sim.cpp:2327, include/mech2/cockpit_messages.hpp:51 |
 | 0x10031830 | 48 | ported | src/sim.cpp:2326 |
 | 0x10031860 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
@@ -954,10 +952,10 @@ as developer-only (debug), outside multiplayer:
 | 0x100319a0 | 80 | ported | src/native_sound.cpp:421, include/mech2/native_sound.hpp:156 |
 | 0x100319f0 | 32 | ported | src/native_damage.cpp:208, src/sim.cpp:2351 |
 | 0x10031a10 | 64 | ported | include/mech2/native_sound.hpp:50, include/mech2/native_sound.hpp:110 |
-| 0x10031a50 | 32 | ported | src/native_sound.cpp:593, include/mech2/native_sound.hpp:38 |
-| 0x10031a70 | 80 | ported | include/mech2/native_sound.hpp:168 |
+| 0x10031a50 | 32 | ported | src/native_sound.cpp:610, include/mech2/native_sound.hpp:38 |
+| 0x10031a70 | 80 | ported | src/viewer.cpp:1427, include/mech2/native_sound.hpp:172 |
 | 0x10031ac0 | 576 | ported | src/ai.cpp:509, src/native_sound.cpp:195 |
-| 0x10031d00 | 96 | ported | src/native_sound.cpp:609, include/mech2/native_sound.hpp:170 |
+| 0x10031d00 | 96 | ported | src/native_sound.cpp:626, include/mech2/native_sound.hpp:174 |
 | 0x10031d60 | 64 | ported | include/mech2/native_sound.hpp:43 |
 | 0x10031da0 | 112 | dead | MIDI music release |
 | 0x10031e10 | 80 | dead | MIDI music pause |
@@ -971,7 +969,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10032060 | 16 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10032070 | 192 | dead | MIDI engine-channel pitch bend; the channel (DAT_10183a80) is never allocated |
 | 0x10032130 | 80 | dead | MIDI engine-channel release |
-| 0x10032180 | 48 | dead | MIDI engine-channel mute |
+| 0x10032180 | 48 | dead | docs/audio-observations.md:181 |
 | 0x100321b0 | 575 | ported *net* | src/audio.cpp:77, include/mech2/native_sound.hpp:20 |
 | 0x100323ef | 88 | ported *net* | src/native_sound.cpp:127, include/mech2/native_sound.hpp:25 |
 | 0x10032447 | 57 | ported *net* | src/native_sound.cpp:120, include/mech2/native_sound.hpp:25 |
@@ -1219,7 +1217,7 @@ as developer-only (debug), outside multiplayer:
 | 0x10044470 | 272 | absorbed | docs/combat-fidelity-observations.md:384, docs/combat-fidelity-observations.md:424 |
 | 0x10044580 | 32 | ported | src/viewer.cpp:849, include/mech2/viewer.hpp:57 |
 | 0x100445a0 | 432 | ported | src/sim.cpp:249, src/sim.cpp:1905 |
-| 0x10044750 | 272 | ported | src/sim.cpp:2192, include/mech2/sim.hpp:426 |
+| 0x10044750 | 272 | ported | src/sim.cpp:2192, include/mech2/sim.hpp:427 |
 | 0x10044860 | 220 | ported | src/sim.cpp:1903, src/sim.cpp:2275 |
 | 0x1004493c | 1241 | library | evidence/rea-systems-session.json:1 |
 | 0x10044e15 | 2122 | library | evidence/rea-systems-session.json:1 |
@@ -1329,7 +1327,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100629d0 | 48 | absorbed | Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper) |
 | 0x10062a00 | 48 | ported | src/rasterizer.cpp:875, include/mech2/native_menu.hpp:113 |
 | 0x10062a30 | 32 | absorbed | include/mech2/native_menu.hpp:113 |
-| 0x10062a50 | 96 | ported | include/mech2/native_menu.hpp:15, include/mech2/sim.hpp:369 |
+| 0x10062a50 | 96 | ported | include/mech2/native_menu.hpp:15, include/mech2/sim.hpp:370 |
 | 0x10062ab0 | 48 | ported *net* | src/sim.cpp:974, include/mech2/native_hud.hpp:506 |
 | 0x10062ae0 | 64 | ported *net* | src/native_hud.cpp:1096, src/sim.cpp:975 |
 | 0x10062b20 | 64 | ported | src/native_menu.cpp:375, include/mech2/native_menu.hpp:126 |
@@ -1422,7 +1420,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100011dc | 28 | unreached |  |
 | 0x100011f8 | 162 | debug | docs/shell-observations.md:173 |
 | 0x1000129a | 155 | ported | include/mech2/shell_ui.hpp:505 |
-| 0x10001335 | 603 | ported | src/shell_ui.cpp:4804, src/viewer.cpp:1502 |
+| 0x10001335 | 603 | ported | src/shell_ui.cpp:4804, src/viewer.cpp:1512 |
 | 0x10001590 | 34 | absorbed | Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens |
 | 0x100015b2 | 34 | absorbed | Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens |
 | 0x100015d4 | 130 | absorbed | Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens |
@@ -2180,7 +2178,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100481a9 | 96 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |
 | 0x10048209 | 93 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |
 | 0x10048266 | 267 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |
-| 0x10048371 | 287 | ported | src/viewer.cpp:1513, include/mech2/shell_ui.hpp:503 |
+| 0x10048371 | 287 | ported | src/viewer.cpp:1523, include/mech2/shell_ui.hpp:503 |
 | 0x10048490 | 453 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |
 | 0x10048655 | 58 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |
 | 0x1004868f | 891 | platform | GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input |

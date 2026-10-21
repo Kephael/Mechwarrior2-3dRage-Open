@@ -33,7 +33,7 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | 8 | Chunks | `FUN_100254e0`, `FUN_10024cc0`, `FUN_10025900` | Open: the BLK table (`DAT_100f2340`, 0x7c records: +8 parent, +0xc flags 0x200 destroyed / 0x800 hidden, +0x14 rubble, +0x18 GTT index) propagates a parent's destruction (`FUN_10025350`) and hiding to its children; the port has no parent links for GTs |
 | 9 | Textures | `FUN_1002c150`, `FUN_1002c880` | Done: texture animation (BMPJ/BSEC/BMEN) in play; 114 BWDs have animated bindings |
 | 10 | Settings | `FUN_10030ce0`, `FUN_1003e630` | Done: `sim-main` writes MW2SND.CFG back beside mw2prm.cfg at exit, with the fields of the settings whose setters ran |
-| 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | Done: PAUSE_GAME, the paused picture (shape +0x61), sounds 0xc6 / 0xf1 and the CD pause; voice and sample pause remain |
+| 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | Done: PAUSE_GAME, the paused picture (shape +0x61), sounds 0xc6 / 0xf1, the CD pause, and `FUN_10030d20` / `FUN_10030d40`'s samples: effects end, queued voice messages drop, the voice holds and resumes at the voice volume |
 | 12 | Shell / SimMain | `FUN_10005ac1`, `FUN_100408e0` | Done: the shell appends ` -of=` / ` -oe=`; SimMain's OF / OE replace the player's and the other teams' STAR formation names |
 | 13 | Terrain | `FUN_10011c30` | Done: terrain textmaps off hides the SCRG scrolling ground |
 | 14 | Palette | `FUN_1001e990`, `FUN_1001c130` | Done: player damage flash (palette slot 0x11, `trunc(3n * 362 / 15)` ticks, mode 1) on a head / centre-torso breach over 2.0 and on an ammo explosion |

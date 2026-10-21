@@ -2168,18 +2168,6 @@
    "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   },
   {
-   "from": "0x10030550",
-   "status": "gap",
-   "force": true,
-   "note": "Voice and sample pause / resume while paused; the port pauses only the CD track"
-  },
-  {
-   "from": "0x10030580",
-   "status": "gap",
-   "force": true,
-   "note": "Voice and sample pause / resume while paused; the port pauses only the CD track"
-  },
-  {
    "from": "0x10030b90",
    "status": "absorbed",
    "force": true,

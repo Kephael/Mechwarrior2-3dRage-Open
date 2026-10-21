@@ -214,6 +214,33 @@ void voice_tests() {
     rt.mix(out);
     check(!rt.voice_playing() && rt.channels()[0].sound == 0, "the second EOS clears DAT_101839d0");
 
+    // FUN_10030550 / FUN_10030580: pausing holds the voice in place; resuming sets the volume.
+    {
+        NativeSoundRuntime paused;
+        paused.add_sound(600, constant(4, 2, 0x90));
+        check(paused.start_voice(600, 0), "voice to pause");
+        paused.pause_voice();
+        std::vector<std::uint8_t> quiet(8);
+        for (int i = 0; i < 3; ++i) { paused.service(listener); paused.mix(quiet); }
+        check(quiet[0] == 128 && quiet[1] == 128 && paused.voice_playing() && paused.channels()[0].position == 0,
+            "a paused voice is silent and keeps its place");
+        paused.resume_voice(0x8000);
+        check(paused.channels()[0].volume == 50, "the resumed voice takes the voice volume (100 * 0x8000 >> 16)");
+        paused.service(listener);
+        paused.mix(quiet);
+        check(quiet[0] != 128, "the resumed voice plays");
+    }
+    {
+        NativeSoundRuntime voices;
+        voices.add_sound(18, constant(4, 2, 0x90));
+        NativeMessageQueue pending;
+        pending.set_voice(&voices);
+        check(pending.push_message(6, -1, 0) && pending.push_message(6, -1, 0) && pending.queue().size() == 2,
+            "two voiced messages queued");
+        pending.drop_pending();
+        check(pending.queue().size() == 1, "pausing keeps only the playing message");
+    }
+
     // FUN_10030230 through the cockpit queue.
     NativeSoundRuntime voice;
     voice.add_sound(18, constant(4, 2, 0x90));

@@ -171,3 +171,14 @@ Detections over the whole recordings:
   (`FUN_10030a20`). Every channel except music first pauses the music (`FUN_10030af0`), and
   music resumes it (`FUN_10030b40`). The port plays the two samples and applies the music
   volume each frame; it does not model that pause.
+
+## Pausing the samples
+
+`FUN_10030d20` (pausing, `0x1000a04a`) ends every effect sample with `FUN_10031a70(0)`,
+which keeps the voice. It then calls `FUN_10030550`, which frees the voice messages queued
+behind the playing one (`FUN_100304f0` along the +0x4f chain) and stops the voice sample
+in place (`AIL_stop_sample` on DAT_101839d0). It also pauses the music (`FUN_10030af0`),
+and `FUN_10032180` silences the unused MIDI channel. `FUN_10030d40` resumes the music and
+calls `FUN_10030580`, which sets the voice to `(voice master * 100) >> 16` (rounded, stored
+at +0x468) and resumes it. Port: `NativeSoundRuntime::pause_voice` / `resume_voice`,
+`NativeMessageQueue::drop_pending`, called on the viewer's paused transitions.

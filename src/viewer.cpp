@@ -1424,10 +1424,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
         // FUN_10009f10: pausing (PAUSE_GAME or the menu) pauses the track (FUN_10030d20 ->
         // FUN_10030af0) and unpausing resumes it (FUN_10030d40 -> FUN_10030b40).
+        // FUN_10030d20 also ends every effect sample (FUN_10031a70(0)), drops the queued voice
+        // messages and stops the voice (FUN_10030550); FUN_10030d40 resumes the voice at the
+        // voice volume (FUN_10030580).
         if (sim.native_paused() != music_paused) {
             music_paused = sim.native_paused();
-            if (music_paused) cd.pause();
-            else cd.resume();
+            if (music_paused) {
+                cd.pause();
+                sound.stop_all(false);
+                sim.drop_queued_messages();
+                sound.pause_voice();
+            } else {
+                cd.resume();
+                sound.resume_voice(sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Voice)]);
+            }
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
         // FUN_1002ff30: the music setting is the CD volume, live while the slider moves.

@@ -434,12 +434,27 @@ bool NativeSoundRuntime::voice_enabled() const {
 bool NativeSoundRuntime::start_voice(std::int32_t first, std::int32_t second) {
     std::lock_guard lock(mutex_);
     voice_channel_ = -1;
+    voice_paused_ = false; // A new sample replaces the stopped one.
     if (second != 0 && (!sounds_.count(first) || !sounds_.count(second))) return false;
     const int chosen = play_locked(0, 0, first, 100, settings_.voice, 0x40, 0x150, true);
     if (chosen < 0) return false;
     voice_channel_ = chosen;
     channels_[static_cast<std::size_t>(chosen)].chain = second;
     return true;
+}
+
+void NativeSoundRuntime::pause_voice() {
+    std::lock_guard lock(mutex_);
+    voice_paused_ = voice_channel_ != -1;
+}
+
+void NativeSoundRuntime::resume_voice(std::int32_t voice_master) {
+    std::lock_guard lock(mutex_);
+    if (!voice_paused_) return;
+    voice_paused_ = false;
+    if (voice_channel_ == -1) return;
+    auto& c = channels_[static_cast<std::size_t>(voice_channel_)];
+    c.volume = c.miles_volume = native_sound_scale(100, voice_master); // +0x468, AIL_set_sample_volume
 }
 
 bool NativeSoundRuntime::voice_playing() const {
@@ -493,6 +508,7 @@ void NativeSoundRuntime::service(const NativeSoundListener& listener) {
     std::lock_guard lock(mutex_);
     for (auto& c : channels_) {
         if (!c.active || !c.streaming || c.start > now_ || c.handle == Channel::Handle::None || c.end_marked) continue;
+        if (voice_paused_ && static_cast<int>(&c - channels_.data()) == voice_channel_) continue;
         const auto sound = sounds_.find(c.data);
         if (sound == sounds_.end() || c.chunk == 0) continue;
         const auto total = static_cast<std::uint32_t>(sound->second.pcm.size());
@@ -516,6 +532,7 @@ void NativeSoundRuntime::mix(std::span<std::uint8_t> stereo) {
     for (std::size_t i = 0; i < channels_.size(); ++i) {
         auto& c = channels_[i];
         if (!c.playing || c.handle == Channel::Handle::None) continue;
+        if (voice_paused_ && static_cast<int>(i) == voice_channel_) continue; // AIL_stop_sample
         const auto sound = sounds_.find(c.data);
         if (sound == sounds_.end() || sound->second.pcm.empty()) continue;
         const auto& pcm = sound->second.pcm;

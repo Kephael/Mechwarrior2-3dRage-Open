@@ -77,6 +77,9 @@ public:
     // text installed by FUN_10002c00 has a separate 0x712-tick lifetime. A voiced
     // entry (deadline 0) retires once DAT_101839d0 clears.
     void update(std::int64_t now);
+    // FUN_10030550 as the game pauses: the messages queued behind the playing one (its +0x4f
+    // chain) are freed (FUN_100304f0); the playing one stays.
+    void drop_pending() { if (queue_.size() > 1) queue_.resize(1); }
     [[nodiscard]] const NativeMessage* current() const noexcept {
         return queue_.empty() ? nullptr : &queue_.front();
     }

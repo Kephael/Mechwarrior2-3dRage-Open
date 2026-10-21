@@ -165,6 +165,10 @@ public:
     bool start_voice(std::int32_t first, std::int32_t second) override;
     [[nodiscard]] bool voice_playing() const override;
 
+    // FUN_10030550 (AIL_stop_sample on DAT_101839d0): the voice holds its place while paused;
+    // FUN_10030580 resumes it at the voice volume (FUN_100316e0's 100 scaled by `voice_master`).
+    void pause_voice();
+    void resume_voice(std::int32_t voice_master);
     // FUN_10031a70: end every active sample; the voice is kept unless `stop_voice`.
     void stop_all(bool stop_voice = false);
     // FUN_10031ac0 and FUN_10031d00 for TSK type 4 file samples on channels 8..15.
@@ -199,6 +203,7 @@ private:
     std::int64_t now_{};
     std::int32_t elapsed_{};
     int voice_channel_{-1}; // DAT_101839d0
+    bool voice_paused_{};
 };
 
 // Mission music: FUN_1003bb70 MUSI chunk (int16 MUS ID at +8, else the name at +0xa through

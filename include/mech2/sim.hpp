@@ -298,6 +298,7 @@ public:
     const std::vector<NativeSoundRequest>& native_effect_sounds() const noexcept { return native_effect_sounds_; }
     // Cockpit message / radio queue; displayed() is the separate HUD text.
     const NativeMessageQueue& cockpit_messages() const noexcept { return messages_; }
+    void drop_queued_messages() { messages_.drop_pending(); } // FUN_10030550 as the game pauses.
     // FUN_1001c450 request from the latest player hit; the renderer applies it (milestone 6).
     const NativeCameraImpulse& hit_camera_impulse() const noexcept { return hit_camera_impulse_; }
     // Native attack controller state, aligned with ai_manager().units().
