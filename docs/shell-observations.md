@@ -476,7 +476,7 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
   whose +0x35 byte is clear gets `FUN_100190fd`, the type-out (one `FUN_10018c80` step, a
   character or an escape, per tick; lines in order). The tick after a line's last step
   only sets its +0x35. Once every line is done, `FUN_100255ce` stops the typing sound,
-  an AIL sample at +0x28 that `FUN_1002129a` starts (sound is not ported).
+  an AIL sample at +0x28 that `FUN_1002129a` starts (`ShellSound`, sample 0x4d).
 - An empty line would never be marked done (`FUN_100190fd` returns early); the typesetter
   makes none.
 - SITUATION stops the type-out (`FUN_100213db`), frees the hotspot set and opens
@@ -683,7 +683,7 @@ six formations × three positions of {member, x, y, place}.
 - With QuickTips on (`DAT_100896e4`), the first tick shows dialog 0x7c (see QuickTips).
 
 **Port (`ShellStarConfig`):**
-- Mech lab (0x40f) is still unported.
+- Mech lab (0x40f): `ShellMechLab`.
 - The button slots show only on the tick of a click, because the runner gets clicks, not
   held buttons.
 - The formation's second string (`echelonl`, …) is not used here.
@@ -1064,7 +1064,7 @@ WAVE, 8-bit mono at 11025 or 22050 Hz, some with a LIST chunk first): +0x10 volu
 | Training (`FUN_10021a10`) | 0x4c looped (50) once the courses open |
 | Archive (`FUN_10021f10`, `FUN_10022c0b`) | 0x67 (50), restarted as each topic loads |
 | Typesetter (`FUN_10020240`) | 0x4d looped, volume never set (1): started by `FUN_1002129a`, stopped when every line is typed (`FUN_10021356`) or by `FUN_100213db` |
-| Options (`FUN_100028ca`, not ported) | 0x66 (50) for the volume slider |
+| Options > Combat Variables (`FUN_100028ca`) | 0x66 (50) for the volume slider |
 
 Each screen frees its samples as it closes.
 
@@ -1163,8 +1163,8 @@ closes) enables everything and sets QuickTips' check; `FUN_1001cf90` (from
 
 **Port:** `ShellMenuBar` (Windows 95 metrics at 96 dpi with MS Sans Serif 8; its layout is
 an approximation, not traced from USER) over the 640 x 480 frame in the window, with
-New Allegiance, QuickTips, Flee and Movie Playback working; Hall of Honor, Combat
-Variables, Cockpit Controls and The Keshik are not ported, and WinHelp has no stand-in.
+New Allegiance, QuickTips, Flee, Movie Playback, Hall of Honor, Combat Variables, Cockpit
+Controls and The Keshik working; WinHelp has no stand-in.
 `ShellRunner::start` is ShellMain's fresh start (mintro, then 0x40e).
 
 ## Combat Variables (Options, `FUN_100028ca` / `FUN_10002a13`)

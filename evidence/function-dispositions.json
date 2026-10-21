@@ -1,0 +1,288 @@
+{
+ "MW2.DLL": [
+  {
+   "from": "0x10029550",
+   "status": "absorbed",
+   "note": "Representation lookup shared by the ported REPR cycling task (FUN_1000edc0)"
+  },
+  {
+   "from": "0x10029580",
+   "status": "debug",
+   "note": "Object-tree walk with a callback, for the debug overlay's counts"
+  },
+  {
+   "from": "0x10029670",
+   "status": "debug",
+   "note": "Polygon / vertex count for the debug overlay"
+  },
+  {
+   "from": "0x1000e1d0",
+   "status": "debug",
+   "note": "Mesh count helper for the debug overlay"
+  },
+  {
+   "from": "0x1000d8e0",
+   "status": "debug",
+   "note": "Mesh count helper for the debug overlay"
+  },
+  {
+   "from": "0x10015a30",
+   "status": "gap",
+   "force": true,
+   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
+  },
+  {
+   "from": "0x10015ad0",
+   "status": "gap",
+   "force": true,
+   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
+  },
+  {
+   "from": "0x10015e60",
+   "status": "gap",
+   "force": true,
+   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
+  },
+  {
+   "from": "0x10015eb0",
+   "status": "gap",
+   "force": true,
+   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
+  },
+  {
+   "from": "0x10007d10",
+   "status": "gap",
+   "force": true,
+   "note": "StartSupanim: the mission loading picture (%c:%s\\%s6.%s through VFX) and its timed animation (AIL timer, 330 ms); the port has no loading screen"
+  },
+  {
+   "from": "0x10035940",
+   "status": "gap",
+   "force": true,
+   "note": "Cheat matcher (typed codes; 0x10035bf6 sets the DAT_1017f5ac mission-success override); not ported"
+  },
+  {
+   "from": "0x100358d0",
+   "to": "0x10035900",
+   "status": "gap",
+   "force": true,
+   "note": "Cheat matcher helpers"
+  },
+  {
+   "from": "0x1001dac0",
+   "status": "gap",
+   "force": true,
+   "note": "Called only by the cheat matcher"
+  },
+  {
+   "from": "0x10002da0",
+   "status": "debug",
+   "note": "Text over a tiled CEL at a screen point: the debug overlay's counters"
+  },
+  {
+   "from": "0x100072e0",
+   "status": "debug",
+   "note": "Tiles a CEL over a rectangle for the debug overlay text"
+  },
+  {
+   "from": "0x1003a520",
+   "to": "0x1003aab0",
+   "status": "debug",
+   "note": "SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported"
+  },
+  {
+   "from": "0x1003bab0",
+   "status": "gap",
+   "force": true,
+   "note": "Saves a graphics option to HKLM\\Software\\Activision\\MechWarrior 2; the port does not persist the in-game graphics options"
+  },
+  {
+   "from": "0x100639d0",
+   "to": "0x10063aa0",
+   "status": "gap",
+   "force": true,
+   "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
+  },
+  {
+   "from": "0x10009040",
+   "status": "gap",
+   "force": true,
+   "note": "SimMain: the port runs it as mech2 play / sim-main, but does not read mw2snd.cfg (0x10009112) or mw2dif.cfg (0x100092e8)"
+  },
+  {
+   "from": "0x10001a30",
+   "to": "0x100064ff",
+   "status": "platform",
+   "note": "Display drivers: DisplayDib (WM_COPYDATA), GDI DIB (SetDIBitsToDevice / StretchDIBits, palettes) and DirectDraw blits, with their driver-level palette fades; SDL presentation replaces them"
+  },
+  {
+   "from": "0x10007ce0",
+   "status": "platform",
+   "note": "Palette entry conversion for the display drivers"
+  },
+  {
+   "from": "0x10009bd0",
+   "status": "platform",
+   "note": "SimWindowProc (activation, cursor, quit); the SDL loop replaces it"
+  },
+  {
+   "from": "0x10034c20",
+   "to": "0x10034dff",
+   "status": "platform",
+   "note": "Cursor clip and warp (ClipCursor / SetCursorPos); SDL window grab and warp"
+  },
+  {
+   "from": "0x10036ef0",
+   "to": "0x100373ff",
+   "status": "platform",
+   "note": "Keyboard message pump (PeekMessageA) and its stubs; SDL events"
+  },
+  {
+   "from": "0x1004493c",
+   "to": "0x10048fff",
+   "status": "library",
+   "note": "Miles VFX (hand-written assembly): clipped blits and polygon fills the game never calls"
+  },
+  {
+   "from": "0x1005867e",
+   "to": "0x1006187f",
+   "status": "library",
+   "note": "Miles VFX (hand-written assembly): shape, line, font and window routines; the port reimplements the ones the game calls"
+  }
+ ],
+ "MW2SHELL.DLL": [
+  {
+   "from": "0x10008c5d",
+   "status": "absorbed",
+   "note": "Closes all 32 Smacker slots (FUN_10008aa0); each ported screen drops its ShellSlot array"
+  },
+  {
+   "from": "0x1000448f",
+   "to": "0x1000448f",
+   "status": "dead",
+   "note": "Debug hotspot outline (FUN_10003f9d / FUN_1000431b), drawn only from the unreached debug path"
+  },
+  {
+   "from": "0x10004625",
+   "status": "dead",
+   "note": "Debug rectangle outline for the hotspot debug path"
+  },
+  {
+   "from": "0x10013630",
+   "status": "dead",
+   "note": "Empty stub"
+  },
+  {
+   "from": "0x1000ac18",
+   "status": "absorbed",
+   "note": "Cockpit Controls button-scroll arrows (glyphs 1 / 2 from 19 buttons; ShellCockpitControls)"
+  },
+  {
+   "from": "0x1000b4f4",
+   "status": "absorbed",
+   "note": "Cockpit Controls 'Default' / 'Custom N' label (0x1007aa70; kSlots in ShellCockpitControls)"
+  },
+  {
+   "from": "0x100126cf",
+   "status": "absorbed",
+   "note": "Mech lab 'More...' button over 0x10080c98 (ShellMechLab)"
+  },
+  {
+   "from": "0x1001e080",
+   "status": "platform",
+   "note": "Fatal 'vdriver error' exit"
+  },
+  {
+   "from": "0x1001d6a0",
+   "status": "dead",
+   "note": "MPack debug dump"
+  },
+  {
+   "from": "0x10007f25",
+   "to": "0x1000814e",
+   "status": "platform",
+   "note": "SMACKW32 / AIL streaming service for slot sound; ShellStream mixes it"
+  },
+  {
+   "from": "0x1001fd03",
+   "to": "0x1001ffff",
+   "status": "dead",
+   "note": "An INPUT.MAP writer variant ('#j' jump-jet lines) nothing calls; FUN_1000bfab is the live one"
+  },
+  {
+   "from": "0x10025a90",
+   "to": "0x10026364",
+   "status": "platform",
+   "note": "CD-ROM search, debug log and error message boxes"
+  },
+  {
+   "from": "0x10024c00",
+   "to": "0x10025a8f",
+   "status": "platform",
+   "note": "AIL (WAIL32) wrappers: driver start / stop, sample and sequence handles, buffers; ShellSound / ShellMusic"
+  },
+  {
+   "from": "0x100236e0",
+   "to": "0x10024bff",
+   "status": "library",
+   "note": "Generic dynamic arrays and lists (heap growth, indexing); std containers in the port"
+  },
+  {
+   "from": "0x10046e68",
+   "to": "0x10048700",
+   "status": "platform",
+   "note": "GIDDI device poll drivers (joyGetPosEx, cursor, keyboard) and the message pump; SDL input"
+  },
+  {
+   "from": "0x1001e000",
+   "to": "0x1001ffff",
+   "status": "absorbed",
+   "note": "Shell pane / window toolkit (dirty rectangles, panes, the VFX font wrappers); ShellCanvas"
+  },
+  {
+   "from": "0x10017300",
+   "to": "0x100196ff",
+   "status": "absorbed",
+   "note": "Shell text-object toolkit (labels, redraw lists); the port draws text cells through ShellCanvas"
+  },
+  {
+   "from": "0x10026365",
+   "to": "0x1002acbf",
+   "status": "platform",
+   "note": "Timer (QueryPerformanceCounter) and the display drivers (DisplayDib, GDI DIB, DirectDraw); SDL presentation"
+  },
+  {
+   "from": "0x1002acc0",
+   "to": "0x100466ff",
+   "status": "library",
+   "note": "Miles VFX (hand-written assembly) linked into the shell; the port reimplements the shape, font and blit routines it uses"
+  }
+ ],
+ "MECH2.EX_": [
+  {
+   "from": "0x00401041",
+   "status": "absorbed",
+   "note": "Thunk to WinMain (FUN_0040161d), reached from the C runtime entry"
+  },
+  {
+   "from": "0x0040208c",
+   "status": "absorbed",
+   "note": "WinMain helper"
+  },
+  {
+   "from": "0x0040101e",
+   "status": "platform",
+   "note": "Thunk to the CD-ROM search"
+  },
+  {
+   "from": "0x00401ce0",
+   "status": "platform",
+   "note": "CD-ROM search (GetLogicalDriveStringsA / GetDriveTypeA); the port takes the game directory as an argument"
+  },
+  {
+   "from": "0x0040234e",
+   "status": "dead",
+   "note": "CreateProcessA launcher nothing calls"
+  }
+ ]
+}
