@@ -432,6 +432,9 @@ int run(int argc, char** argv) {
         std::cout << "sim-main: \"" << line << "\" -> mission " << parsed.mission << '\n';
         sim_main_storage = {argv[0], "play", argv[2], parsed.mission + ".BWD",
             std::string(player.members[0].mek.data(), strnlen(player.members[0].mek.data(), 16)) + ".MEK"};
+        // OF= / OE= (FUN_100408e0): the shell's star formations replace the STAR records' names.
+        if (!parsed.player_formation.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--player-formation", parsed.player_formation});
+        if (!parsed.other_formation.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--other-formation", parsed.other_formation});
         for (int i = 4; i < argc; ++i) sim_main_storage.emplace_back(argv[i]);
         for (auto& arg : sim_main_storage) sim_main_argv.push_back(arg.data());
         sim_main_argv.push_back(nullptr);
@@ -951,6 +954,9 @@ int run(int argc, char** argv) {
                 fire = true;
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
+            } else if (opt == "--player-formation" || opt == "--other-formation") {
+                if (++i == argc) throw std::runtime_error("missing formation name");
+                (opt == "--player-formation" ? options.player_formation : options.other_formation) = argv[i];
             } else if (opt == "--ai-pilot") {
                 options.ai_pilot = true;
             } else if (opt == "--enemy-star") {
@@ -1011,6 +1017,19 @@ int run(int argc, char** argv) {
         };
         read_config("mw2snd.cfg", options.sound_config);
         read_config("mw2dif.cfg", options.difficulty_config);
+        // SimMain writes mw2snd.cfg back as it exits (FUN_10030ce0). The port writes it beside
+        // mw2prm.cfg, under the name the shell reads, and never into the game directory.
+        std::error_code same_error;
+        if (shell_params && !std::filesystem::equivalent(shell_params_directory, *options.game_directory, same_error)) {
+            std::filesystem::path out = shell_params_directory / "MW2SND.CFG";
+            std::error_code error;
+            for (const auto& file : std::filesystem::directory_iterator(shell_params_directory, error)) {
+                auto name = file.path().filename().string();
+                for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (name == "mw2snd.cfg") out = file.path();
+            }
+            options.sound_config_out = out;
+        }
         // The shell's Cockpit Controls writes input.map beside mw2prm.cfg (FUN_1000d3a0).
         if (shell_params && !options.input_map) {
             std::error_code error;

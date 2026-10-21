@@ -32,16 +32,16 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | 7 | Movers | `FUN_10021d20`, `FUN_100221f0` | Done: turrets (33 mission BWDs) keep their hull still and ramp twist / pitch over 0.8 s toward the AI's pan / elevation, restart from power state 3; doors (CYANSCN1, CYANDOR1/2) ramp over 0.3 s to the navpoint of their team's current type-0x100 order |
 | 8 | Chunks | `FUN_100254e0`, `FUN_10024cc0`, `FUN_10025900` | Open: the BLK table (`DAT_100f2340`, 0x7c records: +8 parent, +0xc flags 0x200 destroyed / 0x800 hidden, +0x14 rubble, +0x18 GTT index) propagates a parent's destruction (`FUN_10025350`) and hiding to its children; the port has no parent links for GTs |
 | 9 | Textures | `FUN_1002c150`, `FUN_1002c880` | Done: texture animation (BMPJ/BSEC/BMEN) in play; 114 BWDs have animated bindings |
-| 10 | Settings | `FUN_10030ce0`, `FUN_1003e630` | mw2snd.cfg written back at SimMain exit with the in-game menu changes |
+| 10 | Settings | `FUN_10030ce0`, `FUN_1003e630` | Done: `sim-main` writes MW2SND.CFG back beside mw2prm.cfg at exit, with the fields of the settings whose setters ran |
 | 11 | Pause | `0x10036b34`, `FUN_10009f10`, `FUN_10034f70`, `FUN_10034ff0`, `FUN_10035010` | Done: PAUSE_GAME, the paused picture (shape +0x61), sounds 0xc6 / 0xf1 and the CD pause; voice and sample pause remain |
-| 12 | Shell / SimMain | `FUN_10005ac1`, `FUN_100408e0` | Formations: ` -of=` / ` -oe=` on the command line and the star-name override |
+| 12 | Shell / SimMain | `FUN_10005ac1`, `FUN_100408e0` | Done: the shell appends ` -of=` / ` -oe=`; SimMain's OF / OE replace the player's and the other teams' STAR formation names |
 | 13 | Terrain | `FUN_10011c30` | Done: terrain textmaps off hides the SCRG scrolling ground |
 | 14 | Palette | `FUN_1001e990`, `FUN_1001c130` | Done: player damage flash (palette slot 0x11, `trunc(3n * 362 / 15)` ticks, mode 1) on a head / centre-torso breach over 2.0 and on an ammo explosion |
 | 15 | Ground targets | `FUN_10025460`, `FUN_10025350` | Open: after `FUN_100441c0`, a rubble record whose GTT descriptor (`DAT_10113f40` + 0x40 n, byte +1 & 0x80) is set breaks into detached parts (`FUN_10015940` with `FUN_10025a80`, third argument 0). The port does not decode the GTT table; GT payload flag 0x8000 is not that bit (5,598 shipped GTs carry it, none with rubble) |
-| 16 | Menu | `FUN_10030750` | Volume slider previews (sound 0xd2, voice 0x36 / 0x54, CD volume) |
+| 16 | Menu | `FUN_10030750` | Done: a moved effects slider plays 0xd2, voice 0x36 (0x54 at zero); music changes the CD volume live. The music pause while the effects / voice previews play (`FUN_10030af0`) is not modelled |
 | 17 | Commands | `FUN_10041a70` | Done: JETTISON_AMMO |
 | 18 | Commands | `0x1001b291` | Done: TOGGLE_MASC, "Not equipped with MASC." and the malfunction check |
-| 19 | Shell | `FUN_1001ac40` | Ready room grid2 animation after grid1 |
+| 19 | Shell | `FUN_1001ac40` | Done: once grid1 holds its last frame, grid2 loops in slot 0 (flags 0x48) |
 | — | Persistence | `FUN_1003bab0`, `FUN_10008fd0` | Sky / Ground / Filter persistence (task #29) |
 | — | Loading | `FUN_10007d10` | The mission loading screen (task #30) |
 | — | Multiplayer | `FUN_10033db0`, `FUN_10033f60` | Received WE / CO events are decoded but not applied |

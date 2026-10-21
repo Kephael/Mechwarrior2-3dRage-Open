@@ -2323,6 +2323,17 @@ void Simulation::present_native_audio() {
         queue_sound(request);
     }
     native_overlays_.events.clear();
+    // FUN_10030750's previews when a slider moves: effects FUN_10031830 (0xd2), voice
+    // FUN_100303e0 (0x36 while the voice flag is set, else 0x54), both FUN_100316e0 at 100.
+    // Music only changes the CD volume (FUN_1002ff30), which the host applies every frame.
+    for(const auto& [setting,value]:native_overlays_.live_changes) {
+        NativeSoundRequest request;
+        if(setting==NativeMenuSetting::Effects) request.sound=0xd2;
+        else if(setting==NativeMenuSetting::Voice) request.sound=value!=0?0x36:0x54;
+        else continue;
+        queue_sound(request);
+    }
+    native_overlays_.live_changes.clear();
     process_native_notifications();
     dispatch_native_sounds();
     show_message_text();
@@ -2582,14 +2593,19 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
 
     // STAR records define teams (alliance at +4, formation name at +8).
     auto upper = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return text; };
+    const auto player_team = static_cast<std::size_t>(scene.gps_units[static_cast<std::size_t>(player_gps)].star_id); // DAT_101807f8
     for (const auto& event : scene.order_events) {
         if (event.kind != SceneOrderEvent::Kind::Star) continue;
         for (std::size_t off = 0; off + 24 <= event.payload.size(); off += 24) {
+            const auto record = native_ai_.teams.size();
             NativeAiTeam team;
             team.alliance = static_cast<std::int32_t>(event.payload[off + 4] | event.payload[off + 5] << 8 |
                 event.payload[off + 6] << 16 | static_cast<std::uint32_t>(event.payload[off + 7]) << 24);
             std::string name;
             for (std::size_t c = off + 8; c < off + 24 && event.payload[c] != 0; ++c) name += static_cast<char>(event.payload[c]);
+            // FUN_100408e0: the -OF= name for the player's record, -OE= for every other one.
+            const auto& override_name = record == player_team ? player_formation_ : other_formation_;
+            if (!override_name.empty()) name = override_name;
             for (const auto& formation : scene.formations) { // FUN_10018f70
                 if (upper(formation.name) != upper(name)) continue;
                 team.formation=static_cast<std::int32_t>(&formation-scene.formations.data());

@@ -71,6 +71,9 @@ def sim_main(executable, project, directory):
     data[0x118:0x118 + len(line)] = line
     params = Path(directory) / "mw2prm.cfg"
     params.write_bytes(bytes(data))
+    # The shell's MW2SND.CFG beside mw2prm.cfg; SimMain writes it back at exit (FUN_10030ce0).
+    sound = bytes(range(1, 0x3d))
+    (Path(directory) / "MW2SND.CFG").write_bytes(sound)
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     out = subprocess.run([executable, "sim-main", project, str(params), "--screenshot",
                           str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
@@ -78,6 +81,9 @@ def sim_main(executable, project, directory):
                           "--mission-stats", str(Path(directory) / "mw2car.cfg")],
                          check=True, env=env, timeout=900, capture_output=True, text=True).stdout
     assert "-> mission amy_SCN1" in out and re.search(r"\(mission over\) success", out), f"sim-main\n{out}"
+    assert (Path(directory) / "MW2SND.CFG").read_bytes() == sound, "untouched settings are written back unchanged"
+    assert not (Path(directory) / "mw2snd.cfg").exists() or (Path(directory) / "mw2snd.cfg").samefile(
+        Path(directory) / "MW2SND.CFG"), "the existing file name is reused"
     debrief = subprocess.run([executable, "debrief", str(Path(directory) / "mw2msn.cfg"),
                               str(Path(directory) / "mw2car.cfg"), "--params", str(params)],
                              check=True, timeout=60, capture_output=True, text=True).stdout

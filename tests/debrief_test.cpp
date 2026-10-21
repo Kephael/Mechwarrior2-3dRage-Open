@@ -208,6 +208,21 @@ void params() {
         line.frame_divisor == 9 && line.other == std::vector<std::string>{"-Q"}, "FUN_100373e0 tokens and options");
     check(parse_sim_command_line("-N -F x").network == 1 && parse_sim_command_line("-F").frame_divisor == 18 &&
         parse_sim_command_line("-F x").mission == "x", "-N defaults to 1, -F to 181 / 10");
+    {
+        ShellParams f;
+        set_shell_command_line(f, "amy_SCN1");
+        f.stars[0].field_00 = 5;
+        f.stars[1].field_00 = 2;
+        append_shell_formations(f);
+        check(std::string(f.command_line.data()) == "amy_SCN1 -b=xxxxxxxx.xxx -of=wedge",
+            "FUN_10005ac1 adds -oe= only for an enemy star with members");
+        f.stars[1].count = 3;
+        set_shell_command_line(f, "amy_SCN1");
+        append_shell_formations(f);
+        const auto parsed = parse_sim_command_line(f.command_line.data());
+        check(parsed.player_formation == "wedge" && parsed.other_formation == "lineabreast" && parsed.other.empty(),
+            "SimMain's OF= / OE= options (0x100375d7)");
+    }
     check(shell_chassis_tons(0) == 20 && shell_chassis_tons(14) == 100 && shell_chassis_tons(18) == 0, "chassis tonnage");
     std::cout << "[PASS] mw2prm.cfg command line and SimMain's parser\n";
 }

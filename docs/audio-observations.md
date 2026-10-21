@@ -150,3 +150,24 @@ Detections over the whole recordings:
     The Trial set has Jade Falcon and Wolf Clan briefing variants.
   - Milestone 9 (shell) owns them.
 
+
+## mw2snd.cfg write-back and the slider previews
+
+- **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte
+  buffer DAT_10183a24 back to mw2snd.cfg (`FUN_1003e630`, `O_WRONLY | O_CREAT | O_TRUNC |
+  O_BINARY`). The buffer is the file SimMain read, changed only by the setters.
+  `FUN_10030830` index 0 writes +4 (effects) and index 1 writes +8 (voice; it changes only
+  the live flag DAT_101839f8, never +0x10). Index 2 writes +0xc (music) and sets or clears
+  bits 0xc of +0x10. Index 3 writes +0, and index 4 writes +0x10 bit 2. `FUN_10062960`,
+  `0x100629b0`, `0x10062a00`, `0x10062a30` and `FUN_10025ac0` write +0x14 to +0x24
+  (object textmaps, terrain textmaps, display detail, object density, explosion chunks),
+  and the gamma setter `0x100618e1` writes +0x28. Port: `native_sound_config_after`. The
+  `sim-main` hand-over writes MW2SND.CFG beside mw2prm.cfg (reusing an existing file's
+  name), never into the game directory.
+- **Previews.** The live slider callback `FUN_10030750` stores the live volume. When the
+  value changes, effects play `FUN_10031830` (sound 0xd2) and voice plays `FUN_100303e0`
+  (0x36 with the voice flag, else 0x54), both through `FUN_100316e0` at volume 100. Music
+  sets the CD volume (`FUN_1002ff30`) and restarts the music when it was 0
+  (`FUN_10030a20`). Every channel except music first pauses the music (`FUN_10030af0`), and
+  music resumes it (`FUN_10030b40`). The port plays the two samples and applies the music
+  volume each frame; it does not model that pause.

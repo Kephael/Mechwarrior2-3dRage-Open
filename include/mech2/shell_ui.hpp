@@ -242,6 +242,7 @@ private:
 public:
     // FUN_10008821(0x10): the Jade Falcon door still moving.
     [[nodiscard]] bool door_active() const noexcept { return slots_[1] && slots_[1]->active(); }
+    [[nodiscard]] const ShellSlot* grid() const noexcept { return slots_[0].get(); } // Slot 0.
 private:
     int pending_{-1};                // DAT_100878dc: 0 or 1 (slot 0x10) while a clip plays.
     std::uint32_t after_{0x404};     // DAT_100878e0

@@ -1342,3 +1342,21 @@ caps Z, R, U, V and a four-way hat and the 11 buttons before the d-pad (`run_she
 controller is therefore class "joystick" (JOYSTICK.CPC) unless its name holds one of the
 names above. Plain SDL joysticks that are not game controllers are not offered, as the sim
 does not read them. The joystick messages use the shell's message box, shortened.
+
+## Formations on the command line and the ready room's second grid
+
+- **Formations.** FUN_10021782 calls `FUN_10005ac1` unless the message is 0x414 or 0x402
+  (`0x1002185a`). It appends `" -of="` (0x10079888) and the name of the player star's
+  formation (record +0x00 indexes the table at 0x100797fc, stride 8: echelonl, echelonr,
+  lineabreast, lineastern, vform, wedge). When the enemy star has members (+0x0c,
+  0x100796ec), it also appends `" -oe="` and the enemy formation's name. SimMain's parser
+  (`0x100375d7`) takes `-OF=` into DAT_1018e918 and `-OE=` into DAT_1018e91c.
+  `FUN_100408e0` gives the player's STAR record (DAT_101807f8) the OF name and every other
+  record the OE name before `FUN_10018f70` looks it up in FTBL (case-insensitive).
+  Port: `append_shell_formations`, `SimCommandLine::player_formation` / `other_formation`,
+  `Simulation::set_formation_overrides`.
+- **Ready room grid2.** While no clip is pending (DAT_100878dc == -1), the ready room's
+  frame (`0x1001afe8`) calls `FUN_1001ac40`. Once slot 0 is no longer playing
+  (`FUN_10008821`: open and not stopped; grid1's flag 4 holds its last frame), it opens
+  awogrid2 at (0x12f, 0x149) for mode 0 or ajfgrid2 at (0x115, 0x155) for mode 1, with
+  flags 0x48 (a loop). Port: `ShellReadyRoom::advance`.

@@ -13,6 +13,7 @@ struct Entry;
 struct ViewerOptions {
     std::optional<std::string> resource;
     bool ai_pilot{}; // Simulation::set_ai_pilot: the native AI flies the player (test harness).
+    std::string player_formation, other_formation; // SimMain's -OF= / -OE= (FUN_100408e0).
     // A screenshot renders once with no window or display server and exits.
     std::optional<std::filesystem::path> screenshot;
     int width{960};
@@ -44,6 +45,8 @@ struct ViewerOptions {
     std::optional<std::filesystem::path> audio_wav;
     // mw2msn.cfg written as the run ends (FUN_1000b3d0, called as SimMain exits).
     std::optional<std::filesystem::path> mission_results;
+    // FUN_10030ce0 at exit: mw2snd.cfg written back with the in-game menu's changes.
+    std::optional<std::filesystem::path> sound_config_out;
     // MW2CAR.CFG statistics written as the run ends (FUN_10044580).
     std::optional<std::filesystem::path> mission_stats;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).

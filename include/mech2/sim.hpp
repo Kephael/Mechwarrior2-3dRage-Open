@@ -135,6 +135,12 @@ public:
     // pilots the player's mech, running its lance orders and AIT combat rules. Set
     // before bind_world_scene.
     void set_ai_pilot(bool enabled) noexcept { ai_pilot_ = enabled; }
+    // SimMain's -OF= / -OE= (DAT_1018e918 / DAT_1018e91c): FUN_100408e0 gives the player's
+    // STAR record the first formation name and every other team the second; empty keeps the
+    // record's own. Set before bind_world_scene.
+    void set_formation_overrides(std::string player, std::string others) {
+        player_formation_ = std::move(player); other_formation_ = std::move(others);
+    }
     // DAT_10177e80, written to MW2CAR.CFG as SimMain exits (FUN_10044580).
     [[nodiscard]] const NativeMissionStats& mission_stats() const noexcept { return mission_stats_; }
     // Discrete control adapter; GAMEKEY hardware binding is milestone 7.
@@ -393,6 +399,7 @@ private:
     void arm_player_weapon(std::size_t index, const WeaponDef& weapon);
     // FUN_10026160 posed mech-part spheres for every mover, newest-registered first.
     std::vector<NativeStaticObstacle> native_mover_parts_;
+    std::string player_formation_, other_formation_;
     float pending_victim_heat_{};          // Player mover +0x94 from projectile hits.
     std::vector<NativeObjectSphere> heat_sources_; // Class 0x10 world objects (FUN_100445a0).
     // DAT_1011a8f0: 128 records of detached parts (FUN_10015820), 16 hit points each, removed

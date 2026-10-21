@@ -76,9 +76,15 @@ struct SimCommandLine {
     bool debug{};                      // -D, also set by -M and -X (DAT_10184838).
     std::int32_t network{};            // -N[=n] (DAT_101842dc).
     std::int32_t frame_divisor{};      // -F[=n]: DAT_1017efb4 = 181 / n (n defaults to 10).
+    std::string player_formation;      // -OF=name, DAT_1018e918 (0x1003760b).
+    std::string other_formation;       // -OE=name, DAT_1018e91c: every other team.
     std::vector<std::string> other;    // Options the port does not model, verbatim.
 };
 [[nodiscard]] SimCommandLine parse_sim_command_line(const std::string& line);
+// FUN_10005ac1 (from FUN_10021782 unless the message is 0x414 or 0x402): appends
+// " -of=<player star formation>" and, when the enemy star has members (+0x0c), " -oe=<its
+// formation>"; record +0x00 indexes the names at 0x100797fc.
+void append_shell_formations(ShellParams& params);
 
 // The shell's two stars (0x10079660 player, 0x100796e0 enemy) and DAT_10079760, the one
 // the star functions act on. They start as the DLL's static data.

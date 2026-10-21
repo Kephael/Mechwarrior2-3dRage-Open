@@ -103,6 +103,21 @@ void set_shell_command_line(ShellParams& params, const std::string& mission, con
     params.command_line[line.size()] = '\0';
 }
 
+void append_shell_formations(ShellParams& params) {
+    static constexpr std::array<const char*, 6> kNames{"echelonl", "echelonr", "lineabreast", "lineastern",
+                                                      "vform", "wedge"};
+    std::string line(params.command_line.data());
+    const auto name = [&](const ShellStarRecord& star) -> std::string {
+        // An index outside the table reads past it natively; the port appends nothing.
+        return star.field_00 >= 0 && star.field_00 < 6 ? kNames[static_cast<std::size_t>(star.field_00)] : "";
+    };
+    line += " -of=" + name(params.stars[0]);
+    if (params.stars[1].count != 0) line += " -oe=" + name(params.stars[1]);
+    if (line.size() >= params.command_line.size()) throw std::invalid_argument("command line longer than 0x100 bytes");
+    std::copy(line.begin(), line.end(), params.command_line.begin());
+    params.command_line[line.size()] = '\0';
+}
+
 std::string shell_command_mission(const ShellParams& params) {
     std::string out;
     for (const char c : params.command_line) {
@@ -174,6 +189,13 @@ SimCommandLine parse_sim_command_line(const std::string& line) {
         case 'D': out.debug = true; break;
         case 'M': case 'X': out.debug = true; out.other.push_back(token); break;
         case 'N': out.network = value(1); break;
+        case 'O': // 0x100375d7: "-OF=" / "-OE=" keep the rest of the token.
+            if (token.size() >= 4 && token[3] == '=') {
+                const char which = static_cast<char>(std::toupper(static_cast<unsigned char>(token[2])));
+                if (which == 'F') out.player_formation = token.substr(4);
+                else if (which == 'E') out.other_formation = token.substr(4);
+            }
+            break;
         case 'F': {
             const auto n = value(10);
             out.frame_divisor = n != 0 ? 181 / n : 0;

@@ -133,10 +133,34 @@ void descriptors(){
 }
 }
 // FUN_1003bab0 / FUN_1003ba10: the Sky, Ground and Filter values round-trip through the file.
+void sound_config(){
+    NativeOverlayState s;native_overlay_open(s,4);frame(s);frame(s);
+    s.engine[static_cast<std::size_t>(NativeMenuSetting::Effects)]=0x8000;
+    s.engine[static_cast<std::size_t>(NativeMenuSetting::Music)]=0;
+    key(s,'3');frame(s);frame(s);
+    check(s.stack.back()==3,"audio page entered");
+    key(s,'2'); // The numbered key moves the effects slider one step (FUN_10061df0).
+    check(!s.live_changes.empty() && s.live_changes.back().first==NativeMenuSetting::Effects &&
+          s.live_changes.back().second>0x8000,"a moved slider reports its live value (FUN_10030750)");
+    check(s.written==0,"live moves are not setters");
+    key(s,'0');frame(s); // '0' is Enter on the Accept row.
+    const auto bit=[](NativeMenuSetting x){return 1u<<static_cast<std::uint32_t>(x);};
+    check((s.written&bit(NativeMenuSetting::Effects)) && (s.written&bit(NativeMenuSetting::Music)),
+          "accept runs the page's setters");
+    std::vector<std::uint8_t> original(0x3c,0);
+    original[0x10]=0x0e;original[0x28]=9;
+    const auto out=native_sound_config_after(original,s);
+    const auto field=[&](std::size_t at){return out[at]|out[at+1]<<8|out[at+2]<<16|out[at+3]<<24;};
+    check(out.size()==0x3c && field(4)==s.engine[static_cast<std::size_t>(NativeMenuSetting::Effects)],
+          "mw2snd.cfg +4 takes the effects setting");
+    check(field(0xc)==0 && field(0x10)==2,"music 0 clears the +0x10 music bits 0xc");
+    check(field(0x28)==9 && field(0x14)==0,"untouched fields keep the file's bytes");
+    check(native_sound_config_after({},NativeOverlayState{}).size()==0x3c,"a missing file is zero-filled");
+}
 void graphics_registry(){
     const auto values=parse_graphics_registry("Sky=0\r\nGround=1\nbogus\nFilter=x\n");
     check(values.sky==0&&values.ground==1&&!values.filter,"graphics registry parse");
     check(format_graphics_registry(values)=="Sky=0\nGround=1\n","graphics registry format");
     check(parse_graphics_registry(format_graphics_registry({1,0,1}))==NativeGraphicsRegistry{1,0,1},"graphics registry round trip");
 }
-int main(){try{camera();script();menu();descriptors();graphics_registry();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(){try{camera();script();menu();descriptors();graphics_registry();sound_config();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

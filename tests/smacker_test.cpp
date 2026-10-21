@@ -309,6 +309,18 @@ int main(int argc, char** argv) {
         const auto stick_map = cockpit_input_map(stick_config, with_pads);
         check(stick_map.ok && stick_map.text.find("joystick1\t") != std::string::npos, "JOYSTICK.CPC binds joystick1");
         // The editor (FUN_1000d62f): ACCEPT on the device page writes input.map in the save directory.
+        {
+            // FUN_1001ac40: the ready room's grid1 holds its last frame, then grid2 loops in slot 0.
+            const MPackDatabase rooms(read(directory / "DATABASE.MW2"));
+            for (const int mode : {0, 1}) {
+                ShellReadyRoom room(rooms, directory, mode, 0, false, 7);
+                check(room.grid() && room.grid()->flags() == 0x44, "the ready room opens grid1");
+                for (int i = 0; i < 600 && room.grid()->flags() != 0x48; ++i) (void)room.advance(50.0);
+                check(room.grid()->flags() == 0x48 && room.grid()->playing(), "grid2 follows grid1 (flags 0x48)");
+                for (int i = 0; i < 600; ++i) (void)room.advance(50.0);
+                check(room.grid()->playing(), "grid2 loops");
+            }
+        }
         const auto cc_save = std::filesystem::temp_directory_path() / "mech2-shell-controls";
         std::filesystem::remove_all(cc_save);
         std::filesystem::create_directories(cc_save);

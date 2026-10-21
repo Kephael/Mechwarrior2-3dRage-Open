@@ -393,6 +393,42 @@ void fixed_movers(const std::filesystem::path& prj) {
     std::cout << "[PASS] turret and door controllers in CYANSCN1\n";
 }
 
+// FUN_100408e0: SimMain's -OF= / -OE= replace the STAR records' formation names.
+void formation_overrides(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "TNW3SCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "TNW3SCN1 assets present");
+    const auto run = [&](std::string player, std::string others) {
+        Simulation sim;
+        const auto chassis = load_mech_chassis(project, *mek);
+        sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+        auto scene = load_world_scene(project, *world_entry, 0);
+        sim.set_formation_overrides(std::move(player), std::move(others));
+        sim.bind_world_scene(&scene, project);
+        const auto& world = sim.native_ai();
+        const auto team = static_cast<std::size_t>(world.movers[static_cast<std::size_t>(world.player)].team);
+        std::vector<std::string> names;
+        for (const auto& t : world.teams)
+            names.push_back(t.formation >= 0 ? scene.formations[static_cast<std::size_t>(t.formation)].name : "");
+        return std::pair{team, names};
+    };
+    const auto [team, plain] = run("", "");
+    check(!plain.empty() && plain[team] == "star", "TNW3SCN1's STAR record names the FTBL star formation");
+    const auto [same, changed] = run("WEDGE", "vform");
+    check(team == same && team < changed.size() && changed.size() == plain.size(), "teams keep their records");
+    for (std::size_t i = 0; i < changed.size(); ++i) {
+        std::string upper = changed[i];
+        for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        check(upper == (i == team ? "WEDGE" : "VFORM"), "the player's team takes -OF=, the others -OE= (case-insensitive)");
+    }
+    std::cout << "[PASS] FUN_100408e0 formation overrides\n";
+}
+
 void original_amy(const std::filesystem::path& prj) {
     const auto project = Project::load(prj);
     const Entry* world_entry = nullptr;
@@ -825,5 +861,6 @@ int main(int argc, char** argv) {
     player_targeting();
     if (argc > 1) original_amy(argv[1]);
     if (argc > 1) fixed_movers(argv[1]);
+    if (argc > 1) formation_overrides(argv[1]);
     return 0;
 }

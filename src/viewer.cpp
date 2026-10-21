@@ -819,6 +819,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (options.mission_stats) write(*options.mission_stats, encode_mission_stats(sim.mission_stats()));
         if (options.mission_results)
             write(*options.mission_results, encode_mission_results(native_mission_results(sim.native_orders())));
+        if (options.sound_config_out)
+            write(*options.sound_config_out, native_sound_config_after(options.sound_config, sim.native_overlays()));
     };
     const auto chassis = load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
@@ -848,6 +850,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     BwdWalkOptions walk;
     walk.player_model = chassis.model->name;
     auto world_scene = load_world_scene(project, world_entry, options.representation, walk);
+    sim.set_formation_overrides(options.player_formation, options.other_formation);
     sim.bind_world_scene(&world_scene, project);
     auto materials = load_scene_materials(project, &world_entry);
     if (lighting_table) {

@@ -956,12 +956,6 @@
    "note": "Camera near-plane setter"
   },
   {
-   "from": "0x10030ce0",
-   "status": "gap",
-   "force": true,
-   "note": "SimMain sound shutdown and mw2snd.cfg write-back"
-  },
-  {
    "from": "0x100326e0",
    "status": "absorbed",
    "force": true,
@@ -1272,12 +1266,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Per-team table copy (0x97-byte records) at load"
-  },
-  {
-   "from": "0x100408e0",
-   "status": "absorbed",
-   "force": true,
-   "note": "Star table: per-team star files with the OE= / OF= overrides"
   },
   {
    "from": "0x10040980",
@@ -2211,12 +2199,6 @@
    "note": "Music volume preview (volume slider, gap 16)"
   },
   {
-   "from": "0x100303e0",
-   "status": "gap",
-   "force": true,
-   "note": "Voice volume preview sample 0x36 / 0x54"
-  },
-  {
    "from": "0x100304f0",
    "status": "absorbed",
    "force": true,
@@ -2245,12 +2227,6 @@
    "status": "dead",
    "force": true,
    "note": "MIDI out open for the MIDI music"
-  },
-  {
-   "from": "0x10031830",
-   "status": "gap",
-   "force": true,
-   "note": "Effects volume preview sound 0xd2"
   },
   {
    "from": "0x10031860",
@@ -2553,12 +2529,6 @@
    "note": "Hides a chunk whose parent chunk is hidden (gap 8)"
   },
   {
-   "from": "0x1003e630",
-   "status": "gap",
-   "force": true,
-   "note": "Writes mw2snd.cfg at SimMain exit (gap 10)"
-  },
-  {
    "from": "0x10007c20",
    "status": "platform",
    "force": true,
@@ -2713,12 +2683,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Reads a std variant from MW2.PRJ (category 6) for the mech lab"
-  },
-  {
-   "from": "0x10005ac1",
-   "status": "gap",
-   "force": true,
-   "note": "Appends -of= / -oe= formation overrides to the mw2prm.cfg command line"
   },
   {
    "from": "0x100092fa",
@@ -3247,12 +3211,6 @@
    "status": "absorbed",
    "force": true,
    "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
-  },
-  {
-   "from": "0x1001ac40",
-   "status": "gap",
-   "force": true,
-   "note": "Ready room: awogrid2 / ajfgrid2 after grid1 (gap 19)"
   },
   {
    "from": "0x1001cac3",

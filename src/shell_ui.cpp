@@ -642,6 +642,11 @@ ShellReadyRoom::Result ShellReadyRoom::advance(double ms) {
             slot->advance(ms);
             if (!slot->active() && !slot->baked()) slot.reset();
         }
+    // FUN_1001ac40 (0x1001afe8) every frame while no clip is pending: once slot 0 stops
+    // (FUN_10008821: open and not stopped; grid1 holds its last frame, flag 4), the
+    // second grid loop plays there (Wolf and Jade Falcon only).
+    if (pending_ < 0 && (mode_ == 0 || mode_ == 1) && (!slots_[0] || !slots_[0]->playing()))
+        slots_[0] = mode_ == 1 ? open("ajfgrid2", 0x115, 0x155, 0x48) : open("awogrid2", 0x12f, 0x149, 0x48);
     if (pending_ < 0) return {};
     const auto& slot = slots_[static_cast<std::size_t>(pending_)];
     if (slot && slot->playing()) return {};
@@ -4176,6 +4181,7 @@ ShellParams ShellRunner::hand_over(std::int32_t message, const std::string& miss
     params.player_star_current = stars_.current == 0 ? 1 : 0;
     params.ui_state = trial_;                  // DAT_1005f148
     set_shell_command_line(params, mission, briefing_picture_);
+    if (message != 0x414 && message != 0x402) append_shell_formations(params); // 0x1002185a
     const auto bytes = encode_shell_params(params);
     std::ofstream out(save_directory_ / "mw2prm.cfg", std::ios::binary);
     if (!out) throw std::runtime_error("cannot write mw2prm.cfg");

@@ -94,6 +94,9 @@ struct NativeOverlayState {
     // The engine variables the getters read and setters write (DAT_10182508 and so on). The host
     // seeds and reads back the ones it models.
     std::array<std::int32_t, kNativeMenuSettings> engine{};
+    std::uint32_t written{};              // Bit per setting whose setter ran (accept or toggle).
+    // FUN_10030750 calls that changed Effects, Voice or Music: the host plays the preview.
+    std::vector<std::pair<NativeMenuSetting, std::int32_t>> live_changes;
     std::vector<NativeHudEvent> events;   // FUN_100319f0 sounds (0xdb move, 0xe1 select).
     NativeMenuAction action{};            // Set by the ABORT/FLEE accept callbacks.
     std::vector<NativeMenuCommand> commands;
@@ -103,6 +106,13 @@ struct NativeOverlayState {
     std::int32_t lance_members{5};
     std::array<bool,5> command_available{true,true,true,true,true};
 };
+
+// FUN_10030ce0 -> FUN_1003e630 at SimMain exit: mw2snd.cfg written back (0x3c bytes) from the
+// buffer SimMain read, with the fields of each setting whose setter ran: FUN_10030830 for
+// effects (+4), voice (+8) and music (+0xc, flags +0x10 bits 0xc), FUN_10062960 / 0x100629b0 /
+// 0x10062a00 / 0x10062a30 / FUN_10025ac0 for +0x14..+0x24. Shorter input is zero-filled.
+[[nodiscard]] std::vector<std::uint8_t> native_sound_config_after(std::span<const std::uint8_t> original,
+    const NativeOverlayState& state);
 
 // FUN_10063890 / FUN_10063960: the record for an id, and its active value (0 when absent).
 [[nodiscard]] NativeOverlay* native_overlay_find(NativeOverlayState& s, std::int32_t id) noexcept;

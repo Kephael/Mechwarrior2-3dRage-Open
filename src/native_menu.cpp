@@ -80,12 +80,15 @@ void value_item(NativeOverlayState& s, const NativeMenuItem& item, std::int32_t 
             else if (digit_hit) delta = step;
         }
         break;
-    case 4: s.engine[slot] = value; break; // Setter (+0x1c) on accept.
+    case 4: s.engine[slot] = value; s.written |= 1u << slot; break; // Setter (+0x1c) on accept.
     default: break;                        // 5: cancel (+0x20, none for the choices).
     }
     if (slider) {
         value = std::clamp(value + delta, 0, 0x10000);
-        if (state != 4 && state != 5 && selected == index) s.engine[slot] = value; // Live +0x18 (0x10030750).
+        if (state != 4 && state != 5 && selected == index) { // Live +0x18 (FUN_10030750).
+            if (s.engine[slot] != value) s.live_changes.emplace_back(item.setting, value);
+            s.engine[slot] = value;
+        }
         const std::int32_t cy = y + (d.canvas ? d.canvas->font_height() : 0) / 2;
         const auto bar = d.width(kSliderShapes[1]);
         const auto knob = d.width(kSliderShapes[3]);
@@ -101,7 +104,7 @@ void value_item(NativeOverlayState& s, const NativeMenuItem& item, std::int32_t 
     }
     s.values[slot] = value;
     // Overlay 5's kind-4 items commit each toggle immediately, with fresh getters each frame.
-    if (item.kind == K::Toggle && delta != 0) s.engine[slot] = value;
+    if (item.kind == K::Toggle && delta != 0) { s.engine[slot] = value; s.written |= 1u << slot; }
 }
 
 // FUN_100633a0: input, the page, its items and the stack transition for one frame.
@@ -436,6 +439,36 @@ std::string format_graphics_registry(const NativeGraphicsRegistry& values) {
     line("Ground", values.ground);
     line("Filter", values.filter);
     return text;
+}
+
+std::vector<std::uint8_t> native_sound_config_after(std::span<const std::uint8_t> original,
+    const NativeOverlayState& state) {
+    std::vector<std::uint8_t> out(original.begin(), original.end());
+    out.resize(0x3c);
+    const auto put = [&](std::size_t at, std::int32_t v) {
+        for (std::size_t b = 0; b < 4; ++b) out[at + b] = static_cast<std::uint8_t>(static_cast<std::uint32_t>(v) >> (8 * b));
+    };
+    const auto get = [&](std::size_t at) {
+        return out[at] | out[at + 1] << 8 | out[at + 2] << 16 | static_cast<std::uint32_t>(out[at + 3]) << 24;
+    };
+    using S = NativeMenuSetting;
+    const auto set = [&](S setting, std::size_t at) {
+        const auto slot = static_cast<std::size_t>(setting);
+        if (state.written & (1u << slot)) put(at, state.engine[slot]);
+        return (state.written & (1u << slot)) != 0;
+    };
+    set(S::Effects, 4);
+    set(S::Voice, 8); // Index 1 changes only the live flags (DAT_101839f8), not +0x10.
+    if (set(S::Music, 0xc)) {
+        const auto flags = get(0x10);
+        put(0x10, static_cast<std::int32_t>(state.engine[static_cast<std::size_t>(S::Music)] != 0 ? flags | 0xcu : flags & ~0xcu));
+    }
+    set(S::ObjectTextmaps, 0x14);
+    set(S::TerrainTextmaps, 0x18);
+    set(S::DisplayDetail, 0x1c);
+    set(S::ObjectDensity, 0x20);
+    set(S::ExplosionChunks, 0x24);
+    return out;
 }
 
 } // namespace mech2
