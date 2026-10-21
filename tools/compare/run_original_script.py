@@ -26,7 +26,8 @@ DISPLAY = os.environ.get("MW2_DISPLAY", ":87")
 # SDL key names (as in the scripts) -> X keysym names.
 KEYSYMS = {"Space": "space", "Left": "Left", "Right": "Right", "Up": "Up", "Down": "Down",
            ".": "period", ",": "comma", "Backspace": "BackSpace", "Return": "Return",
-           "Escape": "Escape", "=": "equal", "-": "minus", "`": "grave"}
+           "Escape": "Escape", "=": "equal", "-": "minus", "`": "grave",
+           "Left_Ctrl": "Control_L", "Left_Alt": "Alt_L", "Left_Shift": "Shift_L"}
 
 
 def keysym(name):

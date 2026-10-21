@@ -1180,7 +1180,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 std::string action;
                 if (!(fields >> e.seconds >> action >> e.name)) continue;
                 e.action = action == "down" ? 0 : action == "up" ? 1 : action == "tap" ? 2 : -1;
-                e.key = SDL_GetScancodeFromName(e.name.c_str());
+                // SDL names with spaces ("Left Ctrl") are written with underscores.
+                std::string sdl_name = e.name;
+                std::replace(sdl_name.begin(), sdl_name.end(), '_', ' ');
+                e.key = SDL_GetScancodeFromName(sdl_name.c_str());
                 if (e.action < 0 || e.key == SDL_SCANCODE_UNKNOWN || !pc_key(e.key))
                     throw std::runtime_error("bad input script line: " + line);
                 script.push_back(e);
@@ -1258,6 +1261,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 sim.active_chunks());
             ++next_shot;
         };
+        // Held CTRL / ALT / SHIFT go into each key word, as SDL's modifier state does in the
+        // interactive loop (cheat codes need all three, FUN_10035940).
+        Uint16 held_mod = 0;
+        const auto modifier = [](SDL_Scancode code) -> Uint16 {
+            switch (code) {
+            case SDL_SCANCODE_LCTRL: return KMOD_LCTRL;
+            case SDL_SCANCODE_RCTRL: return KMOD_RCTRL;
+            case SDL_SCANCODE_LALT: return KMOD_LALT;
+            case SDL_SCANCODE_RALT: return KMOD_RALT;
+            case SDL_SCANCODE_LSHIFT: return KMOD_LSHIFT;
+            case SDL_SCANCODE_RSHIFT: return KMOD_RSHIFT;
+            default: return 0;
+            }
+        };
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
@@ -1265,14 +1282,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 for (auto it = releases.begin(); it != releases.end();) {
                     if (it->second > t) { ++it; continue; }
                     const auto key = *pc_key(it->first);
-                    input->key_up(key.scancode, key.extended, native_key_word(key, 0));
+                    held_mod = static_cast<Uint16>(held_mod & ~modifier(it->first));
+                    input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
                     it = releases.erase(it);
                 }
                 for (; next_event < script.size() && script[next_event].seconds <= t * 0.05f + 1e-4f; ++next_event) {
                     const auto& e = script[next_event];
                     const auto key = *pc_key(e.key);
-                    if (e.action != 1) input->key_down(key.scancode, key.extended);
-                    if (e.action == 1) input->key_up(key.scancode, key.extended, native_key_word(key, 0));
+                    if (e.action != 1) {
+                        input->key_down(key.scancode, key.extended);
+                        held_mod = static_cast<Uint16>(held_mod | modifier(e.key));
+                    }
+                    if (e.action == 1) {
+                        held_mod = static_cast<Uint16>(held_mod & ~modifier(e.key));
+                        input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
+                    }
                     if (e.action == 2) releases.emplace_back(e.key, t + 2); // Held for two updates.
                     std::cout << "tick " << t << ": " << (e.action == 0 ? "down " : e.action == 1 ? "up " : "tap ") << e.name << '\n';
                 }

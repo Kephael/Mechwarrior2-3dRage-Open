@@ -19,6 +19,9 @@ tools/compare/compare_gameplay.sh my.script out 30 1   # any script, length and 
 ```
 
 Scripts are lines of `<seconds> <down|up|tap> <SDL key name>` (`tools/compare/amy_60s.script`).
+Names with spaces take underscores (`Left_Ctrl`, `Left_Alt`, `Left_Shift`). Held modifiers go
+into the port's key words, so cheat codes can be typed. `amy_60s_blorb.script` types BLORB
+(invulnerability) first, which takes damage out of a movement comparison.
 A tap is held for 0.1 s, two port updates. Results go to `scratch/gameplay-compare/`
 (ignored), with `pairs/t<seconds>.png` showing the original on the left and the port on the
 right. The original runs without sound (`-s`; Wine's mmdevapi assertion, see
@@ -143,9 +146,22 @@ The canned minute:
   -13 kph (HUD and telemetry). In the scripted run the port's 'Mech was already losing
   parts (one detached at tick 965) and covered about 82 units/s against about 247
   undamaged. This is the same damage difference as under Survival.
-- **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
-  port. This follows from the longer turn on the ramp, since turning lowers the throttle
-  target.
+- **The turn on the bridge (invulnerable run).** With BLORB in both games
+  (`amy_60s_blorb.script`), a probe of the original's player position shows that the two
+  follow the same path within about 100 units:
+  - down the deck (y 3219 in the original, 3199 in the port);
+  - through the right turn;
+  - into the first contact with the `S_1WCRNA` wall at about 32 s (type 7, normal
+    (-0.71, 0, 0.71));
+  - back south-west at about 35 kph.
+
+  After the bounce the paths are 100–170 units apart. At 35 s the port catches another
+  `S_1WCRNA` face (normal (0.70, -0.08, 0.71)) at (79990, -82150) and stands there. The
+  original passes further east at (80094, -82481), walks off the side of the bridge at
+  35.7 s and falls to the ground. Its bounce off the first wall is jerkier than the port's,
+  so the type-7 contact response is the lead. The bridge's ground box follows its pose in
+  both (`0x1002989b` clears the cached-box bit 0x200 whenever the world matrix changes).
+  In the plain run, the port lost its left leg to fire at 27–30 s and could not walk at all.
 - **Sky shade after the bridge opens: frame rate, not a bug.** The original's sky lightens
   from about 5 s, the port's later. FUN_10027760 scrolls the cloud layer by
   tile_sky x anim_rate (amy_: 5 x 0.000275) per rendered frame, not per tick. Under Wine the
