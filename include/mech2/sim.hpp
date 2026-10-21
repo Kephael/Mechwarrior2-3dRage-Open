@@ -99,6 +99,14 @@ public:
     void init_environment(PlanetEnvironment planet, ClimateEnvironment climate);
     void set_thermal_difficulty(ThermalDifficulty difficulty) { thermal_difficulty_ = difficulty; }
     void set_falling_damage_enabled(bool enabled) { falling_damage_enabled_ = enabled; }
+    // MW2DIF.CFG (DAT_1017f0a4, 0x17 bytes), as SimMain reads it (0x100092e8): +0 unlimited
+    // ammo (FUN_10041510), +1 invulnerability (FUN_100175d0, FUN_10016690, FUN_10016360, the
+    // MASC malfunction at 0x1001ad3e), +2 area damage to mechs (FUN_10043e30 from
+    // FUN_10043bc0), +3 collision and falling damage (FUN_1000c8d0, FUN_100196a0), +4 heat
+    // tracking (FUN_10016360, FUN_100445a0), +5 difficulty (FUN_1003efc0's cooling). The
+    // defaults are the shipped file's.
+    void set_difficulty_config(std::span<const std::uint8_t> bytes);
+    [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_config() const noexcept { return difficulty_config_; }
     void bind_world_scene(Scene* scene);
     // Resolve GPS MEK/model references and bind actual NPC chassis geometry.
     // Also binds the first non-AI GPS placement as the player's spawn point.
@@ -446,6 +454,7 @@ private:
     bool override_requested_{};
     int night_vision_toggles_{};
     bool falling_damage_enabled_{true};
+    std::array<std::uint8_t, 0x17> difficulty_config_{0, 0, 1, 1, 1, 1, 0, 0, 0, 1};
     double tick_remainder_{};
     std::uint32_t simulation_ticks_{};
     float yaw_rate_deg_{};

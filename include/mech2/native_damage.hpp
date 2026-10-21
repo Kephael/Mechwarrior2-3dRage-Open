@@ -142,7 +142,9 @@ void native_set_weapon_ammo_triggers(NativeDamageState& state,
                                      std::size_t weapon_index, std::int32_t triggers);
 std::int32_t native_weapon_ammo_triggers(const NativeDamageState& state,
                                         std::size_t weapon_index);
-// FUN_10041510 consumption for one streamed projectile, including empty-bin handoff.
-bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_index);
+// FUN_10041510 consumption for one streamed projectile, including empty-bin handoff. With
+// `unlimited` (MW2DIF +0 for the player's own shots) a loaded weapon fires without
+// spending; an empty one still fails.
+bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_index, bool unlimited = false);
 
 } // namespace mech2

@@ -993,6 +993,24 @@ int run(int argc, char** argv) {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
         }
+        // SimMain reads mw2snd.cfg and mw2dif.cfg from the current directory; the port's shell
+        // writes them beside mw2prm.cfg, so that directory comes first, then the game's.
+        const auto read_config = [&](std::string_view wanted, std::vector<std::uint8_t>& target) {
+            for (const auto& folder : {shell_params ? shell_params_directory : std::filesystem::path(),
+                                       *options.game_directory}) {
+                if (folder.empty()) continue;
+                std::error_code error;
+                for (const auto& file : std::filesystem::directory_iterator(folder, error)) {
+                    auto name = file.path().filename().string();
+                    for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                    if (name != wanted || !target.empty()) continue;
+                    std::ifstream in(file.path(), std::ios::binary);
+                    target.assign(std::istreambuf_iterator<char>(in), {});
+                }
+            }
+        };
+        read_config("mw2snd.cfg", options.sound_config);
+        read_config("mw2dif.cfg", options.difficulty_config);
         // The shell's Cockpit Controls writes input.map beside mw2prm.cfg (FUN_1000d3a0).
         if (shell_params && !options.input_map) {
             std::error_code error;

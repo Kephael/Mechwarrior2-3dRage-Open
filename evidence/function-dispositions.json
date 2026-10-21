@@ -1,6 +1,12 @@
 {
  "MW2.DLL": [
   {
+   "from": "0x100445a0",
+   "status": "gap",
+   "force": true,
+   "note": "Environmental heat: class 0x10 objects heat movers within range (heat tracking on); not ported"
+  },
+  {
    "from": "0x10029550",
    "status": "absorbed",
    "note": "Representation lookup shared by the ported REPR cycling task (FUN_1000edc0)"
@@ -102,12 +108,6 @@
    "status": "gap",
    "force": true,
    "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
-  },
-  {
-   "from": "0x10009040",
-   "status": "gap",
-   "force": true,
-   "note": "SimMain: the port runs it as mech2 play / sim-main, but does not read mw2snd.cfg (0x10009112) or mw2dif.cfg (0x100092e8)"
   },
   {
    "from": "0x10001a30",

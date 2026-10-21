@@ -133,7 +133,13 @@ RNG(4000 / elapsed) < 3.
 
 Port: `update_thermal_power` returns the announcements, and the simulation voices them.
 `thermal_damage_decision` now drives `native_destroy_mech` / `native_heat_ammo_explosion`.
-The port does not read MW2DIF.CFG, so the player is never immune.
+SimMain reads MW2DIF.CFG into DAT_1017f0a4 (0x100092e8), and `Simulation::set_difficulty_config`
+takes its bytes: +0 unlimited ammo (the player's shots in FUN_10041510), +1 invulnerability
+(damage, destruction, excess heat and the MASC malfunction), +2 area damage to mechs
+(FUN_10043e30), +3 collision and falling damage, +4 heat tracking (off: the player's heat and
+frame heat are zeroed and FUN_10016360 returns), +5 the cooling difficulty. `sim-main` reads
+the file beside mw2prm.cfg, else the game directory's; MW2SND.CFG seeds the in-game volumes
+and graphics options the same way (FUN_100628b0).
 
 ## Implementation and validation
 

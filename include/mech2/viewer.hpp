@@ -33,6 +33,9 @@ struct ViewerOptions {
     bool debug{false};        // DAT_10184838 debug mode (FREEEYE_VIEW, TRACK_NEXT/PREV).
     // INPUT.MAP to load instead of the game directory's (the GIDDI .std files still apply).
     std::optional<std::filesystem::path> input_map;
+    // SimMain's mw2snd.cfg (0x3c bytes, 0x10009112) and mw2dif.cfg (0x17, 0x100092e8); empty
+    // when absent (the shipped defaults then apply).
+    std::vector<std::uint8_t> sound_config, difficulty_config;
     // Headless play harness: keyboard controls (INPUT.MAP names such as "Equal") held for the
     // whole run; with any held, the native input poller drives the controls.
     std::vector<std::string> held;

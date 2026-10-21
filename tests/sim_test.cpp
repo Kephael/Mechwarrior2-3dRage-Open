@@ -46,6 +46,43 @@ void test_player_terminal_controller() {
     assert(abort.damage_events().size()==count);
 }
 
+// MW2DIF.CFG as SimMain reads it (DAT_1017f0a4): +1 invulnerability, +4 heat tracking.
+void test_difficulty_config() {
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Simulation sim;
+    sim.init_mech(loadout,{});
+    const std::array<std::uint8_t,0x17> invulnerable{0,1,1,1,1,1,0,0,0,1};
+    sim.set_difficulty_config(invulnerable);
+    sim.apply_player_damage(mech2::ArmorZone::Head,1000000.0f,7);
+    assert(!sim.player_health().is_destroyed() && sim.power_state().terminal_state!=4);
+    mech2::Simulation cold;
+    cold.init_mech(loadout,{});
+    const std::array<std::uint8_t,0x17> no_heat{0,0,1,1,0,1,0,0,0,1};
+    cold.set_difficulty_config(no_heat);
+    cold.mutable_state().current_heat=95;
+    for(int i=0;i<400;++i) cold.step(1.0f/181.0f,{});
+    assert(cold.state().current_heat==0.0f && !cold.state().shutdown && !cold.power_state().shutdown_pending);
+    // +0: a loaded weapon fires without spending; an empty one still fails.
+    mech2::NativeDamageState ammo;
+    ammo.weapons.resize(1);
+    ammo.weapons[0].enabled=true;
+    ammo.weapons[0].ammo_rounds=3;
+    assert(mech2::native_consume_weapon_round(ammo,0,true) && ammo.weapons[0].ammo_rounds==3);
+    assert(mech2::native_consume_weapon_round(ammo,0) && ammo.weapons[0].ammo_rounds==2);
+    ammo.weapons[0].ammo_rounds=0;
+    assert(!mech2::native_consume_weapon_round(ammo,0,true));
+    // +5 selects the cooling: easy cools the player faster than hard.
+    const std::array<std::uint8_t,0x17> easy{0,0,1,1,1,0}, hard{0,0,1,1,1,2};
+    mech2::Simulation a, b;
+    a.init_mech(loadout,{}); b.init_mech(loadout,{});
+    a.set_difficulty_config(easy); b.set_difficulty_config(hard);
+    a.mutable_state().current_heat=b.mutable_state().current_heat=50;
+    a.step(1.0f,{}); b.step(1.0f,{});
+    assert(a.state().current_heat<b.state().current_heat);
+}
+
 mech2::Face mkface(std::vector<std::uint16_t> idx) {
     mech2::Face f;
     f.indices = std::move(idx);
@@ -534,6 +571,7 @@ void test_simulation_archive(const std::string& prj_path) {
 
 int main(int argc, char** argv) {
     test_player_terminal_controller();
+    test_difficulty_config();
     test_simulation_synthetic();
 
     if (argc >= 2) {

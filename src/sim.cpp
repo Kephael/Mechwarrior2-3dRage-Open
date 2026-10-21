@@ -509,7 +509,7 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
     auto& hp = loadout_.weapons[index];
     const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
     if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
-        !native_consume_weapon_round(native_damage_, index)) return;
+        !native_consume_weapon_round(native_damage_, index, difficulty_config_[0] != 0)) return;
     if (native_ai_bound_) native_stats_shot(mission_stats_, native_ai_, native_ai_.player); // 0x10041565
     if (native_damage_.weapons[index].ammo_rounds >= 0)
         hp.ammo_count = native_weapon_ammo_triggers(native_damage_, index);
@@ -1554,8 +1554,12 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     hud_reverse_ = controls.throttle < 0.0f;
     hud_throttle_ = std::abs(std::clamp(controls.throttle, -1.0f, 1.0f));
     thermal_power_.shutdown = state_.shutdown;
-    const auto thermal_events = update_thermal_power(thermal_power_, state_.current_heat, simulation_ticks_,
-                                                     state_.current_heat - thermal_heat_last_);
+    // FUN_10016360 with heat tracking off (config +4) zeroes the player's heat and frame heat
+    // and returns: no warnings, shutdowns or heat damage.
+    const bool heat_tracking = difficulty_config_[4] != 0;
+    if (!heat_tracking) state_.current_heat = hud_frame_heat_ = 0.0f;
+    const auto thermal_events = heat_tracking ? update_thermal_power(thermal_power_, state_.current_heat,
+        simulation_ticks_, state_.current_heat - thermal_heat_last_) : ThermalPowerEvents{};
     thermal_heat_last_ = state_.current_heat;
     // FUN_10016360's player announcements.
     if (thermal_events.critical) (void)messages_.push_message(0, -1, simulation_ticks_);
@@ -1565,14 +1569,15 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     }
     if (thermal_events.shutting_down) (void)messages_.push_message(0xd, -1, simulation_ticks_);
     // Above 100: without an override, FUN_10016690 once 4525 ticks have passed on the shared
-    // timer; with one, RNG(4000 / elapsed) < 3 runs FUN_10016220. MW2DIF.CFG +1
-    // (invulnerability, DAT_1017f0a4 + 1) is not read by the port, so the player is never immune.
-    if (thermal_power_.terminal_state != 4 && thermal_power_.terminal_state != 5) {
+    // timer; with one, RNG(4000 / elapsed) < 3 runs FUN_10016220. Invulnerability (config +1)
+    // spares the player.
+    if (heat_tracking && thermal_power_.terminal_state != 4 && thermal_power_.terminal_state != 5) {
+        const bool immune = difficulty_config_[1] != 0;
         auto decision = thermal_damage_decision(thermal_power_, state_.current_heat, simulation_ticks_,
-                                                elapsed_ticks);
+                                                elapsed_ticks, immune);
         if (decision.random_bound != 0)
             decision = thermal_damage_decision(thermal_power_, state_.current_heat, simulation_ticks_, elapsed_ticks,
-                                               false, random_.next(decision.random_bound));
+                                               immune, random_.next(decision.random_bound));
         if (decision.action == ThermalDamageAction::Destroy || decision.action == ThermalDamageAction::AmmoExplosion) {
             sync_native_damage_input();
             auto context = damage_context_;
@@ -1919,6 +1924,16 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     mission_.update(delta_time);
     process_native_notifications();
     dispatch_native_sounds();
+}
+
+void Simulation::set_difficulty_config(std::span<const std::uint8_t> bytes) {
+    difficulty_config_.fill(0);
+    std::copy_n(bytes.begin(), std::min(bytes.size(), difficulty_config_.size()), difficulty_config_.begin());
+    damage_context_.damage_immune = difficulty_config_[1] != 0;
+    masc_malfunction_enabled_ = difficulty_config_[1] == 0;
+    falling_damage_enabled_ = difficulty_config_[3] != 0;
+    thermal_difficulty_ = difficulty_config_[5] == 0 ? ThermalDifficulty::Easy
+        : difficulty_config_[5] == 1 ? ThermalDifficulty::Normal : ThermalDifficulty::Hard;
 }
 
 void Simulation::attach_sound(NativeSoundRuntime* runtime) {
@@ -2717,7 +2732,8 @@ void Simulation::apply_native_effect_areas() {
                 }
             }
         };
-        if(native_ai_bound_) {
+        if(difficulty_config_[2]==0) {} // 0x10043c69: config +2 clear skips FUN_10043e30.
+        else if(native_ai_bound_) {
             for(std::size_t mover=native_ai_.movers.size();mover-- >0;) {
                 if(static_cast<std::int32_t>(mover)==native_ai_.player) hit_mech(-1);
                 else if(mover<mover_unit_.size() && mover_unit_[mover]>=0) hit_mech(mover_unit_[mover]);
