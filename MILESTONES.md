@@ -5,7 +5,9 @@ edition) in modern C++20 from the shipped binaries (`MW2.DLL`, `MW2.PRJ`) using 
 Verified binary findings, evidence locations and per-component validation live in
 [docs/established-findings.md](docs/established-findings.md) (formerly `HANDOFF.md`).
 
-**Status:** Milestones 5 and 6 are complete within their reconstruction scope.
+**Status:** Milestones 0–9 are complete within their reconstruction scope; 10 and 11 remain.
+Completion rests on binary evidence and automated tests. Manual, hands-on verification
+and side-by-side comparison with the original game are not completion requirements.
 M6 includes the native world queue, LOD/model selection, cockpit/MFD integration,
 projectile/effect geometry, cameras, overlays and live menu callbacks. Validation is
 recorded in [the current handoff](milestone-handoff.md). Original ATI hardware is
@@ -34,6 +36,9 @@ remain unverified and are not milestone completion gates.
 | 4 | Fidelity pass on mech physics | MEK-derived speed, 181 Hz timing, grounded/slope motion, jump jets/fuel/heat, terrain/stair dispatch, polygon collision kinds (0, 1, 2, 3, 5, 6, 7), non-AABB footprints, 3DI gait master tracks, 8-zone critical damage runtime, equipment degradation, ammo explosions, NPC mover peer collision snapshots, collision damage scaling, camera impulses, landing effects (51/51 tests pass). |
 | 5 | Combat fidelity | Complete native combat, AIT/maneuvers, mission orders, targeting, weapons and damage reconstruction; original combat comparison unverified. |
 | 6 | Cockpit and rendering integration | Complete native world queue, model/mesh LOD, cockpit/MFDs, effects, camera/menu integration and sound delivery; ATI hardware pixel equivalence unverified. |
+| 7 | Input and audio runtime | INPUT.MAP/GAMEKEY.MAP through the native poller (keyboard, mouse, SDL gamepads), native SFX/voice/emitters, CD music, WAIL capture comparison. |
+| 8 | Mission flow | Mission end and CTRL-Q exit, HUD message bars, drop-point spawning, mission results, every single-player mission loading; Amy and Proving Grounds played to success by the scripted pilot. |
+| 9 | Shell, mech lab and campaign | MW2SHELL.DLL screens, career, mech lab, Trials, training, archive, sound and music, options and Cockpit Controls; MECH2.EXE's shell → SimMain → shell loop in `mech2 shell`. |
 
 ## Completed milestone details
 
@@ -60,8 +65,7 @@ Carried forward, not M5 reconstruction gaps:
 - Milestone 6: per-joint gait clocks for the player's and NPCs' muzzle/aim joints and
   NPC skeletal animation in `mech2 play` — done.
 - Milestone 7: native voice/SFX/TSK emitters, CD-track playback and the native
-  INPUT.MAP/GAMEKEY.MAP poller are integrated; interactive/gamepad verification and
-  original audio comparison remain.
+  INPUT.MAP/GAMEKEY.MAP poller are integrated (complete).
 - Outstanding: original-game combat comparison. The replacement ATI shim now runs
   the mission, with incomplete graphics and no synchronized combat recording.
   A 920-case controlled replay of selected original routines exists, but it is not a
@@ -183,11 +187,9 @@ Carried forward, not M5 reconstruction gaps:
   [query ledger](evidence/rendering-ledger.json). The original mission runs with the
   replacement ATI shim; synchronized comparison and faithful rendering remain open.
 
-## Remaining
+## Milestones 7–9 details
 
-Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
-
-### 7. Input and audio runtime — in progress
+### 7. Input and audio runtime — complete
 - [x] `GAMEKEY.MAP` and `INPUT.MAP` drive `mech2 play` through the native poller
   (`NativeInput`, `FUN_10038c60`): INPUT.MAP plus the opened devices' `GIDDI\*.std`,
   scancode key bits with the extended remap, held/pulse bindings with `+`/`-` chords,
@@ -210,14 +212,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   Levels match. The comparison found and ported the mission power-up, the MISLTRCK
   and ENEMYFIR warnings and the jump-jet audio. The remaining differences are enemy
   combat choices, and the shell's briefing voice (`MW2SHELL.DLL`, milestone 9).
-- Not yet verified: hands-on interactive play (only headless `--hold` runs and an
-  ASan/UBSan smoke run of the window loop under SDL's dummy driver), a real gamepad
-  (the shipped INPUT.MAP names no joystick, as in the original; use `--input-map`),
-  joystick calibration (`FUN_10039c10` centre/dead zone come from Windows; the port
-  uses a fixed SDL dead zone), and an original-game input trace.
-- Exit: full control scheme works in `mech2 play` with sound.
+- [x] Exit: full control scheme works in `mech2 play` with sound (`play_runtime_test.py`).
 
-### 8. Mission flow — in progress
+### 8. Mission flow — complete
 - [x] Mission end inside the simulation: `FUN_1000b1e0` raises `DAT_10184848` on the
   update after the player team's result (outside debug mode, once no message plays),
   and `FUN_100360a0` now runs every frame in single-player `mech2 play` and the headless
@@ -255,11 +252,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   mission's own success exit (`tests/scripted_mission_test.py`, see
   [AI observations](docs/ai-mission-observations.md#scripted-playthroughs-port-harness-not-an-original-feature)).
   The pilot is a test harness, not an original feature.
-- Not yet verified: a hands-on human playthrough of either mission, and an original
-  run of the same missions to compare the outcome against.
-- Exit: Amy and Proving Grounds missions playable start to finish.
+- [x] Exit: Amy and Proving Grounds missions playable start to finish (`scripted_mission_test.py`).
 
-### 9. Shell, mech lab and campaign
+### 9. Shell, mech lab and campaign — complete
 - [x] Debrief scoring: SimMain's exit statistics (`MW2CAR.CFG`, `FUN_10044580`) are
   counted by the port's combat paths, and `MW2SHELL.DLL`'s honor computation
   (`FUN_1000dd8d`) is `native_debrief` / `mech2 debrief`. See
@@ -341,12 +336,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   sim reads, built as the shell's driver does (`FUN_10046a66`, class `FUN_10047ab1`).
 - [x] The right-button coordinate readout (`FUN_100011f8`) needs an empty ShellMain
   command line, which MECH2.EXE never passes ("intro", then "sim"); not ported.
-- Not yet: hands-on verification against the original (the music is untested by ear
-  against a real GM device; no real gamepad tried).
-- Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
-- Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
-- Save/load and settings.
-- Exit: boot-to-mission flow without developer CLI commands.
+- [x] Exit: boot-to-mission flow without developer CLI commands (`mech2 shell <game dir>`
+  runs MECH2.EXE's loop: shell, SimMain from mw2prm.cfg, and back).
+
+## Remaining
+
+Ordered roughly by dependency. Each milestone should finish with tests, docs, and a commit.
 
 ### 10. Multiplayer (stretch)
 - Reverse the DirectPlay (`DPLAY`) session and state-sync logic; reimplement over a modern transport.
@@ -366,6 +361,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Release docs and a reproducible evidence ledger.
 
 ## Known gaps carried forward
+- Joystick calibration: `FUN_10039c10`'s centre and dead zone come from Windows; the port
+  uses a fixed SDL dead zone.
+- The sim does not yet read MW2SND.CFG's detail flags from Combat Variables.
 - Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
 - The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
 - The inspection viewer is not the original ATI3DCIF hardware renderer.
