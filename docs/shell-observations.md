@@ -194,8 +194,13 @@ keypad gives the navigation codes (7 Home, 9 Page Up, 3 Page Down, …).
 
 **Port.** `ShellRunner` (`shell_ui.{hpp,cpp}`) dispatches the ported messages, `0x40e`,
 `0x415`, `0x407` (flag clear) and `0x416`, and plays movies through `ShellMovie`. Notes:
-- The original's placement of the 320 x 200 movies (the `SmackOpen` imports are by
-  ordinal) is not traced. The port doubles them, centred at y = 40.
+- Placement. `FUN_10007c68` opens the movie in slot 0 at (0, 0), flag 0x1000 (the 640 x 480
+  registration videos). `FUN_10007d35` (mintro, the landings, the endings) also greys the
+  menu (`FUN_1001cf90`) and sets movie mode (DAT_10087a54), which ShellMain's present
+  turns into `FUN_1001e9e8`: with LittleMovies set (DAT_100896f8, the default) the screen
+  is cleared to index 0 (`FUN_1001f990`) and `FUN_1002a240` BitBlts the 320 x 200 frame
+  unscaled to (160, 140) (its height argument repeats the width, so 120 rows of the cleared
+  surface follow); with it clear, a StretchBlt fills 640 x 480.
 - Movie sound plays through SDL in the window.
 - `mech2 shell <game directory>` runs it. A headless script of `--mouse X,Y`, `--click`,
   `--key` and `--wait MS` steps, with `--screenshot`, prints the message log.
@@ -1120,3 +1125,33 @@ lacks.
 **Port:** `ShellDialog` lays out any of MW2SHELL's DIALOG templates (push buttons, auto
 check boxes, word-wrapped statics, icon 103) with `ShellMessageBox`'s drawing; the runner
 shows them modally as above.
+
+## The menu bar (MENU 0x68, ShellWindowProc's WM_COMMAND)
+
+ShellMain loads MENU 0x68 and sets it when the window is not full screen (DAT_10089d24 !=
+1; full screen shows it only while the mouse is in the top rows, WM_MOUSEMOVE at
+0x1001b77a). The template:
+
+| Popup | Item | ID | Command |
+| --- | --- | --- | --- |
+| &Clan | &New Allegiance | 0x9c41 | The screen's procedure with 0x40e: it closes and posts it |
+| | &Hall of Honor | 0x9c42 | `FUN_10003599` |
+| | &QuickTips | 0x9c72 | Flips DAT_100896e4 and the check |
+| | &Flee to Windows | 0x9c43 | "Embrace cowardice?#Yes|No", then 0x402 |
+| &Options | Combat &Variables... | 0x9c94 | `FUN_100028ca` |
+| | Cock&pit Controls... | 0x9c4b | `FUN_1000d62f` |
+| | &Movie Playback... | 0x9c96 | Dialog 0x8a (`FUN_1001d394`): 320 x 200 (1000) or 640 x 480 (1001); OK sets LittleMovies, Cancel leaves it |
+| &Help | &Codes and Procedures | 0x9c4c | WinHelp |
+| | &Technical Help | 0x9c95 | WinHelp |
+| | The &Keshik | 0x9c92 | `FUN_1000f8f0` |
+
+The template greys New Allegiance, Hall of Honor, the Options popup and its items;
+`FUN_1001ceac` (on a resume, and from `FUN_10008aa0` whenever a 0x1000 slot, i.e. a movie,
+closes) enables everything and sets QuickTips' check; `FUN_1001cf90` (from
+`FUN_10007d35`) greys everything.
+
+**Port:** `ShellMenuBar` (Windows 95 metrics at 96 dpi with MS Sans Serif 8; its layout is
+an approximation, not traced from USER) over the 640 x 480 frame in the window, with
+New Allegiance, QuickTips, Flee and Movie Playback working; Hall of Honor, Combat
+Variables, Cockpit Controls and The Keshik are not ported, and WinHelp has no stand-in.
+`ShellRunner::start` is ShellMain's fresh start (mintro, then 0x40e).

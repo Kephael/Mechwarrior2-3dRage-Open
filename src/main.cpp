@@ -399,6 +399,7 @@ void usage() {
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
               << "  mech2 shell <game directory> [--save DIR] [--mouse X,Y] [--click] [--key] [--type TEXT] [--enter]\n"
               << "              [--wait MS]... [--screenshot out.ppm] (MW2REG.CFG is read from and written to --save)\n"
+              << "              [--menu X,Y] [--window] (a click at window X,Y over the menu bar; the bar in the shot)\n"
               << "              [--resume] (back from SimMain: mw2prm.cfg, mw2msn.cfg and MW2CAR.CFG in --save)\n"
               << "  mech2 shell-music <game dir> <id> <out.mid|out.wav> [seconds] (DATABASE.MW2 XMIDI 34..73)\n"
               << "  mech2 mpack <file.MW2> [id output] (DATABASE.MW2/ARCH*.MW2: list, or export; PCX as PPM)\n"
@@ -458,9 +459,10 @@ int run(int argc, char** argv) {
         for (int i = 3; i < argc; ++i)
             if (std::string_view(argv[i]) == "--resume") resume = true;
         if (resume) shell.resume(); // Back from SimMain: mw2prm.cfg in --save.
-        else shell.post(0x40e);
+        else shell.start();
         int mouse_x = -1, mouse_y = -1;
         std::optional<std::string> screenshot;
+        bool window_shot = false; // --window: the screenshot has the menu bar over the frame
         std::vector<std::string> script;
         for (int i = 3; i < argc; ++i) {
             const std::string_view opt = argv[i];
@@ -471,6 +473,8 @@ int run(int argc, char** argv) {
             else if (opt == "--screenshot" && i + 1 < argc) screenshot = argv[++i];
             else if (opt == "--type" && i + 1 < argc) script.push_back(std::string("type ") + argv[++i]);
             else if (opt == "--enter") script.push_back("type \r");
+            else if (opt == "--menu" && i + 1 < argc) script.push_back(std::string("menu ") + argv[++i]);
+            else if (opt == "--window") window_shot = true;
             else if (opt == "--save" && i + 1 < argc) ++i;
             else if (opt == "--resume") continue;
             else throw std::runtime_error("unknown shell option: " + std::string(opt));
@@ -486,6 +490,15 @@ int run(int argc, char** argv) {
                     mouse_x = static_cast<int>(number(value.substr(0, comma)));
                     mouse_y = static_cast<int>(number(value.substr(comma + 1)));
                     shell.step(0, mouse_x, mouse_y, false);
+                } else if (step.starts_with("menu ")) { // A click at window X,Y (the bar is rows 0..18)
+                    const auto value = step.substr(5);
+                    const auto comma = value.find(',');
+                    if (comma == std::string::npos) throw std::runtime_error("--menu needs X,Y");
+                    const auto x = static_cast<int>(number(value.substr(0, comma)));
+                    const auto y = static_cast<int>(number(value.substr(comma + 1)));
+                    if (!shell.menu_click(x, y)) shell.step(0, x, y - mech2::ShellMenuBar::kHeight, true);
+                    mouse_x = x;
+                    mouse_y = y - mech2::ShellMenuBar::kHeight;
                 } else if (step == "click") shell.step(0, mouse_x, mouse_y, true);
                 else if (step == "key") shell.step(0, mouse_x, mouse_y, false, true);
                 else if (step.starts_with("type ")) {
@@ -496,9 +509,19 @@ int run(int argc, char** argv) {
                     shell.step(std::min(10.0, left), mouse_x, mouse_y, false);
                 flush();
             }
-            const auto rgb = shell.frame(mouse_x, mouse_y).rgb();
+            auto rgb = shell.frame(mouse_x, mouse_y).rgb();
+            int height = mech2::ShellCanvas::kHeight;
+            if (window_shot) {
+                rgb.clear();
+                for (const auto& c : shell.window_rgb(mouse_x, mouse_y + mech2::ShellMenuBar::kHeight)) {
+                    rgb.push_back(c.r);
+                    rgb.push_back(c.g);
+                    rgb.push_back(c.b);
+                }
+                height += mech2::ShellMenuBar::kHeight;
+            }
             std::ofstream out(*screenshot, std::ios::binary);
-            out << "P6\n" << mech2::ShellCanvas::kWidth << ' ' << mech2::ShellCanvas::kHeight << "\n255\n";
+            out << "P6\n" << mech2::ShellCanvas::kWidth << ' ' << height << "\n255\n";
             out.write(reinterpret_cast<const char*>(rgb.data()), static_cast<std::streamsize>(rgb.size()));
             std::cout << "screen 0x" << std::hex << shell.screen() << std::dec << " mode " << shell.mode()
                       << (shell.movie() ? " (movie)" : "") << '\n';

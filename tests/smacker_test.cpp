@@ -394,6 +394,25 @@ int main(int argc, char** argv) {
             "training's QuickTip waits for the courses (dialog 0x68)");
         press(1);
         check(!runner.dialog(), "OK closes the tip");
+        // The Clan menu's QuickTips item (0x9c72) and Options' Movie Playback (0x9c96).
+        const auto& bar = runner.menu_bar();
+        check(bar.popups().size() == 3 && bar.popups()[0].text == "&Clan" && bar.popups()[0].items[2].id == 0x9c72,
+            "MENU 0x68: Clan, Options, Help");
+        const auto centre = [](const ShellMenuBar::Box& b) { return std::pair{b.x + b.w / 2, b.y + b.h / 2}; };
+        auto [cx, cy] = centre(bar.bar_box(0));
+        check(runner.menu_click(cx, cy) && bar.open() == 0, "a click on Clan opens it");
+        std::tie(cx, cy) = centre(bar.item_box(0, 2));
+        check(runner.menu_click(cx, cy) && bar.open() == -1 && !runner.quick_tips(), "QuickTips turns them off");
+        std::tie(cx, cy) = centre(bar.bar_box(1));
+        runner.menu_click(cx, cy);
+        std::tie(cx, cy) = centre(bar.item_box(1, 2));
+        runner.menu_click(cx, cy);
+        check(runner.dialog() && runner.dialog()->id() == 0x8a && runner.dialog()->checked(1000),
+            "Movie Playback opens dialog 0x8a at 320 x 200");
+        press(1001);
+        press(1);
+        check(!runner.dialog() && !runner.little_movies(), "and OK takes the stretched size");
+        check(!runner.menu_click(300, 300), "the menu leaves the game's clicks alone");
         std::filesystem::remove_all(tips_save);
     }
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.

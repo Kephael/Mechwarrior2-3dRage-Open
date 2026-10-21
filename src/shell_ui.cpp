@@ -3043,8 +3043,178 @@ void ShellDialog::draw(ShellCanvas& canvas) const {
     }
 }
 
-ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
-    : video_(read_file(file)), next_(next), wparam_(wparam) {
+ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font) : font_(std::move(font)) {
+    // MENUITEMTEMPLATE: a header of two words, then items: flags; an ID unless MF_POPUP
+    // (0x10); a wide string. MF_END (0x80) closes a popup, or the bar on a popup.
+    const auto t = pe_resource(shell_dll, 4, 0x68);
+    if (t.size() < 4) return;
+    std::size_t at = 4;
+    const auto u16 = [&] { const auto v = le16(t, at); at += 2; return v; };
+    const auto wide = [&] {
+        std::string out;
+        for (auto c = u16(); c != 0; c = u16()) out += c < 0x80 ? static_cast<char>(c) : '?';
+        return out;
+    };
+    while (at + 2 <= t.size()) {
+        const auto flags = u16();
+        if (!(flags & 0x10)) break;
+        Popup popup{wide(), !(flags & 0x01), {}};
+        while (at + 4 <= t.size()) {
+            const auto item_flags = u16();
+            Item item;
+            item.id = u16();
+            item.text = wide();
+            item.separator = item.id == 0 && item.text.empty();
+            item.enabled = !(item_flags & 0x01);  // MF_GRAYED
+            item.checked = (item_flags & 0x08) != 0; // MF_CHECKED
+            popup.items.push_back(std::move(item));
+            if (item_flags & 0x80) break;
+        }
+        popups_.push_back(std::move(popup));
+        if (flags & 0x80) break;
+    }
+}
+
+void ShellMenuBar::enable_all(bool on) noexcept {
+    for (auto& p : popups_) {
+        p.enabled = on;
+        for (auto& i : p.items) if (!i.separator) i.enabled = on;
+    }
+    if (!on) open_ = -1;
+}
+
+void ShellMenuBar::check(int id, bool on) noexcept {
+    for (auto& p : popups_)
+        for (auto& i : p.items) if (i.id == id) i.checked = on;
+}
+
+int ShellMenuBar::text_width(const std::string& text) const {
+    std::string plain;
+    for (const char c : text) if (c != '&') plain += c;
+    return font_ ? font_->text_width(plain) : static_cast<int>(plain.size()) * 6;
+}
+
+ShellMenuBar::Box ShellMenuBar::bar_box(std::size_t popup) const {
+    int x = 0;
+    for (std::size_t i = 0; i < popup; ++i) x += text_width(popups_[i].text) + 12;
+    return {x, 0, text_width(popups_[popup].text) + 12, kHeight - 1};
+}
+
+ShellMenuBar::Box ShellMenuBar::popup_box(std::size_t popup) const {
+    int w = 0, h = 0;
+    for (const auto& item : popups_[popup].items) {
+        w = std::max(w, text_width(item.text));
+        h += item.separator ? 8 : 17;
+    }
+    return {bar_box(popup).x, kHeight, w + 17 + 24 + 6, h + 6};
+}
+
+ShellMenuBar::Box ShellMenuBar::item_box(std::size_t popup, std::size_t item) const {
+    const auto box = popup_box(popup);
+    int y = box.y + 3;
+    for (std::size_t i = 0; i < item; ++i) y += popups_[popup].items[i].separator ? 8 : 17;
+    return {box.x + 3, y, box.w - 6, popups_[popup].items[item].separator ? 8 : 17};
+}
+
+bool ShellMenuBar::click(int x, int y, std::optional<int>& command) {
+    command.reset();
+    const auto inside = [&](const Box& b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; };
+    if (open_ >= 0) {
+        const auto popup = static_cast<std::size_t>(open_);
+        for (std::size_t i = 0; i < popups_[popup].items.size(); ++i) {
+            const auto& item = popups_[popup].items[i];
+            if (!inside(item_box(popup, i))) continue;
+            if (item.separator || !item.enabled) return true; // Stays open
+            command = item.id;
+            open_ = -1;
+            return true;
+        }
+        if (inside(popup_box(popup))) return true;
+        open_ = -1;
+        // A click on another title opens that popup; anywhere else only closes this one.
+        for (std::size_t p = 0; p < popups_.size(); ++p)
+            if (p != popup && inside(bar_box(p)) && popups_[p].enabled) open_ = static_cast<int>(p);
+        return true;
+    }
+    if (y >= kHeight) return false;
+    for (std::size_t p = 0; p < popups_.size(); ++p)
+        if (inside(bar_box(p)) && popups_[p].enabled) open_ = static_cast<int>(p);
+    return true;
+}
+
+void ShellMenuBar::draw(std::vector<RgbColor>& window, int mouse_x, int mouse_y) const {
+    constexpr int kWidth = ShellCanvas::kWidth;
+    const RgbColor face{192, 192, 192}, white{255, 255, 255}, shadow{128, 128, 128}, black{0, 0, 0}, select{0, 0, 128};
+    const auto rows = static_cast<int>(window.size() / kWidth);
+    const auto fill_rgb = [&](int x, int y, int w, int h, RgbColor c) {
+        for (int py = std::max(y, 0); py < std::min(y + h, rows); ++py)
+            for (int px = std::max(x, 0); px < std::min(x + w, kWidth); ++px) window[static_cast<std::size_t>(py * kWidth + px)] = c;
+    };
+    // Text with the '&' mnemonic underlined; grey items are etched (white, then grey over it).
+    const auto text = [&](int x, int y, const std::string& t, RgbColor colour) {
+        int underline = -1, at = x;
+        for (const char ch : t) {
+            if (ch == '&') { underline = at; continue; }
+            if (font_) {
+                const auto& g = font_->glyph(static_cast<unsigned char>(ch));
+                for (int gy = 0; gy < font_->height; ++gy)
+                    for (int gx = 0; gx < g.width; ++gx)
+                        if (g.bits[static_cast<std::size_t>(gy * g.width + gx)]) fill_rgb(at + gx, y + gy, 1, 1, colour);
+                if (underline == at) fill_rgb(at, y + font_->ascent + 1, g.width, 1, colour);
+                at += g.width;
+            } else at += 6;
+        }
+    };
+    const auto label = [&](int x, int y, const std::string& t, bool enabled, RgbColor colour) {
+        if (!enabled) {
+            text(x + 1, y + 1, t, white);
+            text(x, y, t, shadow);
+        } else text(x, y, t, colour);
+    };
+    const int text_h = font_ ? font_->height : 13;
+    fill_rgb(0, 0, kWidth, kHeight, face);
+    for (std::size_t p = 0; p < popups_.size(); ++p) {
+        const auto b = bar_box(p);
+        if (static_cast<int>(p) == open_) { // A pressed title: sunken by one pixel
+            fill_rgb(b.x, b.y, b.w, 1, shadow);
+            fill_rgb(b.x, b.y, 1, b.h, shadow);
+            fill_rgb(b.x, b.y + b.h - 1, b.w, 1, white);
+            fill_rgb(b.x + b.w - 1, b.y, 1, b.h, white);
+        }
+        const int shift = static_cast<int>(p) == open_ ? 1 : 0;
+        label(b.x + 6 + shift, b.y + (b.h - text_h) / 2 + shift, popups_[p].text, popups_[p].enabled, black);
+    }
+    if (open_ < 0) return;
+    const auto popup = static_cast<std::size_t>(open_);
+    const auto box = popup_box(popup);
+    // The popup's raised frame: face / white, then grey / black, around the face.
+    fill_rgb(box.x, box.y, box.w, box.h, face);
+    fill_rgb(box.x + 1, box.y + 1, box.w - 2, 1, white);
+    fill_rgb(box.x + 1, box.y + 1, 1, box.h - 2, white);
+    fill_rgb(box.x, box.y + box.h - 1, box.w, 1, black);
+    fill_rgb(box.x + box.w - 1, box.y, 1, box.h, black);
+    fill_rgb(box.x + 1, box.y + box.h - 2, box.w - 2, 1, shadow);
+    fill_rgb(box.x + box.w - 2, box.y + 1, 1, box.h - 2, shadow);
+    for (std::size_t i = 0; i < popups_[popup].items.size(); ++i) {
+        const auto& item = popups_[popup].items[i];
+        const auto r = item_box(popup, i);
+        if (item.separator) {
+            fill_rgb(r.x + 1, r.y + 3, r.w - 2, 1, shadow);
+            fill_rgb(r.x + 1, r.y + 4, r.w - 2, 1, white);
+            continue;
+        }
+        const bool hot = mouse_x >= r.x && mouse_x < r.x + r.w && mouse_y >= r.y && mouse_y < r.y + r.h;
+        if (hot) fill_rgb(r.x, r.y, r.w, r.h, select);
+        const auto ink = hot && item.enabled ? white : black;
+        if (item.checked) // The check mark in the left column
+            for (int k = 0; k < 7; ++k) fill_rgb(r.x + 4 + k, r.y + (k < 3 ? 7 + k : 9 - (k - 2)), 1, 3, ink);
+        if (!item.enabled && hot) text(r.x + 17, r.y + (r.h - text_h) / 2, item.text, shadow);
+        else label(r.x + 17, r.y + (r.h - text_h) / 2, item.text, item.enabled, ink);
+    }
+}
+
+ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam, Placement placement)
+    : video_(read_file(file)), next_(next), wparam_(wparam), placement_(placement) {
     SmackerFrame frame;
     if (video_.next(frame)) {
         show(frame);
@@ -3057,17 +3227,20 @@ ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, st
 void ShellMovie::show(const SmackerFrame& frame) {
     canvas_.palette = frame.palette;
     const auto w = static_cast<int>(video_.width()), h = static_cast<int>(video_.height());
-    const int scale = (w <= ShellCanvas::kWidth / 2 && h <= ShellCanvas::kHeight / 2) ? 2 : 1;
-    const int x0 = (ShellCanvas::kWidth - w * scale) / 2, y0 = (ShellCanvas::kHeight - h * scale) / 2;
     std::fill(canvas_.pixels.begin(), canvas_.pixels.end(), std::uint8_t{0});
-    for (int y = 0; y < h * scale; ++y) {
+    // The frame's (sx, sy) for a screen pixel, by placement.
+    int x0 = 0, y0 = 0, out_w = w, out_h = h;
+    if (placement_ == Placement::Little) { x0 = 0xa0; y0 = 0x8c; }       // FUN_1002a240
+    else if (placement_ == Placement::Stretched) { out_w = ShellCanvas::kWidth; out_h = ShellCanvas::kHeight; }
+    for (int y = 0; y < out_h; ++y) {
         const int py = y0 + y;
         if (py < 0 || py >= ShellCanvas::kHeight) continue;
-        for (int x = 0; x < w * scale; ++x) {
+        const int sy = y * h / out_h;
+        for (int x = 0; x < out_w; ++x) {
             const int px = x0 + x;
             if (px < 0 || px >= ShellCanvas::kWidth) continue;
             canvas_.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] =
-                frame.pixels[static_cast<std::size_t>((y / scale) * w + x / scale)];
+                frame.pixels[static_cast<std::size_t>(sy * w + x * w / out_w)];
         }
     }
     audio_.insert(audio_.end(), frame.audio[0].begin(), frame.audio[0].end());
@@ -3127,15 +3300,18 @@ void ShellRunner::load_mission(const std::string& world, bool load_stars) {
 
 ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::path save_directory)
     : directory_(std::move(game_directory)), database_(read_file(directory_ / "DATABASE.MW2")), menu_(database_), sound_(database_),
+      menu_bar_({}, std::nullopt),
       save_directory_(save_directory.empty() ? directory_ : std::move(save_directory)), pilots_(default_career()),
       random_(static_cast<std::uint32_t>(std::time(nullptr))) {
     for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     dialog_font_ = find_ms_sans_serif(directory_, 8);
+    menu_bar_ = ShellMenuBar(shell_dll_, dialog_font_);
     if (std::ifstream in(save_directory_ / "MW2SHELL.REG"); in) // FUN_1001d052's registry values
         for (std::string line; std::getline(in, line);) {
             if (line.rfind("QuickTips=", 0) == 0) quick_tips_ = line.substr(10) != "0";
             if (line.rfind("ShowDialog=", 0) == 0) show_dialog_ = line.substr(11) != "0";
+            if (line.rfind("LittleMovies=", 0) == 0) little_movies_ = line.substr(13) != "0";
         }
     // FUN_10020060: a missing MW2REG.CFG leaves the default career.
     for (const auto& folder : {save_directory_, directory_}) {
@@ -3196,7 +3372,8 @@ void ShellRunner::set_quick_tips(bool on) {
 void ShellRunner::save_settings() const {
     // FUN_1001d1ae writes these back to the registry as ShellMain ends.
     std::ofstream(save_directory_ / "MW2SHELL.REG") << "QuickTips=" << (quick_tips_ ? 1 : 0)
-                                                    << "\nShowDialog=" << (show_dialog_ ? 1 : 0) << '\n';
+                                                    << "\nShowDialog=" << (show_dialog_ ? 1 : 0)
+                                                    << "\nLittleMovies=" << (little_movies_ ? 1 : 0) << '\n';
 }
 
 void ShellRunner::tips_tick() {
@@ -3246,6 +3423,82 @@ void ShellRunner::flee() {
     });
 }
 
+void ShellRunner::sync_menu(ShellMenuBar& bar) const {
+    // FUN_10007d35 greys the menu for a movie-mode movie; FUN_10008aa0 enables every item as
+    // a 0x1000 slot closes, and ShellMain's FUN_1001ceac does on a resume.
+    bar.enable_all(!(movie_ && movie_->placement() != ShellMovie::Placement::Slot));
+    bar.check(0x9c72, quick_tips_);
+}
+
+bool ShellRunner::menu_click(int x, int y) {
+    if (box_ || dialog_) return false; // Modal: the menu is not reached.
+    sync_menu(menu_bar_);
+    std::optional<int> command;
+    if (!menu_bar_.click(x, y, command)) return false;
+    if (command) menu_command(*command);
+    return true;
+}
+
+void ShellRunner::menu_command(int id) {
+    // ShellWindowProc's WM_COMMAND (0x1001b88c).
+    log_.push_back("menu " + hex(static_cast<std::uint32_t>(id)));
+    switch (id) {
+    case 0x9c41: // New Allegiance: the screen's procedure with 0x40e, which closes it and posts that.
+        movie_.reset();
+        post(0x40e, 0x40e);
+        break;
+    case 0x9c43: flee(); break; // Flee to Windows
+    case 0x9c72: set_quick_tips(!quick_tips_); break; // QuickTips: the check flips with it
+    case 0x9c96: // Movie Playback: dialog 0x8a, FUN_1001d394
+        open_dialog(0x8a, [this](int command) {
+            auto& d = *dialog_;
+            if (command == 1000) d.check(1001, !d.checked(1000));
+            if (command == 1001) d.check(1000, !d.checked(1001));
+            if (command == 1) {
+                little_movies_ = d.checked(1000);
+                save_settings();
+            }
+            return command == 1 || command == 2; // OK or Cancel
+        });
+        dialog_->check(little_movies_ ? 1000 : 1001, true);
+        break;
+    case 0x9c4c: case 0x9c95: // Codes and Procedures, Technical Help: WinHelp
+        log_.push_back("WinHelp is not available");
+        break;
+    default: // Hall of Honor (FUN_10003599), Cockpit Controls (FUN_1000d62f), The Keshik
+             // (FUN_1000f8f0), Combat Variables (FUN_100028ca)
+        log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");
+        break;
+    }
+    while (!queue_.empty()) {
+        const auto [message, wparam] = queue_.front();
+        queue_.pop_front();
+        dispatch(message, wparam);
+    }
+}
+
+std::vector<RgbColor> ShellRunner::window_rgb(int mouse_x, int mouse_y) const {
+    const auto frame_canvas = frame(mouse_x, mouse_y - ShellMenuBar::kHeight);
+    std::vector<RgbColor> window(static_cast<std::size_t>(ShellCanvas::kWidth * (ShellMenuBar::kHeight + ShellCanvas::kHeight)));
+    for (std::size_t i = 0; i < frame_canvas.pixels.size(); ++i)
+        window[static_cast<std::size_t>(ShellMenuBar::kHeight * ShellCanvas::kWidth) + i] =
+            frame_canvas.palette.colors[frame_canvas.pixels[i]];
+    auto bar = menu_bar_;
+    sync_menu(bar);
+    bar.draw(window, mouse_x, mouse_y);
+    return window;
+}
+
+void ShellRunner::start() {
+    cursor_shown_ = false;
+    play({"mintro"}, 0x40e, 0x40e); // FUN_10007d35(s_mintro_100880ac, 0x40e, 0x40e)
+    while (!queue_.empty()) {
+        const auto [message, wparam] = queue_.front();
+        queue_.pop_front();
+        dispatch(message, wparam);
+    }
+}
+
 void ShellRunner::resume() {
     const auto bytes = read_file(save_directory_ / "mw2prm.cfg");
     if (bytes.size() < kShellParamsSize) throw std::runtime_error("mw2prm.cfg is shorter than 0x218 bytes");
@@ -3265,12 +3518,15 @@ void ShellRunner::resume() {
 
 void ShellRunner::post(std::uint32_t message, std::uint32_t wparam) { queue_.emplace_back(message, wparam); }
 
-void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam) {
+void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam, bool movie_mode) {
     // FUN_10007d35: the second name is tried when the first cannot open.
     for (const auto& name : names) {
         const auto path = movie_path(directory_, name);
         if (path.empty()) continue;
-        movie_ = std::make_unique<ShellMovie>(path, next, wparam);
+        const auto placement = !movie_mode ? ShellMovie::Placement::Slot
+            : little_movies_                ? ShellMovie::Placement::Little
+                                            : ShellMovie::Placement::Stretched;
+        movie_ = std::make_unique<ShellMovie>(path, next, wparam, placement);
         log_.push_back("movie " + name + " -> " + hex(next));
         return;
     }
@@ -3337,7 +3593,7 @@ void ShellRunner::dispatch_screen(std::uint32_t message, std::uint32_t wparam) {
         break;
     case 0x407:
         if (flag_ == 0) { // The clan's registration video, then 0x412.
-            play({mode_ == 1 ? "ajfrgstr" : "aworgstr"}, 0x412, 0x407);
+            play({mode_ == 1 ? "ajfrgstr" : "aworgstr"}, 0x412, 0x407, false); // FUN_10007c68
             break;
         }
         cursor_shown_ = true;

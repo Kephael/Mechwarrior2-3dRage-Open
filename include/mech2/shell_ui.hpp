@@ -710,18 +710,58 @@ private:
     std::vector<bool> icon_mask_;
 };
 
+// The shell window's menu bar (MENU 0x68, `LoadMenuA` / `SetMenu` in ShellMain): "&Clan",
+// "&Options" and "&Help" with their items, drawn in Windows 95's system colours above the
+// 640 x 480 client area. Coordinates are the window's: the bar is rows 0..kHeight-1 and
+// the game starts below it. The metrics follow Windows 95 at 96 dpi with MS Sans Serif 8
+// (bar 19 pixels, popup rows 17, separators 8, 6 pixels around bar labels).
+class ShellMenuBar {
+public:
+    static constexpr int kHeight = 19;
+    struct Item { int id{}; std::string text; bool separator{}, enabled{true}, checked{}; };
+    struct Popup { std::string text; bool enabled{true}; std::vector<Item> items; };
+    ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font);
+    [[nodiscard]] const std::vector<Popup>& popups() const noexcept { return popups_; }
+    [[nodiscard]] int open() const noexcept { return open_; }
+    // FUN_1001ceac (true: every item and popup enabled) / FUN_1001cf90 (false: all grey).
+    void enable_all(bool on) noexcept;
+    void check(int id, bool on) noexcept;               // CheckMenuItem
+    // A click in window coordinates: true when the menu took it; `command` is then the
+    // chosen item's ID, if one was chosen.
+    bool click(int x, int y, std::optional<int>& command);
+    // The bar, and the open popup over the game, into a 640 x (kHeight + 480) RGB window.
+    void draw(std::vector<RgbColor>& window, int mouse_x, int mouse_y) const;
+    struct Box { int x{}, y{}, w{}, h{}; };
+    [[nodiscard]] Box bar_box(std::size_t popup) const;     // A title on the bar
+    [[nodiscard]] Box popup_box(std::size_t popup) const;
+    [[nodiscard]] Box item_box(std::size_t popup, std::size_t item) const;
+
+private:
+    [[nodiscard]] int text_width(const std::string& text) const;
+    std::vector<Popup> popups_;
+    std::optional<WinFont> font_;
+    int open_{-1};
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
 class ShellMovie {
 public:
-    ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam);
+    // Where the frames go: FUN_10007c68's slot 0 at (0, 0) unscaled (the 640 x 480
+    // registration videos), or FUN_10007d35's movie mode (DAT_10087a54), presented by
+    // FUN_1001e9e8 either cleared to index 0 with the frame at (160, 140) (FUN_1002a240,
+    // LittleMovies set) or stretched to 640 x 480 (StretchBlt, LittleMovies clear).
+    enum class Placement { Slot, Little, Stretched };
+    ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam,
+        Placement placement = Placement::Slot);
     // Advances by `ms`; true when the movie has ended.
     bool advance(double ms);
     [[nodiscard]] const ShellCanvas& canvas() const noexcept { return canvas_; }
     [[nodiscard]] std::uint32_t next() const noexcept { return next_; }
     [[nodiscard]] std::uint32_t wparam() const noexcept { return wparam_; }
     [[nodiscard]] const SmackerVideo& video() const noexcept { return video_; }
+    [[nodiscard]] Placement placement() const noexcept { return placement_; }
     // Audio of the frames shown since the last call (track 0).
     std::vector<std::uint8_t> take_audio();
 
@@ -730,6 +770,7 @@ private:
     SmackerVideo video_;
     ShellCanvas canvas_;
     std::uint32_t next_, wparam_;
+    Placement placement_{};
     double clock_{};
     std::uint32_t shown_{};
     bool ended_{};
@@ -791,6 +832,18 @@ public:
     // 1 when missing), kept in the save directory's MW2SHELL.REG ("QuickTips=1" lines).
     [[nodiscard]] bool quick_tips() const noexcept { return quick_tips_; }
     void set_quick_tips(bool on);
+    // LittleMovies (DAT_100896f8): the movie mode's small, unscaled frame.
+    [[nodiscard]] bool little_movies() const noexcept { return little_movies_; }
+    // ShellMain's fresh start: the cursor hidden, mintro (FUN_10007d35), then 0x40e.
+    void start();
+    // The window's menu bar (ShellWindowProc's WM_COMMAND); live except while a movie-mode
+    // movie plays (FUN_10007d35 greys it, FUN_10008aa0 brings it back).
+    [[nodiscard]] const ShellMenuBar& menu_bar() const noexcept { return menu_bar_; }
+    // A click in window coordinates; true when the menu took it.
+    bool menu_click(int x, int y);
+    void menu_command(int id);
+    // The window: the menu bar over the frame, 640 x (19 + 480), mouse in window coordinates.
+    [[nodiscard]] std::vector<RgbColor> window_rgb(int mouse_x, int mouse_y) const;
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
     // The latest FUN_10002c19 message box text.
@@ -808,7 +861,7 @@ public:
 
 private:
     void dispatch(std::uint32_t message, std::uint32_t wparam);
-    void play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam);
+    void play(const std::vector<std::string>& names, std::uint32_t next, std::uint32_t wparam, bool movie_mode = true);
 
     std::filesystem::path directory_;
     MPackDatabase database_;
@@ -835,9 +888,11 @@ private:
     std::function<bool(int)> dialog_command_;         // Its procedure: true ends it
     void open_dialog(std::uint16_t id, std::function<bool(int)> command);
     void tips_tick();                                 // The screens' QuickTips checks
+    void sync_menu(ShellMenuBar& bar) const;
     void save_settings() const;
     bool quick_tips_{true};                           // DAT_100896e4
     bool show_dialog_{true};                          // DAT_100896e8
+    bool little_movies_{true};                        // DAT_100896f8
     bool tip_shown_{};                                // The screen's own flag (reset as it closes)
     bool design_tip_shown_{};                         // DAT_100866a8
     std::array<bool, 2> welcome_shown_{};             // DAT_100872a0 (Wolf), DAT_1008729c (Jade Falcon)
@@ -850,6 +905,7 @@ private:
     void cue(const ShellSoundCue& c);
     std::shared_ptr<ShellVoice> typing_voice();
     ShellSound sound_;
+    ShellMenuBar menu_bar_;
     ShellMusic music_;
     void dispatch_screen(std::uint32_t message, std::uint32_t wparam);
     std::vector<std::shared_ptr<ShellVoice>> voices_; // The screen's samples (freed on leaving)

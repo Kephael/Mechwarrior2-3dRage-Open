@@ -1313,15 +1313,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 void run_shell(ShellRunner& shell) {
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
     struct VideoCleanup { ~VideoCleanup() { SDL_QuitSubSystem(SDL_INIT_VIDEO); } } video_cleanup;
+    // The client area: the menu bar (ShellMenuBar) above the 640 x 480 frame.
+    constexpr int kWindowHeight = ShellMenuBar::kHeight + ShellCanvas::kHeight;
     Window window(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        ShellCanvas::kWidth, ShellCanvas::kHeight, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+        ShellCanvas::kWidth, kWindowHeight, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
     if (!window) sdl_error("Create shell window");
     Renderer renderer(SDL_CreateRenderer(window.get(), -1, 0), SDL_DestroyRenderer);
     if (!renderer) sdl_error("Create shell renderer");
-    SDL_RenderSetLogicalSize(renderer.get(), ShellCanvas::kWidth, ShellCanvas::kHeight);
+    SDL_RenderSetLogicalSize(renderer.get(), ShellCanvas::kWidth, kWindowHeight);
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     Texture texture(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING,
-        ShellCanvas::kWidth, ShellCanvas::kHeight), SDL_DestroyTexture);
+        ShellCanvas::kWidth, kWindowHeight), SDL_DestroyTexture);
     if (!texture) sdl_error("Create shell texture");
     // Movie sound through a queued SDL device opened for each movie's format.
     SDL_AudioDeviceID audio = 0;
@@ -1353,10 +1355,12 @@ void run_shell(ShellRunner& shell) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) shell.flee(); // The Clan menu's "Flee to Windows".
+            // Window coordinates; the game's are 19 rows lower (the menu bar).
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
             // FUN_10001335 takes the press, not the release.
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
-                mouse_x = event.button.x; mouse_y = event.button.y; click = true;
+                mouse_x = event.button.x; mouse_y = event.button.y;
+                if (!shell.menu_click(mouse_x, mouse_y)) click = true;
             }
             if (event.type == SDL_KEYDOWN) {
                 key = true;
@@ -1371,7 +1375,7 @@ void run_shell(ShellRunner& shell) {
                 for (const char* c = event.text.text; *c; ++c) shell.type(*c);
         }
         const auto now = SDL_GetTicks();
-        shell.step(static_cast<double>(now - last), mouse_x, mouse_y, click, key);
+        shell.step(static_cast<double>(now - last), mouse_x, mouse_y - ShellMenuBar::kHeight, click, key);
         last = now;
         for (const auto& line : shell.take_log()) std::cout << "shell: " << line << '\n';
         if (shell.launch() || shell.quit()) running = false; // ShellMain returns 0x401 or 0x402.
@@ -1401,8 +1405,9 @@ void run_shell(ShellRunner& shell) {
             if (audio && !pcm.empty()) SDL_QueueAudio(audio, pcm.data(), static_cast<Uint32>(pcm.size()));
         }
         SDL_ShowCursor(shell.cursor_shown() ? SDL_ENABLE : SDL_DISABLE);
-        const auto rgb = shell.frame(mouse_x, mouse_y).rgb();
-        SDL_UpdateTexture(texture.get(), nullptr, rgb.data(), ShellCanvas::kWidth * 3);
+        static_assert(sizeof(RgbColor) == 3, "window_rgb is uploaded as RGB24");
+        const auto pixels = shell.window_rgb(mouse_x, mouse_y);
+        SDL_UpdateTexture(texture.get(), nullptr, pixels.data(), ShellCanvas::kWidth * 3);
         SDL_RenderClear(renderer.get());
         SDL_RenderCopy(renderer.get(), texture.get(), nullptr, nullptr);
         SDL_RenderPresent(renderer.get());
