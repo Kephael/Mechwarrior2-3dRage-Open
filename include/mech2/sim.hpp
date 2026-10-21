@@ -28,10 +28,14 @@
 
 #include "mech2/ai.hpp"
 #include "mech2/cockpit_messages.hpp"
+#include "mech2/native_cheats.hpp"
 #include "mech2/combat.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/physics_effects.hpp"
 
+#include <algorithm>
+#include <array>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -106,7 +110,17 @@ public:
     // tracking (FUN_10016360, FUN_100445a0), +5 difficulty (FUN_1003efc0's cooling). The
     // defaults are the shipped file's.
     void set_difficulty_config(std::span<const std::uint8_t> bytes);
+    // DAT_1018251c = 2 from the xray code: faces draw with 0x2000 added to their class.
+    [[nodiscard]] bool xray() const noexcept { return xray_; }
+    // FUN_1002a970(slot, ticks, 2) requested this frame: the palette jumps to the PALG slot,
+    // then FUN_1002a910 fades back to the previous one over `ticks`.
+    struct PaletteFlash { std::uint8_t slot{}; std::int32_t ticks{}; };
+    [[nodiscard]] std::optional<PaletteFlash> take_palette_flash() noexcept { return std::exchange(palette_flash_, std::nullopt); }
     [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_config() const noexcept { return difficulty_config_; }
+    // Detached parts still flying or lying (DAT_1011a8f0 records in use).
+    [[nodiscard]] std::size_t active_chunks() const noexcept {
+        return static_cast<std::size_t>(std::count_if(chunks_.begin(), chunks_.end(), [](const auto& c) { return c.active; }));
+    }
     void bind_world_scene(Scene* scene);
     // Resolve GPS MEK/model references and bind actual NPC chassis geometry.
     // Also binds the first non-AI GPS placement as the player's spawn point.
@@ -372,6 +386,34 @@ private:
     std::vector<NativeStaticObstacle> native_mover_parts_;
     float pending_victim_heat_{};          // Player mover +0x94 from projectile hits.
     std::vector<NativeObjectSphere> heat_sources_; // Class 0x10 world objects (FUN_100445a0).
+    // DAT_1011a8f0: 128 records of detached parts (FUN_10015820), 16 hit points each, removed
+    // 0xe24 ticks after detaching (FUN_100159c0) or when shot apart (FUN_10015ad0).
+    struct NativeChunk {
+        bool active{};
+        std::int32_t object_id{-1};   // The bound-scene object, now class 0x50 at the world root.
+        math::Vec3 local_center{};
+        float radius{};
+        float hit_points{16.0f};      // +0xc: 0x41800000
+        std::int64_t created{};       // +0x8
+        int debris{-1};               // Its physical slot in the effect pool's debris table.
+    };
+    std::array<NativeChunk, 128> chunks_{};
+    // FUN_10035940's codes and the state they toggle.
+    NativeCheatMatcher cheats_;
+    bool infinite_jump_fuel_{};    // DAT_101808c8 (FUN_1001a530 skips the player's burn)
+    bool forward_rear_view_{};     // DAT_1011cad0 (FUN_10011c80)
+    bool time_compression_key_{};  // DAT_1018483c: CRACK_MODE works
+    bool time_compression_{};      // DAT_1017efac: the clock's elapsed x 8 (FUN_10008810)
+    bool time_expansion_{};        // DAT_1017efb0: the clock's elapsed / 4
+    bool bounding_spheres_{};      // DAT_10180b80: zone outlines in the paperdoll
+    bool xray_{};                  // DAT_1018251c = 2
+    // FUN_10044750 / FUN_10044860: the expanding blast (radius DAT_10072c70 up to DAT_10072c6c).
+    struct NativeNuke { std::int32_t remaining{}; math::Vec3 center{}; float radius{}, max_radius{}; } nuke_;
+    void apply_cheat(NativeCheat cheat);
+    void advance_nuke(std::int32_t elapsed_ticks); // FUN_10044860
+    std::optional<PaletteFlash> palette_flash_;
+    // Raw ids of mover parts no longer on their mover: {owner (-1 player, else unit), raw id}.
+    std::vector<std::pair<std::int32_t, std::int16_t>> detached_parts_;
     float thermal_heat_last_{};            // Heat after the previous FUN_10016360 (its fVar4 sign).
     std::vector<float> npc_victim_heat_;   // Per AI unit, consumed by its next heat update.
     void rebuild_native_mover_parts();
@@ -496,6 +538,11 @@ private:
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
     void apply_environment_heat(std::int32_t elapsed_ticks); // FUN_100445a0
+    void detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events); // FUN_100104d0
+    void advance_chunks();                                          // FUN_100159c0
+    void damage_chunk(std::size_t index, float damage);             // FUN_10015ad0
+    void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
+    void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);
     void sync_npc_scene_transforms();
 };

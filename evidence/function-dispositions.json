@@ -26,53 +26,10 @@
    "note": "Mesh count helper for the debug overlay"
   },
   {
-   "from": "0x10015a30",
-   "status": "gap",
-   "force": true,
-   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
-  },
-  {
-   "from": "0x10015ad0",
-   "status": "gap",
-   "force": true,
-   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
-  },
-  {
-   "from": "0x10015e60",
-   "status": "gap",
-   "force": true,
-   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
-  },
-  {
-   "from": "0x10015eb0",
-   "status": "gap",
-   "force": true,
-   "note": "Hit points of 0x5x objects (FUN_10015ad0, DAT_1011a8fc); not reconstructed"
-  },
-  {
    "from": "0x10007d10",
    "status": "gap",
    "force": true,
    "note": "StartSupanim: the mission loading picture (%c:%s\\%s6.%s through VFX) and its timed animation (AIL timer, 330 ms); the port has no loading screen"
-  },
-  {
-   "from": "0x10035940",
-   "status": "gap",
-   "force": true,
-   "note": "Cheat matcher (typed codes; 0x10035bf6 sets the DAT_1017f5ac mission-success override); not ported"
-  },
-  {
-   "from": "0x100358d0",
-   "to": "0x10035900",
-   "status": "gap",
-   "force": true,
-   "note": "Cheat matcher helpers"
-  },
-  {
-   "from": "0x1001dac0",
-   "status": "gap",
-   "force": true,
-   "note": "Called only by the cheat matcher"
   },
   {
    "from": "0x10002da0",

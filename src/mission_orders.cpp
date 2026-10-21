@@ -381,7 +381,7 @@ std::vector<std::int32_t> NativeOrderSystem::update(std::int32_t now_seconds, co
                 if (team.orders[o].status == 6 || team.orders[o].status == 8) failed = true;
             }
             std::uint8_t status = 0;
-            if (succeeded) status = 2;
+            if (succeeded || success_override_) status = 2; // 0x1000b283: DAT_1017f5ac
             else if (failed) status = 3;
             else if (team.data.time_limit > 0 && team.data.time_limit <= now_seconds - team.start) status = 4;
             if (status != 0) {

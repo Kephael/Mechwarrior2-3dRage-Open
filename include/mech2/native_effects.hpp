@@ -37,6 +37,7 @@ struct NativeEffectLightEvent {
 struct NativeDebris {
     bool active{};
     std::size_t effect_slot{256};
+    std::int32_t object_id{-1}; // A detached part (FUN_10015820) rather than an effect model.
     math::Vec3 velocity{}; // Native world units/tick.
     math::Vec3 angular_velocity{}; // Native degrees/tick.
     float acceleration_y{};
@@ -54,6 +55,7 @@ struct NativeEffectArea {
     float radius{};
     float damage{};
     std::int32_t shooter{-1};
+    bool always_mechs{}; // FUN_10044860's blast reaches mechs whatever config +2 says.
 };
 
 struct NativeEffectPool {
@@ -67,6 +69,12 @@ struct NativeEffectPool {
     float gravity{1.0f};
     bool allow_three_nearby{true}; // DAT_101829b4 == 1, otherwise first nearby suppresses.
 };
+
+// FUN_10015640 + FUN_100156f0 for a detached part: the slot already holding `object_id`, else
+// the first free one, launched with the shared random velocity and spin. -1 when all 128 are
+// taken. The slot's pose follows FUN_10015b00 until the part settles, when the slot frees.
+int launch_object_debris(NativeEffectPool& pool, std::int32_t object_id, const math::Transform& pose,
+    math::Vec3 model_center, float model_radius, NativeRandomSequence& random);
 
 // No synthetic fallback pools: capacities and model availability come from XPLO.
 void bind_native_effect_pool(NativeEffectPool& pool, const Scene& scene);

@@ -65,11 +65,13 @@ def check_exit(executable, project, directory):
     # A stationary player in a Kit Fox is destroyed by the first star; FUN_100360a0's
     # single-player path then exits 0x71c native ticks (about 10 s) later and the run
     # stops early.
-    out, _ = play(executable, project, directory, "death", "--ticks", "3000", "--hold", "Y", mek="KTF00STD.MEK")
+    out, _ = play(executable, project, directory, "death", "--ticks", "9000", "--hold", "Y", mek="KTF00STD.MEK")
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"
-    assert 200 < int(match.group(1)) < 3000, f"unexpected exit tick {match.group(1)}"
+    # FUN_10016a50 -> FUN_100104d0: destroyed zones fling their parts off as debris first.
+    assert "part detached" in out, "no destroyed zone detached its part"
+    assert 200 < int(match.group(1)) < 9000, f"unexpected exit tick {match.group(1)}"
 
 
 def check_trainer(executable, project, directory):

@@ -891,9 +891,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         palette_fade.step = palette_fade.steps;
     }
     // FUN_1002abe0 -> FUN_1002a970: a fade also selects the polygon light color.
+    std::uint8_t palette_slot = 0;                        // DAT_10182764
+    std::optional<NativeDayClock::Fade> flash_return;     // DAT_10182778 / DAT_1018277c
     auto begin_fade = [&](const NativeDayClock::Fade& fade) {
         const auto target = raw_palette(palette_slots[fade.slot]);
         if (target.size() != 768) return;
+        palette_slot = fade.slot;
         const auto from = palette_fade.current;
         palette_fade.start(from, target, fade.ticks, sim.last_elapsed_ticks());
         const auto light = native_light_color(fade.slot);
@@ -903,14 +906,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     auto advance_palette = [&]() {
         // Instrument 0 damage (DAT_101124c0 +6 > 0) blocks and cancels night vision.
         const bool instrument0_damaged = sim.native_hud().instrument_damage[kInstrumentPanel] > 0;
-        int toggles = sim.take_night_vision_toggles();
-        if (planet.day_period_seconds <= 0 || !mission_palette) return;
-        for (; toggles > 0; --toggles) {
-            const bool was_on = day_clock.night_vision;
-            if (const auto fade = day_clock.toggle_night_vision(instrument0_damaged)) begin_fade(*fade);
-            if (!was_on && day_clock.night_vision) sim.report_night_vision();
+        // FUN_1002a970(slot, ticks, 2) (the enolagay blast): one step to the slot; once it
+        // completes FUN_1002a910 fades back to the previous slot over `ticks`.
+        if (const auto flash = sim.take_palette_flash(); flash && mission_palette) {
+            const auto back = palette_slot;
+            const auto elapsed = std::max(1, sim.last_elapsed_ticks());
+            begin_fade({flash->slot, elapsed});
+            flash_return = NativeDayClock::Fade{back, flash->ticks};
+        } else if (flash_return && !palette_fade.active()) {
+            begin_fade(*flash_return);
+            flash_return.reset();
         }
-        if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
+        int toggles = sim.take_night_vision_toggles();
+        if (planet.day_period_seconds > 0 && mission_palette) {
+            for (; toggles > 0; --toggles) {
+                const bool was_on = day_clock.night_vision;
+                if (const auto fade = day_clock.toggle_night_vision(instrument0_damaged)) begin_fade(*fade);
+                if (!was_on && day_clock.night_vision) sim.report_night_vision();
+            }
+            if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
+        }
         if (!palette_fade.active()) return;
         palette_fade.advance();
         materials.palette = decode_pal(palette_fade.current);
@@ -1026,6 +1041,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             (engine[static_cast<std::size_t>(NativeMenuSetting::ObjectTextmaps)]?0:0x300)|
             (engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)]?0:0x800));
         materials.image_enhancement=engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)]!=0;
+        materials.xray=sim.xray();
         sim.refresh_native_menu();
         sim.update_render_representations(view.camera.position,
             camera.focal_length(static_cast<float>(width))/(render_options.display_detail*160.0f),view.mode==0);
@@ -1110,6 +1126,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         };
         std::size_t reported_events = 0;
         bool player_dead_reported = false;
+        std::size_t reported_chunks = 0;
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
@@ -1136,6 +1153,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     if (event.order >= 0) std::cout << " order " << event.order;
                     std::cout << '\n';
                 }
+                if (const auto chunks = sim.active_chunks(); chunks > reported_chunks)
+                    std::cout << "tick " << t << ": part detached (" << chunks << " lying)\n";
+                reported_chunks = sim.active_chunks();
                 if (!player_dead_reported && sim.player_health().is_destroyed()) {
                     std::cout << "tick " << t << ": player destroyed\n";
                     player_dead_reported = true;

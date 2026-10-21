@@ -10,7 +10,9 @@
 #include <cmath>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -81,6 +83,59 @@ void test_difficulty_config() {
     a.mutable_state().current_heat=b.mutable_state().current_heat=50;
     a.step(1.0f,{}); b.step(1.0f,{});
     assert(a.state().current_heat<b.state().current_heat);
+}
+
+// FUN_10035940: codes typed with CTRL+ALT+SHIFT (key word high byte 7) toggle their effects.
+void test_cheats() {
+    mech2::NativeCheatMatcher matcher;
+    const auto type=[](auto& target,std::string_view text,std::uint16_t high=0x700) {
+        std::optional<mech2::NativeCheat> last;
+        for(const char c:text) last=target(static_cast<std::uint16_t>(high|static_cast<unsigned char>(c)));
+        return last;
+    };
+    const auto feed=[&](std::uint16_t word) { return matcher.key(word); };
+    assert(!type(feed,"blorb",0x100)); // Other modifiers do not enter the buffer.
+    assert(type(feed,"xxblorb")==mech2::NativeCheat::Blorb);
+    assert(type(feed,"cia")==mech2::NativeCheat::Cia);
+    assert(!type(feed,"ci"));
+    assert(type(feed,"mightymouse")==mech2::NativeCheat::Mightymouse);
+    assert(type(feed,"icanthackit")==mech2::NativeCheat::Icanthackit);
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Simulation sim;
+    sim.init_mech(loadout,{});
+    const auto frame=[&](std::uint16_t word) {
+        (void)sim.native_frame(word,mech2::CommandId::Unknown);
+        return std::optional<mech2::NativeCheat>{};
+    };
+    (void)type(frame,"blorb");
+    assert(sim.difficulty_config()[1]==1);
+    sim.apply_player_damage(mech2::ArmorZone::Head,1000000.0f,7);
+    assert(!sim.player_health().is_destroyed());
+    (void)type(frame,"blorb");
+    assert(sim.difficulty_config()[1]==0);
+    (void)type(frame,"lemmy");
+    assert(sim.difficulty_config()[0]==1 && sim.difficulty_config()[1]==1 && sim.difficulty_config()[4]==0);
+    // zmak: a second advances a quarter of the native ticks.
+    const auto start=sim.simulation_ticks();
+    sim.step(1.0f,{});
+    const auto normal=sim.simulation_ticks()-start;
+    (void)type(frame,"zmak");
+    const auto slow=sim.simulation_ticks();
+    sim.step(1.0f,{});
+    assert(sim.simulation_ticks()-slow==normal>>2);
+    (void)type(frame,"zmak");
+    // meepmeep enables CRACK_MODE's eightfold compression.
+    sim.dispatch_command(mech2::CommandId::CrackMode);
+    const auto before=sim.simulation_ticks();
+    sim.step(1.0f,{});
+    assert(sim.simulation_ticks()-before==normal);
+    (void)type(frame,"meepmeep");
+    sim.dispatch_command(mech2::CommandId::CrackMode);
+    const auto fast=sim.simulation_ticks();
+    sim.step(1.0f,{});
+    assert(sim.simulation_ticks()-fast==normal*8);
 }
 
 // FUN_100445a0: a class 0x10 object heats a mover inside its collision radius + 2r.
@@ -598,6 +653,7 @@ void test_simulation_archive(const std::string& prj_path) {
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_difficulty_config();
+    test_cheats();
     test_environment_heat();
     test_simulation_synthetic();
 

@@ -54,7 +54,7 @@ struct NativeCollisionResult {
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene);
 // An object's world bounding sphere (object +0x34..+0x40): the first mesh's box centre in
 // the world, and the farthest scaled vertex from it. Empty without geometry.
-struct NativeObjectSphere { math::Vec3 center{}; float radius{}; };
+struct NativeObjectSphere { math::Vec3 center{}; float radius{}; math::Vec3 local_center{}; };
 [[nodiscard]] std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& object);
 
 // FUN_10026160 for a posed mech model placed by `mover`: each part with a mesh is a

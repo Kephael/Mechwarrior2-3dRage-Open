@@ -96,6 +96,7 @@ PaletteFloatTable build_palette_float_table(const Palette& pal) noexcept;
 
 struct SceneMaterialContext {
     bool image_enhancement{}; // DAT_1018251c == 1: black fill followed by colored edges.
+    bool xray{}; // DAT_1018251c == 2 (the xray code): 0x1002a096 adds 0x2000 to each face's class.
     bool texture_filter{true}; // FUN_100628c0 global ATI filter permission.
     bool texture_perspective{true}; // Inverse DAT_10182534, FUN_10062a00.
     std::uint16_t texture_disable_mask{}; // DAT_10182538, object 0x300 / terrain 0x800.

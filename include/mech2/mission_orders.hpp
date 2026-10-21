@@ -123,6 +123,8 @@ public:
         std::int32_t player_team);
     // FUN_1000b500 for every team at mission start.
     void start(std::int32_t now_seconds);
+    // DAT_1017f5ac (the icanthackit code): FUN_1000b1e0 ends each team's mission in success.
+    void set_success_override(bool on) noexcept { success_override_ = on; }
     // FUN_1000b1e0. Returns teams whose current order changed (FUN_100149a0).
     std::vector<std::int32_t> update(std::int32_t now_seconds, const NativeOrderQueries& queries);
 
@@ -146,6 +148,7 @@ private:
     std::vector<NativeOrderEvent> events_;
     std::vector<bool> reported_;     // DAT_1013bd00 per player order.
     std::int32_t player_team_{};
+    bool success_override_{};
     bool mission_reported_{};        // DAT_1017f5b0
 };
 

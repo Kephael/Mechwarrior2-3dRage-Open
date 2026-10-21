@@ -242,6 +242,8 @@ void Simulation::bind_world_scene(Scene* scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
         native_static_obstacles_ = build_native_static_obstacles(*scene);
+        chunks_ = {}; // FUN_10015e10 (ZeroChunx)
+        detached_parts_.clear();
         heat_sources_.clear(); // FUN_100445a0 walks the world list for class 0x10 objects.
         for (const auto& obj : scene->objects)
             if ((obj.flags & 0xf0u) == 0x10u)
@@ -397,6 +399,7 @@ void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer
 
 void Simulation::apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer, bool aborted) {
     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+    detach_zones(-1,result.events);
     if (result.destroyed && native_ai_bound_)
         record_mover_destroyed(native_ai_.player, killer == -2 ? attacker_mover(native_damage_.last_attacker) : killer, aborted);
     // FUN_1001e940 (player only): each accepted RNG(10) draw raises one instrument level.
@@ -609,6 +612,9 @@ NativeNetFrameResult Simulation::native_frame(std::uint16_t key, CommandId comma
     in.command = command;
     in.paused = native_paused();
     auto out = native_net_frame(net_flow_, native_hud_, in);
+    // 0x1003628c: in single player the key word goes to the code matcher (FUN_10035940).
+    if (!in.network && key != 0)
+        if (const auto cheat = cheats_.key(key)) apply_cheat(*cheat);
     for (const auto& notice : out.notices)
         hud_text_.show(notice.text, 1, notice.ticks, notice.priority, simulation_ticks_);
     if (out.chat) hud_text_.show(out.chat->echo, 1, 0x2d4, 0x32, simulation_ticks_); // FUN_10035ed0 echo.
@@ -788,6 +794,7 @@ NativeMenuAction Simulation::apply_menu_action() {
     damage_context_.ammo_explosion_is_fatal=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::AutoEject)]!=0;
     const bool enhanced=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)]!=0;
     if(enhanced && !image_enhancement_) (void)messages_.push_message(0x1b,1,simulation_ticks_);
+    if(enhanced!=image_enhancement_) xray_=false; // The setting overwrites DAT_1018251c's 2.
     image_enhancement_=enhanced;
     for(const auto& command:native_overlays_.commands) {
         if(!native_ai_bound_) continue;
@@ -930,6 +937,12 @@ void Simulation::dispatch_command(CommandId command) {
             native_overlay_toggle(native_overlays_,command==CommandId::StarmateMenu?1:
                 command==CommandId::StarmateOneMenu?7:8);return;
         }
+        break;
+    case CommandId::CrackMode: // 0x10036bba: only once the meepmeep code unlocked it.
+        if (!time_compression_key_) break;
+        time_compression_ = !time_compression_;
+        (void)hud_text_.show(time_compression_ ? "Time compression enabled" : "Time compression disabled", 1,
+            time_compression_ ? 0xb50 : 0x16a, 0x32, simulation_ticks_);
         break;
     case CommandId::Eject:
         if(thermal_power_.terminal_state!=4 && thermal_power_.terminal_state!=5) {
@@ -1279,9 +1292,15 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     // Retain fractional ticks across frames instead of rounding each frame's
     // cooling independently. FUN_1003a240 establishes the 181 Hz time scale.
     tick_remainder_ += static_cast<double>(delta_time) * kMovementTicksPerSecond;
-    const int elapsed_ticks = static_cast<int>(tick_remainder_);
-    last_elapsed_ticks_=elapsed_ticks;
+    int elapsed_ticks = static_cast<int>(tick_remainder_);
     tick_remainder_ -= elapsed_ticks;
+    // FUN_10008810 in single player: time compression (CRACK_MODE) runs the clock x 8, time
+    // expansion (zmak) at a quarter, the remainder of the shift dropped.
+    if (!native_hud_.network && (time_compression_ || time_expansion_)) {
+        elapsed_ticks = time_compression_ ? elapsed_ticks * 8 : elapsed_ticks >> 2;
+        delta_time = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
+    }
+    last_elapsed_ticks_=elapsed_ticks;
     simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
     if (sound_runtime_) sound_runtime_->set_clock(simulation_ticks_, elapsed_ticks);
     messages_.update(simulation_ticks_);
@@ -1471,7 +1490,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     state_.shutdown = thermal_power_.shutdown;
     const bool controller_powered = !native_damage_.controller_stopped && native_power_is_active(thermal_power_);
     const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
-                                           elapsed_ticks, controls.rudder);
+                                           elapsed_ticks, controls.rudder, infinite_jump_fuel_); // 0x1001a99d
     if (jump.thrusting) { // 0x1001aa29: the controller clears object +0x80 bits 2 and 0.
         state_.airborne = false;
         gait_.pause();
@@ -1681,8 +1700,10 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     advance_native_effects(native_effects_, elapsed_ticks,random_,&terrain_collider_);
     if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
         [](const auto& entry){return !entry.active;});
+    advance_nuke(elapsed_ticks); // FUN_10043bc0 opens with FUN_10044860
     apply_native_effect_areas();
     apply_environment_heat(elapsed_ticks); // FUN_10043bc0 -> FUN_100445a0 with heat tracking
+    advance_chunks(); // FUN_100159c0
     for (auto& proj : combat_projectiles_) {
         if (!proj.active) continue;
 
@@ -1723,7 +1744,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         if (!building_collider_.empty()) {
             std::int32_t hit_obj_id = -1;
             if (building_collider_.apply_projectile_hit(prev_pos, next_pos, proj.damage, bound_scene_, &hit_obj_id)) {
-                if (bound_scene_) native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
+                if (bound_scene_) rebuild_static_obstacles();
                 proj.active = false;
                 hit_effects_.push_back(CombatHitEffect{CombatEffectType::HitSparks, next_pos, 1.0f, 0.4f, 0.0f, true});
                 if (hit_obj_id != -1) {
@@ -1922,7 +1943,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         }
         if (scene_dirty) {
             recompute_scene_world_transforms(*bound_scene_);
-            native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
+            rebuild_static_obstacles();
         }
     }
 
@@ -1930,6 +1951,131 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     mission_.update(delta_time);
     process_native_notifications();
     dispatch_native_sounds();
+}
+
+void Simulation::apply_cheat(NativeCheat cheat) {
+    // FUN_10035940: each code's effect and its FUN_10002c00 line (font 1, 0x16a ticks unless noted).
+    const auto say = [&](const char* text, std::int32_t ticks = 0x16a, std::int32_t priority = 0x32) {
+        (void)hud_text_.show(text, 1, ticks, priority, simulation_ticks_);
+    };
+    auto config = difficulty_config_;
+    const auto target = [&]() -> std::int32_t { // FUN_1001dac0: the player's mech target (+0xdc).
+        if (!native_ai_bound_ || native_ai_.player < 0) return -1;
+        const auto word = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)].current;
+        return ((word >> 8) & 0xf) == 2 ? static_cast<std::int32_t>(word & 0xff) : -1;
+    };
+    switch (cheat) {
+    case NativeCheat::Blorb:
+        config[1] = config[1] == 0;
+        set_difficulty_config(config);
+        say(config[1] ? "Invulnerability ON" : "Invulnerability OFF");
+        return;
+    case NativeCheat::Lemmy:
+        infinite_jump_fuel_ = true;
+        config[1] = 1; config[0] = 1; config[4] = 0;
+        set_difficulty_config(config);
+        say("Invulnerable, Lot's o' Ammo, No Heat, & Jets");
+        return;
+    case NativeCheat::Cia:
+        config[0] = config[0] == 0;
+        set_difficulty_config(config);
+        say(config[0] ? "Unlimited Ammo ON" : "Unlimited Ammo OFF");
+        return;
+    case NativeCheat::Coldmiser:
+        config[4] = config[4] == 0;
+        set_difficulty_config(config);
+        say(config[4] ? "Heat tracking ON" : "Heat tracking OFF");
+        return;
+    case NativeCheat::Dei: say("F E I F"); return;
+    case NativeCheat::Enolagay: { // FUN_10044750 on the target mover.
+        const auto mover = target();
+        if (mover < 0) return;
+        const auto& m = native_ai_.movers[static_cast<std::size_t>(mover)];
+        nuke_.max_radius = 400000.0f;
+        for (std::size_t s = native_effects_.slots.size(); s-- > 0;) {
+            const auto& slot = native_effects_.slots[s];
+            if (slot.type == 0x16 && slot.model_available) { nuke_.max_radius = slot.model_radius * 100.0f; break; }
+        }
+        nuke_.remaining = native_effect_types()[0x16].lifetime_ticks * 2;
+        nuke_.center = m.position;
+        nuke_.radius = 0.0f;
+        palette_flash_ = PaletteFlash{0x12, nuke_.remaining}; // FUN_1002a970(0x12, ticks, 2)
+        spawn_native_hit_effects(0x16, m.position, m.position, -2);
+        return;
+    }
+    case NativeCheat::Flygirl: say("Jumpjets"); return; // DAT_1008de94 has no reader.
+    case NativeCheat::Front:
+        forward_rear_view_ = !forward_rear_view_;
+        say(forward_rear_view_ ? "forward view instead of rear ON" : "forward view instead of rear OFF");
+        return;
+    case NativeCheat::Fuck:
+    case NativeCheat::Shit: say("Freebirth vulgarity will not be tolerated!"); return;
+    case NativeCheat::Gankem: { // FUN_10016690(player, target)
+        const auto mover = target();
+        if (mover < 0) return;
+        for (std::size_t u = 0; u < ai_.units().size() && u < mover_unit_.size(); ++u) {
+            if (static_cast<std::size_t>(mover) >= mover_unit_.size() || mover_unit_[static_cast<std::size_t>(mover)] != static_cast<std::int32_t>(u)) continue;
+            auto& unit = ai_.units()[u];
+            NativeDamageContext context; context.player = false;
+            context.victim_id = part_owner_npc(u); context.attacker_id = part_owner_player();
+            const auto result = native_destroy_mech(unit.damage, context);
+            damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            detach_zones(static_cast<std::int32_t>(u), result.events);
+            unit.health.read_native_health(unit.damage);
+            if (result.destroyed) {
+                record_mover_destroyed(mover, native_ai_.player, false);
+                report_npc_destroyed(u);
+            }
+        }
+        return;
+    }
+    case NativeCheat::Hangaround:
+        native_debug_ = !native_debug_;
+        say(native_debug_ ? "That's better........" : "Now how do I win!", 0xb5);
+        return;
+    case NativeCheat::Icanthackit: native_orders_.set_success_override(true); return;
+    case NativeCheat::Idkfa:
+        say("This ain't DOOM, Bub.", 0x16a, 0x50);
+        dispatch_command(CommandId::Eject);
+        return;
+    case NativeCheat::Lairdo:
+        native_ai_.any_target = !native_ai_.any_target;
+        say("ATTENTION ENEMIES: Don't mess with the blimp.", 0xb5);
+        return;
+    case NativeCheat::Meepmeep:
+        time_compression_key_ = !time_compression_key_;
+        say(time_compression_key_ ? "Time Compression key enabled" : "Time Compression key disabled", 0xb5);
+        return;
+    case NativeCheat::Michelin:
+        bounding_spheres_ = !bounding_spheres_;
+        say("bounding spheres");
+        return;
+    case NativeCheat::Mightymouse:
+        infinite_jump_fuel_ = !infinite_jump_fuel_;
+        say(infinite_jump_fuel_ ? "Infinite Jumpjet juice ON" : "Infinite Jumpjet juice OFF");
+        return;
+    case NativeCheat::Tinkerbell:
+        native_camera_request(native_hud_.camera, 2, native_hud_.death_view); // FUN_1002d070(2)
+        say("Free-eye mode ON");
+        return;
+    case NativeCheat::Xray:
+        xray_ = true;
+        say("X-Ray vision enabled");
+        return;
+    case NativeCheat::Zmak:
+        time_expansion_ = !time_expansion_;
+        say(time_expansion_ ? "Time expansion enabled" : "Time expansion disabled");
+        return;
+    }
+}
+
+void Simulation::advance_nuke(std::int32_t elapsed_ticks) {
+    // FUN_10044860: while the blast lasts its sphere grows 200 a tick to its limit and burns
+    // mechs, ground targets and detached parts at 0.0625 a tick (not gated by config +2).
+    if (nuke_.remaining <= 0) return;
+    nuke_.radius = std::min(nuke_.radius + static_cast<float>(elapsed_ticks * 200), nuke_.max_radius);
+    native_effects_.areas.push_back({nuke_.center, nuke_.radius, static_cast<float>(elapsed_ticks) * 0.0625f, -2, true});
+    nuke_.remaining -= elapsed_ticks;
 }
 
 void Simulation::set_difficulty_config(std::span<const std::uint8_t> bytes) {
@@ -2519,7 +2665,17 @@ void Simulation::rebuild_native_mover_parts() {
         if (model.objects.empty()) return;
         pose_model(model, animation, gait, twist, pitch);
         auto parts = native_mover_part_obstacles(model, math::make_transform({0, heading, 0}, origin), owner);
+        const std::int32_t mover = owner == part_owner_player() ? -1 : [&] {
+            for (std::size_t u = 0; u < ai_.units().size(); ++u) if (part_owner_npc(u) == owner) return static_cast<std::int32_t>(u);
+            return -2;
+        }();
         for (auto& part : parts) {
+            // A detached part (FUN_10010310) is no longer in its mover's tree.
+            const auto source = std::find_if(model.objects.begin(), model.objects.end(),
+                [&](const auto& o) { return o.id == part.object_id; });
+            if (source != model.objects.end() &&
+                std::find(detached_parts_.begin(), detached_parts_.end(), std::pair{mover, source->raw_id}) != detached_parts_.end())
+                continue;
             for (const auto& [id, location] : locations.object_locations)
                 if (id == part.object_id) part.location = static_cast<std::uint16_t>(location);
             // FUN_100260a0: a destroyed mover keeps only its OBJL-located parts (variant 1).
@@ -2539,6 +2695,21 @@ void Simulation::rebuild_native_mover_parts() {
     append(player_dead ? player_wreck_ : player_model_, player_model_, player_animation_,
         {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg,
         state_.torso_pitch_deg, part_owner_player(), player_dead, &gait_);
+    // Detached parts lie in the world list as class 0x50 objects (FUN_10010170).
+    if (bound_scene_)
+        for (const auto& chunk : chunks_) {
+            if (!chunk.active) continue;
+            for (const auto& object : bound_scene_->objects) {
+                if (object.id != chunk.object_id) continue;
+                NativeStaticObstacle part;
+                part.object_id = object.id;
+                part.shape = NativeObstacleShape::Sphere;
+                part.center = object.world.apply(chunk.local_center);
+                part.radius = chunk.radius;
+                part.flags = 0x50u;
+                native_mover_parts_.push_back(std::move(part));
+            }
+        }
 }
 
 bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, math::Vec3 to) {
@@ -2599,7 +2770,10 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
                 ground_target = ground_target || gt.intact_object_id == object->object_id;
         if (ground_target || (object && (object->flags & 0x400u))) flags |= kNativeHitTarget;
         else if (!object || (object->flags & 0xf0u) != 0x50u) flags |= kNativeHitImpact;
-        // 0x5x objects go to FUN_10015ad0 (DAT_1011a8fc hit points), not reconstructed.
+        // 0x10042e65: a 0x5x object (a detached part) takes the damage on its record (FUN_10015ad0).
+        if (object && (object->flags & 0xf0u) == 0x50u)
+            for (std::size_t c = 0; c < chunks_.size(); ++c)
+                if (chunks_[c].active && chunks_[c].object_id == object->object_id) damage_chunk(c, proj.damage);
         // FUN_10044350 runs before FUN_10043310's impact effect.
         if (ground_target && building_collider_.damage_ground_target(object->object_id, proj.damage, bound_scene_)) {
             // FUN_10044350 destruction: effect 0x0d for a 0xbx object, else 3 and the 0x20b scorch.
@@ -2609,7 +2783,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
                 spawn_native_hit_effects(0x03, point, point, proj.shooter_id);
                 spawn_native_hit_effects(0x20b, point, point, proj.shooter_id);
             }
-            native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
+            rebuild_static_obstacles();
             mission_.complete_objective(id);
             if (native_ai_bound_) // FUN_100441c0 with DAT_1018e9a4 the shooter.
                 for (std::size_t g = 0; g < bound_scene_->ground_targets.size(); ++g)
@@ -2668,6 +2842,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
             context.attacker_id = proj.shooter_id;
             const auto result = native_apply_damage(unit.damage, location, proj.damage, random_, context, rear);
             damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            detach_zones(static_cast<std::int32_t>(index), result.events);
             unit.health.read_native_health(unit.damage);
             if (result.destroyed) record_mover_destroyed(attacker_mover(victim), attacker_mover(proj.shooter_id), false);
             if (result.destroyed || unit.health.is_destroyed()) {
@@ -2706,6 +2881,126 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
     }
     if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
         [](const auto& entry){return !entry.active;});
+}
+
+void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events) {
+    if (!bound_scene_) return;
+    const std::int32_t root = owner < 0 ? player_scene_root_
+        : (static_cast<std::size_t>(owner) < ai_.units().size() ? ai_.units()[static_cast<std::size_t>(owner)].scene_root_id : -1);
+    if (root < 0) return;
+    auto& objects = bound_scene_->objects;
+    const auto index_of = [&](std::int32_t id) -> std::optional<std::size_t> {
+        for (std::size_t i = 0; i < objects.size(); ++i) if (objects[i].id == id) return i;
+        return std::nullopt;
+    };
+    const auto location_of = [&](std::int32_t id) -> std::int16_t {
+        for (const auto& [object, location] : bound_scene_->object_locations) if (object == id) return location;
+        return 0;
+    };
+    const auto under_root = [&](std::size_t i) {
+        const SceneObject* node = &objects[i];
+        for (std::size_t n = 0; n <= objects.size() && node->id != root; ++n) {
+            const auto parent = index_of(node->parent_id);
+            if (!parent || &objects[*parent] == node) return false;
+            node = &objects[*parent];
+        }
+        return node->id == root;
+    };
+    for (const auto& event : events) {
+        if (event.kind != NativeDamageEventKind::ModelPartDetached) continue;
+        // FUN_100104d0(root, zone): the mover part whose OBJL location (+0x16) is the zone.
+        std::optional<std::size_t> found;
+        for (std::size_t i = 0; i < objects.size() && !found; ++i)
+            if (objects[i].id != root && !objects[i].hidden && (objects[i].flags & 0xf0u) != 0x50u &&
+                location_of(objects[i].id) == static_cast<std::int16_t>(event.zone) && under_root(i))
+                found = i;
+        if (!found) continue;
+        // FUN_10015940 registers the part's subtree, children first, then FUN_10015820 the part.
+        std::vector<std::int32_t> order;
+        const auto collect = [&](auto& self, std::int32_t id) -> void {
+            for (const auto& child : objects) if (child.parent_id == id && child.id != id) self(self, child.id);
+            order.push_back(id);
+        };
+        collect(collect, objects[*found].id);
+        for (const auto id : order) {
+            const auto i = index_of(id);
+            if (!i) continue;
+            auto& object = objects[*i];
+            detached_parts_.emplace_back(owner, object.raw_id);
+            const bool vanish = (object.flags & 0xf0u) == 0x70u || location_of(object.id) == 0;
+            object.flags = 0x50u;                 // FUN_10029490 / FUN_10010170
+            object.parent_id = object.raw_parent_id = -1; // FUN_10010310: the world transform becomes local.
+            object.local = object.world;
+            const auto record = std::find_if(chunks_.begin(), chunks_.end(), [](const auto& c) { return !c.active; });
+            const auto sphere = native_object_bound_sphere(object);
+            int slot = -1;
+            if (!vanish && record != chunks_.end() && sphere)
+                slot = launch_object_debris(native_effects_, object.id, object.world,
+                    sphere->local_center, sphere->radius, random_);
+            if (slot < 0) { // No record or physical slot: FUN_10015990 hides it.
+                object.hidden = true;
+                continue;
+            }
+            *record = {true, object.id, sphere->local_center, sphere->radius, 16.0f,
+                       static_cast<std::int64_t>(simulation_ticks_), slot};
+            native_scene_relink(*bound_scene_, object);
+        }
+    }
+    rebuild_static_obstacles();
+}
+
+void Simulation::rebuild_static_obstacles() {
+    if (!bound_scene_) return;
+    native_static_obstacles_ = build_native_static_obstacles(*bound_scene_);
+    // Detached parts (class 0x50, FUN_10010170) answer rays as the chunk spheres instead.
+    std::erase_if(native_static_obstacles_, [&](const NativeStaticObstacle& o) {
+        return std::any_of(chunks_.begin(), chunks_.end(), [&](const auto& c) { return c.active && c.object_id == o.object_id; });
+    });
+}
+
+void Simulation::remove_chunk(std::size_t index) {
+    auto& chunk = chunks_[index];
+    if (!chunk.active) return;
+    if (bound_scene_)
+        for (auto& object : bound_scene_->objects) if (object.id == chunk.object_id) object.hidden = true; // FUN_10015ff0
+    if (chunk.debris >= 0 && native_effects_.debris[static_cast<std::size_t>(chunk.debris)].object_id == chunk.object_id)
+        native_effects_.debris[static_cast<std::size_t>(chunk.debris)] = {}; // FUN_10015e60
+    chunk = {};
+}
+
+void Simulation::damage_chunk(std::size_t index, float damage) {
+    auto& chunk = chunks_[index];
+    if (!chunk.active) return;
+    chunk.hit_points -= damage;
+    if (!std::signbit(chunk.hit_points)) return;
+    // FUN_10015a30: explosion 7 at the part, then it goes.
+    if (bound_scene_)
+        for (const auto& object : bound_scene_->objects)
+            if (object.id == chunk.object_id) {
+                const auto at = object.world.apply(chunk.local_center);
+                spawn_native_hit_effects(7, at, at, -2);
+            }
+    remove_chunk(index);
+}
+
+void Simulation::advance_chunks() {
+    if (!bound_scene_) return;
+    for (std::size_t i = 0; i < chunks_.size(); ++i) {
+        auto& chunk = chunks_[i];
+        if (!chunk.active) continue;
+        // The part follows its physical slot (FUN_10015b00) until that frees on settling.
+        if (chunk.debris >= 0) {
+            const auto& debris = native_effects_.debris[static_cast<std::size_t>(chunk.debris)];
+            if (debris.active && debris.object_id == chunk.object_id) {
+                for (auto& object : bound_scene_->objects)
+                    if (object.id == chunk.object_id) object.local = object.world = debris.pose;
+            } else chunk.debris = -1;
+        }
+        // FUN_100159c0: 0xe24 ticks after detaching, unless the death view holds (DAT_101808e8).
+        if (std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(simulation_ticks_ - chunk.created)) > 0xe24 &&
+            !native_hud_.death_view)
+            remove_chunk(i);
+    }
 }
 
 void Simulation::apply_environment_heat(std::int32_t elapsed_ticks) {
@@ -2759,13 +3054,14 @@ void Simulation::apply_native_effect_areas() {
                 else {
                     if(result.destroyed) record_mover_destroyed(attacker_mover(unit_index),attacker_mover(area.shooter),false);
                     damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+                    detach_zones(unit_index,result.events);
                     auto& unit=ai_.units()[static_cast<std::size_t>(unit_index)];
                     unit.health.read_native_health(damage);
                     if(result.destroyed) report_npc_destroyed(static_cast<std::size_t>(unit_index));
                 }
             }
         };
-        if(difficulty_config_[2]==0) {} // 0x10043c69: config +2 clear skips FUN_10043e30.
+        if(difficulty_config_[2]==0 && !area.always_mechs) {} // 0x10043c69: config +2 clear skips FUN_10043e30.
         else if(native_ai_bound_) {
             for(std::size_t mover=native_ai_.movers.size();mover-- >0;) {
                 if(static_cast<std::int32_t>(mover)==native_ai_.player) hit_mech(-1);
@@ -2798,7 +3094,18 @@ void Simulation::apply_native_effect_areas() {
                     native_stats_object_destroyed(mission_stats_,native_ai_,attacker_mover(area.shooter),static_cast<std::int32_t>(i));
             }
         }
-        if(changed) native_static_obstacles_=build_native_static_obstacles(*bound_scene_);
+        if(changed) rebuild_static_obstacles();
+        // FUN_10015ee0: detached parts, records 0x7f down, by exact squared distance.
+        for(std::size_t c=chunks_.size();c-- >0;) {
+            if(!chunks_[c].active) continue;
+            for(const auto& object:bound_scene_->objects) {
+                if(object.id!=chunks_[c].object_id) continue;
+                const auto at=object.world.apply(chunks_[c].local_center);
+                const float dx=at.x-area.position.x,dy=at.y-area.position.y,dz=at.z-area.position.z;
+                const float reach=chunks_[c].radius+area.radius;
+                if(dy*dy+dz*dz+dx*dx<=reach*reach) {damage_chunk(c,area.damage);break;}
+            }
+        }
     }
 }
 
@@ -3036,6 +3343,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 context.victim_id=part_owner_npc(i);context.attacker_id=context.victim_id;
                 const auto result=native_destroy_mech(unit.damage,context);
                 damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
+                detach_zones(static_cast<std::int32_t>(i),result.events);
                 unit.health.read_native_health(unit.damage);
                 if(result.destroyed) record_mover_destroyed(attacker_mover(static_cast<std::int32_t>(i)),
                     attacker_mover(static_cast<std::int32_t>(i)),false);
@@ -3295,6 +3603,8 @@ NativeHudInput Simulation::native_hud_input() const {
     // Forward HUD arguments (FUN_1001e610).
     in.heading = state_.heading_deg;
     in.torso_twist = std::fmod(state_.torso_twist_deg, 360.0f);
+    in.forward_rear_view = forward_rear_view_;
+    in.zone_outlines = bounding_spheres_;
     in.position = {state_.pos_x, state_.pos_y, state_.pos_z};
     in.object_heading = state_.heading_deg;
     in.altitude = state_.pos_y - static_cast<float>(physics_.ground_clearance);

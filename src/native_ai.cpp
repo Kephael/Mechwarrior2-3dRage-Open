@@ -89,6 +89,8 @@ std::uint16_t iterate(const NativeAiWorld& world, const NativeAiMover& m, std::u
             const auto index = static_cast<std::int16_t>(previous);
             if (index < 0 || static_cast<std::size_t>(index) >= world.movers.size()) { result = 0xffff; break; }
             if (leader_of(world, world.movers[static_cast<std::size_t>(index)].team) == world.player) { result = previous; break; }
+            // 0x10013f91: with DAT_1017ffa4 the player's friends (FUN_10019400 == 0) qualify too.
+            if (world.any_target && alliance_of(world, index) == 0) { result = previous; break; }
         }
     } else if (set == 0x4201) {
         for (;;) {

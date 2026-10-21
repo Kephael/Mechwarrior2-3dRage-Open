@@ -335,6 +335,8 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                             const unsigned color=(code&0x200u)?7u:(code&0x400u)?11u:
                                 (code&0x100u)?(subtype<1?7u:subtype<12?3u:11u):8u;
                             attr=static_cast<std::uint16_t>(0x2000u|color);
+                        } else if(materials.xray) {
+                            attr=static_cast<std::uint16_t>(attr|0x2000u);
                         }
                         polygons.push_back({attr,std::move(out)});
                     }

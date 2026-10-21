@@ -505,6 +505,43 @@ when the cursor moves down. The port passes the record's degrees through unchang
 
 ---
 
+
+### Typed codes (FUN_10035940)
+
+In single player, `0x1003628c` hands every key word to `FUN_10035940`. `FUN_100358d0`
+accepts only words whose high byte is 7 (CTRL, ALT and SHIFT held) and shifts the low byte
+into the 15-character buffer at `0x1008df50`. `FUN_10035900` then compares each code
+against the end of that buffer, in the order below, and the first match wins. Each code is
+stored XORed with `0x1a` at `0x10184850..0x10184b8c`. Messages go through `FUN_10002c00`
+in font 1 for 0x16a ticks unless noted. `FUN_1001dac0` reads the player mech's target
+(`+0xdc`, class 2). Port: `NativeCheatMatcher` (`src/native_cheats.cpp`) and
+`Simulation::apply_cheat`.
+
+| Code | Effect |
+| --- | --- |
+| blorb | MW2DIF +1 invulnerability toggle |
+| lemmy | +1 = 1, +0 = 1, +4 = 0, and infinite jump fuel (`DAT_101808c8`) |
+| cia | +0 unlimited ammo toggle |
+| coldmiser | +4 heat tracking toggle |
+| dei | "F E I F" |
+| enolagay | `FUN_10044750` nukes the target: effect 0x16, a palette flash (`FUN_1002a970(0x12, ticks, 2)`), and `FUN_10044860` grows a sphere 200 per tick that burns 0.0625 per tick |
+| flygirl | "Jumpjets"; `DAT_1008de94` has no reader |
+| front | `DAT_1011cad0`: the rear view looks forward |
+| fuck, shit | "Freebirth vulgarity will not be tolerated!" |
+| gankem | `FUN_10016690` destroys the target |
+| hangaround | debug toggle `DAT_10184838` (0xb5 ticks) |
+| icanthackit | `DAT_1017f5ac` mission success, read by `FUN_1000b1e0` |
+| idkfa | "This ain't DOOM, Bub." (priority 0x50) and EJECT (0x3b) |
+| lairdo | `DAT_1017ffa4`: target set 0x4200 also accepts alliance-0 movers |
+| meepmeep | `DAT_1018483c` enables CRACK_MODE (0x92), which toggles ×8 time compression |
+| michelin | bounding spheres (`DAT_10180b80`, `DAT_1017d78c`); the port outlines paperdoll zones in colour 0xe |
+| mightymouse | infinite jump fuel toggle (`DAT_101808c8`) |
+| tinkerbell | free-eye camera (`FUN_1002d070(2)`) |
+| xray | `DAT_1018251c = 2`: faces gain attribute 0x2000 |
+| zmak | time expansion `DAT_1017efb0`: elapsed ticks >> 2 |
+
+Neither time scaling applies in network play. Tests: `test_cheats` in `tests/sim_test.cpp`.
+
 ## 3. Extracted File Analysis
 
 ### 3.1 `extracted/GAMEKEY.MAP`

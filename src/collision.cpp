@@ -359,7 +359,7 @@ std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& 
     const auto center=scale(add(low,high),0.5f);
     float radius_squared=0;
     for(const auto p:vertices) radius_squared=std::max(radius_squared,dot(sub(p,center),sub(p,center)));
-    return NativeObjectSphere{object.world.apply(center),std::sqrt(radius_squared)};
+    return NativeObjectSphere{object.world.apply(center),std::sqrt(radius_squared),center};
 }
 
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene) {

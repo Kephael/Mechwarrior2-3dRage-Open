@@ -144,6 +144,8 @@ struct NativeAiMover {
 
 struct NativeAiWorld {
     std::vector<NativeAiMover> movers;     // Index is the mover ID.
+    // DAT_1017ffa4 (the lairdo code): set 0x4200 also takes the player's friends (alliance 0).
+    bool any_target{};
     std::vector<NativeAiTeam> teams;
     std::vector<NativeAiNav> navs;
     std::vector<NativeAiObject> objects;

@@ -19,7 +19,9 @@ RUNS = [
     # The disc's EN01..05STAR.BWD carry stale MEK ids; the shell writes the lance the
     # player picked (FUN_10001d73), which --enemy-star reproduces.
     ("PROVSCN1.BWD", "MDG00STD.MEK", "jnr00std"),
-    ("PROVSCN1.BWD", "DRW00STD.MEK", "ktf00std"),
+    # Detached parts draw on the shared native RNG (FUN_100156f0 / FUN_10015b00), so a
+    # pairing's course depends on them; against Kit Foxes the last enemy now wanders off.
+    ("PROVSCN1.BWD", "DRW00STD.MEK", "mdg00std"),
 ]
 
 

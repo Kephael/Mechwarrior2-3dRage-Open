@@ -370,8 +370,8 @@ On a hit object with flag `0x100`:
 
 GT objects (`0x200`) call `FUN_10044350`: integer hit points `+8` lose
 `ftol(damage)`; below 1 the GT is destroyed with effects `0x0d` (a `0xbx` object) or
-`3` and `0x20b`. `0x5x` objects call `FUN_10015ad0` (table `DAT_1011a8fc`, not
-reconstructed); flag-0x400 objects add `0x200`, other objects `0x400`. With no ray hit,
+`3` and `0x20b`. `0x5x` objects (detached parts, below) call `FUN_10015ad0` with the
+projectile damage; flag-0x400 objects add `0x200`, other objects `0x400`. With no ray hit,
 `FUN_100105e0` is tested only when the new y is below 0. A projectile with the
 guidance `0x8000` bit skips the ray and strikes the target's root-node object
 (`FUN_1000fe30`) at its old position; for stock mechs that is the DUMMY root, whose
@@ -387,6 +387,39 @@ ticks, flash, sound, sound chance, light and pooled flags. A pooled type is skip
 (with its sound) when two live effects of that type below `0x17` already lie within
 500 units (`DAT_101829b4 = 1`). The sound plays when its chance is -1 or
 `RNG(100) < chance` on the shared native RNG.
+
+## Detached parts (`FUN_100104d0`, `FUN_10015820`, the chunk table `DAT_1011a8f0`)
+
+A destroyed zone (`FUN_10016a50`) flings its part off the mech: an arm (5, 6) simply,
+the first leg (7, 8) with the mobility loss, and the rest before the mech is destroyed.
+- **Finding the part.** `FUN_100104d0(mover root, zone)` finds the node whose part
+  location (+0x6c +0x16) is the zone. `FUN_10015940` then registers its subtree (children
+  first) and `FUN_10015820` the node itself.
+- **Registration (`FUN_10015820`).** A class-0x70 node, or a child whose own location is
+  0, is reclassified 0x50 and unlinked (`FUN_10010310`), then hidden (`FUN_10015990`).
+  Otherwise it takes a free record of the 128 at 0x1011a8f0 (0x14 bytes: in use, node,
+  tick, hit points 16.0, callback 0x10026660) and a physical slot (`FUN_10015640`, the
+  128-slot table it shares with the effect debris). The slot unlinks the node into the
+  world with its world transform. Flags 0x300 are cleared, the flag word is set to 0x50
+  (`FUN_10010170`), and +0x14 takes the record index. `FUN_100156f0` launches it.
+  Without a record or slot, the node is hidden.
+- **Each update (`FUN_100159c0`).** `FUN_10015b00` steps all 128 slots (fall, bounce,
+  settle). A record 0xe24 ticks old is removed unless DAT_101808e8 (the death view) is
+  set.
+- **Damage.** A shot at a 0x5x object (0x10042e65) or an effect area (`FUN_10015ee0`:
+  exact squared distance to the node's sphere, elapsed / 256 per area) subtracts from
+  its hit points. Below zero, `FUN_10015a30` plays effect 7 at the part and removes it.
+  The callback (0x10026660) clears the node's representation record (0x100e5410) so
+  level-of-detail switching never brings it back.
+- **Start.** ZeroChunx (`FUN_10015e10`) clears the table.
+
+Port: `Simulation::detach_zones` (on each damage result's `ModelPartDetached`),
+`advance_chunks`, `damage_chunk` and `remove_chunk`. Detached objects are reparented to
+the world root as class 0x50, so wreck and representation swaps leave them alone. They
+follow their debris slot (`launch_object_debris`, `step_debris`) and answer rays as
+spheres in the mover-part list, while the mover's own parts leave them out by raw id.
+The debris launch and bounce draw on the shared native RNG, as in the original, so
+outcomes after the first detachment depend on them.
 
 Type `0x0b` is not a scorch decal: `FUN_10044470` launches up to 16/4/8 type-`0x0b`
 pool entries (256 when 0) as debris through `FUN_10015640`/`FUN_100156f0`, each living

@@ -481,6 +481,8 @@ struct NativeHudInput {
     // Forward HUD (FUN_1001e610 arguments).
     float heading{};              // fmod(fmod(+0x60, 360) + 360, 360)
     float torso_twist{};          // fmod(player +0x0c, 360)
+    bool forward_rear_view{};     // DAT_1011cad0 (front): instrument 2's rear view looks along the torso
+    bool zone_outlines{};         // DAT_10180b80 (michelin): FUN_1001b9b0 outlines each zone in 0xe
     float relative_bearing{};     // Target bearing - heading, wrapped to +-180.
     float relative_torso_bearing{}; // ... minus the torso twist, wrapped.
     float relative_pitch{};       // fmod(+0x1c + target elevation, 360)

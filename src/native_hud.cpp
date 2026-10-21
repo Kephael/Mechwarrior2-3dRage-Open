@@ -292,6 +292,12 @@ void draw_paperdoll(const Context& c, const NativeHudPaperdoll& doll) {
         const auto p1 = native_pane_fraction(pane, fx1, fy1);
         const NativeHudRect zone{pane.x0 + p0[0], pane.y0 + p0[1], pane.x0 + p1[0], pane.y0 + p1[1]};
         if (zone.x1 - zone.x0 == -1 || zone.x1 - zone.x0 + 1 < 0) continue;
+        if (c.in.zone_outlines) { // 0x1001ba26: FUN_10006dd0(zone, 0xe)
+            c.canvas.line(zone.x0, zone.y0, zone.x1, zone.y0, 0xe, zone);
+            c.canvas.line(zone.x1, zone.y0, zone.x1, zone.y1, 0xe, zone);
+            c.canvas.line(zone.x1, zone.y1, zone.x0, zone.y1, 0xe, zone);
+            c.canvas.line(zone.x0, zone.y1, zone.x0, zone.y0, 0xe, zone);
+        }
         const auto color = native_paperdoll_palette(c.in.zones[zone_of[i]], c.in.armor_scale);
         if (color != 6) c.canvas.shape(variant, pane.x0, pane.y0, zone, color);
     }
@@ -355,10 +361,13 @@ void draw_damage_display(const Context& c, const NativeHudPaperdoll& doll) {
     case 1: draw_paperdoll(c, doll); return;
     case 2: draw_htal(c); return;
     case 3: {
-        NativeHudView view{NativeHudView::Kind::Rear, c.in.camera_position, c.in.object_heading + 180.0f, 0.0f,
-            c.in.camera_roll, 2.0f, 0, false};
+        // 0x10011d89: DAT_1011cad0 (front) looks along heading + torso instead of behind, and
+        // draws only the outline (FUN_10006dd0) instead of the labelled frame.
+        const float yaw = c.in.forward_rear_view ? c.in.object_heading + c.in.torso_twist : c.in.object_heading + 180.0f;
+        NativeHudView view{NativeHudView::Kind::Rear, c.in.camera_position, yaw, 0.0f, c.in.camera_roll, 2.0f, 0, false};
         c.canvas.view(view, p);
-        label(0x100);
+        if (c.in.forward_rear_view) c.outline(kInstrumentDamage, 6);
+        else label(0x100);
         return;
     }
     case 4: {

@@ -38,12 +38,9 @@ void start_camera(NativeEffectPool& pool,NativeEffect& effect,math::Vec3 back,Na
     view.focus=back;
     event.flash=native_effect_types()[static_cast<std::size_t>(effect.type)].flash;
 }
-void launch_debris(NativeEffectPool& pool,NativeEffect& effect,NativeRandomSequence& random) {
-    auto found=std::find_if(pool.debris.begin(),pool.debris.end(),[&](const auto& d){return d.active&&d.effect_slot==effect.slot;});
-    if(found==pool.debris.end())found=std::find_if(pool.debris.begin(),pool.debris.end(),[](const auto& d){return !d.active;});
-    if(found==pool.debris.end())return;
-    *found={};found->active=true;found->effect_slot=effect.slot;
-    found->pose=effect.pose;found->model_center=effect.model_center;found->model_radius=effect.model_radius;
+// FUN_100156f0's launch, shared by effect debris and detached parts.
+void launch(const NativeEffectPool& pool,NativeDebris& debris,NativeRandomSequence& random) {
+    auto* found=&debris;
     found->acceleration_y=-pool.gravity*0.0296f;
     // DAT_1017ede4 = DAT_1017ede0 * 33.783783, retained as floats.
     const float earth=pool.gravity*0.0296f*33.783783f;
@@ -55,6 +52,14 @@ void launch_debris(NativeEffectPool& pool,NativeEffect& effect,NativeRandomSeque
     found->angular_velocity.x=static_cast<float>(random.next_signed())*0.5f/1024.0f;
     found->angular_velocity.y=static_cast<float>(random.next_signed())*0.5f/1024.0f;
     found->angular_velocity.z=static_cast<float>(random.next_signed())*0.5f/1024.0f;
+}
+void launch_debris(NativeEffectPool& pool,NativeEffect& effect,NativeRandomSequence& random) {
+    auto found=std::find_if(pool.debris.begin(),pool.debris.end(),[&](const auto& d){return d.active&&d.effect_slot==effect.slot;});
+    if(found==pool.debris.end())found=std::find_if(pool.debris.begin(),pool.debris.end(),[](const auto& d){return !d.active;});
+    if(found==pool.debris.end())return;
+    *found={};found->active=true;found->effect_slot=effect.slot;
+    found->pose=effect.pose;found->model_center=effect.model_center;found->model_radius=effect.model_radius;
+    launch(pool,*found,random);
 }
 void step_debris(NativeEffectPool& pool,std::int32_t ticks,NativeRandomSequence& random,const TerrainCollider* terrain) {
     for(auto& debris:pool.debris) {
@@ -99,6 +104,17 @@ void step_debris(NativeEffectPool& pool,std::int32_t ticks,NativeRandomSequence&
         if(stop)debris={};
     }
 }
+}
+
+int launch_object_debris(NativeEffectPool& pool,std::int32_t object_id,const math::Transform& pose,
+    math::Vec3 model_center,float model_radius,NativeRandomSequence& random) {
+    auto found=std::find_if(pool.debris.begin(),pool.debris.end(),[&](const auto& d){return d.active&&d.object_id==object_id;});
+    if(found==pool.debris.end())found=std::find_if(pool.debris.begin(),pool.debris.end(),[](const auto& d){return !d.active;});
+    if(found==pool.debris.end())return -1;
+    *found={};found->active=true;found->object_id=object_id;
+    found->pose=pose;found->model_center=model_center;found->model_radius=model_radius;
+    launch(pool,*found,random);
+    return static_cast<int>(found-pool.debris.begin());
 }
 
 void bind_native_effect_pool(NativeEffectPool& pool,const Scene& scene) {
