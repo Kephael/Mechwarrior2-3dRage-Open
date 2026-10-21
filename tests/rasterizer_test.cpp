@@ -361,6 +361,31 @@ void test_screen_polygon_depth_weighting() {
     check(affine.r >= 129 && affine.r <= 130, "Mode 6 stays affine (DAT_10182534 forced to 1)");
 }
 
+// FUN_1002a530: a mode 3 face is a camera-facing square standing on its (u 0, v 0) and
+// (u 0, v != 0) vertices, keyed on the texture's alpha-clear (black) texels.
+void test_mode3_sprite() {
+    mech2::SceneMaterialContext ctx;
+    ctx.texture_filter = false;
+    mech2::Image tex;
+    tex.width = 2;
+    tex.height = 2;
+    tex.pixels = {{0, 0, 0}, {0, 0, 0}, {20, 200, 20}, {20, 200, 20}};
+    ctx.texture_table.add_frame(1, 0);
+    ctx.texture_table.bind(36, 0);
+    ctx.cel_images[1] = tex;
+    // A at screen (32, 22), B at (32, 32): the square spans x 27..37, y 22..32.
+    const std::vector<mech2::RasterVertex3D> tri{
+        {0.0f, 0.0f, 10.0f, 0.0f, 64.0f, 1.0f}, {1.0f, 0.0f, 10.0f, 64.0f, 0.0f, 1.0f},
+        {0.0f, 1.0f, 10.0f, 0.0f, 0.0f, 1.0f}};
+    mech2::SoftwareFramebuffer fb(64, 64);
+    fb.set_depth_test(false);
+    fb.clear(90, 0, 0);
+    fb.rasterize_polygon(0x3240, tri, 100.0f, ctx, true, 0.1f);
+    check(fb.get_pixel(35, 30).g == 200 && fb.get_pixel(29, 30).g == 200, "the sprite's lower half is drawn square");
+    check(fb.get_pixel(32, 24).r == 90 && fb.get_pixel(32, 24).g == 0, "black texels are see-through");
+    check(fb.get_pixel(25, 30).r == 90 && fb.get_pixel(39, 30).r == 90, "nothing outside the square");
+}
+
 } // namespace
 
 void test_mode4_vertex_color() {
@@ -394,6 +419,7 @@ int main(int argc, char** argv) {
         test_painter_order();
         test_screen_polygon_depth_weighting();
         test_mode4_vertex_color();
+        test_mode3_sprite();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
         }

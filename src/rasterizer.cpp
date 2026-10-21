@@ -649,6 +649,10 @@ void SoftwareFramebuffer::rasterize_polygon(
     if (poly_verts.size() < 2) return;
 
     const std::uint16_t mode = face_attr >> 12;
+    if (mode == 3) {
+        rasterize_sprite(face_attr, poly_verts, focal_length, materials, near_z);
+        return;
+    }
 
     // 1. Near-plane clipping in camera space (cam_z >= near_z)
     std::vector<RasterVertex3D> cam_clipped;
@@ -695,6 +699,65 @@ void SoftwareFramebuffer::rasterize_polygon(
     // Preserve the main view's existing texture behavior. The recovered
     // affine keyed-mode correction is scoped to the radar/map port.
     rasterize_screen_polygon(face_attr, cam_clipped, screen, materials, enable_lighting, false, force_affine_textures);
+}
+
+void SoftwareFramebuffer::rasterize_sprite(std::uint16_t face_attr, std::span<const RasterVertex3D> verts,
+    float focal_length, const SceneMaterialContext& materials, float near_z) {
+    // FUN_1002a530((attr & 0xff0) >> 4, n, verts, -1, 0, clip): the vertex whose u and v are
+    // both zero is A, the one with u zero and v nonzero is B, and a negative v among the
+    // others mirrors the sprite. The quad is the screen square standing on A..B, half its
+    // length to each side, with the UVs of 0x10182740 ((0,0) (1,0) (1,1) (0,1), u swapped in
+    // pairs when mirrored), drawn by FUN_1002bd20(binding, 4, quad, -1, 1, 0, clip, 1):
+    // the binding as given, affine, unlit, filtered, and (FUN_100649e0's flag 2, texture op 3)
+    // with the texel alpha mask. The original leaves the corners' depth unset; the port
+    // gives A's corners A's depth and B's corners B's.
+    if (verts.size() < 2) return;
+    const RasterVertex3D* a = nullptr;
+    const RasterVertex3D* b = nullptr;
+    bool mirror = false;
+    for (std::size_t i = 0; i < verts.size() && i < 3; ++i) {
+        const auto& v = verts[i];
+        if (std::abs(v.u) >= 1e-7f) {
+            if (std::signbit(v.v)) mirror = true;
+        } else if (std::abs(v.v) < 1e-7f) {
+            a = &v;
+        } else {
+            b = &v;
+            if (std::signbit(v.v)) mirror = true;
+        }
+    }
+    if (!a || !b || a->cam_z < near_z || b->cam_z < near_z) return;
+    const float half_w = static_cast<float>(width_ / 2);
+    const float half_h = static_cast<float>(height_ / 2);
+    const auto project = [&](const RasterVertex3D& v) {
+        return std::array<float, 2>{static_cast<float>(static_cast<int>(half_w + focal_length * (v.cam_x / v.cam_z))),
+                                    static_cast<float>(static_cast<int>(half_h - focal_length * (v.cam_y / v.cam_z)))};
+    };
+    const auto pa = project(*a), pb = project(*b);
+    const float hy = static_cast<float>(static_cast<int>(pb[1] - pa[1]) >> 1);
+    const float hx = static_cast<float>(static_cast<int>(pb[0] - pa[0]) >> 1);
+    const std::array<std::array<float, 2>, 4> corners{{
+        {pa[0] - hy, pa[1] + hx}, {pa[0] + hy, pa[1] - hx}, {pb[0] + hy, pb[1] - hx}, {pb[0] - hy, pb[1] + hx}}};
+    static constexpr std::array<std::array<float, 2>, 4> kUv{{{0, 0}, {1, 0}, {1, 1}, {0, 1}}}; // 0x10182740
+    const Image* tex = materials.resolve_binding_image(static_cast<int>((face_attr & 0x0ff0u) >> 4));
+    if (!tex) return;
+    std::vector<C3dVertex> quad;
+    for (std::size_t i = 0; i < 4; ++i) {
+        C3dVertex sv{};
+        sv.x = corners[i][0];
+        sv.y = corners[i][1];
+        sv.z = i < 2 ? a->cam_z : b->cam_z;
+        sv.w = 1.0f;
+        sv.s = kUv[mirror ? i ^ 1 : i][0];
+        sv.t = kUv[i][1];
+        sv.r = sv.g = sv.b = 255.0f;
+        sv.a = 255.0f;
+        quad.push_back(sv);
+    }
+    const auto clipped = clip_polygon_2d(quad, static_cast<float>(width_ - 1), static_cast<float>(height_ - 1),
+                                         ClipMask::All, InterpFlags::TexturedDefault);
+    for (std::size_t k = 1; k + 1 < clipped.size(); ++k)
+        rasterize_triangle(clipped[0], clipped[k], clipped[k + 1], tex, false, materials.texture_filter, true, false);
 }
 
 void SoftwareFramebuffer::rasterize_screen_polygon(

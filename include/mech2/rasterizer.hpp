@@ -167,6 +167,9 @@ public:
 
     // Rasterizes a single clipped screen-space triangle (C3D_VTCF vertices) with Z-buffering,
     // perspective-correct 1/w UV interpolation, color-key transparency, or alpha blending.
+    // Mode 3 faces: FUN_1002a530's camera-facing sprite square.
+    void rasterize_sprite(std::uint16_t face_attr, std::span<const RasterVertex3D> verts, float focal_length,
+                          const SceneMaterialContext& materials, float near_z);
     void rasterize_triangle(
         const C3dVertex& v0,
         const C3dVertex& v1,

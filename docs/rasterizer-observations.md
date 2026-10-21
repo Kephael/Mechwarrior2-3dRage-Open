@@ -51,6 +51,27 @@ polygon by inspecting the high nibble `face_attr & 0xf000`:
 | `0xb000` | 11 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, -0x80000000, 0, 1, clip, 1)` — Perspective-correct unlit textured polygon (`r = g = b = 255.0f`) |
 | `0xf000` | 15 | `FUN_1002c5e0` (`0x1002c5e0`) | Extracts precomputed RGB color from texture slot `(attr & 0xff) + 256` (`DAT_10094d14..1c`) and renders via `FUN_10026ef0` |
 
+**Mode 3 sprites (`FUN_1002a530`).** The face's vertices are classified by their u/v
+(+0x14/+0x18):
+- A has u and v both zero.
+- B has u zero and v nonzero.
+- A negative v on B or on the third vertex mirrors the sprite.
+
+From the screen points, with h = ((B.y − A.y) >> 1, (B.x − A.x) >> 1), the quad is A ∓ h and
+B ± h: a square of side |AB| standing on the segment. Its UVs come from 0x10182740:
+(0,0) (1,0) (1,1) (0,1), with u swapped in pairs when mirrored. It is drawn by
+`FUN_1002bd20(binding, 4, quad, -1, 1, 0, clip, 1)`:
+- the binding `(attr & 0xff0) >> 4` with no +0x100;
+- affine and unlit (white);
+- filtered, through `FUN_100649e0` with flag 2, which sets texture op 3 (the texel alpha
+  mask).
+
+The training missions' scrolling ground (`TNW1SCR1.WTB`, 20 such faces on binding 36,
+SPTNWF01 shrubs on alpha-clear black) is the main user. The corners' depth is left unset
+by the original; the port gives A's corners A's depth and B's corners B's
+(`SoftwareFramebuffer::rasterize_sprite`). Before this the port drew the triangles as
+textured polygons, which showed as black shards.
+
 ---
 
 ## 3. Textured Polygon Setup & Perspective UV Math (`FUN_1002bd20` at `0x1002bd20`)
