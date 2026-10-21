@@ -360,6 +360,11 @@ void corpus_tests(const char* path) {
     rt.load(project);
     check(rt.sound_id("mecmgun4") == 1 && rt.sound_id("JETTAXI") == 344 && rt.sound_id("nothing") == -1,
           "TABL:11 names");
+    // FUN_10008dc0 / FUN_10008ec0: the trainer's keating\*.sfl lines, read by name.
+    rt.load_loose_voices(std::filesystem::path(path).parent_path());
+    const auto trainer = rt.loose_voice("trn1_02S");
+    check(trainer >= NativeSoundRuntime::kLooseVoiceBase && rt.has_sound(trainer) && rt.loose_voice("gene001S") == 0 &&
+          rt.loose_voice("trn1_02S") != trainer, "keating voices load per read, by name");
     for (const auto& entry : project.entries()) {
         if (entry.category != "SNDS" || entry.id != 1) continue;
         const auto decoded = decode_native_sflx(project.data(entry));

@@ -29,7 +29,8 @@ def check_audio(executable, project, directory):
     assert frames == 200 * 11025 // 20, f"expected 0.05 s per tick, got {frames} frames"
     pcm = data[44:]
     assert sum(1 for b in pcm if b != 128) > len(pcm) // 20, "the play loop mix is silent"
-    names = re.findall(r"tick (\d+): channel \d+ sound 0x[0-9a-f]+ (\w+)", out)
+    # Effects only: the order voices (Amy's TRIAWCBS at tick 0) go through the message queue.
+    names = re.findall(r"tick (\d+): channel \d+ sound 0x[0-9a-f]+ (\w+)$", out, re.M)
     played = {name for _, name in names}
     # The mission power-up (MECTURX2 at once, MECBSYRX when online), the gait transition
     # and footsteps (TABL:11 names). The opening --fire pulse falls in the power-up, when
@@ -71,6 +72,17 @@ def check_exit(executable, project, directory):
     assert 200 < int(match.group(1)) < 3000, f"unexpected exit tick {match.group(1)}"
 
 
+def check_trainer(executable, project, directory):
+    # tnw1SCN1's order 8 (trn1_01S) succeeds at once: keating\TRN1_01S.SFL plays as a voice
+    # (FUN_1000a590 / FUN_10008ec0), so the message queue still has its voice port.
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    shot = Path(directory) / "trainer.bmp"
+    out = subprocess.run([executable, "play", project, "tnw1SCN1.BWD", "TBR00STD.MEK", "--ticks", "100",
+                          "--screenshot", str(shot), "--audio-wav", str(Path(directory) / "trainer.wav")],
+                         check=True, env=env, timeout=60, capture_output=True, text=True).stdout
+    assert re.search(r"sound 0x10000 .* voice", out), "the trainer's first line did not play"
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-runtime-") as directory:
@@ -78,6 +90,7 @@ def main():
         check_jets(executable, project, directory)
         check_input(executable, project, directory)
         check_exit(executable, project, directory)
+        check_trainer(executable, project, directory)
     print("play runtime test passed")
 
 

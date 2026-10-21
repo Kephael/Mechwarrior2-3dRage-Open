@@ -160,6 +160,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     player_convergence_.range.last = player_convergence_.hit.last = simulation_ticks_;
     reticle_pick_ = 0;
     messages_ = {};
+    messages_.set_voice(sound_runtime_); // The queue keeps the attached voice port.
     shown_messages_ = 0;
     hud_text_ = {};
     reported_order_events_ = 0;
@@ -2408,8 +2409,23 @@ void Simulation::sync_native_ai() {
         const auto* team=native_orders_.team(event.team);
         if (!team) continue;
         const auto text=native_order_report_text(*team,event);
-        if (!text.empty())
-            (void)messages_.push(NativeMessageRecord{0,text},std::nullopt,simulation_ticks_,80);
+        // FUN_1000a590 / FUN_1000a780: the MTBL sound (FUN_10025c20(0xb) at load), or the
+        // keating\<name>.sfl data (FUN_10008ec0), which replaces it; time exceeded is BET68.
+        using Kind=NativeOrderEvent::Kind;
+        std::string voice;
+        if (event.kind==Kind::MissionSucceeded) voice=team->data.success_sound;
+        else if (event.kind==Kind::MissionFailed) voice=team->data.failure_sound;
+        else if (event.kind==Kind::MissionTimeExceeded) voice="BET68";
+        else if (event.order>=0 && static_cast<std::size_t>(event.order)<team->data.orders.size()) {
+            const auto& order=team->data.orders[static_cast<std::size_t>(event.order)];
+            voice=event.kind==Kind::OrderSucceeded?order.success_sound:order.failure_sound;
+        }
+        std::int32_t sound=0;
+        if (sound_runtime_ && !voice.empty()) {
+            sound=sound_runtime_->loose_voice(voice);
+            if (sound==0) sound=std::max(0,sound_runtime_->sound_id(voice));
+        }
+        (void)messages_.push(NativeMessageRecord{sound,text},std::nullopt,simulation_ticks_,80);
     }
 }
 

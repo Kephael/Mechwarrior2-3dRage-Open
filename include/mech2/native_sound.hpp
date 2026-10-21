@@ -133,6 +133,14 @@ public:
     [[nodiscard]] std::int32_t sound_id(std::string_view name) const; // FUN_10025c20(0xb), -1 if absent
     [[nodiscard]] std::string sound_name(std::int32_t id) const;    // TABL:11 name, empty if unnamed
     [[nodiscard]] bool has_sound(std::int32_t id) const;
+    // FUN_10008dc0: the loose voices, `directory`\keating\*.sfl (the trainer's lines), kept
+    // by file name in the 200-entry table at 0x10070178.
+    void load_loose_voices(const std::filesystem::path& directory);
+    // FUN_10008ec0: `name`.sfl read from the keating directory when listed, else 0. The
+    // original hands FUN_100306b0 the file's bytes as message data, played in place of a
+    // sound ID; the port registers each read under a fresh ID from kLooseVoiceBase.
+    [[nodiscard]] std::int32_t loose_voice(std::string_view name);
+    static constexpr std::int32_t kLooseVoiceBase = 0x10000;
 
     void set_settings(Settings settings);
     [[nodiscard]] Settings settings() const;
@@ -185,6 +193,8 @@ private:
     std::array<Channel, kNativeSoundChannels> channels_{};
     std::map<std::int32_t, Sound> sounds_;
     std::map<std::string, std::int32_t, std::less<>> names_;
+    std::map<std::string, std::filesystem::path, std::less<>> loose_;
+    std::int32_t next_loose_{kLooseVoiceBase};
     std::map<std::int32_t, std::int16_t> instances_;
     std::int64_t now_{};
     std::int32_t elapsed_{};

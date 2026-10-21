@@ -802,6 +802,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // Native sound runtime (SNDS + TABL:11) and the mission's CD track (MUSI -> MUS).
     NativeSoundRuntime sound;
     sound.load(project);
+    if (options.game_directory) sound.load_loose_voices(*options.game_directory); // FUN_10008dc0
     const auto music_track = native_music_track(project, native_mission_music(project, world_entry));
     Simulation sim;
     sim.attach_sound(&sound);
@@ -1073,6 +1074,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             frame_carry -= static_cast<double>(frames);
             std::vector<std::uint8_t> chunk(frames * 2, 128);
             sound.mix(chunk);
+            if (!options.audio_wav) return;
             recording.insert(recording.end(), chunk.begin(), chunk.end());
             const auto channels = sound.channels();
             for (std::size_t c = 0; c < channels.size(); ++c) {
@@ -1100,7 +1102,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             else (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();
             controls.fire_primary = false;
-            if (options.audio_wav) record_audio(t);
+            record_audio(t); // AIL mixes in real time whether or not it is recorded.
             // Mission progress for scripted runs: each order and mission result once.
             {
                 const auto& events = sim.native_orders().events();

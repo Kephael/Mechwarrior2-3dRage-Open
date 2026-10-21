@@ -60,8 +60,21 @@ objective suppresses the text. `FUN_1000a120` compresses whitespace.
 `FUN_1000a780` reports mission success, failure or time exceeded.
 `FUN_100306b0` queues these reports at explicit priority `0x50`.
 
-The simulation now consumes new `NativeOrderEvent` records once and queues their
-text. MTBL custom voice files are not resolved by this voice-disabled path.
+The record handed to `FUN_100306b0` is {sound ID, text, voice data}. The sound is the
+MTBL name resolved at load (`FUN_1003d660`: `FUN_10025c20(0xb, name)`; orders +0x81 / +0x85,
+the team's mission sounds at 0x1013bde0 / 0x1013bde4), time exceeded uses `BET68`. The data
+comes from `FUN_10008ec0(name)`: when `<name>.sfl` is in the loose-file table that
+`FUN_10008dc0` fills from `keating\*.sfl` (else `<CD>:\keating\*.sfl`, `FUN_10008450`;
+`FUN_10008cd0`, 101 buckets, 200 names, error 0x23 beyond), the file is read whole. The
+queue (`FUN_1002ff40`) zeroes the sound of a record with data, and `FUN_10030230` plays the
+data (`FUN_100316e0(0, 0, -1, data, 100)`). Hidden orders push an empty text and still play.
+The training missions' instructor lines (`TRN1_01S` …, `GENETR2S` …) exist only as these
+loose files.
+
+Port: `NativeSoundRuntime::load_loose_voices` / `loose_voice` (each read registered under a
+fresh ID from 0x10000, standing in for the data pointer), and the simulation's report path
+pushes the resolved sound. The queue's voice port is kept across the player reset, which had
+dropped it, sending every voiced message (camera, warnings, orders) down the text path.
 Radio and objective telemetry are exposed for the renderer; the native HUD text
 slot compositor remains milestone 6 acceptance work.
 

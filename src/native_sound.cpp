@@ -205,6 +205,41 @@ void NativeSoundRuntime::add_sound(std::int32_t id, std::span<const std::uint8_t
     sounds_[id] = std::move(sound);
 }
 
+void NativeSoundRuntime::load_loose_voices(const std::filesystem::path& directory) {
+    std::error_code ec;
+    std::filesystem::path folder;
+    for (const auto& e : std::filesystem::directory_iterator(directory, ec))
+        if (e.is_directory(ec) && upper(e.path().filename().string()) == "KEATING") folder = e.path();
+    if (folder.empty()) return;
+    std::lock_guard lock(mutex_);
+    for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
+        auto name = upper(e.path().filename().string());
+        if (name.size() < 4 || name.compare(name.size() - 4, 4, ".SFL") != 0) continue;
+        if (loose_.size() >= 200) break; // FUN_1003ac80(0x23): "Too many project file entries"
+        loose_[name] = e.path();
+    }
+}
+
+std::int32_t NativeSoundRuntime::loose_voice(std::string_view name) {
+    std::filesystem::path path;
+    {
+        std::lock_guard lock(mutex_);
+        const auto it = loose_.find(upper(std::string(name) + ".sfl"));
+        if (it == loose_.end()) return 0;
+        path = it->second;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return 0;
+    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+    std::int32_t id{};
+    {
+        std::lock_guard lock(mutex_);
+        id = next_loose_++;
+    }
+    add_sound(id, bytes);
+    return id;
+}
+
 void NativeSoundRuntime::add_name(std::string name, std::int32_t id) {
     std::lock_guard lock(mutex_);
     names_[upper(name)] = id;
