@@ -337,10 +337,12 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Clan > Hall of Honor and Help > The Keshik (the credits, read from MW2SHELL.DLL).
 - [x] Options > Cockpit Controls: the GIDDI .CPC configurations, the device and binding
   editor, and INPUT.MAP generation (the disc's CONFIG00.CPC gives the disc's INPUT.MAP),
-  read by `sim-main` from the save directory. Joysticks are not offered yet.
-- Not yet: joysticks in the shell, the right-button coordinate readout (`FUN_100011f8`),
-  and hands-on verification against the original (the music is untested by ear against a
-  real GM device).
+  read by `sim-main` from the save directory. Joysticks are the SDL game controllers the
+  sim reads, built as the shell's driver does (`FUN_10046a66`, class `FUN_10047ab1`).
+- [x] The right-button coordinate readout (`FUN_100011f8`) needs an empty ShellMain
+  command line, which MECH2.EXE never passes ("intro", then "sim"); not ported.
+- Not yet: hands-on verification against the original (the music is untested by ear
+  against a real GM device; no real gamepad tried).
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
