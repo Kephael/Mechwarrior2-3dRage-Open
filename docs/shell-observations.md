@@ -159,6 +159,23 @@ when inside 640 × 480; `GetAsyncKeyState` for the three buttons (+0x33/+0x37/+0
 port's runner does the same with the time its steps add up (`clock_ms_`), and the SDL
 window clicks on the button press.
 
+**Cursor.** The shell draws none: it shows and hides the window's class cursor, which
+MECH2.EXE registers as `LoadCursorA(NULL, IDC_ARROW)` (0x40123f) — the system arrow.
+- DATABASE ID 0x19 (a 423-byte VFX shape table) is loaded into the mouse object's +0
+  (`FUN_10001000`), but nothing reads it back.
+- `ShowCursor` loops to hidden or shown, with DAT_10087fb8 set while hidden:
+  - ShellMain: hidden at a fresh start (the intro movie), shown when its command line
+    holds "sim" (0x10087fa8, the return from SimMain).
+  - ShellWindowProc: shown for 0x40e (0x1001bc54), 0x407 with the flag set (0x1001bd29),
+    0x412 (0x1001bd78) and WM_NCMOUSEMOVE (0x1001b747); hidden for 0x415 (0x1001bf3f),
+    0x416 (0x1001c019) and on WM_MOUSEMOVE while `FUN_100088f7` (slot 0 active with
+    flag 0x1000, a full-screen movie) holds (0x1001b77a).
+- `FUN_100011f8`, a debug readout: while the right button is held it prints the mouse
+  "(%d,%d)" (0x10076000) at (0x230, 0x14) in font +8. It runs when DAT_10087a48 is 0,
+  which ShellMain sets only for an empty command line (its default is 1). Not ported.
+- Port: `ShellRunner::cursor_shown()`; the SDL window shows or hides its system cursor
+  to match (the window border's WM_NCMOUSEMOVE case does not arise).
+
 **Keys (`FUN_10016bd9`, `FUN_10048371`).** WM_KEYDOWN / WM_SYSKEYDOWN go through the table
 at 0x1008f970 (virtual key → shell code, else `MapVirtualKeyA`), with Ctrl 0x100, Alt
 0x400 and Shift 0x200 added, into a 64-entry ring; `FUN_10016bd9` reads one into

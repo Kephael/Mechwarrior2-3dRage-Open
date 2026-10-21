@@ -278,8 +278,10 @@ int main(int argc, char** argv) {
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.
     {
         ShellRunner runner(directory, save);
+        check(!runner.cursor_shown(), "the arrow starts hidden");
         runner.post(0x40e);
         runner.step(0, -1, -1, false);
+        check(runner.cursor_shown(), "the main menu shows it");
         runner.step(0, 500, 300, true);
         runner.step(0, -1, -1, false, true);
         check(run_until(runner, 0x412) && runner.registry()->current(), "the registry with a pilot");
@@ -288,6 +290,10 @@ int main(int argc, char** argv) {
         check(runner.screen() == 0x412, "presses 300 ms apart are two clicks");
         runner.step(150, 120, 110, true);             // 150 ms later, elsewhere in the row
         check(runner.screen() == 0x407, "a press 150 ms later is a double click and enters the hall");
+        check(runner.cursor_shown(), "the hall shows the arrow");
+        runner.post(0x415);
+        runner.step(0, 120, 110, false);
+        check(!runner.cursor_shown(), "the landing movie hides it");
     }
     {
         ShellRunner runner(directory, save);

@@ -1375,6 +1375,7 @@ void run_shell(ShellRunner& shell) {
             const auto pcm = movie->take_audio();
             if (audio && !pcm.empty()) SDL_QueueAudio(audio, pcm.data(), static_cast<Uint32>(pcm.size()));
         }
+        SDL_ShowCursor(shell.cursor_shown() ? SDL_ENABLE : SDL_DISABLE);
         const auto rgb = shell.frame(mouse_x, mouse_y).rgb();
         SDL_UpdateTexture(texture.get(), nullptr, rgb.data(), ShellCanvas::kWidth * 3);
         SDL_RenderClear(renderer.get());

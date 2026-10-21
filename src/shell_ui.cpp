@@ -2974,6 +2974,7 @@ void ShellRunner::resume() {
     stars_.current = params.player_star_current ? 0 : 1;
     // DAT_10087c48 = slot +0x114: the clan's selected pilot, as the launch recorded it.
     resuming_ = true;
+    cursor_shown_ = true; // ShellMain with "sim" on its command line shows the cursor.
     log_.push_back("resume " + mission_ + " at " + hex(static_cast<std::uint32_t>(params.message)));
     post(0x410, static_cast<std::uint32_t>(params.message));
 }
@@ -3013,12 +3014,15 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     log_.push_back("message " + hex(message) + " (" + hex(wparam) + ")");
     switch (message) {
     case 0x40e: // FUN_10005190
+        cursor_shown_ = true;
         break;
     case 0x415: // Landing: mwoland for Wolf (0), mjfland for Jade Falcon (1).
+        cursor_shown_ = false;
         play(mode_ == 1 ? std::vector<std::string>{"mjfland", "mwoland"} : std::vector<std::string>{"mwoland", "mjfland"},
              0x407, 0x415);
         break;
     case 0x416: // Endings.
+        cursor_shown_ = false;
         play(mode_ == 1 ? std::vector<std::string>{"mend2", "mend"} : std::vector<std::string>{"mend", "mend2"}, 0x407, 0x416);
         break;
     case 0x407:
@@ -3026,6 +3030,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             play({mode_ == 1 ? "ajfrgstr" : "aworgstr"}, 0x412, 0x407);
             break;
         }
+        cursor_shown_ = true;
         hall_ = std::make_unique<ShellHall>(database_, directory_, mode_, wparam); // FUN_10004730
         break;
     default:
@@ -3154,6 +3159,7 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             break;
         }
         if (message == 0x412) { // FUN_10017eb7
+            cursor_shown_ = true;
             registry_ = std::make_unique<ShellRegistry>(database_, mode_, pilots_);
             flag_ = 0;
             break;
@@ -3173,6 +3179,9 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     // FUN_10001335: a press within 200 ms of the last one recorded is a double click (+0x1c),
     // wherever it lands; a double click leaves the recorded time alone.
     clock_ms_ += ms;
+    if (movie_ && (mouse_x != last_mouse_x_ || mouse_y != last_mouse_y_)) cursor_shown_ = false;
+    last_mouse_x_ = mouse_x;
+    last_mouse_y_ = mouse_y;
     bool double_click = false;
     if (click) {
         if (last_press_ms_ && clock_ms_ - *last_press_ms_ <= 200) double_click = true;

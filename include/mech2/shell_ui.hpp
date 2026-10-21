@@ -703,6 +703,11 @@ public:
     // Yes, the quit hand-over (FUN_10021782 with "exittos" and 0x402).
     void flee();
     [[nodiscard]] bool quit() const noexcept { return quit_; }
+    // The system arrow (MECH2.EXE's class cursor, LoadCursorA(0, IDC_ARROW)) as ShowCursor
+    // leaves it (DAT_10087fb8 clear): hidden at a fresh start, shown on a resume, shown by
+    // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
+    // a full-screen movie (WM_MOUSEMOVE with FUN_100088f7).
+    [[nodiscard]] bool cursor_shown() const noexcept { return cursor_shown_; }
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
@@ -747,6 +752,8 @@ private:
     std::vector<std::uint8_t> shell_dll_;
     std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};
+    bool cursor_shown_{};
+    int last_mouse_x_{-1}, last_mouse_y_{-1};
     // FUN_10002c19: a modal box; `done` gets its result.
     void message_box(const std::string& text, std::function<void(int)> done = {});
     void close_box(int result);

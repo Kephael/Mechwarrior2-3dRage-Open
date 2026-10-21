@@ -322,7 +322,9 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   timer), so the port fixes a tick (`kShellTickMs` = 1 ms, an estimate) for the type-out
   and training's idle countdown. Double clicks follow `FUN_10001335` (200 ms, any
   position).
-- Not yet: the shell's cursor (ID 0x19), shell sounds and music (including the type-out's
+- [x] The cursor: the system arrow, shown and hidden as ShellMain and ShellWindowProc do
+  (ID 0x19 is loaded but never drawn).
+- Not yet: shell sounds and music (including the type-out's
   typing sample), QuickTips dialogs, and hands-on verification against the original.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
