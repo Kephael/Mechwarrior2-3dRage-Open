@@ -1067,6 +1067,23 @@ one playing replaces it (`FUN_10025018`: loop forever, volume 50, `FUN_10025177`
 - Jade Falcon: 0x406, 0x40f, 0x411, 0x413 → 64; 0x407, 0x40b, 0x412 → 63; 0x40d → 59;
   0x414 → 65; the same stops.
 
-**Port:** `ShellSound` / `ShellVoice` (`shell_sound.{hpp,cpp}`) mix the samples at
-22050 Hz; `ShellRunner` starts them as above and the SDL window plays the mix. Music is not
-played yet.
+**XMIDI.** Each song is FORM XDIR (INFO), then CAT XMID holding one FORM XMID with TIMB (the
+timbres an FM driver would load) and EVNT. In EVNT a run of bytes below 0x80 is an
+interval (their sum, at AIL's fixed 120 Hz); a note-on carries its duration as a
+variable-length number in place of a note-off; there is no running status; controllers
+110..120 are AIL's own (locks, FOR/NEXT loops, callbacks). The shell's eight songs run
+86–124 s, each with a lead-in of up to 3 s before its first note.
+
+**Port:**
+- `ShellSound` / `ShellVoice` (`shell_sound.{hpp,cpp}`) mix the samples at 22050 Hz.
+- `parse_xmidi` / `xmidi_to_smf` (`xmidi.{hpp,cpp}`) read the songs.
+- `ShellMusic` (`shell_music.{hpp,cpp}`) is the AIL sequence: 120 Hz ticks, looping, the
+  channel volume (CC 7, starting at the GM default 100) scaled by 50/127, through a
+  `MidiSynth`.
+- `ShellRunner` starts the samples as above and applies `shell_music_for` after each
+  screen message; the SDL window plays the mix.
+- The window's synth is FluidSynth (optional at build time) with a General MIDI SoundFont
+  found at run time (`MECH2_SOUNDFONT`, the game directory, `/usr/share/soundfonts`, …);
+  without one the music is silent. The MIDI-to-wave balance was the sound card mixer's,
+  so FluidSynth's gain is set to 1.0, a port choice.
+- `mech2 shell-music <game dir> <id> <out.mid|out.wav> [seconds]` exports or renders a song.

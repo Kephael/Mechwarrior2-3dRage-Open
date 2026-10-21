@@ -6,6 +6,7 @@
 #include "mech2/shell_career.hpp"
 #include "mech2/shell_mechlab.hpp"
 #include "mech2/shell_params.hpp"
+#include "mech2/shell_music.hpp"
 #include "mech2/shell_sound.hpp"
 #include "mech2/smacker.hpp"
 #include "mech2/winfont.hpp"
@@ -738,6 +739,9 @@ public:
     // The shell's samples. With output on, each step mixes its time into a buffer that
     // take_sound() hands over (ShellSound::kRate, 16-bit mono).
     [[nodiscard]] ShellSound& sound() noexcept { return sound_; }
+    // The music (FUN_1001cb3c after each screen message); silent without a synth.
+    [[nodiscard]] ShellMusic& music() noexcept { return music_; }
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
     void sound_output(bool on) noexcept { sound_out_ = on; }
     [[nodiscard]] std::vector<std::int16_t> take_sound();
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
@@ -789,6 +793,8 @@ private:
     void cue(const ShellSoundCue& c);
     std::shared_ptr<ShellVoice> typing_voice();
     ShellSound sound_;
+    ShellMusic music_;
+    void dispatch_screen(std::uint32_t message, std::uint32_t wparam);
     std::vector<std::shared_ptr<ShellVoice>> voices_; // The screen's samples (freed on leaving)
     std::shared_ptr<ShellVoice> menu_intro_, menu_loop_; // DAT_100793d4 (104), DAT_100793d0 (74)
     std::shared_ptr<ShellVoice> greeting_;            // DAT_100792cc (105), Jade Falcon: after the doors

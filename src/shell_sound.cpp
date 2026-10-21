@@ -112,10 +112,14 @@ std::shared_ptr<ShellVoice> ShellSound::load(std::int32_t id) {
     return voice;
 }
 
+void ShellSound::mix_into(std::span<float> out) {
+    for (const auto& weak : voices_)
+        if (const auto voice = weak.lock()) voice->mix(out, kRate);
+}
+
 std::vector<std::int16_t> ShellSound::mix(std::size_t frames) {
     std::vector<float> sum(frames, 0.0f);
-    for (const auto& weak : voices_)
-        if (const auto voice = weak.lock()) voice->mix(sum, kRate);
+    mix_into(sum);
     std::vector<std::int16_t> out(frames);
     for (std::size_t i = 0; i < frames; ++i) out[i] = static_cast<std::int16_t>(std::clamp(sum[i], -32768.0f, 32767.0f));
     return out;

@@ -1,6 +1,7 @@
 #include "mech2/chassis.hpp"
 #include "mech2/cockpit.hpp"
 #include "mech2/viewer.hpp"
+#include "mech2/fluid_synth.hpp"
 #include "mech2/shell_ui.hpp"
 #include "mech2/assets.hpp"
 #include "mech2/hud2d.hpp"
@@ -1338,6 +1339,12 @@ void run_shell(ShellRunner& shell) {
         if (samples) SDL_PauseAudioDevice(samples, 0);
     }
     shell.sound_output(samples != 0);
+    if (samples) { // The music through FluidSynth, when a SoundFont is found.
+        std::string note;
+        if (auto synth = make_fluid_synth(find_soundfont(shell.directory()), ShellSound::kRate, note))
+            shell.music().set_synth(std::move(synth));
+        std::cout << "shell: " << note << '\n';
+    }
     int mouse_x = -1, mouse_y = -1;
     SDL_StartTextInput();
     auto last = SDL_GetTicks();

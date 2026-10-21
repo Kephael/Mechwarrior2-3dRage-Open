@@ -13,8 +13,10 @@
 #include "mech2/sim.hpp"
 #include "mech2/textures.hpp"
 #ifdef MECH2_HAS_VIEWER
+#include "mech2/fluid_synth.hpp"
 #include "mech2/viewer.hpp"
 #endif
+#include "mech2/xmidi.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -398,6 +400,7 @@ void usage() {
               << "  mech2 shell <game directory> [--save DIR] [--mouse X,Y] [--click] [--key] [--type TEXT] [--enter]\n"
               << "              [--wait MS]... [--screenshot out.ppm] (MW2REG.CFG is read from and written to --save)\n"
               << "              [--resume] (back from SimMain: mw2prm.cfg, mw2msn.cfg and MW2CAR.CFG in --save)\n"
+              << "  mech2 shell-music <game dir> <id> <out.mid|out.wav> [seconds] (DATABASE.MW2 XMIDI 34..73)\n"
               << "  mech2 mpack <file.MW2> [id output] (DATABASE.MW2/ARCH*.MW2: list, or export; PCX as PPM)\n"
               << "  mech2 smk <file.SMK> <frame> <output.ppm> [--wav out.wav]\n"
               << "  mech2 shp <file.SHP> <shape> <output.ppm> [palette.PAL]\n"
@@ -521,6 +524,53 @@ int run(int argc, char** argv) {
 #else
         throw std::runtime_error("this build has no SDL window; use --screenshot");
 #endif
+    }
+    if (command == "shell-music") {
+        // A shell song (DATABASE.MW2 XMIDI) as a Standard MIDI File, or rendered to a WAV
+        // through FluidSynth and ShellMusic (the sequencer the shell uses).
+        if (argc < 5) throw std::runtime_error("shell-music needs <game dir> <id> <out.mid|out.wav> [seconds]");
+        const std::filesystem::path game = argv[2];
+        std::ifstream in(game / "DATABASE.MW2", std::ios::binary);
+        if (!in) throw std::runtime_error("cannot read DATABASE.MW2");
+        const mech2::MPackDatabase database(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
+        const auto id = std::stoi(argv[3]);
+        auto song = mech2::parse_xmidi(database.unpack(id));
+        const auto events = song.events.size();
+        const auto length = song.length;
+        const std::filesystem::path out_path = argv[4];
+        std::vector<std::uint8_t> bytes;
+        if (out_path.extension() == ".mid") bytes = mech2::xmidi_to_smf(song);
+        else {
+#ifdef MECH2_HAS_VIEWER
+            std::string note;
+            auto synth = mech2::make_fluid_synth(mech2::find_soundfont(game), mech2::ShellSound::kRate, note);
+            std::cout << note << '\n';
+            if (!synth) return 1;
+            mech2::ShellMusic music;
+            music.set_synth(std::move(synth));
+            music.play(id, std::move(song));
+            const double seconds = argc > 5 ? std::stod(argv[5]) : 30.0;
+            const auto frames = static_cast<std::size_t>(seconds * mech2::ShellSound::kRate);
+            std::vector<float> mix(frames, 0.0f);
+            for (std::size_t at = 0; at < frames; at += 220) // 10 ms at a time, as the shell steps
+                music.render(std::span<float>(mix).subspan(at, std::min<std::size_t>(220, frames - at)), mech2::ShellSound::kRate);
+            const auto put32 = [&](std::uint32_t v) { for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<std::uint8_t>(v >> (8 * i))); };
+            const auto put16 = [&](std::uint16_t v) { bytes.push_back(static_cast<std::uint8_t>(v)); bytes.push_back(static_cast<std::uint8_t>(v >> 8)); };
+            const auto data = static_cast<std::uint32_t>(frames * 2);
+            for (const char c : std::string("RIFF")) bytes.push_back(static_cast<std::uint8_t>(c));
+            put32(36 + data);
+            for (const char c : std::string("WAVEfmt ")) bytes.push_back(static_cast<std::uint8_t>(c));
+            put32(16); put16(1); put16(1); put32(mech2::ShellSound::kRate); put32(mech2::ShellSound::kRate * 2); put16(2); put16(16);
+            for (const char c : std::string("data")) bytes.push_back(static_cast<std::uint8_t>(c));
+            put32(data);
+            for (const auto v : mix) put16(static_cast<std::uint16_t>(static_cast<std::int16_t>(std::clamp(v, -32768.0f, 32767.0f))));
+#else
+            throw std::runtime_error("this build renders no audio; write a .mid instead");
+#endif
+        }
+        std::ofstream(out_path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        std::cout << "song " << id << ": " << events << " events, " << length / 120.0 << " s -> " << out_path.string() << '\n';
+        return 0;
     }
     if (command == "mpack") {
         // MW2SHELL's MPack databases (DATABASE.MW2, ARCH*.MW2): list, or export one entry.

@@ -3066,6 +3066,20 @@ void ShellRunner::play(const std::vector<std::string>& names, std::uint32_t next
 }
 
 void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
+    dispatch_screen(message, wparam);
+    // ShellWindowProc then runs FUN_1001cb3c(message, mode) (0x1001c227).
+    if (const auto song = shell_music_for(message, mode_)) {
+        if (*song == 0) {
+            if (music_.playing()) log_.push_back("music stops");
+            music_.stop();
+        } else if (music_.playing() != *song) {
+            music_.play(*song, parse_xmidi(database_.unpack(*song)));
+            log_.push_back("music " + std::to_string(*song));
+        }
+    }
+}
+
+void ShellRunner::dispatch_screen(std::uint32_t message, std::uint32_t wparam) {
     movie_.reset();
     hall_.reset();
     ready_.reset();
@@ -3334,8 +3348,11 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     const auto frames = static_cast<std::size_t>(sound_clock_);
     sound_clock_ -= static_cast<double>(frames);
     if (frames) {
-        auto pcm = sound_.mix(frames);
-        if (sound_out_) sound_buffer_.insert(sound_buffer_.end(), pcm.begin(), pcm.end());
+        std::vector<float> sum(frames, 0.0f);
+        sound_.mix_into(sum);
+        music_.render(sum, ShellSound::kRate);
+        if (sound_out_)
+            for (const auto v : sum) sound_buffer_.push_back(static_cast<std::int16_t>(std::clamp(v, -32768.0f, 32767.0f)));
     }
     for (const auto id : sound_.take_started()) log_.push_back("sound " + std::to_string(id));
     if (launch_voice_) { // FUN_10025589 holds the shell until the sample ends.

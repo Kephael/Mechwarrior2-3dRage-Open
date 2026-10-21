@@ -70,6 +70,8 @@ public:
     [[nodiscard]] std::shared_ptr<ShellVoice> load(std::int32_t id);
     // Mixes `frames` at kRate from the voices still held, as 16-bit samples.
     [[nodiscard]] std::vector<std::int16_t> mix(std::size_t frames);
+    // Adds the voices to `out` at kRate, in 16-bit sample units.
+    void mix_into(std::span<float> out);
     // The IDs started since the last call, oldest first (for tests and the log).
     [[nodiscard]] std::vector<std::int32_t> take_started();
 

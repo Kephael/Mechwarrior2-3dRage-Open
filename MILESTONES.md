@@ -326,8 +326,10 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   (ID 0x19 is loaded but never drawn).
 - [x] Shell samples: every screen's DATABASE WAVs as MW2SHELL starts, loops, fades and
   frees them, mixed for the window.
-- Not yet: shell music (including the type-out's
-  typing sample), QuickTips dialogs, and hands-on verification against the original.
+- [x] Shell music: FUN_1001cb3c's per-screen songs (XMIDI bank 58–65), sequenced at
+  AIL's 120 Hz and played through FluidSynth with a SoundFont found at run time.
+- Not yet: QuickTips dialogs, the options screen (`FUN_100028ca`), and hands-on
+  verification against the original (the music is untested by ear against a real GM device).
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

@@ -7,6 +7,7 @@
 #include "mech2/mission_orders.hpp"
 #include "mech2/mission_stats.hpp"
 #include "mech2/smacker.hpp"
+#include "mech2/xmidi.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -275,6 +276,61 @@ int main(int argc, char** argv) {
         runner.step(0, 340, 460, true);              // ACCEPT
         check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT opens the hall");
     };
+    // The shell's music: DATABASE XMIDIs 34..73, unpacked as FUN_1001cb3c does (FUN_1001dbd0).
+    {
+        const MPackDatabase database(read(directory / "DATABASE.MW2"));
+        bool all = true;
+        std::size_t notes = 0;
+        for (std::int32_t id = 34; id <= 73; ++id) {
+            const auto song = parse_xmidi(database.unpack(id));
+            int balance = 0;
+            for (const auto& e : song.events) {
+                if ((e.status & 0xf0) == 0x90) ++balance, ++notes;
+                if ((e.status & 0xf0) == 0x80) --balance;
+            }
+            if (song.events.empty() || balance != 0 || song.length == 0) all = false;
+            if (id == 60) {
+                const auto smf = xmidi_to_smf(song);
+                check(smf.size() > 22 && std::equal(smf.begin(), smf.begin() + 4, "MThd"), "an SMF of song 60");
+                std::cout << "  song 60: " << song.events.size() << " events, " << song.length / 120.0 << " s\n";
+            }
+        }
+        check(all && notes > 1000, "the 40 XMIDIs parse with matched notes");
+        // FUN_1001cb3c's tables, and the sequence through a synth that records.
+        check(shell_music_for(0x407, 0) == 60 && shell_music_for(0x407, 1) == 63 && shell_music_for(0x40d, 2) == 59 &&
+            shell_music_for(0x414, 1) == 65 && shell_music_for(0x40e, 0) == 0 && !shell_music_for(0x409, 0),
+            "the music tables");
+        struct Recorder : MidiSynth {
+            std::vector<XmidiEvent>* log;
+            explicit Recorder(std::vector<XmidiEvent>* l) : log(l) {}
+            void event(std::uint8_t s, std::uint8_t a, std::uint8_t b) override { log->push_back({0, s, a, b}); }
+            void render(std::span<float>, std::uint32_t) override {}
+        };
+        std::vector<XmidiEvent> heard;
+        ShellMusic music;
+        music.set_synth(std::make_unique<Recorder>(&heard));
+        XmidiSequence tiny;
+        tiny.events = {{0, 0xb0, 7, 127}, {0, 0x90, 60, 100}, {60, 0x80, 60, 0}};
+        tiny.length = 120;
+        music.play(1, tiny);
+        heard.clear();
+        std::vector<float> second(ShellSound::kRate, 0.0f);
+        music.render(second, ShellSound::kRate);
+        const auto notes_on = std::count_if(heard.begin(), heard.end(), [](const XmidiEvent& e) { return e.status == 0x90; });
+        check(notes_on == 2 && heard[0].status == 0xb0 && heard[0].data2 == 127 * 50 / 127,
+            "a second of a one-second sequence plays it twice, its volume at 50/127");
+        ShellRunner runner(directory, save);
+        std::vector<XmidiEvent> hall;
+        runner.music().set_synth(std::make_unique<Recorder>(&hall));
+        runner.post(0x407);
+        runner.step(0, -1, -1, false);
+        const auto log = runner.take_log();
+        check(std::find(log.begin(), log.end(), "music 60") != log.end() && runner.music().playing() == 60,
+            "the Wolf hall plays song 60");
+        runner.step(4000, -1, -1, false);                 // Its first note is at 3.08 s
+        check(std::any_of(hall.begin(), hall.end(), [](const XmidiEvent& e) { return (e.status & 0xf0) == 0x90; }),
+            "and its notes reach the synth");
+    }
     // The shell's samples (AIL through waveOut): DATABASE WAVs, and the main menu's 0x68
     // then 0x4a, fading in a step per 500 ticks (FUN_100052a5).
     {
