@@ -1,4 +1,6 @@
 #include "mech2/hud2d.hpp"
+#include <fstream>
+#include <cctype>
 #include "mech2/native_damage.hpp"
 
 #include <algorithm>
@@ -1087,6 +1089,50 @@ void render_hud_overlay(
             wbuf,
             wcol);
     }
+}
+
+std::optional<LaunchScreen> render_launch_screen(const std::filesystem::path& game_directory,
+    const std::string& picture, bool networked, const std::string& animation, std::uint32_t frame) {
+    // Case-insensitive lookup of LAUNCH\<name>6.SHP in the game directory.
+    const auto load = [&](const std::string& name) -> std::optional<VfxShapeTable> {
+        std::string wanted = name + "6.shp";
+        for (auto& c : wanted) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        std::error_code error;
+        for (const auto& folder : std::filesystem::directory_iterator(game_directory, error)) {
+            auto folder_name = folder.path().filename().string();
+            for (auto& c : folder_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (folder_name != "launch" || !folder.is_directory()) continue;
+            for (const auto& file : std::filesystem::directory_iterator(folder.path(), error)) {
+                auto file_name = file.path().filename().string();
+                for (auto& c : file_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                if (file_name != wanted) continue;
+                std::ifstream in(file.path(), std::ios::binary);
+                const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+                try {
+                    auto table = parse_vfx_shape_table(bytes, name);
+                    if (!table.shapes.empty()) return table;
+                } catch (const std::exception&) {
+                }
+                return std::nullopt;
+            }
+        }
+        return std::nullopt;
+    };
+    const auto shown = load(networked ? "netmech" : picture.empty() ? "supanm" : picture);
+    if (!shown) return std::nullopt;
+    LaunchScreen out;
+    out.rgb.assign(static_cast<std::size_t>(LaunchScreen::kWidth * LaunchScreen::kHeight * 3), 0);
+    Palette palette;
+    apply_vfx_shape_colors(palette, shown->shapes.front());
+    blit_vfx_shape(out.rgb, LaunchScreen::kWidth, LaunchScreen::kHeight, shown->shapes.front(), 0, 0, &palette, true);
+    if (!networked) { // 0x10007fc2: the animation only in a single-player game.
+        if (const auto anim = load(animation.empty() ? "launch" : animation)) {
+            const auto x = static_cast<int>(static_cast<double>(LaunchScreen::kWidth - 1) * 0.55); // 0x1017b090
+            blit_vfx_shape(out.rgb, LaunchScreen::kWidth, LaunchScreen::kHeight,
+                anim->shapes[frame % anim->shapes.size()], x, 0, &palette, true);
+        }
+    }
+    return out;
 }
 
 } // namespace mech2

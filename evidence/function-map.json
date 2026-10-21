@@ -3,24 +3,24 @@
   {
    "name": "MW2.DLL",
    "counts": {
-    "gap": 22,
     "absorbed": 280,
-    "library": 93,
+    "library": 92,
     "platform": 126,
-    "ported": 705,
+    "ported": 714,
     "debug": 33,
     "dead": 15,
+    "gap": 14,
     "traced": 1,
     "fragment:ported": 3
    },
    "bytes": {
-    "gap": 3856,
     "absorbed": 25127,
-    "library": 110936,
+    "library": 110861,
     "platform": 23562,
-    "ported": 238192,
+    "ported": 240107,
     "debug": 5056,
     "dead": 1568,
+    "gap": 2016,
     "traced": 757,
     "fragment:ported": 734
    },
@@ -478,7 +478,7 @@
      "size": 128,
      "status": "ported",
      "code": [
-      "src/main.cpp:938",
+      "src/main.cpp:940",
       "include/mech2/native_hud.hpp:57"
      ],
      "trace": [
@@ -770,7 +770,7 @@
      "code": [
       "src/native_hud.cpp:1752",
       "src/native_hud.cpp:1812",
-      "src/viewer.cpp:1102",
+      "src/viewer.cpp:1165",
       "include/mech2/native_hud.hpp:240"
      ],
      "trace": [
@@ -2264,10 +2264,16 @@
      "address": "0x10007d10",
      "name": "FUN_10007d10",
      "size": 1104,
-     "status": "gap",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/viewer.cpp:766",
+      "include/mech2/hud2d.hpp:259",
+      "include/mech2/viewer.hpp:53"
+     ],
      "trace": [
+      "docs/mission-observations.md:382",
       "docs/function-audit.md:46",
+      "tests/play_runtime_test.py:99",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -2275,7 +2281,7 @@
       "0x10009040"
      ],
      "network": false,
-     "note": "StartSupanim: the mission loading picture (%c:%s\\%s6.%s through VFX) and its timed animation (AIL timer, 330 ms); the port has no loading screen"
+     "note": ""
     },
     {
      "address": "0x10008160",
@@ -2284,6 +2290,7 @@
      "status": "platform",
      "code": [],
      "trace": [
+      "docs/mission-observations.md:391",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -2324,7 +2331,7 @@
      "status": "ported",
      "code": [
       "src/terrain.cpp:321",
-      "src/viewer.cpp:880",
+      "src/viewer.cpp:917",
       "include/mech2/terrain.hpp:101",
       "include/mech2/terrain.hpp:141"
      ],
@@ -2399,6 +2406,7 @@
      "status": "platform",
      "code": [],
      "trace": [
+      "docs/mission-observations.md:385",
       "docs/cockpit-messages-observations.md:67"
      ],
      "unported": [],
@@ -2882,7 +2890,7 @@
      "size": 256,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:805",
+      "src/viewer.cpp:842",
       "include/mech2/native_sound.hpp:136"
      ],
      "trace": [
@@ -2925,10 +2933,14 @@
      "address": "0x10008fd0",
      "name": "FUN_10008fd0",
      "size": 112,
-     "status": "gap",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/viewer.cpp:993",
+      "include/mech2/viewer.hpp:50"
+     ],
      "trace": [
       "docs/function-audit.md:45",
+      "tests/scripted_mission_test.py:77",
       "evidence/rea-systems-session.json:1"
      ],
      "unported": [],
@@ -2936,7 +2948,7 @@
       "0x10009040"
      ],
      "network": false,
-     "note": "SimMain reads Sky / Ground / Filter from the registry, default 1 (task #29)"
+     "note": ""
     },
     {
      "address": "0x10009040",
@@ -2953,7 +2965,7 @@
       "docs/texture-table-observations.md:119",
       "docs/input-observations.md:392",
       "docs/audio-observations.md:9",
-      "docs/mission-observations.md:21"
+      "docs/audio-observations.md:156"
      ],
      "unported": [],
      "callers": [],
@@ -2994,10 +3006,10 @@
      "size": 336,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1146",
-      "src/viewer.cpp:1358",
-      "src/viewer.cpp:1366",
-      "src/sim.cpp:653"
+      "src/sim.cpp:653",
+      "src/sim.cpp:1080",
+      "src/viewer.cpp:1209",
+      "src/viewer.cpp:1417"
      ],
      "trace": [
       "docs/input-observations.md:549",
@@ -3317,7 +3329,7 @@
      "status": "ported",
      "code": [
       "src/shell_career.cpp:169",
-      "src/viewer.cpp:811",
+      "src/viewer.cpp:848",
       "include/mech2/viewer.hpp:46",
       "include/mech2/mission_orders.hpp:90"
      ],
@@ -5936,7 +5948,7 @@
      "status": "ported",
      "code": [
       "src/native_camera.cpp:436",
-      "src/viewer.cpp:1034",
+      "src/viewer.cpp:1082",
       "include/mech2/scene.hpp:293"
      ],
      "trace": [
@@ -5957,7 +5969,7 @@
      "size": 48,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1027",
+      "src/viewer.cpp:1075",
       "include/mech2/scene.hpp:296"
      ],
      "trace": [
@@ -8407,6 +8419,7 @@
       "src/sim.cpp:2609"
      ],
      "trace": [
+      "docs/shell-observations.md:1355",
       "evidence/rea-gameplay-session.json:1",
       "evidence/m6-completion-ledger.json:618"
      ],
@@ -8634,8 +8647,8 @@
      "size": 576,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:843",
       "src/sim.cpp:692",
+      "src/viewer.cpp:880",
       "include/mech2/movement.hpp:7",
       "include/mech2/movement.hpp:34"
      ],
@@ -8782,7 +8795,7 @@
      "code": [
       "src/native_hud.cpp:269",
       "src/native_hud.cpp:270",
-      "include/mech2/hud2d.hpp:21",
+      "include/mech2/hud2d.hpp:22",
       "include/mech2/native_hud.hpp:75"
      ],
      "trace": [
@@ -9624,8 +9637,8 @@
      "size": 480,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1009",
       "src/sim.cpp:194",
+      "src/viewer.cpp:1057",
       "include/mech2/native_hud.hpp:22",
       "include/mech2/native_hud.hpp:81"
      ],
@@ -12195,6 +12208,7 @@
       "include/mech2/native_menu.hpp:113"
      ],
      "trace": [
+      "docs/audio-observations.md:162",
       "evidence/m6-completion-ledger.json:1117"
      ],
      "unported": [],
@@ -12310,8 +12324,8 @@
      "status": "ported",
      "code": [
       "src/scene.cpp:115",
-      "src/viewer.cpp:859",
       "src/sim.cpp:2829",
+      "src/viewer.cpp:896",
       "include/mech2/native_sound.hpp:133"
      ],
      "trace": [
@@ -12542,7 +12556,7 @@
      "code": [
       "src/scene.cpp:323",
       "src/cockpit.cpp:598",
-      "src/viewer.cpp:1040",
+      "src/viewer.cpp:1088",
       "include/mech2/cockpit.hpp:108"
      ],
      "trace": [
@@ -12777,7 +12791,7 @@
      "size": 256,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:943",
+      "src/viewer.cpp:980",
       "include/mech2/cockpit.hpp:81"
      ],
      "trace": [
@@ -13891,8 +13905,8 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:880",
-      "src/viewer.cpp:913",
+      "src/viewer.cpp:917",
+      "src/viewer.cpp:950",
       "include/mech2/sim.hpp:116",
       "include/mech2/terrain.hpp:117"
      ],
@@ -13913,9 +13927,9 @@
      "size": 528,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:896",
-      "src/viewer.cpp:912",
       "src/sim.cpp:2204",
+      "src/viewer.cpp:933",
+      "src/viewer.cpp:949",
       "include/mech2/sim.hpp:115"
      ],
      "trace": [
@@ -13979,7 +13993,7 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:896"
+      "src/viewer.cpp:933"
      ],
      "trace": [
       "docs/terrain-observations.md:53",
@@ -14195,7 +14209,7 @@
      "status": "ported",
      "code": [
       "src/rasterizer.cpp:402",
-      "src/viewer.cpp:1058",
+      "src/viewer.cpp:1106",
       "include/mech2/textures.hpp:26"
      ],
      "trace": [
@@ -14630,9 +14644,9 @@
      "status": "ported",
      "code": [
       "src/native_hud.cpp:1222",
-      "src/viewer.cpp:1022",
-      "src/viewer.cpp:1034",
-      "src/viewer.cpp:1193"
+      "src/sim.cpp:807",
+      "src/viewer.cpp:1070",
+      "src/viewer.cpp:1082"
      ],
      "trace": [
       "docs/mission-observations.md:338",
@@ -14700,7 +14714,7 @@
      "size": 16,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1040",
+      "src/viewer.cpp:1088",
       "include/mech2/native_camera.hpp:74"
      ],
      "trace": [
@@ -14813,9 +14827,9 @@
      "size": 288,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:842",
-      "src/viewer.cpp:1022",
       "src/sim.cpp:785",
+      "src/viewer.cpp:879",
+      "src/viewer.cpp:1070",
       "include/mech2/native_camera.hpp:39"
      ],
      "trace": [
@@ -15949,17 +15963,20 @@
      "address": "0x1002ff30",
      "name": "FUN_1002ff30",
      "size": 16,
-     "status": "gap",
+     "status": "ported",
      "code": [
-      "src/sim.cpp:2328"
+      "src/sim.cpp:2328",
+      "src/viewer.cpp:1433"
      ],
-     "trace": [],
+     "trace": [
+      "docs/audio-observations.md:170"
+     ],
      "unported": [],
      "callers": [
       "0x10030750"
      ],
      "network": false,
-     "note": "Music volume preview (volume slider, gap 16)"
+     "note": ""
     },
     {
      "address": "0x1002ff40",
@@ -16041,7 +16058,9 @@
      "code": [
       "src/sim.cpp:2327"
      ],
-     "trace": [],
+     "trace": [
+      "docs/audio-observations.md:168"
+     ],
      "unported": [],
      "callers": [
       "0x10030750"
@@ -16224,6 +16243,7 @@
       "include/mech2/native_menu.hpp:98"
      ],
      "trace": [
+      "docs/audio-observations.md:167",
       "docs/function-audit.md:41",
       "tests/native_camera_menu_test.cpp:144"
      ],
@@ -16239,11 +16259,12 @@
      "status": "ported",
      "code": [
       "src/native_sound.cpp:646",
-      "src/viewer.cpp:1245",
+      "src/viewer.cpp:1308",
       "include/mech2/native_net.hpp:159",
       "include/mech2/native_sound.hpp:207"
      ],
      "trace": [
+      "docs/audio-observations.md:171",
       "docs/network-observations.md:67",
       "docs/function-audit.md:51",
       "evidence/rea-systems-session.json:1"
@@ -16263,10 +16284,11 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1367",
+      "src/viewer.cpp:1426",
       "include/mech2/native_sound.hpp:222"
      ],
      "trace": [
+      "docs/audio-observations.md:171",
       "docs/function-audit.md:41"
      ],
      "unported": [],
@@ -16284,10 +16306,12 @@
      "size": 80,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1367",
+      "src/viewer.cpp:1426",
       "include/mech2/native_sound.hpp:223"
      ],
-     "trace": [],
+     "trace": [
+      "docs/audio-observations.md:172"
+     ],
      "unported": [],
      "callers": [
       "0x10030750",
@@ -16317,7 +16341,7 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1373",
+      "src/viewer.cpp:1432",
       "include/mech2/native_sound.hpp:213",
       "include/mech2/native_sound.hpp:224"
      ],
@@ -16378,11 +16402,12 @@
      "size": 64,
      "status": "ported",
      "code": [
-      "src/main.cpp:1020",
+      "src/main.cpp:1028",
       "include/mech2/native_menu.hpp:110",
       "include/mech2/viewer.hpp:48"
      ],
      "trace": [
+      "docs/audio-observations.md:156",
       "docs/function-audit.md:35",
       "tests/scripted_mission_test.py:74",
       "evidence/rea-systems-session.json:1"
@@ -16400,7 +16425,7 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1366"
+      "src/viewer.cpp:1425"
      ],
      "trace": [],
      "unported": [],
@@ -16416,7 +16441,7 @@
      "size": 16,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1367"
+      "src/viewer.cpp:1426"
      ],
      "trace": [],
      "unported": [],
@@ -16432,7 +16457,7 @@
      "size": 96,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1227",
+      "src/viewer.cpp:1290",
       "include/mech2/native_sound.hpp:176"
      ],
      "trace": [
@@ -16545,10 +16570,10 @@
       "include/mech2/native_sound.hpp:95"
      ],
      "trace": [
+      "docs/audio-observations.md:169",
       "docs/cockpit-messages-observations.md:70",
       "evidence/rea-systems-session.json:1",
-      "evidence/index.json:1303",
-      "evidence/rendering-ledger.json:2666"
+      "evidence/index.json:1303"
      ],
      "unported": [],
      "callers": [
@@ -16570,7 +16595,9 @@
      "code": [
       "src/sim.cpp:2326"
      ],
-     "trace": [],
+     "trace": [
+      "docs/audio-observations.md:168"
+     ],
      "unported": [],
      "callers": [
       "0x10030750"
@@ -17606,7 +17633,7 @@
      "status": "ported",
      "code": [
       "src/native_input.cpp:500",
-      "src/viewer.cpp:1340"
+      "src/viewer.cpp:1399"
      ],
      "trace": [
       "docs/input-observations.md:480",
@@ -17637,7 +17664,7 @@
      "size": 432,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1309",
+      "src/viewer.cpp:1368",
       "include/mech2/native_input.hpp:147"
      ],
      "trace": [
@@ -17852,10 +17879,10 @@
      "size": 928,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:729",
-      "src/viewer.cpp:1155",
-      "src/viewer.cpp:1347",
-      "src/sim.cpp:653"
+      "src/sim.cpp:653",
+      "src/sim.cpp:879",
+      "src/sim.cpp:2817",
+      "src/sim.cpp:4089"
      ],
      "trace": [
       "docs/input-observations.md:416",
@@ -17879,7 +17906,7 @@
       "src/input.cpp:825",
       "src/native_input.cpp:641",
       "src/native_input.cpp:706",
-      "src/viewer.cpp:1348"
+      "src/sim.cpp:965"
      ],
      "trace": [
       "docs/input-observations.md:399",
@@ -17972,7 +17999,7 @@
      "size": 208,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1301",
+      "src/viewer.cpp:1360",
       "include/mech2/native_input.hpp:140"
      ],
      "trace": [
@@ -18400,9 +18427,9 @@
      "status": "ported",
      "code": [
       "src/native_input.cpp:593",
-      "src/viewer.cpp:1148",
-      "src/viewer.cpp:1309",
-      "src/sim.cpp:1744"
+      "src/sim.cpp:1744",
+      "src/viewer.cpp:1211",
+      "src/viewer.cpp:1368"
      ],
      "trace": [
       "docs/input-observations.md:389",
@@ -18479,7 +18506,7 @@
      "size": 16,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1348",
+      "src/viewer.cpp:1407",
       "include/mech2/native_net.hpp:136",
       "include/mech2/sim.hpp:208"
      ],
@@ -18592,7 +18619,7 @@
      "size": 464,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1309",
+      "src/viewer.cpp:1368",
       "include/mech2/native_input.hpp:150"
      ],
      "trace": [
@@ -18610,7 +18637,7 @@
      "size": 128,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1319",
+      "src/viewer.cpp:1378",
       "include/mech2/native_input.hpp:71"
      ],
      "trace": [
@@ -19700,7 +19727,7 @@
      "address": "0x1003ba10",
      "name": "FUN_1003ba10",
      "size": 160,
-     "status": "gap",
+     "status": "ported",
      "code": [
       "include/mech2/native_menu.hpp:151"
      ],
@@ -19716,13 +19743,13 @@
       "0x10063a40"
      ],
      "network": false,
-     "note": "Registry read for Sky / Ground / Filter (persistence, task #29)"
+     "note": ""
     },
     {
      "address": "0x1003bab0",
      "name": "FUN_1003bab0",
      "size": 160,
-     "status": "gap",
+     "status": "ported",
      "code": [
       "include/mech2/native_menu.hpp:150"
      ],
@@ -19737,7 +19764,7 @@
       "0x10063aa0"
      ],
      "network": false,
-     "note": "Saves a graphics option to HKLM\\Software\\Activision\\MechWarrior 2; the port does not persist the in-game graphics options"
+     "note": ""
     },
     {
      "address": "0x1003bb50",
@@ -20131,6 +20158,7 @@
       "include/mech2/native_menu.hpp:110"
      ],
      "trace": [
+      "docs/audio-observations.md:157",
       "docs/function-audit.md:35"
      ],
      "unported": [],
@@ -20667,9 +20695,9 @@
      ],
      "trace": [
       "docs/gameplay-observations.md:70",
+      "docs/shell-observations.md:1354",
       "docs/function-audit.md:37",
-      "tests/native_ai_test.cpp:396",
-      "tests/native_ai_test.cpp:429"
+      "tests/native_ai_test.cpp:396"
      ],
      "unported": [],
      "callers": [
@@ -21773,8 +21801,8 @@
      "size": 32,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:812",
-      "include/mech2/viewer.hpp:50",
+      "src/viewer.cpp:849",
+      "include/mech2/viewer.hpp:57",
       "include/mech2/mission_stats.hpp:12",
       "include/mech2/sim.hpp:144"
      ],
@@ -22716,9 +22744,13 @@
      "address": "0x1005e33a",
      "name": "FUN_1005e33a",
      "size": 75,
-     "status": "library",
-     "code": [],
-     "trace": [],
+     "status": "ported",
+     "code": [
+      "include/mech2/hud2d.hpp:262"
+     ],
+     "trace": [
+      "docs/mission-observations.md:386"
+     ],
      "unported": [],
      "callers": [
       "0x10007d10"
@@ -23018,7 +23050,7 @@
      "status": "ported",
      "code": [
       "src/native_net.cpp:174",
-      "src/hud2d.cpp:353",
+      "src/hud2d.cpp:355",
       "include/mech2/native_hud.hpp:539",
       "include/mech2/native_hud.hpp:570"
      ],
@@ -23357,7 +23389,7 @@
      "size": 176,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:989"
+      "src/viewer.cpp:1037"
      ],
      "trace": [
       "docs/physics-thermal-observations.md:142",
@@ -23379,6 +23411,7 @@
       "include/mech2/native_menu.hpp:112"
      ],
      "trace": [
+      "docs/audio-observations.md:161",
       "evidence/m6-completion-ledger.json:1397"
      ],
      "unported": [],
@@ -23397,6 +23430,7 @@
       "include/mech2/native_menu.hpp:112"
      ],
      "trace": [
+      "docs/audio-observations.md:162",
       "docs/cockpit-rendering-observations.md:977",
       "evidence/m6-completion-ledger.json:478"
      ],
@@ -23430,6 +23464,7 @@
       "include/mech2/rasterizer.hpp:101"
      ],
      "trace": [
+      "docs/audio-observations.md:162",
       "docs/rasterizer-observations.md:97",
       "docs/cockpit-rendering-observations.md:728",
       "evidence/rendering-ledger.json:2633"
@@ -23449,7 +23484,9 @@
      "code": [
       "include/mech2/native_menu.hpp:113"
      ],
-     "trace": [],
+     "trace": [
+      "docs/audio-observations.md:162"
+     ],
      "unported": [],
      "callers": [
       "0x100628b0"
@@ -23653,8 +23690,8 @@
      "size": 432,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1112",
-      "src/viewer.cpp:1345",
+      "src/viewer.cpp:1175",
+      "src/viewer.cpp:1404",
       "include/mech2/native_menu.hpp:128"
      ],
      "trace": [
@@ -23886,43 +23923,46 @@
      "address": "0x100639d0",
      "name": "FUN_100639d0",
      "size": 112,
-     "status": "gap",
+     "status": "ported",
      "code": [
-      "include/mech2/native_menu.hpp:150"
+      "include/mech2/native_menu.hpp:150",
+      "include/mech2/viewer.hpp:51"
      ],
      "trace": [],
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
+     "note": ""
     },
     {
      "address": "0x10063a40",
      "name": "FUN_10063a40",
      "size": 96,
-     "status": "gap",
+     "status": "ported",
      "code": [
-      "include/mech2/native_menu.hpp:150"
+      "include/mech2/native_menu.hpp:150",
+      "include/mech2/viewer.hpp:51"
      ],
      "trace": [],
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
+     "note": ""
     },
     {
      "address": "0x10063aa0",
      "name": "FUN_10063aa0",
      "size": 80,
-     "status": "gap",
+     "status": "ported",
      "code": [
-      "include/mech2/native_menu.hpp:150"
+      "include/mech2/native_menu.hpp:150",
+      "include/mech2/viewer.hpp:51"
      ],
      "trace": [],
      "unported": [],
      "callers": [],
      "network": false,
-     "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
+     "note": ""
     },
     {
      "address": "0x10063af0",
@@ -24792,8 +24832,8 @@
      "size": 603,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1442",
-      "src/shell_ui.cpp:4804"
+      "src/shell_ui.cpp:4804",
+      "src/viewer.cpp:1502"
      ],
      "trace": [
       "docs/shell-observations.md:140",
@@ -25068,8 +25108,8 @@
      "size": 428,
      "status": "ported",
      "code": [
-      "src/main.cpp:861",
-      "src/main.cpp:882",
+      "src/main.cpp:863",
+      "src/main.cpp:884",
       "include/mech2/bwd.hpp:31"
      ],
      "trace": [
@@ -25091,9 +25131,9 @@
      "size": 545,
      "status": "ported",
      "code": [
-      "src/main.cpp:876",
+      "src/main.cpp:878",
       "src/shell_ui.cpp:4853",
-      "include/mech2/shell_params.hpp:120"
+      "include/mech2/shell_params.hpp:121"
      ],
      "trace": [
       "docs/shell-observations.md:943",
@@ -26030,8 +26070,8 @@
      "size": 556,
      "status": "ported",
      "code": [
-      "src/shell_params.cpp:226",
-      "src/shell_params.cpp:326",
+      "src/shell_params.cpp:229",
+      "src/shell_params.cpp:329",
       "src/shell_ui.cpp:1542",
       "src/shell_ui.cpp:1746"
      ],
@@ -26132,8 +26172,8 @@
      "size": 172,
      "status": "ported",
      "code": [
-      "src/shell_params.cpp:325",
-      "include/mech2/shell_params.hpp:96"
+      "src/shell_params.cpp:328",
+      "include/mech2/shell_params.hpp:97"
      ],
      "trace": [
       "docs/shell-observations.md:56",
@@ -26159,10 +26199,11 @@
      "size": 255,
      "status": "ported",
      "code": [
-      "include/mech2/shell_params.hpp:84"
+      "include/mech2/shell_params.hpp:85"
      ],
      "trace": [
       "docs/mission-observations.md:40",
+      "docs/shell-observations.md:1348",
       "docs/function-audit.md:37",
       "tests/debrief_test.cpp:218"
      ],
@@ -26650,7 +26691,8 @@
      ],
      "trace": [
       "docs/shell-observations.md:318",
-      "docs/shell-observations.md:456"
+      "docs/shell-observations.md:456",
+      "docs/shell-observations.md:1360"
      ],
      "unported": [],
      "callers": [
@@ -27767,7 +27809,7 @@
      "size": 143,
      "status": "ported",
      "code": [
-      "src/main.cpp:1033",
+      "src/main.cpp:1042",
       "src/shell_ui.cpp:3716",
       "include/mech2/shell_ui.hpp:807"
      ],
@@ -27911,7 +27953,7 @@
      "size": 2897,
      "status": "ported",
      "code": [
-      "src/main.cpp:726",
+      "src/main.cpp:728",
       "include/mech2/mission_orders.hpp:91",
       "include/mech2/mission_stats.hpp:13",
       "include/mech2/debrief.hpp:50"
@@ -28038,7 +28080,7 @@
      "size": 837,
      "status": "ported",
      "code": [
-      "src/main.cpp:773",
+      "src/main.cpp:775",
       "src/shell_ui.cpp:4541",
       "include/mech2/shell_career.hpp:76",
       "include/mech2/shell_params.hpp:33"
@@ -30831,7 +30873,7 @@
      "size": 151,
      "status": "ported",
      "code": [
-      "include/mech2/shell_params.hpp:103"
+      "include/mech2/shell_params.hpp:104"
      ],
      "trace": [
       "docs/shell-observations.md:370",
@@ -30851,8 +30893,8 @@
      "size": 756,
      "status": "ported",
      "code": [
-      "src/shell_params.cpp:308",
-      "src/main.cpp:886",
+      "src/shell_params.cpp:311",
+      "src/main.cpp:888",
       "src/shell_ui.cpp:1832",
       "src/shell_ui.cpp:4845"
      ],
@@ -30986,6 +31028,7 @@
       "src/shell_ui.cpp:645"
      ],
      "trace": [
+      "docs/shell-observations.md:1359",
       "docs/function-audit.md:44",
       "tests/smacker_test.cpp:313"
      ],
@@ -31065,10 +31108,10 @@
      "size": 2182,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1464",
       "src/shell_ui.cpp:4219",
       "src/shell_ui.cpp:4265",
-      "src/shell_ui.cpp:4274"
+      "src/shell_ui.cpp:4274",
+      "src/shell_ui.cpp:4434"
      ],
      "trace": [
       "docs/mission-observations.md:20",
@@ -32380,7 +32423,7 @@
      "size": 116,
      "status": "ported",
      "code": [
-      "src/main.cpp:798",
+      "src/main.cpp:800",
       "src/shell_ui.cpp:4491",
       "include/mech2/shell_career.hpp:14",
       "include/mech2/shell_career.hpp:79"
@@ -32683,13 +32726,13 @@
       "src/shell_ui.cpp:4171",
       "include/mech2/shell_params.hpp:29",
       "include/mech2/shell_params.hpp:45",
-      "include/mech2/shell_params.hpp:84"
+      "include/mech2/shell_params.hpp:85"
      ],
      "trace": [
       "docs/mission-observations.md:37",
       "docs/shell-observations.md:267",
       "docs/shell-observations.md:594",
-      "tests/scripted_mission_test.py:60"
+      "docs/shell-observations.md:1348"
      ],
      "unported": [],
      "callers": [
@@ -34971,8 +35014,8 @@
      "size": 322,
      "status": "ported",
      "code": [
-      "src/shell_params.cpp:342",
-      "include/mech2/shell_params.hpp:121"
+      "src/shell_params.cpp:345",
+      "include/mech2/shell_params.hpp:122"
      ],
      "trace": [
       "docs/mission-observations.md:363",
@@ -36916,7 +36959,7 @@
      "size": 287,
      "status": "ported",
      "code": [
-      "src/viewer.cpp:1453",
+      "src/viewer.cpp:1513",
       "include/mech2/shell_ui.hpp:503",
       "include/mech2/shell_ui.hpp:958"
      ],
@@ -37255,7 +37298,7 @@
      "size": 1731,
      "status": "ported",
      "code": [
-      "src/main.cpp:534"
+      "src/main.cpp:536"
      ],
      "trace": [
       "docs/mission-observations.md:18",

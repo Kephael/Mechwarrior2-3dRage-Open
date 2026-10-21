@@ -222,6 +222,7 @@ void params() {
         const auto parsed = parse_sim_command_line(f.command_line.data());
         check(parsed.player_formation == "wedge" && parsed.other_formation == "lineabreast" && parsed.other.empty(),
             "SimMain's OF= / OE= options (0x100375d7)");
+        check(parse_sim_command_line("x -g=launch").launch_animation == "launch", "-G= names the loading animation");
     }
     check(shell_chassis_tons(0) == 20 && shell_chassis_tons(14) == 100 && shell_chassis_tons(18) == 0, "chassis tonnage");
     std::cout << "[PASS] mw2prm.cfg command line and SimMain's parser\n";

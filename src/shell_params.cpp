@@ -186,6 +186,9 @@ SimCommandLine parse_sim_command_line(const std::string& line) {
         case 'B':
             if (equals != std::string::npos) out.briefing = token.substr(equals + 1);
             break;
+        case 'G':
+            if (equals != std::string::npos) out.launch_animation = token.substr(equals + 1);
+            break;
         case 'D': out.debug = true; break;
         case 'M': case 'X': out.debug = true; out.other.push_back(token); break;
         case 'N': out.network = value(1); break;

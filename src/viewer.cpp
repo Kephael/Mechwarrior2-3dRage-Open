@@ -763,6 +763,43 @@ struct LoopbackPlay {
 
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
                      const ViewerOptions& options, int max_ticks, bool fire) {
+    // FUN_10007d10 (StartSupanim): the loading screen stays up while the mission loads.
+    const auto launch = options.game_directory
+        ? render_launch_screen(*options.game_directory, options.launch_picture, options.network_loopback,
+                               options.launch_animation)
+        : std::nullopt;
+    if (options.launch_screenshot) {
+        if (!launch) throw std::runtime_error("no loading screen picture");
+        std::vector<std::uint8_t> pixels = launch->rgb;
+        Surface shot(SDL_CreateRGBSurfaceWithFormatFrom(pixels.data(), LaunchScreen::kWidth, LaunchScreen::kHeight, 24,
+            LaunchScreen::kWidth * 3, SDL_PIXELFORMAT_RGB24), SDL_FreeSurface);
+        if (!shot || SDL_SaveBMP(shot.get(), options.launch_screenshot->string().c_str()) != 0) sdl_error("Save loading screenshot");
+    }
+    // An interactive run opens its window now, so the picture shows during the load. Video
+    // stays initialised until after the window is destroyed (declared first, destroyed last).
+    struct EarlyVideo { bool on{}; ~EarlyVideo() { if (on) SDL_QuitSubSystem(SDL_INIT_VIDEO); } } early_video;
+    Window window(nullptr, SDL_DestroyWindow);
+    Renderer renderer(nullptr, SDL_DestroyRenderer);
+    if (!options.screenshot) {
+        if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
+        early_video.on = true;
+        window.reset(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                      options.width, options.height, SDL_WINDOW_RESIZABLE));
+        if (!window) sdl_error("Create play window");
+        renderer.reset(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE));
+        if (!renderer) sdl_error("Create play renderer");
+        if (launch) {
+            std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> picture(SDL_CreateTexture(renderer.get(),
+                SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, LaunchScreen::kWidth, LaunchScreen::kHeight), SDL_DestroyTexture);
+            if (picture) {
+                SDL_UpdateTexture(picture.get(), nullptr, launch->rgb.data(), LaunchScreen::kWidth * 3);
+                SDL_RenderClear(renderer.get());
+                SDL_RenderCopy(renderer.get(), picture.get(), nullptr, nullptr);
+                SDL_RenderPresent(renderer.get());
+                SDL_PumpEvents();
+            }
+        }
+    }
     const auto chunks = parse_bwd(project.data(world_entry));
     const auto loadout = decode_mek(project.data(mek_entry));
 
@@ -953,6 +990,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
     }
     sky_ground.flags.hrzm_band = planet.hrzm_band;
+    // FUN_10008fd0: Sky, Ground and Filter from the registry, each 1 when absent.
+    NativeGraphicsRegistry graphics_saved;
+    if (options.graphics_registry) {
+        std::ifstream in(*options.graphics_registry, std::ios::binary);
+        if (in) graphics_saved = parse_graphics_registry(std::string((std::istreambuf_iterator<char>(in)), {}));
+    }
+    sky_ground.textured_sky = graphics_saved.sky.value_or(1) != 0;
+    sky_ground.textured_ground = graphics_saved.ground.value_or(1) != 0;
+    if (options.graphics_registry)
+        std::cout << "graphics: sky " << sky_ground.textured_sky << " ground " << sky_ground.textured_ground
+                  << " filter " << graphics_saved.filter.value_or(1) << '\n';
     render_options.sky = &sky_ground;
     for (const auto& gps : world_scene.gps_units) {
         if (gps.is_ai == 0) {
@@ -979,7 +1027,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.set_native_debug(options.debug);
     { // Menu getters read engine state: DAT_10182508/0c, and textures the port draws (0x10063a70 falls back to 1).
         auto& engine = sim.native_overlays().engine;
-        engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)] = 1;
+        engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)] = graphics_saved.filter.value_or(1);
         engine[static_cast<std::size_t>(NativeMenuSetting::ObjectTextmaps)] = 1;
         engine[static_cast<std::size_t>(NativeMenuSetting::TerrainTextmaps)] = 1;
         engine[static_cast<std::size_t>(NativeMenuSetting::Effects)] = kNativeSoundMaster;
@@ -1063,6 +1111,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                                    materials, planet, climate, sun, nullptr, render_options);
         sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
         sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
+        if (options.graphics_registry) { // The setters save each value as the page is accepted.
+            using S = NativeMenuSetting;
+            NativeGraphicsRegistry now = graphics_saved;
+            const auto& written = sim.native_overlays().written;
+            const auto take = [&](S setting, std::optional<std::int32_t>& field) {
+                if (written & (1u << static_cast<std::uint32_t>(setting))) field = engine[static_cast<std::size_t>(setting)];
+            };
+            take(S::TexturedSky, now.sky);
+            take(S::TexturedGround, now.ground);
+            take(S::FilterTextures, now.filter);
+            if (!(now == graphics_saved)) {
+                std::ofstream(*options.graphics_registry, std::ios::binary) << format_graphics_registry(now);
+                graphics_saved = now;
+            }
+        }
         const bool amplification=engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)]!=0;
         if(amplification!=day_clock.night_vision) {
             if(const auto fade=day_clock.set_night_vision(amplification,
@@ -1276,11 +1339,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     }
 
     const std::string title = "MechWarrior 2 ATI Simulation | " + world_entry.filename + " | " + mek_entry.filename;
-    Window window(SDL_CreateWindow(title.c_str(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  options.width, options.height, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
-    if (!window) sdl_error("Create play window");
-    Renderer renderer(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE), SDL_DestroyRenderer);
-    if (!renderer) sdl_error("Create play renderer");
+    SDL_SetWindowTitle(window.get(), title.c_str()); // Opened before the load (StartSupanim).
 
     Texture texture(nullptr, SDL_DestroyTexture);
     // Gamepads stand in for the joystick driver (FUN_10039250): one per joystickN device.
@@ -1371,6 +1430,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             else cd.resume();
         }
         cd.update(); // FUN_10030bb0 replays a finished track.
+        // FUN_1002ff30: the music setting is the CD volume, live while the slider moves.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");

@@ -95,6 +95,24 @@ def check_autopilot(executable, project, directory):
     assert re.search(r"sound 0xe7 ", out), "the autopilot never reached a nav"
 
 
+def check_launch(executable, project, directory):
+    # FUN_10007d10: LAUNCH\SUPANM6.SHP (no -B=) or the briefing's picture, 640 x 480.
+    shots = {}
+    for picture in ("", "liabjar"):
+        path = Path(directory) / f"launch-{picture or 'default'}.bmp"
+        extra = ("--launch-picture", picture) if picture else ()
+        play(executable, project, directory, "launch", "--ticks", "1", "--launch-screenshot", str(path), *extra)
+        data = path.read_bytes()
+        width, height = struct.unpack_from("<ii", data, 18)
+        assert (width, abs(height)) == (640, 480), (width, height)
+        pixels = data[struct.unpack_from("<I", data, 10)[0]:]
+        lit = sum(1 for i in range(0, len(pixels) - 2, 3) if pixels[i] or pixels[i + 1] or pixels[i + 2])
+        assert lit > 640 * 480 // 2, f"{picture}: mostly black loading screen ({lit} lit pixels)"
+        shots[picture] = pixels
+    assert shots[""] != shots["liabjar"], "the briefing picture replaces SUPANM6"
+    print("loading screen: SUPANM6 and LIABJAR6 pictures")
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-runtime-") as directory:
@@ -104,6 +122,7 @@ def main():
         check_autopilot(executable, project, directory)
         check_exit(executable, project, directory)
         check_trainer(executable, project, directory)
+        check_launch(executable, project, directory)
     print("play runtime test passed")
 
 

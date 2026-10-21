@@ -73,6 +73,7 @@ struct ShellChassis {
 struct SimCommandLine {
     std::string mission;
     std::string briefing;              // -B=..., DAT_1017ecb8 (the shell passes "xxxxxxxx.xxx").
+    std::string launch_animation;      // -G=..., DAT_1017ecbc: the loading screen's animation.
     bool debug{};                      // -D, also set by -M and -X (DAT_10184838).
     std::int32_t network{};            // -N[=n] (DAT_101842dc).
     std::int32_t frame_divisor{};      // -F[=n]: DAT_1017efb4 = 181 / n (n defaults to 10).

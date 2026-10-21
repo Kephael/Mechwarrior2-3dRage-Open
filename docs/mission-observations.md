@@ -376,3 +376,19 @@ fixed "Unknown" (`0x10181434`, `0x10181410`).
   player-only `userstar.bwd` into the project's loose documents
   (`Project::add_loose_document`), where both BWD walkers find it.
 
+
+## The loading screen (StartSupanim)
+
+`FUN_10007d10` runs as SimMain starts loading the mission. It formats
+`"%c:%s\\%s6.%s"` with the current drive, "launch", a name and "shp". The name is the -B=
+picture (DAT_1017ecb8), or "supanm" without one, and "netmech" replaces either in a network
+game. If that file is missing, it retries on the CD drive (`FUN_10008450`) before giving up.
+The picture's shape 0 is drawn at (0, 0), and its palette (`FUN_1005e33a` into a zeroed
+0x300 buffer) becomes the display palette. In a single-player game the -G= animation
+(DAT_1017ecbc, default "launch") is loaded too. Its frames are drawn at
+x = ftol((x1 - x0) * 0.55) (0x1017b090), y 0: once for driver type 1, otherwise every 0.33 s
+from the AIL timer `0x10008090`, which cycles `DAT_1017ecf0` through the shape count.
+`0x10008160` stops the timer and frees both files. The shipped LAUNCH folder has a picture
+per briefing (LIA*/LJF*/LWO*), plus SUPANM6, NETMECH6 and NETWAIT6. Port:
+`render_launch_screen`, shown by `run_playable_sim` before the world loads;
+`--launch-screenshot` writes it.

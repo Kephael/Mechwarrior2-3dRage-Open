@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
@@ -254,5 +255,18 @@ void render_hud_overlay(
     int width,
     int height,
     const HudOverlayState& state);
+
+// FUN_10007d10 (StartSupanim): the mission loading screen, 640 x 480. The picture is
+// LAUNCH\<name>6.SHP: the -B= briefing name, "netmech" in a network game, else "supanm"
+// (format "%c:%s\\%s6.%s"). Its shape 0 is drawn at (0, 0) with its own palette
+// (FUN_1005e33a). In a single-player game the animation LAUNCH\<-G= name or "launch">6.SHP
+// follows at x = trunc((640 - 1) * 0.55), y 0, frame `frame` mod its shape count; 0x10008090
+// advances the frame every 0.33 s. Empty when the picture is missing.
+struct LaunchScreen {
+    static constexpr int kWidth = 640, kHeight = 480;
+    std::vector<std::uint8_t> rgb; // kWidth * kHeight * 3
+};
+[[nodiscard]] std::optional<LaunchScreen> render_launch_screen(const std::filesystem::path& game_directory,
+    const std::string& picture, bool networked, const std::string& animation = {}, std::uint32_t frame = 0);
 
 } // namespace mech2

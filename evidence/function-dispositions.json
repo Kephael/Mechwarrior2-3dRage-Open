@@ -26,12 +26,6 @@
    "note": "Mesh count helper for the debug overlay"
   },
   {
-   "from": "0x10007d10",
-   "status": "gap",
-   "force": true,
-   "note": "StartSupanim: the mission loading picture (%c:%s\\%s6.%s through VFX) and its timed animation (AIL timer, 330 ms); the port has no loading screen"
-  },
-  {
    "from": "0x10002da0",
    "status": "debug",
    "note": "Text over a tiled CEL at a screen point: the debug overlay's counters"
@@ -47,19 +41,6 @@
    "status": "debug",
    "note": "SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported",
    "force": true
-  },
-  {
-   "from": "0x1003bab0",
-   "status": "gap",
-   "force": true,
-   "note": "Saves a graphics option to HKLM\\Software\\Activision\\MechWarrior 2; the port does not persist the in-game graphics options"
-  },
-  {
-   "from": "0x100639d0",
-   "to": "0x10063aa0",
-   "status": "gap",
-   "force": true,
-   "note": "Sky / Ground / Filter setters: apply and save through FUN_1003bab0; the port applies but does not save"
   },
   {
    "from": "0x10001a30",
@@ -1136,18 +1117,6 @@
    "note": "Resets SimMain's three tick counters at start"
   },
   {
-   "from": "0x1003ba10",
-   "status": "gap",
-   "force": true,
-   "note": "Registry read for Sky / Ground / Filter (persistence, task #29)"
-  },
-  {
-   "from": "0x10008fd0",
-   "status": "gap",
-   "force": true,
-   "note": "SimMain reads Sky / Ground / Filter from the registry, default 1 (task #29)"
-  },
-  {
    "from": "0x1003d340",
    "status": "absorbed",
    "force": true,
@@ -2191,12 +2160,6 @@
    "status": "platform",
    "force": true,
    "note": "MCI CD audio (NativeCdAudio)"
-  },
-  {
-   "from": "0x1002ff30",
-   "status": "gap",
-   "force": true,
-   "note": "Music volume preview (volume slider, gap 16)"
   },
   {
    "from": "0x100304f0",

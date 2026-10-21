@@ -433,6 +433,8 @@ int run(int argc, char** argv) {
         sim_main_storage = {argv[0], "play", argv[2], parsed.mission + ".BWD",
             std::string(player.members[0].mek.data(), strnlen(player.members[0].mek.data(), 16)) + ".MEK"};
         // OF= / OE= (FUN_100408e0): the shell's star formations replace the STAR records' names.
+        if (!parsed.briefing.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--launch-picture", parsed.briefing});
+        if (!parsed.launch_animation.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--launch-animation", parsed.launch_animation});
         if (!parsed.player_formation.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--player-formation", parsed.player_formation});
         if (!parsed.other_formation.empty()) sim_main_storage.insert(sim_main_storage.end(), {"--other-formation", parsed.other_formation});
         for (int i = 4; i < argc; ++i) sim_main_storage.emplace_back(argv[i]);
@@ -954,6 +956,12 @@ int run(int argc, char** argv) {
                 fire = true;
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
+            } else if (opt == "--launch-picture" || opt == "--launch-animation") {
+                if (++i == argc) throw std::runtime_error("missing loading screen name");
+                (opt == "--launch-picture" ? options.launch_picture : options.launch_animation) = argv[i];
+            } else if (opt == "--launch-screenshot") {
+                if (++i == argc) throw std::runtime_error("missing loading screenshot path");
+                options.launch_screenshot = argv[i];
             } else if (opt == "--player-formation" || opt == "--other-formation") {
                 if (++i == argc) throw std::runtime_error("missing formation name");
                 (opt == "--player-formation" ? options.player_formation : options.other_formation) = argv[i];
@@ -1029,6 +1037,7 @@ int run(int argc, char** argv) {
                 if (name == "mw2snd.cfg") out = file.path();
             }
             options.sound_config_out = out;
+            options.graphics_registry = shell_params_directory / "MW2.REG";
         }
         // The shell's Cockpit Controls writes input.map beside mw2prm.cfg (FUN_1000d3a0).
         if (shell_params && !options.input_map) {

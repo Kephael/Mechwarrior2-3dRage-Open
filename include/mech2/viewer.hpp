@@ -47,6 +47,13 @@ struct ViewerOptions {
     std::optional<std::filesystem::path> mission_results;
     // FUN_10030ce0 at exit: mw2snd.cfg written back with the in-game menu's changes.
     std::optional<std::filesystem::path> sound_config_out;
+    // The Sky / Ground / Filter registry values (FUN_10008fd0 reads them, default 1; the menu
+    // setters 0x100639d0 / 0x10063a40 / 0x10063aa0 save them as they run).
+    std::optional<std::filesystem::path> graphics_registry;
+    // FUN_10007d10's loading screen: SimMain's -B= picture and -G= animation (LAUNCH\<name>6.SHP);
+    // --launch-screenshot writes it as a BMP.
+    std::string launch_picture, launch_animation;
+    std::optional<std::filesystem::path> launch_screenshot;
     // MW2CAR.CFG statistics written as the run ends (FUN_10044580).
     std::optional<std::filesystem::path> mission_stats;
     // Directory holding loose game files such as SKYGND.PAR (the MW2.PRJ directory).

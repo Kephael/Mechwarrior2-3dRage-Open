@@ -42,8 +42,8 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | 17 | Commands | `FUN_10041a70` | Done: JETTISON_AMMO |
 | 18 | Commands | `0x1001b291` | Done: TOGGLE_MASC, "Not equipped with MASC." and the malfunction check |
 | 19 | Shell | `FUN_1001ac40` | Done: once grid1 holds its last frame, grid2 loops in slot 0 (flags 0x48) |
-| — | Persistence | `FUN_1003bab0`, `FUN_10008fd0` | Sky / Ground / Filter persistence (task #29) |
-| — | Loading | `FUN_10007d10` | The mission loading screen (task #30) |
+| — | Persistence | `FUN_1003bab0`, `FUN_10008fd0` | Done: `sim-main` reads Sky / Ground / Filter from MW2.REG beside mw2prm.cfg (1 when absent) and saves them when the graphics page's setters run |
+| — | Loading | `FUN_10007d10` | Done: LAUNCH\\<-B= name, netmech or supanm>6.SHP with its palette, and the LAUNCH6 animation's first frame at x 351; shown in the play window while the mission loads. The 0.33 s frame timer (`0x10008090`) is not modelled, since the port loads in well under a frame period |
 | — | Multiplayer | `FUN_10033db0`, `FUN_10033f60` | Received WE / CO events are decoded but not applied |
 
 Dead in the shipped game (no work needed): the brightness slider (its menu record
