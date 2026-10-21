@@ -269,4 +269,14 @@ struct LaunchScreen {
 [[nodiscard]] std::optional<LaunchScreen> render_launch_screen(const std::filesystem::path& game_directory,
     const std::string& picture, bool networked, const std::string& animation = {}, std::uint32_t frame = 0);
 
+// 0x10008090, the timer FUN_10007d10 starts at 0x10008050 with period 330000 (0.33 s): each
+// tick redraws the picture and animation frame DAT_1017ecf0, then advances it. Only the timer
+// writes DAT_1017ecf0 (zero at load), so the first tick redraws frame 0.
+struct NativeLaunchTimer {
+    std::uint32_t frame{}; // DAT_1017ecf0
+    double next{0.33};     // Seconds after FUN_10007d10.
+    // The frames drawn by `now` seconds after the picture, in order.
+    std::vector<std::uint32_t> advance(double now);
+};
+
 } // namespace mech2

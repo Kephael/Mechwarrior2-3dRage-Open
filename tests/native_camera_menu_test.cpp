@@ -1,5 +1,6 @@
 #include "mech2/native_camera.hpp"
 #include "mech2/native_menu.hpp"
+#include "mech2/native_sound.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/physics_effects.hpp"
 #include <cmath>
@@ -143,6 +144,17 @@ void sound_config(){
     check(!s.live_changes.empty() && s.live_changes.back().first==NativeMenuSetting::Effects &&
           s.live_changes.back().second>0x8000,"a moved slider reports its live value (FUN_10030750)");
     check(s.written==0,"live moves are not setters");
+    // FUN_10061df0 runs the selected slider's live setter every draw, changed or not.
+    s.live_calls.clear();s.live_changes.clear();
+    frame(s);frame(s);
+    check(s.live_changes.empty() && s.live_calls.size()>=2 && s.live_calls.back()==NativeMenuSetting::Effects,
+          "an unmoved selected slider still calls FUN_10030750 each draw");
+    // DAT_10183a28: one latch. The menu's pause and an effects call pause the music once; the
+    // music slider resumes it, and a later effects call pauses it again.
+    NativeMusicPause music;
+    check(music.pause() && !music.pause(),"FUN_10030af0 pauses once while latched");
+    check(music.resume() && !music.resume(),"FUN_10030b40 resumes once and clears the latch");
+    check(music.pause(),"an effects call after the music slider pauses again");
     key(s,'0');frame(s); // '0' is Enter on the Accept row.
     const auto bit=[](NativeMenuSetting x){return 1u<<static_cast<std::uint32_t>(x);};
     check((s.written&bit(NativeMenuSetting::Effects)) && (s.written&bit(NativeMenuSetting::Music)),

@@ -169,8 +169,16 @@ Detections over the whole recordings:
   (0x36 with the voice flag, else 0x54), both through `FUN_100316e0` at volume 100. Music
   sets the CD volume (`FUN_1002ff30`) and restarts the music when it was 0
   (`FUN_10030a20`). Every channel except music first pauses the music (`FUN_10030af0`), and
-  music resumes it (`FUN_10030b40`). The port plays the two samples and applies the music
-  volume each frame; it does not model that pause.
+  music resumes it (`FUN_10030b40`).
+  - `FUN_10061df0` runs the setter on every draw while the slider is selected, changed or
+    not. Selecting the music slider therefore resumes the music, and selecting effects or
+    voice pauses it again.
+  - Both go through one latch, `DAT_10183a28`, which the game pause (`FUN_10030d20` /
+    `FUN_10030d40`) uses too. `FUN_10030af0` stops the playing XMIDI sequences
+    (`FUN_10031e10`) and toggles the CD (`FUN_1002fad0`). `FUN_10030b40` restarts the sequences
+    (`FUN_10031e60`) and toggles the CD back.
+  - The port plays the two samples, applies the music volume each frame and keeps the latch
+    in `NativeMusicPause` (`NativeOverlayState::live_calls`).
 
 ## Pausing the samples
 

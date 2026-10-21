@@ -13,6 +13,7 @@
 
 #include <SDL.h>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -789,18 +790,32 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!window) sdl_error("Create play window");
         renderer.reset(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE));
         if (!renderer) sdl_error("Create play renderer");
-        if (launch) {
-            std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> picture(SDL_CreateTexture(renderer.get(),
-                SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, LaunchScreen::kWidth, LaunchScreen::kHeight), SDL_DestroyTexture);
-            if (picture) {
-                SDL_UpdateTexture(picture.get(), nullptr, launch->rgb.data(), LaunchScreen::kWidth * 3);
-                SDL_RenderClear(renderer.get());
-                SDL_RenderCopy(renderer.get(), picture.get(), nullptr, nullptr);
-                SDL_RenderPresent(renderer.get());
-                SDL_PumpEvents();
-            }
-        }
     }
+    const auto present_launch = [&](const LaunchScreen& screen) {
+        if (!renderer) return;
+        std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> picture(SDL_CreateTexture(renderer.get(),
+            SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, LaunchScreen::kWidth, LaunchScreen::kHeight), SDL_DestroyTexture);
+        if (!picture) return;
+        SDL_UpdateTexture(picture.get(), nullptr, screen.rgb.data(), LaunchScreen::kWidth * 3);
+        SDL_RenderClear(renderer.get());
+        SDL_RenderCopy(renderer.get(), picture.get(), nullptr, nullptr);
+        SDL_RenderPresent(renderer.get());
+        SDL_PumpEvents();
+    };
+    if (launch) present_launch(*launch);
+    // 0x10008090 (NativeLaunchTimer): the port loads on this thread, so the timer ticks at the
+    // steps of the load. DAT_1017ecf0 outlives a mission, as the timer state does here.
+    static NativeLaunchTimer launch_timer;
+    launch_timer.next = 0.33;
+    const auto launch_start = std::chrono::steady_clock::now();
+    const auto launch_tick = [&] {
+        if (!launch || !renderer || !options.game_directory) return;
+        const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - launch_start).count();
+        for (const auto frame : launch_timer.advance(now))
+            if (const auto screen = render_launch_screen(*options.game_directory, options.launch_picture,
+                    options.network_loopback, options.launch_animation, frame))
+                present_launch(*screen);
+    };
     const auto chunks = parse_bwd(project.data(world_entry));
     const auto loadout = decode_mek(project.data(mek_entry));
 
@@ -841,6 +856,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     NativeSoundRuntime sound;
     sound.load(project);
     if (options.game_directory) sound.load_loose_voices(*options.game_directory); // FUN_10008dc0
+    launch_tick();
     const auto music_track = native_music_track(project, native_mission_music(project, world_entry));
     Simulation sim;
     sim.attach_sound(&sound);
@@ -864,14 +880,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
     sim.bind_player_model(project, *chassis.model);
+    launch_tick();
     sim.mission_manager().init(mission_init);
     for (const auto& obj : objectives) sim.mission_manager().add_objective(obj);
     sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    launch_tick();
 
 
     // The EYEO node supplies the eye in chassis coordinates and native world
     // units. Never normalize world geometry as the inspection viewer does.
     const auto player_scene = load_scene(project, *chassis.model, 0);
+    launch_tick();
     const auto eye_node = std::find_if(player_scene.objects.begin(), player_scene.objects.end(),
         [&](const auto& object) { return object.id == player_scene.eye_object_id; });
     if (eye_node == player_scene.objects.end()) throw std::runtime_error("Chassis has no EYEO camera node");
@@ -887,6 +906,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     BwdWalkOptions walk;
     walk.player_model = chassis.model->name;
     auto world_scene = load_world_scene(project, world_entry, options.representation, walk);
+    launch_tick();
     {
         // Every walked document's TSK chunks, with ids through its object base. Loaded
         // before bind_world_scene, which seeds the object base positions.
@@ -900,7 +920,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     }
     sim.set_formation_overrides(options.player_formation, options.other_formation);
     sim.bind_world_scene(&world_scene, project);
+    launch_tick();
     auto materials = load_scene_materials(project, &world_entry);
+    launch_tick();
     if (lighting_table) {
         auto id = lighting_table->table_id;
         if (id < 0) {
@@ -987,6 +1009,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         materials.palette_floats = build_palette_float_table(materials.palette);
     };
     const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
+    launch_tick();
     CockpitRenderOptions render_options;
     render_options.hud_state = &sim.native_hud();
     render_options.hud_random = &sim.native_random();
@@ -1360,6 +1383,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             // feeds back into the simulation.
             if (!options.commands.empty() || !options.keys.empty() || options.shot_dir)
                 render_sim_frame(renderer.get(), options.width, options.height, texture);
+            sim.native_overlays().live_calls.clear(); // No music to pause headless.
             // Shot t is the frame drawn after update t, as the original's first frame follows
             // its first update (its HUD never sees the power state 0 of the first update).
             if (options.shot_dir && t * 0.05f >= next_shot * options.shot_interval - 1e-4f) shoot(t);
@@ -1397,6 +1421,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // for effects and voice, and a second device for the MCI CD track (user-supplied WAVs).
     NativeCdAudio cd(options.game_directory ? *options.game_directory / "audio" : std::filesystem::path{});
     bool music_paused = false;
+    NativeMusicPause music_pause; // DAT_10183a28
     SDL_AudioDeviceID audio_dev = 0, music_dev = 0;
     const bool audio = SDL_InitSubSystem(SDL_INIT_AUDIO) == 0;
     if (audio) {
@@ -1536,15 +1561,25 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (sim.native_paused() != music_paused) {
             music_paused = sim.native_paused();
             if (music_paused) {
-                cd.pause();
+                if (music_pause.pause()) cd.pause();
                 sound.stop_all(false);
                 sim.drop_queued_messages();
                 sound.pause_voice();
             } else {
-                cd.resume();
+                if (music_pause.resume()) cd.resume();
                 sound.resume_voice(sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Voice)]);
             }
         }
+        // FUN_10030750 per live call of a selected sound slider: effects and voice pause the
+        // music (FUN_10030af0), music resumes it (FUN_10030b40) so its volume can be heard.
+        for (const auto setting : sim.native_overlays().live_calls) {
+            if (setting == NativeMenuSetting::Music) {
+                if (music_pause.resume()) cd.resume();
+            } else if (setting == NativeMenuSetting::Effects || setting == NativeMenuSetting::Voice) {
+                if (music_pause.pause()) cd.pause();
+            }
+        }
+        sim.native_overlays().live_calls.clear();
         cd.update(); // FUN_10030bb0 replays a finished track.
         // FUN_1002ff30: the music setting is the CD volume, live while the slider moves.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));

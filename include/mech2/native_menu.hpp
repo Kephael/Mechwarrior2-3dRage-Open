@@ -97,6 +97,9 @@ struct NativeOverlayState {
     std::uint32_t written{};              // Bit per setting whose setter ran (accept or toggle).
     // FUN_10030750 calls that changed Effects, Voice or Music: the host plays the preview.
     std::vector<std::pair<NativeMenuSetting, std::int32_t>> live_changes;
+    // FUN_10061df0 calls the selected slider's live setter (+0x18) on every draw, changed or
+    // not: the settings it ran for since the host last cleared the list.
+    std::vector<NativeMenuSetting> live_calls;
     std::vector<NativeHudEvent> events;   // FUN_100319f0 sounds (0xdb move, 0xe1 select).
     NativeMenuAction action{};            // Set by the ABORT/FLEE accept callbacks.
     std::vector<NativeMenuCommand> commands;

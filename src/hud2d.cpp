@@ -1135,4 +1135,10 @@ std::optional<LaunchScreen> render_launch_screen(const std::filesystem::path& ga
     return out;
 }
 
+std::vector<std::uint32_t> NativeLaunchTimer::advance(double now) {
+    std::vector<std::uint32_t> drawn;
+    for (; now >= next; next += 0.33) drawn.push_back(frame++);
+    return drawn;
+}
+
 } // namespace mech2

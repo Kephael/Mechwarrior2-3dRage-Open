@@ -213,6 +213,16 @@ private:
 [[nodiscard]] std::int32_t native_music_track(std::span<const std::uint8_t> mus);
 [[nodiscard]] std::int32_t native_music_track(const Project& project, std::int32_t mus_id);
 
+// DAT_10183a28, the one latch over the music pause. FUN_10030af0 pauses the track when the
+// latch is clear and sets it; FUN_10030b40 resumes it when set and clears it. Pausing the game
+// (FUN_10030d20) and every live call of the effects or voice slider (FUN_10030750 indices 0
+// and 1) pause; unpausing (FUN_10030d40) and the music slider (index 2) resume.
+struct NativeMusicPause {
+    bool latched{};
+    bool pause() noexcept { if (latched) return false; latched = true; return true; }   // true: pause now
+    bool resume() noexcept { if (!latched) return false; latched = false; return true; } // true: resume now
+};
+
 // MCI CD audio (FUN_1002f940..FUN_1002fc30) over user-supplied trackNN.wav files: tracks are
 // 1..last (FUN_1002fd10; track 1 is the data track). FUN_1002fc30 plays one whole track and
 // FUN_10030bb0 replays it when MCI reports it stopped; FUN_1002fef0 sets auxSetVolume.

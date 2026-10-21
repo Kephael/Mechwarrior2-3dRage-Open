@@ -38,12 +38,12 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | 13 | Terrain | `FUN_10011c30` | Done: terrain textmaps off hides the SCRG scrolling ground |
 | 14 | Palette | `FUN_1001e990`, `FUN_1001c130` | Done: player damage flash (palette slot 0x11, `trunc(3n * 362 / 15)` ticks, mode 1) on a head / centre-torso breach over 2.0 and on an ammo explosion |
 | 15 | Ground targets | `FUN_10025460`, `FUN_10025350` | Done (formerly open): when the rubble appears, its flag-0x8000 child pieces (1,786 in the 68 missions, every one under a rubble object) fly apart as detached parts and leave the target list (`FUN_10015940`, `FUN_10025a10`), or are never loaded without explosion chunks or a free slot (`FUN_10025620`). The 0x8000 gate had been applied to the rubble swap instead |
-| 16 | Menu | `FUN_10030750` | Done: a moved effects slider plays 0xd2, voice 0x36 (0x54 at zero); music changes the CD volume live. The music pause while the effects / voice previews play (`FUN_10030af0`) is not modelled |
+| 16 | Menu | `FUN_10030750` | Done: a moved effects slider plays 0xd2, voice 0x36 (0x54 at zero); music changes the CD volume live. `FUN_10061df0` calls the selected slider's setter every draw: effects and voice pause the music (`FUN_10030af0`), music resumes it (`FUN_10030b40`), through the one latch `DAT_10183a28` that the game pause shares (`NativeMusicPause`) |
 | 17 | Commands | `FUN_10041a70` | Done: JETTISON_AMMO |
 | 18 | Commands | `0x1001b291` | Done: TOGGLE_MASC, "Not equipped with MASC." and the malfunction check |
 | 19 | Shell | `FUN_1001ac40` | Done: once grid1 holds its last frame, grid2 loops in slot 0 (flags 0x48) |
 | — | Persistence | `FUN_1003bab0`, `FUN_10008fd0` | Done: `sim-main` reads Sky / Ground / Filter from MW2.REG beside mw2prm.cfg (1 when absent) and saves them when the graphics page's setters run |
-| — | Loading | `FUN_10007d10` | Done: LAUNCH\\<-B= name, netmech or supanm>6.SHP with its palette, and the LAUNCH6 animation's first frame at x 351; shown in the play window while the mission loads. The 0.33 s frame timer (`0x10008090`) is not modelled, since the port loads in well under a frame period |
+| — | Loading | `FUN_10007d10` | Done: LAUNCH\\<-B= name, netmech or supanm>6.SHP with its palette, and the LAUNCH6 animation's first frame at x 351; shown in the play window while the mission loads. The 0.33 s frame timer (`0x10008090`, period 330000 at `0x10008050`) redraws frame `DAT_1017ecf0` and advances it, so the first tick repeats frame 0. `NativeLaunchTimer`, ticked between the port's load steps. AMY_SCN1 loads in about 0.55 s, so the second frame shows only on a longer load |
 | — | Multiplayer | `FUN_10033db0`, `FUN_10033f60` | Received WE / CO events are decoded but not applied |
 
 Behaviour that looks like an original bug (the port reproduces it) is catalogued in

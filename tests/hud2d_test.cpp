@@ -385,9 +385,21 @@ void test_corpus(const std::filesystem::path& prj_path) {
 
 } // namespace
 
+// 0x10008090: the first 0.33 s tick redraws frame 0; one tick per elapsed period.
+void test_launch_timer() {
+    mech2::NativeLaunchTimer timer;
+    if (!timer.advance(0.32).empty()) throw std::runtime_error("no tick before 0.33 s");
+    const auto first = timer.advance(0.5);
+    if (first != std::vector<std::uint32_t>{0}) throw std::runtime_error("the first tick draws frame 0");
+    const auto late = timer.advance(1.4); // 0.66 and 0.99 and 1.32 s
+    if (late != std::vector<std::uint32_t>{1, 2, 3}) throw std::runtime_error("one frame per elapsed period");
+    if (timer.frame != 4) throw std::runtime_error("DAT_1017ecf0 counts the ticks");
+}
+
 int main(int argc, char** argv) {
     try {
         test_native_paperdoll();
+        test_launch_timer();
         test_synthetic_vfx_shape();
         test_synthetic_vfx_font();
         test_synthetic_tables();

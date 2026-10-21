@@ -86,6 +86,7 @@ void value_item(NativeOverlayState& s, const NativeMenuItem& item, std::int32_t 
     if (slider) {
         value = std::clamp(value + delta, 0, 0x10000);
         if (state != 4 && state != 5 && selected == index) { // Live +0x18 (FUN_10030750).
+            s.live_calls.push_back(item.setting);
             if (s.engine[slot] != value) s.live_changes.emplace_back(item.setting, value);
             s.engine[slot] = value;
         }
