@@ -104,12 +104,16 @@ The canned minute:
   that never renders follows a different path on the ramp. The likely link is the per-frame
   representation choice for the player model, whose gait gates speed. The original draws
   every update, so comparison runs (`--shot-dir`) now render every update too.
-- **Radar during power-up.** The original's radar transition runs. A probe build of the shim
-  logged `DAT_10178afc` = 1 and the transition accumulator at `0x1017e2c0` climbing to 181
-  ticks by frame 38, with the rect at `0x1017e2a0` growing from the pane centre. Yet no radar
-  pixel reaches the screen until it ends, and then the whole radar appears at once. The port
-  draws the growing radar (`FUN_10004140` into the transition rect, as read). Why the
-  original's transition draws nothing is not found.
+- **Radar during power-up: the port is right; the Wine capture is not.** The port grows the
+  radar from the pane centre to full size over the 181-tick transition (`FUN_100041f0` ->
+  `FUN_10004140` draws `FUN_100032b0` into the `FUN_10001700` rect). A recording of the
+  original on real hardware (a YouTube video, per the user) shows the same growth. Under
+  Wine with our shim, the original runs the transition but shows nothing until it ends,
+  then the whole radar at once. A probe build of the shim logged `DAT_10178afc` = 1 and the
+  accumulator at `0x1017e2c0` climbing to 181 ticks by frame 38, with the rect at
+  `0x1017e2a0` growing from (0x5a,0x57) to (0xd,0xa)-(0xa6,0xa3). So the game state is
+  right, and the missing frames are a capture-path artefact (the shim or Wine), not the
+  game's behaviour. Don't use the Wine capture as the reference for the radar during power-up.
 - **Reverse: no bug.** Backspace then throttle 4 shows -12 kph in the original at 50 s,
   and 0 kph in the port. On its own, after power-up on open ground, the port backs up at
   -13 kph (HUD and telemetry). In the scripted run the port's 'Mech was already losing
