@@ -3,6 +3,7 @@
 #include "mech2/scene.hpp"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -51,6 +52,10 @@ struct NativeCollisionResult {
 // local sphere; types 0 and 1 use world vertex bounds. Types 2/7 use polygon
 // rays; type 5 uses an ordered native terrain quadtree. Newest registration first.
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene);
+// An object's world bounding sphere (object +0x34..+0x40): the first mesh's box centre in
+// the world, and the farthest scaled vertex from it. Empty without geometry.
+struct NativeObjectSphere { math::Vec3 center{}; float radius{}; };
+[[nodiscard]] std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& object);
 
 // FUN_10026160 for a posed mech model placed by `mover`: each part with a mesh is a
 // kind-6 sphere from its first mesh (FUN_10028d20), flags (part & 0xf0) | 0x100,

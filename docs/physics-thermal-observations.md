@@ -172,3 +172,15 @@ cooling, following the native dispatch order. Jump and movement heat are added
 from `FUN_1001a530`; see [phase observations](physics-jump-integration-observations.md).
 The public `fire_weapons` helper still applies immediate heat when called outside
 a step, rather than representing a complete native class-dispatch replay.
+
+## Environmental heat (`FUN_100445a0`)
+
+With heat tracking on (config +4), the effects pass (`FUN_10043bc0`) runs `FUN_100445a0`
+each update. Every object of class 0x10 in the world list (eleven campaign missions have
+them; GREESCN1 has 23) heats each active mover (object flags 2 and 4 clear; in a network game
+only the local player). With the object's sphere radius r (+0x40, `FUN_100294c0`), the mover
+gets heat when `FUN_1002f390(mover - object)` is less than its collision radius (+0xe8) plus
+2r. The heat goes into +0x94, the next update's incoming heat:
+elapsed x (h - h x distance / range) / 4, with h = 2r / 65536.
+Port: `Simulation::apply_environment_heat`, with the spheres from `native_object_bound_sphere`.
+

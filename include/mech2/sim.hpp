@@ -371,6 +371,7 @@ private:
     // FUN_10026160 posed mech-part spheres for every mover, newest-registered first.
     std::vector<NativeStaticObstacle> native_mover_parts_;
     float pending_victim_heat_{};          // Player mover +0x94 from projectile hits.
+    std::vector<NativeObjectSphere> heat_sources_; // Class 0x10 world objects (FUN_100445a0).
     float thermal_heat_last_{};            // Heat after the previous FUN_10016360 (its fVar4 sign).
     std::vector<float> npc_victim_heat_;   // Per AI unit, consumed by its next heat update.
     void rebuild_native_mover_parts();
@@ -494,6 +495,7 @@ private:
     void npc_gait_controller(std::size_t unit_index, bool reverse, bool powered);
     void reset_npc_combat();
     void advance_npc_combat(std::int32_t elapsed_ticks);
+    void apply_environment_heat(std::int32_t elapsed_ticks); // FUN_100445a0
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);
     void sync_npc_scene_transforms();
 };

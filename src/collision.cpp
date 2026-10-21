@@ -345,6 +345,23 @@ NativeGroundContactKind native_ground_contact_kind(float normal_y,float ground_g
     return NativeGroundContactKind::SolidCollision;
 }
 
+std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& object) {
+    if(object.meshes.empty() || object.meshes.front().vertices.empty()) return std::nullopt;
+    const float bound=std::numeric_limits<float>::max();
+    Vec3 low{bound,bound,bound},high{-bound,-bound,-bound};
+    std::vector<Vec3> vertices;
+    for(const auto& vertex:object.meshes.front().vertices) {
+        const Vec3 p{vertex.x*object.scale.x,vertex.y*object.scale.y,vertex.z*object.scale.z};
+        vertices.push_back(p);
+        low={std::min(low.x,p.x),std::min(low.y,p.y),std::min(low.z,p.z)};
+        high={std::max(high.x,p.x),std::max(high.y,p.y),std::max(high.z,p.z)};
+    }
+    const auto center=scale(add(low,high),0.5f);
+    float radius_squared=0;
+    for(const auto p:vertices) radius_squared=std::max(radius_squared,dot(sub(p,center),sub(p,center)));
+    return NativeObjectSphere{object.world.apply(center),std::sqrt(radius_squared)};
+}
+
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene) {
     std::vector<NativeStaticObstacle> result;
     std::unordered_set<std::int32_t> mech_ids;

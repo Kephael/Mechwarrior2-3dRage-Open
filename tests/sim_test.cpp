@@ -83,6 +83,32 @@ void test_difficulty_config() {
     assert(a.state().current_heat<b.state().current_heat);
 }
 
+// FUN_100445a0: a class 0x10 object heats a mover inside its collision radius + 2r.
+void test_environment_heat() {
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=0;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Scene scene;
+    mech2::SceneObject vent;
+    vent.id=1;vent.parent_id=vent.raw_parent_id=-1;vent.flags=0x10;
+    mech2::Mesh mesh;
+    mesh.vertices.resize(2);
+    mesh.vertices[0].x=-100;mesh.vertices[1].x=100; // r = 100
+    vent.meshes.push_back(mesh);
+    scene.objects.push_back(vent);
+    const auto run=[&](bool tracking) {
+        mech2::Simulation sim;
+        sim.init_mech(loadout,{});
+        sim.bind_world_scene(&scene);
+        if(!tracking) sim.set_difficulty_config(std::array<std::uint8_t,0x17>{0,0,1,1,0,1});
+        sim.mutable_state().current_heat=0;
+        for(int i=0;i<181;++i) sim.step(1.0f/181.0f,{});
+        return sim.state().current_heat;
+    };
+    const float hot=run(true), cold=run(false);
+    assert(hot>0.0f && cold==0.0f);
+}
+
 mech2::Face mkface(std::vector<std::uint16_t> idx) {
     mech2::Face f;
     f.indices = std::move(idx);
@@ -572,6 +598,7 @@ void test_simulation_archive(const std::string& prj_path) {
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_difficulty_config();
+    test_environment_heat();
     test_simulation_synthetic();
 
     if (argc >= 2) {

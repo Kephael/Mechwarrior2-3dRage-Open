@@ -1,12 +1,6 @@
 {
  "MW2.DLL": [
   {
-   "from": "0x100445a0",
-   "status": "gap",
-   "force": true,
-   "note": "Environmental heat: class 0x10 objects heat movers within range (heat tracking on); not ported"
-  },
-  {
    "from": "0x10029550",
    "status": "absorbed",
    "note": "Representation lookup shared by the ported REPR cycling task (FUN_1000edc0)"

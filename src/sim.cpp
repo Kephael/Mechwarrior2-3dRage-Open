@@ -242,6 +242,10 @@ void Simulation::bind_world_scene(Scene* scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
         native_static_obstacles_ = build_native_static_obstacles(*scene);
+        heat_sources_.clear(); // FUN_100445a0 walks the world list for class 0x10 objects.
+        for (const auto& obj : scene->objects)
+            if ((obj.flags & 0xf0u) == 0x10u)
+                if (const auto sphere = native_object_bound_sphere(obj)) heat_sources_.push_back(*sphere);
         tasks_.bind_paths(scene->paths);
         for (const auto& obj : scene->objects) {
             tasks_.set_object_base_position(obj.id, obj.base_local.translation);
@@ -250,6 +254,7 @@ void Simulation::bind_world_scene(Scene* scene) {
         terrain_collider_.clear();
         building_collider_.clear();
         native_static_obstacles_.clear();
+        heat_sources_.clear();
         tasks_.bind_paths({});
     }
 }
@@ -1677,6 +1682,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
         [](const auto& entry){return !entry.active;});
     apply_native_effect_areas();
+    apply_environment_heat(elapsed_ticks); // FUN_10043bc0 -> FUN_100445a0 with heat tracking
     for (auto& proj : combat_projectiles_) {
         if (!proj.active) continue;
 
@@ -2700,6 +2706,33 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
     }
     if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
         [](const auto& entry){return !entry.active;});
+}
+
+void Simulation::apply_environment_heat(std::int32_t elapsed_ticks) {
+    // FUN_100445a0 (heat tracking, config +4): every class 0x10 object with sphere radius r
+    // heats each active mover (flags 2 and 4 clear) whose position lies within its collision
+    // radius + 2r (FUN_1002f390): +0x94 += elapsed * (h - h * distance / range) / 4, with
+    // h = 2r / 65536.
+    if (difficulty_config_[4] == 0 || elapsed_ticks <= 0) return;
+    for (const auto& source : heat_sources_) {
+        const float twice = source.radius * 2.0f;
+        const auto heat = [&](math::Vec3 position, float mover_radius) {
+            const float range = mover_radius + twice;
+            const float distance = native_approximate_length({position.x - source.center.x,
+                position.y - source.center.y, position.z - source.center.z});
+            if (!(distance < range)) return 0.0f;
+            const float h = twice * 1.5258789e-05f;
+            return static_cast<float>(elapsed_ticks) * ((h - h * distance / range) * 0.25f);
+        };
+        if ((native_damage_.object_flags & 6u) == 0)
+            pending_victim_heat_ += heat({state_.pos_x, state_.pos_y, state_.pos_z},
+                                         static_cast<float>(physics_.collision_radius));
+        for (std::size_t i = 0; i < ai_.units().size() && i < npc_victim_heat_.size(); ++i) {
+            const auto& unit = ai_.units()[i];
+            if ((unit.damage.object_flags & 6u) != 0) continue;
+            npc_victim_heat_[i] += heat(unit.position, static_cast<float>(unit.physics.collision_radius));
+        }
+    }
 }
 
 void Simulation::apply_native_effect_areas() {
