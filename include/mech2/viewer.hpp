@@ -40,6 +40,12 @@ struct ViewerOptions {
     // Headless play harness: keyboard controls (INPUT.MAP names such as "Equal") held for the
     // whole run; with any held, the native input poller drives the controls.
     std::vector<std::string> held;
+    // Headless comparison runs: "<seconds> <down|up|tap> <SDL key name>" lines replayed against
+    // simulation time through the native keyboard (key down, then key up with its key word), and
+    // a screenshot plus a telemetry line every `shot_interval` seconds into `shot_dir`.
+    std::optional<std::filesystem::path> input_script;
+    std::optional<std::filesystem::path> shot_dir;
+    float shot_interval{5.0f};
     // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;
     // each tick presents the audio requests as SimMain does once per update.
     std::optional<std::filesystem::path> audio_wav;

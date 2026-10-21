@@ -1,0 +1,21 @@
+# 60-second canned run on AMY_SCN1 (Mad Dog). "<seconds> <down|up|tap> <SDL key name>".
+# Keys follow the shipped GAMEKEY.MAP / INPUT.MAP; both sides use the same names.
+3.0  tap  0          # THROTTLE_FULL
+10.0 down Left       # legs_pan_minus: turn left for 4 s
+14.0 up   Left
+16.0 tap  E          # TARGET_NEAREST_ENEMY
+18.0 down Space      # weapon_fire for 1 s
+19.0 up   Space
+22.0 down .          # torso_pan_plus: twist right for 2 s
+24.0 up   .
+28.0 tap  5          # THROTTLE_5
+30.0 down Right      # legs_pan_plus: turn right for 3 s
+33.0 up   Right
+36.0 tap  X          # RADAR_ZOOM_IN
+40.0 tap  1          # THROTTLE_STOP
+44.0 tap  Backspace  # REVERSE_DIRECTION
+45.0 tap  4          # THROTTLE_4 (reversing)
+50.0 tap  1          # THROTTLE_STOP
+52.0 tap  T          # NEXT_TARGET
+54.0 down Space      # weapon_fire for 1 s
+55.0 up   Space

@@ -709,11 +709,37 @@ void test_simulation_archive(const std::string& prj_path) {
 
 } // namespace
 
+void test_power_up_clears_controls() {
+    // FUN_1001a530 outside power state 2 (0x1001aea3) clears the control record each update.
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Simulation sim;
+    sim.set_mission_power_up(true);
+    sim.init_mech(loadout,{});
+    mech2::NativeControlRecord record;
+    sim.set_control_record(&record);
+    namespace c=mech2::native_control;
+    record.set_f(c::kThrottle,1.0f);
+    record.set_b(c::kReverse,1);
+    record.set_b(c::kWeaponFire,1);
+    sim.step(1.0f/181.0f,{});
+    assert(sim.state().power_phase!=mech2::NativePowerPhase::Active);
+    assert(record.f(c::kThrottle)==0.0f && record.b(c::kReverse)==0 && record.b(c::kWeaponFire)==0 &&
+           record.b(c::kThrottleSet)==1);
+    for(int i=0;i<2000 && sim.state().power_phase!=mech2::NativePowerPhase::Active;++i) sim.step(1.0f/181.0f,{});
+    assert(sim.state().power_phase==mech2::NativePowerPhase::Active);
+    record.set_f(c::kThrottle,1.0f);
+    sim.step(1.0f/181.0f,{});
+    assert(record.f(c::kThrottle)==1.0f); // Powered, the record is the player's again.
+}
+
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_difficulty_config();
     test_cheats();
     test_commands();
+    test_power_up_clears_controls();
     test_damage_flash();
     test_environment_heat();
     test_simulation_synthetic();

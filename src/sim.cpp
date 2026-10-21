@@ -1806,6 +1806,17 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                 native_ai_bound_ ? native_ai_.player : -1);
         }
     }
+    // FUN_1001a530 outside power state 2 (0x1001aea3): every update clears the player's control
+    // record (mover +0x4c = record +0x50), so a throttle preset given while starting up is lost.
+    if(control_record_ && native_power_phase(thermal_power_)!=NativePowerPhase::Active) {
+        namespace c=native_control;
+        control_record_->set_f(c::kThrottle,0.0f);                         // +0x08
+        for(const std::uint16_t offset:{c::kJumpjet,c::kJetLeft,c::kJetRight,c::kJetForward,c::kJetBackward,
+                c::kWeaponFire,c::kWeaponCycle,std::uint16_t{0x7d},std::uint16_t{0x7e},c::kReverse,
+                c::kAdvanceNav,std::uint16_t{0x92}})                          // +0x1d..+0x21, +0x25/26, +0x2d..+0x30, +0x42
+            control_record_->set_b(offset,0);
+        control_record_->set_b(c::kThrottleSet,1);                          // +0x24
+    }
     const auto jitter=thermal_power_.startup_requested ? random_.next(kPowerStartupJitterTicks) : 0;
     const bool startup_requested=thermal_power_.startup_requested;
     advance_power_startup(thermal_power_,simulation_ticks_,jitter);

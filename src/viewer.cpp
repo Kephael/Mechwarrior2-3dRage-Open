@@ -26,6 +26,7 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -933,10 +934,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // FUN_1002abe0 -> FUN_1002a970: a fade also selects the polygon light color.
     std::uint8_t palette_slot = 0;                        // DAT_10182764
     std::optional<NativeDayClock::Fade> flash_return;     // DAT_10182778 / DAT_1018277c
-    auto begin_fade = [&](const NativeDayClock::Fade& fade) {
+    // FUN_1002a970: a flash (DAT_10182774) fades to its slot without becoming the base slot
+    // DAT_10182764, which the fade back (DAT_10182778) returns to.
+    auto begin_fade = [&](const NativeDayClock::Fade& fade, bool base = true) {
         const auto target = raw_palette(palette_slots[fade.slot]);
         if (target.size() != 768) return;
-        palette_slot = fade.slot;
+        if (base) palette_slot = fade.slot;
         const auto from = palette_fade.current;
         palette_fade.start(from, target, fade.ticks, sim.last_elapsed_ticks());
         const auto light = native_light_color(fade.slot);
@@ -953,7 +956,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             const auto back = palette_slot;
             const auto elapsed = std::max(1, sim.last_elapsed_ticks());
             const auto half = flash->ticks >> 1;
-            begin_fade({flash->slot, flash->mode == 1 ? half : elapsed});
+            begin_fade({flash->slot, flash->mode == 1 ? half : elapsed}, false);
             flash_return = NativeDayClock::Fade{back, flash->mode == 1 ? half : flash->ticks};
         } else if (flash_return && !palette_fade.active()) {
             begin_fade(*flash_return);
@@ -1155,7 +1158,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!renderer) sdl_error("Create screenshot renderer");
         Texture texture(nullptr, SDL_DestroyTexture);
         std::optional<NativeInput> input;
-        if (!options.held.empty()) {
+        struct ScriptEvent { float seconds{}; int action{}; SDL_Scancode key{}; std::string name; };
+        std::vector<ScriptEvent> script;
+        if (options.input_script) {
+            std::ifstream in(*options.input_script);
+            if (!in) throw std::runtime_error("cannot read " + options.input_script->string());
+            for (std::string line; std::getline(in, line);) {
+                if (const auto hash = line.find('#'); hash != std::string::npos) line.resize(hash);
+                std::istringstream fields(line);
+                ScriptEvent e;
+                std::string action;
+                if (!(fields >> e.seconds >> action >> e.name)) continue;
+                e.action = action == "down" ? 0 : action == "up" ? 1 : action == "tap" ? 2 : -1;
+                e.key = SDL_GetScancodeFromName(e.name.c_str());
+                if (e.action < 0 || e.key == SDL_SCANCODE_UNKNOWN || !pc_key(e.key))
+                    throw std::runtime_error("bad input script line: " + line);
+                script.push_back(e);
+            }
+            std::stable_sort(script.begin(), script.end(), [](const auto& a, const auto& b) { return a.seconds < b.seconds; });
+        }
+        if (!options.held.empty() || !script.empty()) {
             input.emplace(load_native_input(options, 0));
             sim.set_control_record(&input->record());
             for (const auto& control : options.held)
@@ -1205,17 +1227,63 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         bool player_dead_reported = false;
         std::size_t reported_chunks = 0;
         std::int32_t reported_autopilot = 0;
+        std::size_t next_event = 0;
+        std::vector<std::pair<SDL_Scancode, int>> releases; // {key, step} for taps
+        int next_shot = 0;
+        if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
+        const auto shoot = [&](int t) {
+            render_sim_frame(renderer.get(), options.width, options.height, texture);
+            char name[32];
+            std::snprintf(name, sizeof name, "port%03d.bmp", next_shot);
+            if (SDL_SaveBMP(surface.get(), (*options.shot_dir / name).string().c_str()) != 0) sdl_error("Save shot");
+            const auto& st = sim.state();
+            const auto& v = st.ground_velocity;
+            const double per_tick = std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.z) * v.z) / 181.0;
+            std::uint32_t target = 0;
+            if (sim.native_ai_bound() && sim.native_ai().player >= 0)
+                target = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)].current;
+            std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu\n",
+                t * 0.05, st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
+                static_cast<int>(per_tick * 6.516 * 1.5), st.current_heat, static_cast<int>(st.power_phase), target,
+                sim.active_chunks());
+            ++next_shot;
+        };
         for (int t = 0; t < max_ticks; ++t) {
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
+            if (options.shot_dir && t * 0.05f >= next_shot * options.shot_interval - 1e-4f) shoot(t);
+            if (input) {
+                for (auto it = releases.begin(); it != releases.end();) {
+                    if (it->second > t) { ++it; continue; }
+                    const auto key = *pc_key(it->first);
+                    input->key_up(key.scancode, key.extended, native_key_word(key, 0));
+                    it = releases.erase(it);
+                }
+                for (; next_event < script.size() && script[next_event].seconds <= t * 0.05f + 1e-4f; ++next_event) {
+                    const auto& e = script[next_event];
+                    const auto key = *pc_key(e.key);
+                    if (e.action != 1) input->key_down(key.scancode, key.extended);
+                    if (e.action == 1) input->key_up(key.scancode, key.extended, native_key_word(key, 0));
+                    if (e.action == 2) releases.emplace_back(e.key, t + 2); // Held for two updates.
+                    std::cout << "tick " << t << ": " << (e.action == 0 ? "down " : e.action == 1 ? "up " : "tap ") << e.name << '\n';
+                }
+            }
+            bool framed = false;
             if (input) { // FUN_10038c60 before the update, as in the interactive loop.
                 input->poll(sim.pending_elapsed_ticks(0.05f), sim.native_overlays().input_enabled);
+                // The polled key word goes to the menu, else through GAMEKEY.MAP to FUN_100360a0.
+                std::uint16_t word = input->key_word();
+                if (word != 0 && native_menu_key(sim.native_overlays(), word)) word = 0;
+                if (!loopback) {
+                    (void)sim.native_frame(word, word != 0 ? keymap.lookup_keycode(word) : CommandId::Unknown);
+                    framed = true;
+                }
                 for (const auto command : input->record_commands()) sim.dispatch_command(command);
                 controls = input->controls();
             }
             sim.step(0.05f, controls);
             if (loopback) loopback->frame(sim);
-            else (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
+            else if (!framed) (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();
             controls.fire_primary = false;
             record_audio(t); // AIL mixes in real time whether or not it is recorded.

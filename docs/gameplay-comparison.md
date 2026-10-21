@@ -1,0 +1,90 @@
+# Scripted gameplay comparison against the original
+
+`tools/compare/compare_gameplay.sh` replays one timed key script on both games and puts their
+screens side by side:
+
+- **Port:** headless `mech2 play` with `--input-script` and `--shot-dir` / `--shot-interval`.
+  Keys go through the native keyboard path (scancode down, then key up with its key word), so
+  both INPUT.MAP controls and GAMEKEY.MAP commands work. Time is simulation time (0.05 s per
+  update), and each shot also prints a telemetry line.
+- **Original:** `tools/compare/run_original_script.py` runs `MECH2.EXE amy_scn1 -s` under Wine
+  through `tools/ati3dcif_shim/run_original.sh`. Time zero is the shim's `frame 0` (the
+  mission loop's first frame). Keys go in through XTest, with the pointer parked at the
+  centre of the game area so the mouse device reads zero. The 640x480 game area is captured
+  at the same moments, within 0.13 s.
+
+```sh
+tools/compare/compare_gameplay.sh                      # amy_60s.script, 60 s, a pair every 5 s
+tools/compare/compare_gameplay.sh my.script out 30 1   # any script, length and interval
+```
+
+Scripts are lines of `<seconds> <down|up|tap> <SDL key name>` (`tools/compare/amy_60s.script`).
+A tap is held for 0.1 s, two port updates. Results go to `scratch/gameplay-compare/`
+(ignored), with `pairs/t<seconds>.png` showing the original on the left and the port on the
+right. The original runs without sound (`-s`; Wine's mmdevapi assertion, see
+[original-capture.md](original-capture.md)), so audio isn't compared. Both games use their
+own random numbers, so enemy fire and damage are only comparable as tendencies.
+
+## First run (AMY_SCN1, Mad Dog, 2026-10-21)
+
+The canned minute:
+- full throttle at 3 s;
+- a 4 s left turn, then target nearest enemy and fire;
+- a 2 s torso twist;
+- throttle 5 at 28 s and a 3 s right turn;
+- radar zoom-in, stop, reverse at throttle 4, stop;
+- next target, then fire again.
+
+### Fixed by this comparison
+
+- **Harness: GAMEKEY.MAP commands were dropped.** The headless loop called
+  `native_frame(0, Unknown)` instead of passing the polled key word through GAMEKEY.MAP
+  (which the interactive loop does). Throttle presets, targeting, radar zoom and reverse
+  never reached the port.
+- **Throttle given during power-up.** Outside power state 2, `FUN_1001a530` (`0x1001aea3`)
+  clears the 'Mech's control record on every update. For the player that is the input
+  record at +0x50:
+  - throttle +0x08 is zeroed;
+  - jets +0x1d..+0x21, trigger +0x25 / +0x26, +0x2d..+0x30 and +0x42 are cleared;
+  - +0x24 is set to 1.
+
+  The original therefore ignores a throttle preset pressed before the 'Mech is up. The port
+  kept it and walked out of the dropship at 80 kph by 10 s, while the original sat still
+  until the next preset (confirmed with a second press at 12 s, after which both move).
+  `Simulation::step` now applies the clear (test: `test_power_up_clears_controls`).
+- **Damage flash stuck on red.** `FUN_1002a970` fades to the flash slot (DAT_10182774)
+  without changing the base slot DAT_10182764, and fades back to the base. The viewer
+  overwrote its base slot with 0x11, so a second flash during the first left the screen
+  red for the rest of the mission. The flash no longer changes the base slot.
+
+### Matching after the fixes
+
+- Instrument layout, weapon list (LPLAS / MPLAS / LRM20 120), compass, radar, paperdoll,
+  heat and speed readouts.
+- Stationary through power-up and until the throttle-5 press. Then 34 / 25 / 18 kph in
+  the original at 30 / 35 / 40 s, against 30 / 13 / 3 kph in the port.
+- Target nearest enemy at 16 s locks the same 'Mech in both: Star1-Mech2, 419 m and 397 m.
+  Next target at 52 s gives Star2-Mech1, 1.46 km and 1.45 km.
+- Radar zoom: R: 500 m after the 36 s press in both.
+
+### Open differences
+
+- **Turn rate.** The original copies `legs_pan_delta` straight into the rudder
+  (`0x1001a8cb`) and uses the same yaw formula as the port: cos(speed x 6.516) x rudder /
+  1024 x 90. Yet with Right held for 3 s:
+  - at about 30 kph the original turned about 110° and the port about 245°;
+  - at 80 kph the original turned about 25–30° smoothly, while the port turned 26° in the
+    first second and then about 3°/s.
+
+  The keyboard ramp of the delta descriptor (FUN_10038aa0 on the original's per-frame polls,
+  against the port's 0.05 s polls) and the yaw smoothing are the suspects.
+- **Power-up screen.** At 5 s the original draws the cockpit view with a partly started
+  HUD (radar, weapon names without ammo). The port's view is black. At 0 s the original
+  draws no HUD; the port draws it all.
+- **Reverse.** Backspace then throttle 4 shows -12 kph in the original at 50 s. The port
+  moved backwards only slowly and shows 0 kph.
+- **Speed after the turn.** 25 / 18 kph in the original at 35 / 40 s, 13 / 3 kph in the
+  port. This is probably tied to the turn-rate difference.
+- **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
+  original is alive at 60 s. The random numbers differ, so this needs repeated runs before
+  it counts.

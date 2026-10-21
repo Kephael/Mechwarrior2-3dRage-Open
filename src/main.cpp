@@ -956,6 +956,12 @@ int run(int argc, char** argv) {
                 fire = true;
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
+            } else if (opt == "--input-script" || opt == "--shot-dir") {
+                if (++i == argc) throw std::runtime_error("missing path");
+                (opt == "--input-script" ? options.input_script : options.shot_dir) = argv[i];
+            } else if (opt == "--shot-interval") {
+                if (++i == argc) throw std::runtime_error("missing interval");
+                options.shot_interval = std::stof(argv[i]);
             } else if (opt == "--launch-picture" || opt == "--launch-animation") {
                 if (++i == argc) throw std::runtime_error("missing loading screen name");
                 (opt == "--launch-picture" ? options.launch_picture : options.launch_animation) = argv[i];
