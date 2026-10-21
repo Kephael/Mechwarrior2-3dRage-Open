@@ -1821,7 +1821,10 @@ ShellTraining::Result ShellTraining::advance(double ms) {
     for (auto& slot : slots_)
         if (slot) slot->advance(ms);
     if (!courses_open_ && (!slots_[0] || !slots_[0]->active())) courses_open_ = true;
-    if (!slots_[3] || !slots_[3]->active()) { // The idle clip, alternating every 20000 ticks.
+    // The idle clip, alternating; the countdown runs a tick at a time while slot 3 is idle
+    // and restarts at 20000.
+    for (tick_clock_ += ms; tick_clock_ >= kShellTickMs; tick_clock_ -= kShellTickMs) {
+        if (slots_[3] && slots_[3]->active()) continue;
         if (countdown_ == 0) {
             slots_[3] = open_slot(directory_, mode_ == 1 ? (alternate_ ? "ajftrnwa" : "ajftrnwb")
                                                           : (alternate_ ? "awotrnwa" : "awotrnwb"), 0x48, 0xe0, 2);
@@ -2019,8 +2022,9 @@ std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const Shel
     std::size_t steps = 0;
     // FUN_10018c80: a step is a character, or a backslash with the code it consumes.
     for (std::size_t i = 0; i < t.size() && steps < limit; ++steps) {
-        if (t[i] == '\\' && i + 1 < t.size()) {
+        if (t[i] == '\\') {
             colours = &remap;
+            if (i + 1 == t.size()) { ++i; continue; } // A closing backslash draws nothing.
             const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(t[i + 1])));
             if (code == 'a') { colours = &link_remap; i += 2; continue; }
             if ((code == 'b' || code == 'g') && i + 4 < t.size()) {
@@ -2057,17 +2061,15 @@ std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const Shel
 
 namespace {
 
-// The type-out's pace: a FUN_10018c80 step per shell tick. The tick's rate is not traced;
-// the port takes 10 ms.
-constexpr double kTypeStepMs = 10.0;
-
-// Lines in order, the first unfinished one taking the steps left (FUN_10021356).
+// FUN_10021356: each tick steps the first unfinished line (FUN_100190fd / FUN_10018c80);
+// the tick after a line's last step only marks it done.
 void draw_typed_page(ShellCanvas& canvas, const VfxFont& font, const ShellTextPage& page,
     const std::array<std::uint8_t, 256>& remap, std::size_t typed) {
     const auto links = shell_link_remap();
     for (const auto& line : page.lines) {
         if (typed == 0) break;
         typed -= draw_shell_line(canvas, font, line, remap, links, typed);
+        if (typed > 0) --typed;
     }
 }
 
@@ -2242,6 +2244,24 @@ std::uint32_t ShellViewer::click(int x, int y) {
     int hit = -1;                                 // FUN_10003f0a: the last hotspot containing it
     for (const auto& s : spots_)
         if (x >= s.box.x1 && x <= s.box.x2 && y >= s.box.y1 && y <= s.box.y2) hit = s.id;
+    return act(hit);
+}
+
+std::uint32_t ShellViewer::key(std::uint32_t code) {
+    if (child_) {
+        const auto result = child_->key(code);
+        if (result != 0x40b) child_.reset();
+        return result == 0x403 ? 0x40b : result;
+    }
+    switch (code) {
+    case 0xc2: return act(3);
+    case 0xc4: return act(1);
+    case 0xc5: return act(2);
+    default: return 0x40b;
+    }
+}
+
+std::uint32_t ShellViewer::act(int hit) {
     switch (hit) {
     case 0: return 0x405;
     case 1: previous(); break;
@@ -2266,7 +2286,7 @@ std::uint32_t ShellViewer::click(int x, int y) {
 void ShellViewer::advance(double ms) {
     if (child_) { child_->advance(ms); return; }
     clock_ += ms;
-    while (clock_ >= kTypeStepMs) { clock_ -= kTypeStepMs; ++typed_; }
+    while (clock_ >= kShellTickMs) { clock_ -= kShellTickMs; ++typed_; }
 }
 
 void ShellViewer::draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const {
@@ -2318,6 +2338,12 @@ std::optional<std::uint32_t> ShellArchive::click(int x, int y) {
     return result;
 }
 
+std::optional<std::uint32_t> ShellArchive::key(std::uint32_t code) {
+    const auto result = viewer_->key(code);
+    if (result == 0x40b) return std::nullopt;
+    return result;
+}
+
 ShellCanvas ShellArchive::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
@@ -2339,7 +2365,7 @@ ShellPagedScreen::ShellPagedScreen(const MPackDatabase& database, std::int32_t m
 void ShellPagedScreen::advance(double ms) {
     if (viewer_) { viewer_->advance(ms); return; }
     clock_ += ms;
-    while (clock_ >= kTypeStepMs) { clock_ -= kTypeStepMs; ++typed_; }
+    while (clock_ >= kShellTickMs) { clock_ -= kShellTickMs; ++typed_; }
 }
 
 void ShellPagedScreen::open_viewer(const std::vector<ShellHotspot>& table) {
@@ -2350,14 +2376,22 @@ void ShellPagedScreen::open_viewer(const std::vector<ShellHotspot>& table) {
 
 bool ShellPagedScreen::viewer_click(int x, int y) {
     if (!viewer_) return false;
+    viewer_result(viewer_->click(x, y));
+    return true;
+}
+
+void ShellPagedScreen::key(std::uint32_t code) {
+    if (viewer_) viewer_result(viewer_->key(code));
+}
+
+void ShellPagedScreen::viewer_result(std::uint32_t result) {
     // FUN_10022934 is never 0x402 or 0x40e here; anything but 0x40b closes the viewer and
     // FUN_1002129a types the first page again.
-    if (viewer_->click(x, y) != 0x40b) {
+    if (result != 0x40b) {
         viewer_.reset();
         typed_ = 0;
         clock_ = 0;
     }
-    return true;
 }
 
 std::array<int, 4> ShellPagedScreen::text_box(std::int32_t mode) noexcept {
@@ -3136,13 +3170,20 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
         return;
     }
+    // FUN_10001335: a press within 200 ms of the last one recorded is a double click (+0x1c),
+    // wherever it lands; a double click leaves the recorded time alone.
+    clock_ms_ += ms;
+    bool double_click = false;
+    if (click) {
+        if (last_press_ms_ && clock_ms_ - *last_press_ms_ <= 200) double_click = true;
+        else last_press_ms_ = clock_ms_;
+    }
     if (movie_ && (click || key)) {
         log_.push_back("movie skipped");
         post(movie_->next(), movie_->wparam());
         movie_.reset();
     } else if (click && registry_) {
         {
-            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
             const auto result = registry_->click(mouse_x, mouse_y, double_click);
             if (result.enter_hall) flag_ = 1;
             if (result.message && *result.message == 0x410) { // FUN_10018197's launch of an old mission
@@ -3160,8 +3201,6 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
                     if (registry_) registry_->answer(answer == 0);
                 });
         }
-        last_click_x_ = mouse_x;
-        last_click_y_ = mouse_y;
     } else if (archive_) {
         if (click) // FUN_1002201d: leaving posts back the wParam 0x40b came with.
             if (archive_->click(mouse_x, mouse_y)) post(archive_from_, 0x40b);
@@ -3185,9 +3224,6 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
     } else if (mech_lab_) {
         if (click) {
-            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
-            last_click_x_ = mouse_x;
-            last_click_y_ = mouse_y;
             const auto result = mech_lab_->click(mouse_x, mouse_y, double_click);
             if (!result.notice.empty()) {
                 if (result.confirm_delete)
@@ -3200,10 +3236,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
     } else if (star_config_) {
         if (click) {
-            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
             const auto result = star_config_->click(mouse_x, mouse_y, double_click);
-            last_click_x_ = mouse_x;
-            last_click_y_ = mouse_y;
             if (result.message) {
                 starmate_ = result.starmate;
                 post(*result.message, 0x413);
@@ -3293,6 +3326,14 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         queue_.pop_front();
         dispatch(message, wparam);
     }
+}
+
+void ShellRunner::key_code(std::uint32_t code) {
+    if (box_) return;
+    if (archive_) {
+        if (archive_->key(code)) post(archive_from_, 0x40b);
+    } else if (briefing_screen_) briefing_screen_->key(code);
+    else if (debrief_screen_) debrief_screen_->key(code);
 }
 
 void ShellRunner::type(char c) {

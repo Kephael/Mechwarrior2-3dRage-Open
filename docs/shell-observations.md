@@ -135,6 +135,38 @@ Screens move by posting `0x4xx` messages. The message window's handler switches 
 | `0x415` | `0x1001bf3f` | The landing movie: `mwoland` for Wolf (mode 0), `mjfland` for Jade Falcon (1), each falling back to the other. Then `0x407` |
 | `0x416` | `0x1001c004` | The ending movies (`mend`, `mend2`), then `0x407` |
 
+**The tick (`ShellMain`, 0x1001c23d).** After startup ShellMain spins on
+`PeekMessageA(PM_REMOVE)`; on each pass with the window active (`DAT_100896d8`) it runs
+`FUN_10001335` (the mouse), `FUN_1001d5ae` (the current screen's procedure with message
+0x404, then `FUN_1000832b`, the Smacker slots) and `FUN_1001e6a8` / `FUN_1001e9e8` (the
+present). Nothing paces the loop:
+- `FUN_1001e131` opens display driver 5 (`FUN_10026050(5, …)`, table 0x1008b2a0), the GDI
+  driver: it presents with `BitBlt` from a DIB section (`FUN_1002a033` full screen,
+  `FUN_1002a0b1` a dirty rectangle). The DirectDraw drivers 0–3 (0x1008a208…) that `Flip`
+  with `DDFLIP_WAIT` are not the shell's.
+- There is no timer, `Sleep` or vsync wait; Smacker slots keep their own frame rates.
+So a "tick" is as long as one pass takes on the machine. Per-tick counters: the type-out
+(one step per tick), the training idle countdown (20000 ticks). The port fixes a tick at
+1 ms (`kShellTickMs`), an estimate: at that rate a briefing page types in a second or two
+and training idles about 20 s between clips.
+
+**Mouse (`FUN_10001335`).** Each tick: `GetCursorPos` → client coordinates (+0x2b/+0x2f)
+when inside 640 × 480; `GetAsyncKeyState` for the three buttons (+0x33/+0x37/+0x3b);
++0x10/+0x14/+0x18 are the press edges (down now, up last tick). +0x1c, the double click
+(`FUN_10001170`), is set when a left press comes within 200 ms (`timeGetTime`,
+`diff <= 0xc8`) of the last recorded press; otherwise the press time is recorded
+(+0x1f). Position plays no part, and a double click does not record its own time. The
+port's runner does the same with the time its steps add up (`clock_ms_`), and the SDL
+window clicks on the button press.
+
+**Keys (`FUN_10016bd9`, `FUN_10048371`).** WM_KEYDOWN / WM_SYSKEYDOWN go through the table
+at 0x1008f970 (virtual key → shell code, else `MapVirtualKeyA`), with Ctrl 0x100, Alt
+0x400 and Shift 0x200 added, into a 64-entry ring; `FUN_10016bd9` reads one into
+`*DAT_10087a00` (Shift: the upper-case form). Codes: Backspace 8, Tab 9, Enter 0xd,
+Escape 0x1b, Insert 0xc0, Delete 0xc1, Home 0xc2, End 0xc3, Page Up 0xc4, Page Down 0xc5,
+Up 0xc6, Down 0xc7, Right 0xc8, Left 0xc9, F1–F12 0xb1–0xbc, letters lower case; the
+keypad gives the navigation codes (7 Home, 9 Page Up, 3 Page Down, …).
+
 **Movie screens (`FUN_10007c68`, through `FUN_10007d35`).**
 - `FUN_10009178(slot 0, name, 0, 0, 0x1000, 0)` opens `smk\<name>.smk` in one of 32
   Smacker slots (`0x10079a90`, stride `0x4c`). Flag `0x1000` makes the slot own the
@@ -410,15 +442,19 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
   SKIP is only counted for a pilot named FERRARI. SITUATION is disabled with a single page.
   Every exit posts with wParam 0x406, which the launch turns into a 0x409 resume.
 - No pages at all: 0x410 is posted at once.
-- The loop (`FUN_10007681`, message 0x404) calls `FUN_10021356` every tick: the first page
+- The loop (`FUN_10007681`, message 0x404) calls `FUN_10021356` every tick: the first line
   whose +0x35 byte is clear gets `FUN_100190fd`, the type-out (one `FUN_10018c80` step, a
-  character or an escape, per tick; lines in order), then `FUN_100255ce` on +0x28.
+  character or an escape, per tick; lines in order). The tick after a line's last step
+  only sets its +0x35. Once every line is done, `FUN_100255ce` stops the typing sound,
+  an AIL sample at +0x28 that `FUN_1002129a` starts (sound is not ported).
+- An empty line would never be marked done (`FUN_100190fd` returns early); the typesetter
+  makes none.
 - SITUATION stops the type-out (`FUN_100213db`), frees the hotspot set and opens
   `FUN_1002326d` with every page, an empty title (DAT_10079a88), font 0x20 (DAT_10087a2c)
   and the table at 0x10078e10 (four records). A viewer result of 0x402 or 0x40e leaves;
   0x40b keeps it open; anything else closes it, rebuilds the hotspots and restarts the
   type-out (`FUN_1002129a`).
-- The port's type-out takes one step per 10 ms; the shell's tick rate is not traced.
+- The port's type-out takes one step per shell tick (`kShellTickMs`, above).
 
 ### Typesetter (`FUN_10020240`, `FUN_100209e3`, `FUN_1002040a`, `FUN_10018c80`)
 
@@ -952,7 +988,12 @@ A viewer result of 0x405 or 0x403 posts the wParam the archive arrived with (the
 but 0x40b it is destroyed, and a 0x403 from it counts as 0x40b. Otherwise: id 0 → 0x405;
 1 → previous; 2 → next; 3 → 0x403 on page 0, else first; any other id with a database
 follows the matching link into a child viewer (`FUN_100227ba`) with the same table and
-count. Keys 0xc2 (back), 0xc4 (previous) and 0xc5 (next) are not mapped in the port.
+count. Keys: when `*DAT_10087a00` is 0xc2 (Home), 0xc4 (Page Up) or 0xc5 (Page Down) the
+hit becomes 3, 1 or 2 and `FUN_1000129a(mouse, 0)` forces a left press, so the key acts
+as a click on BACK, PREV PAGE or NEXT PAGE even when that hotspot is not shown. The
+viewer also runs its page's type-out (`FUN_10021356` on +0x135) and draws the title on
+first use (`FUN_100175ce`, font DAT_10087a1c = 0x1b, no remap).
 
 **Port:** `ShellViewer`, `ShellArchive`; `ShellPagedScreen::open_viewer` for SITUATION and
-AFTERMATH. The type-out runs one step per 10 ms (the tick rate is unverified).
+AFTERMATH; `ShellRunner::key_code` (Home, Page Up and Page Down in the window). The
+type-out runs one step per shell tick.

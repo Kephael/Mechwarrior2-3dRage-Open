@@ -316,10 +316,14 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   `tnwNSCN1` / `tnjNSCN1` and returning to training.
 - [x] The hypertext viewer (`FUN_1002326d`): the archive (`0x40b`, ARCHWO/ARCHJF topics with
   pictures, links and child topics), the briefing's SITUATION and the debrief's AFTERMATH
-  pagers, and the type-out (`FUN_100190fd`, rate unverified). The typesetter now follows
+  pagers with their Home / Page Up / Page Down keys, and the type-out (`FUN_100190fd`). The typesetter now follows
   `FUN_100209e3`'s width rules and records link rectangles.
-- Not yet: the shell's cursor (ID 0x19), shell sounds and music, QuickTips dialogs, the
-  viewer's keys, and hands-on verification against the original.
+- [x] The shell tick traced: ShellMain's loop is unpaced (GDI driver 5, no vsync or
+  timer), so the port fixes a tick (`kShellTickMs` = 1 ms, an estimate) for the type-out
+  and training's idle countdown. Double clicks follow `FUN_10001335` (200 ms, any
+  position).
+- Not yet: the shell's cursor (ID 0x19), shell sounds and music (including the type-out's
+  typing sample), QuickTips dialogs, and hands-on verification against the original.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.

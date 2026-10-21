@@ -27,6 +27,14 @@
 namespace mech2 {
 
 // A 640 x 480 8-bit screen as MW2SHELL composes it, with the palette it shows.
+// A shell tick: one pass of ShellMain's PeekMessage loop (mouse, the screen's 0x404, the
+// present). Nothing paces that loop: the shell's display driver 5 presents with a GDI
+// BitBlt (FUN_1002a033 / FUN_1002a0b1), with no flip or vsync wait and no Sleep, so the
+// original ticks as fast as the machine runs. The type-out and the training idle countdown
+// count ticks; the port fixes a tick at 1 ms, an estimate (Smacker and shape clips keep their
+// own rates).
+inline constexpr double kShellTickMs = 1.0;
+
 struct ShellCanvas {
     static constexpr int kWidth = 640, kHeight = 480;
     std::vector<std::uint8_t> pixels = std::vector<std::uint8_t>(kWidth * kHeight, 0);
@@ -406,7 +414,8 @@ private:
     std::array<std::unique_ptr<ShellSlot>, 17> slots_;
     bool courses_open_{};                         // DAT_10089440
     bool alternate_{};                            // DAT_10089438
-    std::int32_t countdown_{-1};                  // DAT_1008943c
+    std::int32_t countdown_{-1};                  // DAT_1008943c, in ticks
+    double tick_clock_{};
     bool door_{};                                 // DAT_10089444 != -1
     std::string mission_;
 };
@@ -462,6 +471,10 @@ public:
     ShellViewer& operator=(const ShellViewer&) = delete;
     // FUN_10022934's click: 0x40b to stay, 0x405 (EXIT) or 0x403 (BACK on the first page).
     std::uint32_t click(int x, int y);
+    // FUN_10022934's keys, the shell's codes (FUN_10048371's table 0x1008f970): 0xc2 Home is
+    // BACK, 0xc4 Page Up PREV PAGE, 0xc5 Page Down NEXT PAGE, each a click on that hotspot
+    // whether or not it is shown (FUN_1000129a). Other codes do nothing.
+    std::uint32_t key(std::uint32_t code);
     void advance(double ms);                       // FUN_10021356: the type-out
     void draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const;
     [[nodiscard]] const std::string& title() const noexcept { return title_; }
@@ -478,6 +491,7 @@ private:
     void next();                                   // FUN_1002257b
     void first();                                  // FUN_100221dc
     void show_links();
+    std::uint32_t act(int hit);
     void remove(int id);                           // FUN_1000400d
     void add(int record);                          // FUN_100040b6 from the table
     const MPackDatabase* archive_{};
@@ -504,6 +518,7 @@ class ShellArchive {
 public:
     ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode);
     std::optional<std::uint32_t> click(int x, int y);  // 0x405 / 0x403: leave
+    std::optional<std::uint32_t> key(std::uint32_t code);
     void advance(double ms) { viewer_->advance(ms); }
     [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
     [[nodiscard]] const ShellViewer& viewer() const noexcept { return *viewer_; }
@@ -535,11 +550,14 @@ public:
     // returns; then the first page types out again (FUN_1002129a).
     void open_viewer(const std::vector<ShellHotspot>& table);
     [[nodiscard]] const ShellViewer* viewer() const noexcept { return viewer_.get(); }
+    // A shell key code while the viewer is open (ShellViewer::key).
+    void key(std::uint32_t code);
 
 protected:
     ShellPagedScreen(const MPackDatabase& database, std::int32_t mode);
     // A click while the viewer is open; true when it took it.
     bool viewer_click(int x, int y);
+    void viewer_result(std::uint32_t result);
     PcxImage background_;
     VfxFont text_font_, label_font_, title_font_;
     std::vector<ShellHotspot> hotspots_;
@@ -664,6 +682,9 @@ public:
     void step(double ms, int mouse_x, int mouse_y, bool click, bool key = false);
     // Typed text for name entry: printable characters, '\b' and '\r'.
     void type(char c);
+    // A key by the shell's code (FUN_10048371: 0xc2 Home, 0xc4 Page Up, 0xc5 Page Down, ...),
+    // for the viewers.
+    void key_code(std::uint32_t code);
     [[nodiscard]] const std::vector<PilotRecord>& pilots() const noexcept { return pilots_; }
     [[nodiscard]] std::uint8_t flag() const noexcept { return flag_; }
     [[nodiscard]] ShellRegistry* registry() noexcept { return registry_.get(); }
@@ -745,7 +766,8 @@ private:
     std::filesystem::path save_directory_;
     std::vector<PilotRecord> pilots_;
     LegacyRandom random_;
-    int last_click_x_{-1}, last_click_y_{-1};
+    double clock_ms_{};                    // timeGetTime, as the runner's steps add up
+    std::optional<double> last_press_ms_;  // DAT_10087a0c + 0x1f
     std::string mission_;                  // DAT_1005f768
     std::optional<ShellParams> launch_;
     std::deque<std::pair<std::uint32_t, std::uint32_t>> queue_;

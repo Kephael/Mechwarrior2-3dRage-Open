@@ -275,6 +275,20 @@ int main(int argc, char** argv) {
         runner.step(0, 340, 460, true);              // ACCEPT
         check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT opens the hall");
     };
+    // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.
+    {
+        ShellRunner runner(directory, save);
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        runner.step(0, 500, 300, true);
+        runner.step(0, -1, -1, false, true);
+        check(run_until(runner, 0x412) && runner.registry()->current(), "the registry with a pilot");
+        runner.step(500, 100, 100, true);             // Select the first pilot
+        runner.step(300, 100, 100, true);             // 300 ms later: a single click
+        check(runner.screen() == 0x412, "presses 300 ms apart are two clicks");
+        runner.step(150, 120, 110, true);             // 150 ms later, elsewhere in the row
+        check(runner.screen() == 0x407, "a press 150 ms later is a double click and enters the hall");
+    }
     {
         ShellRunner runner(directory, save);
         to_hall(runner, 500);
@@ -340,6 +354,12 @@ int main(int argc, char** argv) {
                 viewer->title().empty(), "SITUATION opens the pages");
             runner.step(0, 480, 460, true);           // NEXT PAGE
             check(viewer->page() == 1, "NEXT PAGE");
+            runner.key_code(0xc4);                    // Page Up
+            check(viewer->page() == 0, "Page Up is PREV PAGE");
+            runner.key_code(0xc5);                    // Page Down
+            check(viewer->page() == 1, "Page Down is NEXT PAGE");
+            runner.key_code(0xc2);                    // Home: back to the first page
+            check(viewer->page() == 0 && briefing->viewer(), "Home goes to the first page");
             runner.step(0, 160, 460, true);           // EXIT
             check(!briefing->viewer() && runner.screen() == 0x406, "EXIT returns to the briefing");
         }

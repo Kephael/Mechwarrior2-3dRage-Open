@@ -1335,7 +1335,8 @@ void run_shell(ShellRunner& shell) {
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) shell.flee(); // The Clan menu's "Flee to Windows".
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
-            if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
+            // FUN_10001335 takes the press, not the release.
+            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                 mouse_x = event.button.x; mouse_y = event.button.y; click = true;
             }
             if (event.type == SDL_KEYDOWN) {
@@ -1343,6 +1344,9 @@ void run_shell(ShellRunner& shell) {
                 if (event.key.keysym.sym == SDLK_RETURN) shell.type('\r');
                 else if (event.key.keysym.sym == SDLK_BACKSPACE) shell.type('\b');
                 else if (event.key.keysym.sym == SDLK_ESCAPE) shell.type('\x1b');
+                else if (event.key.keysym.sym == SDLK_HOME) shell.key_code(0xc2); // FUN_10048371's codes
+                else if (event.key.keysym.sym == SDLK_PAGEUP) shell.key_code(0xc4);
+                else if (event.key.keysym.sym == SDLK_PAGEDOWN) shell.key_code(0xc5);
             }
             if (event.type == SDL_TEXTINPUT)
                 for (const char* c = event.text.text; *c; ++c) shell.type(*c);
