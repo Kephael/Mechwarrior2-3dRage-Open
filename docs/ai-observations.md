@@ -135,7 +135,8 @@ physics and controller functions. Classes 1, 2, 4, 5, 6 and 8 share the mech row
   targets. With a twist limit (+0xe0) of at least 360, the twist target is the control pan
   (+4), and the current twist moves by whole turns so that the ramp turns the short way
   (`0x10021dbb`). Below 360, the previous target is only clamped to plus or minus the limit
-  (`0x10021e2d`). The pitch target is control +0. Outside state 2 both targets and the
+  (`0x10021e2d`). TURRETI's limit is 270, so the FUCHSIA turrets never turn (see
+  `docs/original-bugs.md`). The pitch target is control +0. Outside state 2 both targets and the
   control's first three words are cleared.
 - **Turret power switch (`0x10021f38`).** State 0 goes to 1 with a timer of
   `0x43e + random(0x16a)` and no sound. State 1 goes to 2 when the timer passes. State 3

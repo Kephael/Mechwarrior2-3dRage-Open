@@ -46,6 +46,9 @@ bare-hex citations in the code (`1000d640` without `FUN_`/`0x`) went uncounted.
 | — | Loading | `FUN_10007d10` | Done: LAUNCH\\<-B= name, netmech or supanm>6.SHP with its palette, and the LAUNCH6 animation's first frame at x 351; shown in the play window while the mission loads. The 0.33 s frame timer (`0x10008090`) is not modelled, since the port loads in well under a frame period |
 | — | Multiplayer | `FUN_10033db0`, `FUN_10033f60` | Received WE / CO events are decoded but not applied |
 
+Behaviour that looks like an original bug (the port reproduces it) is catalogued in
+`docs/original-bugs.md`.
+
 Dead in the shipped game (no work needed): the brightness slider (its menu record
 "Unused" at `0x10199780` is referenced by nothing), the MIDI engine channel
 (`DAT_10183a80` is never allocated), mission MIDI music (`FUN_10030a20` always clears the
