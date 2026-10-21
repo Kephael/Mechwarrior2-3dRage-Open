@@ -158,8 +158,11 @@ The canned minute:
   After the bounce the paths are 100–170 units apart. At 35 s the port catches another
   `S_1WCRNA` face (normal (0.70, -0.08, 0.71)) at (79990, -82150) and stands there. The
   original passes further east at (80094, -82481), walks off the side of the bridge at
-  35.7 s and falls to the ground. Its bounce off the first wall is jerkier than the port's,
-  so the type-7 contact response is the lead. The bridge's ground box follows its pose in
+  35.7 s and falls to the ground. That is within the original's own spread: two probed
+  runs with the same inputs were 35-60 units apart at tick 5600 and about 100 apart at the
+  wall. Its frame timing under Wine varies and it integrates per frame. Which `S_1WCRNA`
+  face catches the 'Mech after the bounce is chaotic, so no port bug is shown. The
+  original's bounce is jumpier: it stops, then moves about 200 units along the wall twice. The bridge's ground box follows its pose in
   both (`0x1002989b` clears the cached-box bit 0x200 whenever the world matrix changes).
   In the plain run, the port lost its left leg to fire at 27–30 s and could not walk at all.
 - **Sky shade after the bridge opens: frame rate, not a bug.** The original's sky lightens
