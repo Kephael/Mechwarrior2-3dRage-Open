@@ -238,6 +238,8 @@ std::int32_t native_joystick_axis(std::int32_t position, std::int32_t dead, std:
 
 NativeInput::NativeInput(int joysticks) : joysticks_(std::max(0, joysticks)) {}
 
+std::span<const std::string_view> native_keyboard_names() noexcept { return kKeyboard; }
+
 int NativeInput::open_device(std::string_view name) {
     // FUN_100379a0: an already requested name answers with its index (or -1 if absent).
     for (std::size_t i = 0; i < devices_.size(); ++i)

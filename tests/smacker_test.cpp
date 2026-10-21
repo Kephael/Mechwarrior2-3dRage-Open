@@ -8,6 +8,7 @@
 #include "mech2/mission_stats.hpp"
 #include "mech2/smacker.hpp"
 #include "mech2/xmidi.hpp"
+#include "mech2/shell_controls.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -279,6 +280,26 @@ int main(int argc, char** argv) {
         runner.step(0, 340, 460, true);              // ACCEPT
         check(runner.screen() == 0x407 && runner.flag() == 1, "ACCEPT opens the hall");
     };
+    // Options > Cockpit Controls: giddi\config00.cpc becomes the disc's INPUT.MAP (FUN_1000bfab).
+    {
+        auto config = decode_control_config(read(directory / "GIDDI" / "CONFIG00.CPC"));
+        check(config.name() == "Default Config" && config.devices[0].kind() == "keyboard" && config.devices[1].kind() == "mouse",
+            "CONFIG00.CPC: the default keyboard and mouse");
+        check(encode_control_config(config) == read(directory / "GIDDI" / "CONFIG00.CPC"), "a .CPC re-encodes byte for byte");
+        const auto devices = giddi_devices();
+        attach_cockpit_devices(config, devices);
+        const auto map = cockpit_input_map(config, devices);
+        const auto disc = read(directory / "INPUT.MAP");
+        std::string expected;
+        for (const auto c : disc) if (c != '\r') expected += static_cast<char>(c);
+        check(map.ok && map.text == expected, "FUN_1000bfab writes the shipped INPUT.MAP");
+        if (map.text != expected) {
+            std::size_t at = 0;
+            while (at < map.text.size() && at < expected.size() && map.text[at] == expected[at]) ++at;
+            std::cout << "  differs at " << at << ": ours [" << map.text.substr(at > 40 ? at - 40 : 0, 120) << "] disc ["
+                      << expected.substr(at > 40 ? at - 40 : 0, 120) << "]\n";
+        }
+    }
     // The shell's music: DATABASE XMIDIs 34..73, unpacked as FUN_1001cb3c does (FUN_1001dbd0).
     {
         const MPackDatabase database(read(directory / "DATABASE.MW2"));

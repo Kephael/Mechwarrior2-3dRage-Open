@@ -1220,3 +1220,54 @@ with 0 and the top moves up a pixel. A pass of the loop is a tick, so the speed 
 machine's; the port scrolls 60 pixels a second.
 
 **Port:** `ShellHallOfHonor`, `ShellKeshik` (reading the credits from MW2SHELL.DLL).
+
+## Cockpit Controls (Options, `FUN_1000d62f`): the GIDDI configuration
+
+**Devices (`FUN_1001f9f0`, 0x78-byte records).** Three drivers (0x100883d0: keyboard,
+mouse, joystick) list their devices: +0x04 the INPUT.MAP name ("keyboard", "mouse",
+"joystick1"), +0x50 the class a configuration names ("keyboard", "mouse", or a joystick
+class such as "sidewind" / "fltstick" / "tmaster"), +0x5c / +0x60 the axis and button
+counts, +0x68 / +0x70 their names. The keyboard's names (0x1008f5a0) are MW2.DLL's
+table. Without a "keyboard" device: "Error: keyboard not initialized".
+
+**giddi\configNN.cpc (0xf20 bytes; `FUN_1000d033` reads, `FUN_1000d147` writes
+config00).** A 0x40-byte name ("Default Config", "Custom Config #%d"), 16 device slots
+{index, 12-byte class}, then 4 × 37 bindings of 0x18 bytes: {type (0 axis, 1 button, 2 a
+pair), device slot (−1 unbound), modifiers (bits 0..2 Control/Alt/Shift held, 4..6 not
+held, bit 31 inverts), the pair's second modifiers, control, second control}, for the 37
+actions at 0x1007a8a8 (throttle, legs_pan_delta, torso_pan, torso_tilt, pilot_pan,
+pilot_tilt, zoom_factor, torso_tilt_reset, the glances, jumpjet_enabled and its four
+fires, the weapon and target commands, advance_nav; six null). Strings are strcpy'd, so
+bytes past a terminator survive (CONFIG00's name is "Default Config\01").
+
+**Attaching (`FUN_1000c6de`).** Each live device claims the first unclaimed slot of its
+class (case-insensitive); a slot whose joystick class nobody has takes the first joystick
+no slot holds (message 0x65, or 100 without one). Bindings then name the live device, and
+lose a control past its axis count (an axis: type 0, no second control) or button count.
+The slots are rewritten from the live devices.
+
+**INPUT.MAP (`FUN_1000bfab`, written to temp.map, then input.map → input.bak, temp.map →
+input.map by `FUN_1000d3a0`).**
+- A pair's second half takes its own modifiers, or the first's as "not held" when both
+  halves are one control.
+- A binding with a held modifier marks the others on its control "not held" (axes among
+  axes; buttons and pairs among each other, halves included; the device is not compared).
+- Header "# mw2shell CockPit Config generated map file"; each bound binding (`FUN_1000bbc8`):
+  an axis "%s {" / "\t%c %s\t%s" (sign '-' with bit 31, the device's +4 name, the axis
+  name) / conditions / "}"; a button "\t+ %s\t%s"; a pair two buttons, name minus "_delta"
+  plus "_minus" then "_plus" (reversed with bit 31). Conditions (`FUN_1000b7e9`): "\t+
+  keyboard\tControl" / "\t- keyboard\tControl", then Alt, then Shift.
+- Twins: pilot_tilt → track_height_delta, pilot_pan → eyepoint_pan_delta, zoom_factor →
+  track_distance_delta (bit 31 flipped), torso_tilt_reset → pilot_tilt_reset,
+  torso_pan_reset, pilot_pan_reset, glance_up / down → track_height_minus / plus,
+  glance_right / left → eyepoint_pan_plus / minus; any jumpjet_fire_ button also writes
+  jumpjet_enabled.
+- Then keyboard GreyDelete (0x66) for legs_pan_minus and jumpjet_enabled, GreyPageDown
+  (100) for legs_pan_plus and jumpjet_enabled, and "# analog count = %d" / "# discrete
+  count = %d". Over 40 analog or 90 discrete blocks: "Error: Sim can not handle that many
+  controls" and nothing is replaced.
+- CONFIG00.CPC on the disc gives the disc's INPUT.MAP exactly (the port's test).
+
+**Port:** `shell_controls.{hpp,cpp}`: `decode_control_config` / `encode_control_config`,
+`attach_cockpit_devices`, `cockpit_input_map`, `giddi_devices`. The editor screen itself
+is not ported yet.

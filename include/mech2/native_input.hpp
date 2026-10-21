@@ -73,6 +73,10 @@ enum class NativeInputDeviceKind : std::uint8_t { Keyboard, Mouse, Joystick };
 [[nodiscard]] std::int32_t native_joystick_axis(std::int32_t position, std::int32_t dead, std::int32_t centre,
                                                 double scale) noexcept;
 
+// The keyboard's button names (0x10184cb8; '*' marks keys INPUT.MAP cannot name), by
+// scancode - 1.
+[[nodiscard]] std::span<const std::string_view> native_keyboard_names() noexcept;
+
 struct NativeInputDevice {
     std::string name; // The INPUT.MAP name that opened it (0x10071da0), e.g. "joystick1".
     NativeInputDeviceKind kind{};

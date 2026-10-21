@@ -1,0 +1,70 @@
+#pragma once
+
+#include <array>
+#include <cstring>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace mech2 {
+
+// A GIDDI input device as the shell's drivers describe it (0x78-byte records from
+// FUN_1001f9f0): +0x04 the name INPUT.MAP uses ("keyboard", "mouse", "joystick1"), +0x50 the
+// class a .CPC file names it by ("keyboard", "mouse", or a joystick class such as
+// "sidewind"), +0x68 the axis names and +0x70 the button names.
+struct GiddiDevice {
+    std::string name;
+    std::string kind;
+    std::vector<std::string> axes, buttons;
+};
+// The keyboard (121 buttons, the table at 0x1008f5a0, the same as MW2.DLL's), the mouse
+// (Down/Up, Left/Right; LeftBtn, MiddleBtn, RightBtn) and `joysticks` joystick1.. of class
+// "joystick" (six axes, Button1..32 and the hat, as MW2.DLL's driver names them; the shell's
+// own joystick driver reports the device's caps, which are not traced).
+[[nodiscard]] std::vector<GiddiDevice> giddi_devices(int joysticks = 0);
+
+// One of a .CPC file's 148 bindings (4 sets of the 37 actions at 0x1007a8a8), 0x18 bytes.
+struct CockpitBinding {
+    std::int32_t type{};           // 0 an axis, 1 a button, 2 a pair (_minus / _plus)
+    std::int32_t device{-1};       // The device table slot (-1: unbound)
+    std::uint32_t modifiers{};     // Bits 0..2 Control/Alt/Shift held, 4..6 not held; bit 31 inverts
+    std::uint32_t second_modifiers{}; // The pair's second half
+    std::int32_t control{-1};
+    std::int32_t second_control{-1};
+};
+
+// giddi\configNN.cpc (FUN_1000d033 / FUN_1000d147): a 0x40-byte name, 16 devices {index,
+// 12-byte class name}, then the bindings: 0xf20 bytes.
+struct ControlConfig {
+    // The fields keep their bytes past the terminator, as strcpy over them leaves them.
+    std::array<char, 0x40> name_bytes{};
+    struct Device {
+        std::int32_t index{-1};
+        std::array<char, 12> kind_bytes{};
+        [[nodiscard]] std::string kind() const { return {kind_bytes.data(), strnlen(kind_bytes.data(), kind_bytes.size())}; }
+    };
+    [[nodiscard]] std::string name() const { return {name_bytes.data(), strnlen(name_bytes.data(), name_bytes.size())}; }
+    std::array<Device, 16> devices{};
+    std::array<CockpitBinding, 148> bindings{};
+};
+[[nodiscard]] ControlConfig decode_control_config(std::span<const std::uint8_t> bytes);
+[[nodiscard]] std::vector<std::uint8_t> encode_control_config(const ControlConfig& config);
+// The 37 action names (0x1007a8a8); the last six are null.
+[[nodiscard]] const std::array<const char*, 37>& cockpit_actions() noexcept;
+
+// FUN_1000c6de: the configuration's device slots matched to `devices` by class
+// (case-insensitively); bindings then name a live device, and lose controls it lacks. A
+// slot naming a joystick class no live device has takes the first unclaimed joystick.
+void attach_cockpit_devices(ControlConfig& config, const std::vector<GiddiDevice>& devices);
+
+// FUN_1000bfab: INPUT.MAP for the bindings (`config` attached to `devices`). Held modifiers
+// become "not held" conditions on the other bindings of the same control; pairs split into
+// _minus / _plus; pilot_tilt, pilot_pan, zoom_factor, torso_tilt_reset and the glances also
+// write their camera twins; every jumpjet_fire_ binding adds a jumpjet_enabled one; and
+// GreyDelete / GreyPageDown always turn the legs with the jump jets enabled. `ok` is false
+// past 40 analog or 90 discrete blocks ("Error: Sim can not handle that many controls").
+struct CockpitMap { std::string text; int analog{}, discrete{}; bool ok{}; };
+[[nodiscard]] CockpitMap cockpit_input_map(ControlConfig config, const std::vector<GiddiDevice>& devices);
+
+} // namespace mech2
