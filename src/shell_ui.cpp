@@ -1786,6 +1786,76 @@ ShellCanvas ShellTrials::render(int, int) const {
     return canvas;
 }
 
+ShellTraining::ShellTraining(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode)
+    : directory_(directory), mode_(mode), background_(decode_pcx(database.unpack(mode == 1 ? 20 : 13))), // 0x10078e48
+      font_(parse_vfx_font(database.raw(0x1c))) {
+    // 0x100767f0 / 0x10077530: CLAN HALL and the six courses (FUN_10003b60 builds one at first).
+    hotspots_ = {{5, 149, 57, 440, 18, 203, "CLAN HALL"}, {450, 13, 629, 37, 540, 18, "<~NAV COMPUTER"},
+        {450, 38, 629, 62, 540, 43, "<~MECH HANDLING"}, {450, 63, 629, 87, 540, 68, "<~WEAPONS USAGE"},
+        {450, 88, 629, 112, 540, 93, "<~HUNTING"}, {450, 113, 629, 137, 540, 118, "<~INSPECTION"},
+        {450, 138, 629, 162, 540, 143, "<~TRIAL"}};
+    slots_[0] = open_slot(directory_, mode == 1 ? "ajftrnwn" : "awotrnwn", mode == 1 ? 0x1a0 : 0x1c5, 0, 0x42);
+    slots_[3] = open_slot(directory_, mode == 1 ? "ajftrnwa" : "awotrnwa", 0x48, 0xe0, 2);
+}
+
+ShellTraining::Result ShellTraining::click(int x, int y) {
+    Result out;
+    if (door_) return out;
+    std::vector<ShellHotspot> live(hotspots_.begin(), hotspots_.begin() + (courses_open_ ? 7 : 1));
+    const auto hit = shell_hotspot_at(live, x, y);
+    if (hit == 0) out.message = 0x407;
+    else if (hit > 0) { // 0x10078c88[mode][hit - 1], then the door.
+        char name[16];
+        std::snprintf(name, sizeof name, mode_ == 1 ? "tnj%dSCN1" : "tnw%dSCN1", hit);
+        mission_ = name;
+        out.mission = mission_;
+        slots_[0x10] = open_slot(directory_, mode_ == 1 ? "ajftrndr" : "awotrndr", mode_ == 1 ? 0x21c : 0x230, 0xa8, 2);
+        door_ = true;
+        if (!slots_[0x10]) { door_ = false; out.message = 0x410; } // FUN_10009178 failed: -1 is already "ended"
+    }
+    return out;
+}
+
+ShellTraining::Result ShellTraining::advance(double ms) {
+    Result out;
+    for (auto& slot : slots_)
+        if (slot) slot->advance(ms);
+    if (!courses_open_ && (!slots_[0] || !slots_[0]->active())) courses_open_ = true;
+    if (!slots_[3] || !slots_[3]->active()) { // The idle clip, alternating every 20000 ticks.
+        if (countdown_ == 0) {
+            slots_[3] = open_slot(directory_, mode_ == 1 ? (alternate_ ? "ajftrnwa" : "ajftrnwb")
+                                                          : (alternate_ ? "awotrnwa" : "awotrnwb"), 0x48, 0xe0, 2);
+            alternate_ = !alternate_;
+        }
+        if (--countdown_ < 0) countdown_ = 20000;
+    }
+    if (door_ && (!slots_[0x10] || !slots_[0x10]->active())) {
+        door_ = false;
+        out.mission = mission_;
+        out.message = 0x410;
+    }
+    return out;
+}
+
+ShellCanvas ShellTraining::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    draw_slots(canvas, slots_);
+    const auto remap = shell_hotspot_remap();
+    const std::size_t live = courses_open_ ? 7 : 1;
+    for (std::size_t i = 0; i < live; ++i)
+        if (hotspots_[i].label.front() == '<')
+            draw_shell_text(canvas, font_, hotspots_[i].label_x, hotspots_[i].label_y, hotspots_[i].label.substr(1), remap);
+    std::vector<ShellHotspot> shown(hotspots_.begin(), hotspots_.begin() + static_cast<std::ptrdiff_t>(live));
+    const auto hovered = shell_hotspot_at(shown, mouse_x, mouse_y);
+    if (hovered >= 0 && hotspots_[static_cast<std::size_t>(hovered)].label.front() != '<') {
+        const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
+        draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label, remap);
+    }
+    return canvas;
+}
+
 namespace {
 
 constexpr std::array<int, 19> kTabStops{0, 36, 72, 108, 144, 180, 216, 252, 288, 324, 360, 396, 432, 468, 504, 540, 576,
@@ -1799,140 +1869,156 @@ int next_tab_stop(int column) {
 }
 
 // FUN_1002040a's tokens.
-enum class Token { End, Newline, Centre, PageBreak, Word, Tab, Link, Back, Goto };
+enum class Token { End = 0, Newline = 1, Centre = 2, PageBreak = 3, Word = 4, Tab = 5, Link = 6, Back = 7, Goto = 8 };
 
 struct Tokenizer {
     const std::string& text;
     std::size_t at{};
-    int number{};
-
-    // FUN_100203b8: the spaces after a token stay with it.
-    std::string spaces() {
-        std::string out;
-        while (at < text.size() && text[at] == ' ') { out += ' '; ++at; }
-        return out;
+    bool back_pending{}, goto_pending{};      // DAT_10089388 / DAT_1008938c
+    // FUN_100203b8
+    int spaces() {
+        int n = 0;
+        while (at < text.size() && text[at] == ' ') { ++at; ++n; }
+        return n;
     }
-    // `word` gets a word with its trailing spaces; Link, Back and Goto set `number`.
-    Token next(std::string& word) {
+    // `word` gets the token's text; `link` and `adjust` are set by \a## and \b### / \g###.
+    Token next(std::string& word, int& link, int& adjust) {
         word.clear();
         if (at >= text.size()) return Token::End;
-        if (text[at] == '\\' && at + 1 < text.size()) {
-            const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(text[at + 1])));
+        if (back_pending) { back_pending = false; word = lab_format("\\b%03d", adjust); return Token::Word; }
+        if (goto_pending) { goto_pending = false; word = lab_format("\\g%03d", adjust); return Token::Word; }
+        for (;;) {
+            while (at < text.size() && text[at] != ' ' && text[at] != '\\')
+                word += static_cast<char>(text[at++] & 0x7f);
+            if (at >= text.size()) return Token::End;
+            if (!word.empty()) { // The spaces after a word stay with it.
+                word.append(static_cast<std::size_t>(spaces()), ' ');
+                return Token::Word;
+            }
+            if (text[at] != '\\') { ++at; return Token::Word; } // A stray space (the original would stall)
+            const char code = at + 1 < text.size() ? text[at + 1] : '\0';
             const auto digits = [&](std::size_t n) {
                 const auto s = text.substr(at + 2, n);
                 at = std::min(text.size(), at + 2 + n);
-                number = std::atoi(s.c_str());
+                return std::atoi(s.c_str());
             };
-            Token token = Token::Word;
             switch (code) {
-            case 'a': digits(2); token = Token::Link; break;
-            case 'b': digits(3); token = Token::Back; break;
-            case 'g': digits(3); token = Token::Goto; break;
-            case 'c': at += 2; token = Token::Centre; break;
-            case 'n': at += 2; token = Token::Newline; break;
-            case 's': at += 2; token = Token::PageBreak; break;
-            case 't': at += 2; token = Token::Tab; break;
-            default: break;
+            case 'a': case 'A': link = digits(2); (void)spaces(); return Token::Link;
+            case 'b': case 'B': adjust = digits(3); back_pending = true; (void)spaces(); return Token::Back;
+            case 'g': case 'G': adjust = digits(3); goto_pending = true; (void)spaces(); return Token::Goto;
+            case 'c': case 'C': at += 2; (void)spaces(); return Token::Centre;
+            case 'n': case 'N': at += 2; (void)spaces(); return Token::Newline;
+            case 's': case 'S': at += 2; (void)spaces(); return Token::PageBreak;
+            case 't': case 'T': at += 2; (void)spaces(); return Token::Tab;
+            default: at += 2; word += '\\'; continue; // The backslash stays, the next character goes.
             }
-            if (token != Token::Word) { (void)spaces(); return token; }
         }
-        // A word runs to a space or the next escape; another "\x" stays inside it.
-        while (at < text.size() && text[at] != ' ') {
-            if (text[at] == '\\' && at + 1 < text.size() &&
-                std::string_view{"abcgnstABCGNST"}.find(text[at + 1]) != std::string_view::npos && !word.empty())
-                break;
-            if (text[at] == '\\' && at + 1 < text.size()) {
-                word += '\\';
-                word += static_cast<char>(text[at + 1] & 0x7f);
-                at += 2;
-                continue;
-            }
-            word += static_cast<char>(text[at++] & 0x7f);
-        }
-        word += spaces();
-        return Token::Word;
     }
 };
-
-// A word's drawn width: "\x" pairs draw only the x (FUN_10018c80 skips the backslash).
-int word_width(const VfxFont& font, const std::string& word) {
-    std::string drawn;
-    for (std::size_t i = 0; i < word.size(); ++i)
-        if (word[i] != '\\') drawn += word[i];
-    return shell_text_width(font, drawn);
-}
-
-std::string three_digits(int n) {
-    char buffer[16];
-    std::snprintf(buffer, sizeof buffer, "%03d", n);
-    return buffer;
-}
 
 } // namespace
 
 std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::string& text, int x, int y, int width,
     int height) {
     std::vector<ShellTextPage> pages;
-    const int line_height = static_cast<int>(font.point_height) + 2;
-    const int space = shell_text_width(font, " ");
+    const int line_height = static_cast<int>(font.point_height) + 2;  // +0x1c
+    const int bottom = height >= 0 ? y + height : 0;                  // +0x18
     Tokenizer tokens{text};
     while (tokens.at < text.size()) {
+        // FUN_10020240 / FUN_100209e3: one page.
         ShellTextPage page;
-        int line_y = y - line_height; // FUN_10020240
+        int line_y = y - line_height;                                // +0x10
         std::string line;
-        int line_width = 0;
-        bool centre = false, link = false;
-        std::size_t line_start = tokens.at;
-        // The page is full when the line about to be drawn would pass its bottom.
-        const auto full = [&] { return !page.lines.empty() && y + height < line_y + 2 * line_height; };
-        const auto flush = [&] { // FUN_100208af
-            if (centre && space > 0) { // \c: pad with (width - line) / 2 / space spaces.
-                const int pad = (width - line_width) / 2;
-                if (pad > 0) line.insert(0, static_cast<std::size_t>(pad / space), ' ');
-            }
-            centre = false;
+        int line_width = 0, tabs = 0, link = -1, adjust = -1, word_width = 0;
+        bool centre = false, wrapped = false;
+        const auto flush = [&](const std::string& carry) {          // FUN_100208af
             line_y += line_height;
-            if (!line.empty()) page.lines.push_back({x, line_y, line});
-            line.clear();
-            line_width = 0;
+            if (line.empty()) { line = carry; return carry.empty() ? 0 : shell_text_width(font, carry); }
+            page.lines.push_back({x, line_y, line});
+            line = carry;
+            return carry.empty() ? 0 : shell_text_width(font, carry);
         };
+        const auto full = [&] { return bottom > 0 && bottom < line_height + line_y; };
+        const auto record = [&](int full_width) {                   // The link's rectangle
+            if (link == -1) return;
+            ShellTextLink r;
+            if (wrapped) { r.x1 = x; r.y1 = line_y; }
+            else { r.x1 = x + line_width - full_width; r.y1 = static_cast<int>(font.point_height) + line_y; }
+            r.x2 = r.x1 + full_width;
+            r.y2 = r.y1 + line_height;
+            r.id = link;
+            page.links.push_back(r);
+            link = -1;
+        };
+        bool done = false;
         for (;;) {
             const auto start = tokens.at;
             std::string word;
-            const auto token = tokens.next(word);
-            if (token == Token::End || token == Token::PageBreak || token == Token::Newline) {
-                if (full()) { tokens.at = line_start; break; }
-                flush();
-                line_start = tokens.at;
-                if (token == Token::Newline) continue;
+            int link_id = link;
+            const auto token = tokens.next(word, link_id, adjust);
+            if (token == Token::Link) link = link_id;
+            wrapped = false;
+            if (token == Token::End) {
+                if (!word.empty()) { // The last word goes on bare (FUN_10020979).
+                    line += word;
+                    line_width += shell_text_width(font, word);
+                }
+                (void)flush("");
+                record(shell_text_width(font, word));
+                done = true;
                 break;
             }
+            if (token == Token::PageBreak) break;
             if (token == Token::Centre) { centre = true; continue; }
-            if (token == Token::Link) { link = true; continue; }
-            if (token == Token::Tab) { line += "\\t"; line_width = next_tab_stop(line_width); continue; }
-            if (token == Token::Back) { line += "\\b" + three_digits(tokens.number); line_width -= tokens.number; continue; }
-            if (token == Token::Goto) { line += "\\g" + three_digits(tokens.number); line_width = tokens.number; continue; }
-            const int w = word_width(font, word);
-            if (!line.empty() && width < line_width + w) { // Wrap.
-                if (full()) { tokens.at = line_start; break; }
-                flush();
-                line_start = start;
+            if (token == Token::Tab) { ++tabs; line_width = next_tab_stop(line_width); continue; }
+            if (token == Token::Link || token == Token::Back || token == Token::Goto) continue;
+            if (token == Token::Newline) {
+                if (centre && shell_text_width(font, " ") > 0) { // Spaces to centre it
+                    centre = false;
+                    const int pad = (width - line_width) / 2 / shell_text_width(font, " ");
+                    if (pad > 0) line.insert(0, static_cast<std::size_t>(pad), ' ');
+                }
+                if (full()) break;                     // The line is dropped, as in the original.
+                line_width = flush("");
+                record(word_width);
+                continue;
             }
-            if (link) { line += "\\a"; link = false; }
-            line += word;
-            line_width += w;
+            // A word: its tabs and link mark in front; \b### and \g### take their value off.
+            word_width = shell_text_width(font, word);
+            std::string piece;
+            for (int t = 0; t < tabs; ++t) piece += "\\t";
+            tabs = 0;
+            if (link != -1) piece += "\\a";
+            piece += word;
+            if (adjust != -1) {
+                line_width -= adjust;
+                adjust = -1;
+            }
+            const int full_width = shell_text_width(font, piece);
+            if (width < line_width + full_width) {
+                line_width = flush(piece);
+                wrapped = true;
+            } else {
+                line += piece;
+                line_width += word_width;
+            }
+            record(full_width);
+            if (full()) { tokens.at = start; break; }
         }
-        if (!page.lines.empty()) pages.push_back(std::move(page));
+        if (!page.lines.empty() || !page.links.empty()) pages.push_back(std::move(page));
+        if (done) break;
     }
     return pages;
 }
 
-void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
-    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap) {
+std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
+    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap, std::size_t limit) {
     int x = line.x;
     const auto* colours = &remap;
     const auto& t = line.text;
-    for (std::size_t i = 0; i < t.size();) {
+    std::size_t steps = 0;
+    // FUN_10018c80: a step is a character, or a backslash with the code it consumes.
+    for (std::size_t i = 0; i < t.size() && steps < limit; ++steps) {
         if (t[i] == '\\' && i + 1 < t.size()) {
             colours = &remap;
             const char code = static_cast<char>(std::tolower(static_cast<unsigned char>(t[i + 1])));
@@ -1948,7 +2034,7 @@ void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLi
                 i += 2;
                 continue;
             }
-            ++i; // FUN_10018c80 skips the backslash; the next character draws.
+            ++i; // The backslash alone; the next character draws on the next step.
             continue;
         }
         if (t[i] == ' ') colours = &remap;
@@ -1966,11 +2052,313 @@ void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLi
         }
         ++i;
     }
+    return steps;
 }
+
+namespace {
+
+// The type-out's pace: a FUN_10018c80 step per shell tick. The tick's rate is not traced;
+// the port takes 10 ms.
+constexpr double kTypeStepMs = 10.0;
+
+// Lines in order, the first unfinished one taking the steps left (FUN_10021356).
+void draw_typed_page(ShellCanvas& canvas, const VfxFont& font, const ShellTextPage& page,
+    const std::array<std::uint8_t, 256>& remap, std::size_t typed) {
+    const auto links = shell_link_remap();
+    for (const auto& line : page.lines) {
+        if (typed == 0) break;
+        typed -= draw_shell_line(canvas, font, line, remap, links, typed);
+    }
+}
+
+void draw_shape_centred(ShellCanvas& canvas, const std::vector<std::uint8_t>& bytes) {
+    if (bytes.size() < 4) return;
+    const auto table = parse_vfx_shape_table(std::span<const std::uint8_t>(bytes));
+    if (table.shapes.empty()) return;
+    const auto& shape = table.shapes[0];
+    // FUN_10019350: centred on the 640 x 480 screen, with a pixel of border each side.
+    const int x0 = (0x280 - (shape.width + 2)) / 2 + 1, y0 = (0x1e0 - (shape.height + 2)) / 2 + 1;
+    for (int y = 0; y < shape.height; ++y)
+        for (int x = 0; x < shape.width; ++x) {
+            const auto i = static_cast<std::size_t>(y * shape.width + x);
+            const int px = x0 + x, py = y0 + y;
+            if (i >= shape.opaque_mask.size() || !shape.opaque_mask[i] || px < 0 || py < 0 || px >= ShellCanvas::kWidth ||
+                py >= ShellCanvas::kHeight)
+                continue;
+            canvas.pixels[static_cast<std::size_t>(py * ShellCanvas::kWidth + px)] = shape.pixels[i];
+        }
+}
+
+} // namespace
+
+std::array<std::uint8_t, 256> shell_link_remap() noexcept {
+    std::array<std::uint8_t, 256> remap{};
+    for (std::size_t i = 0; i < remap.size(); ++i) remap[i] = static_cast<std::uint8_t>(i);
+    remap[0] = 0xff;
+    remap[1] = 1;
+    return remap;
+}
+
+ShellViewer::ShellViewer(const MPackDatabase& archive, std::int32_t topic, const VfxFont& font, const VfxFont& title_font,
+    const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial)
+    : archive_(&archive), font_(&font), title_font_(&title_font), label_font_(&label_font), table_(std::move(table)),
+      initial_(initial) {
+    for (std::size_t i = 0; i < std::min(initial_, table_.size()); ++i) spots_.push_back({table_[i], static_cast<int>(i)});
+    add(3);
+    // FUN_10022c0b
+    const auto bytes = archive.raw(static_cast<std::uint32_t>(topic));
+    std::size_t at = 0;
+    const auto u16 = [&]() -> int {
+        if (at + 2 > bytes.size()) { at += 2; return 0xff00; }
+        const int v = bytes[at] | bytes[at + 1] << 8;
+        at += 2;
+        return v;
+    };
+    const auto string = [&] {
+        std::string out;
+        while (at < bytes.size() && bytes[at]) out += static_cast<char>(bytes[at++]);
+        ++at;
+        return out;
+    };
+    if (u16() != 0x100) throw std::runtime_error("archive topic without its title command");
+    title_ = "~" + string();                      // DAT_10089524 + the title
+    remap_ = shell_link_remap();                  // this + 0x24: glyph 1 to palette 5
+    remap_[1] = 5;
+    int current = -1;                             // A page a picture opened
+    for (int link_index = 0;;) {
+        const auto command = u16();
+        if (command == 0xff00) break;
+        if (command == 0x300) {                   // A picture: entry, flag
+            const auto entry = at < bytes.size() ? bytes[at] : 0;
+            at += 2;
+            if (current < 0) {
+                pages_.push_back({});
+                pictures_.push_back({});
+                current = static_cast<int>(pages_.size()) - 1;
+            }
+            const auto picture = archive.raw(entry);
+            pictures_[static_cast<std::size_t>(current)].assign(picture.begin(), picture.end());
+        } else if (command == 0x400) {            // A link: topic, label
+            const auto target = u16();
+            (void)string();
+            links_.push_back({link_index + 4, static_cast<std::int16_t>(target)});
+            ++link_index;
+        } else if (command == 0x200) {            // Text lines up to a NUL, joined with spaces
+            std::string text;
+            for (;;) {
+                std::string line;
+                while (at < bytes.size() && bytes[at] != '\n' && bytes[at] != 0) line += static_cast<char>(bytes[at++]);
+                if (at >= bytes.size() || bytes[at] == 0) break; // The part before the NUL is dropped.
+                ++at;
+                text += line + " ";
+            }
+            ++at;                                 // The NUL
+            auto laid = layout_shell_text(*font_, text, 0x58, 0x46, 0x1d2, 0xde);
+            for (std::size_t i = 0; i < laid.size(); ++i) {
+                if (i == 0 && current >= 0) {
+                    auto& into = pages_[static_cast<std::size_t>(current)];
+                    into.lines = std::move(laid[0].lines);
+                    into.links = std::move(laid[0].links);
+                } else {
+                    pages_.push_back(std::move(laid[i]));
+                    pictures_.push_back({});
+                }
+            }
+            current = -1;
+        } else throw std::runtime_error("Unknown Archive Command Code");
+    }
+    previous();
+}
+
+ShellViewer::ShellViewer(std::vector<ShellTextPage> pages, const std::array<std::uint8_t, 256>& remap, const VfxFont& font,
+    const VfxFont& title_font, const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial)
+    : font_(&font), title_font_(&title_font), label_font_(&label_font), table_(std::move(table)), initial_(initial),
+      pages_(std::move(pages)), remap_(remap) {
+    pictures_.resize(pages_.size());
+    for (std::size_t i = 0; i < std::min(initial_, table_.size()); ++i) spots_.push_back({table_[i], static_cast<int>(i)});
+    add(3);
+    page_ = 0;                                    // The pages were given: +0x131 = 0
+    previous();
+}
+
+ShellViewer::~ShellViewer() = default;
+
+void ShellViewer::remove(int id) {
+    std::erase_if(spots_, [&](const Spot& s) { return s.id == id; });
+}
+
+void ShellViewer::add(int record) {
+    if (record >= 0 && static_cast<std::size_t>(record) < table_.size())
+        spots_.push_back({table_[static_cast<std::size_t>(record)], record});
+}
+
+void ShellViewer::show_links() {
+    typed_ = 0;                                   // FUN_1002129a: the page types out again
+    clock_ = 0;
+    if (page_ < 0 || static_cast<std::size_t>(page_) >= pages_.size()) return;
+    for (const auto& link : pages_[static_cast<std::size_t>(page_)].links)
+        spots_.push_back({{link.x1, link.y1, link.x2, link.y2, 0, 0, ""}, link.id + 4});
+}
+
+void ShellViewer::previous() {
+    const auto n = static_cast<int>(pages_.size());
+    if (n == 1) remove(2);
+    if (page_ > 0 && page_ < n && archive_) std::erase_if(spots_, [](const Spot& s) { return s.id >= 4; });
+    if (--page_ < 0) page_ = 0;
+    if (page_ == 0) remove(1);
+    if (page_ < n && n > 1) { remove(2); add(2); }
+    if (n > 0) show_links();
+}
+
+void ShellViewer::next() {
+    const auto n = static_cast<int>(pages_.size());
+    if (page_ >= 0 && page_ < n - 1 && archive_) std::erase_if(spots_, [](const Spot& s) { return s.id >= 4; });
+    if (++page_ >= n) page_ = n - 1;
+    if (page_ == n - 1) remove(2);
+    if (page_ > 0) { remove(1); add(1); }
+    show_links();
+}
+
+void ShellViewer::first() {
+    const auto n = static_cast<int>(pages_.size());
+    if (n == 1) remove(2);
+    if (page_ > 0 && page_ < n && archive_) std::erase_if(spots_, [](const Spot& s) { return s.id >= 4; });
+    page_ = 0;
+    previous();
+}
+
+std::vector<int> ShellViewer::hotspot_ids() const {
+    std::vector<int> ids;
+    for (const auto& s : spots_) ids.push_back(s.id);
+    return ids;
+}
+
+std::uint32_t ShellViewer::click(int x, int y) {
+    if (child_) {
+        const auto result = child_->click(x, y);
+        if (result != 0x40b) child_.reset();
+        return result == 0x403 ? 0x40b : result;
+    }
+    int hit = -1;                                 // FUN_10003f0a: the last hotspot containing it
+    for (const auto& s : spots_)
+        if (x >= s.box.x1 && x <= s.box.x2 && y >= s.box.y1 && y <= s.box.y2) hit = s.id;
+    switch (hit) {
+    case 0: return 0x405;
+    case 1: previous(); break;
+    case 2: next(); break;
+    case 3:
+        if (page_ == 0) return 0x403;
+        first();
+        break;
+    default:
+        if (archive_ && hit != -1) // FUN_100227ba: the link's topic in a child viewer
+            for (const auto& link : links_)
+                if (link.hotspot == hit) {
+                    child_ = std::make_unique<ShellViewer>(*archive_, link.topic, *font_, *title_font_, *label_font_, table_,
+                        initial_);
+                    break;
+                }
+        break;
+    }
+    return 0x40b;
+}
+
+void ShellViewer::advance(double ms) {
+    if (child_) { child_->advance(ms); return; }
+    clock_ += ms;
+    while (clock_ >= kTypeStepMs) { clock_ -= kTypeStepMs; ++typed_; }
+}
+
+void ShellViewer::draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const {
+    if (child_) { child_->draw(canvas, mouse_x, mouse_y); return; }
+    if (page_ >= 0 && static_cast<std::size_t>(page_) < pages_.size()) {
+        draw_shape_centred(canvas, pictures_[static_cast<std::size_t>(page_)]);
+        draw_typed_page(canvas, *font_, pages_[static_cast<std::size_t>(page_)], remap_, typed_);
+    }
+    draw_shell_text(canvas, *title_font_, 0x140, 0x32, title_, identity_remap()); // FUN_100175ce, no remap
+    const auto remap = shell_hotspot_remap();
+    int hovered = -1;
+    for (std::size_t i = 0; i < spots_.size(); ++i) {
+        const auto& b = spots_[i].box;
+        if (!b.label.empty() && b.label.front() == '<') draw_shell_text(canvas, *label_font_, b.label_x, b.label_y, b.label.substr(1), remap);
+        if (mouse_x >= b.x1 && mouse_x <= b.x2 && mouse_y >= b.y1 && mouse_y <= b.y2) hovered = static_cast<int>(i);
+    }
+    if (hovered >= 0) {
+        const auto& b = spots_[static_cast<std::size_t>(hovered)].box;
+        if (!b.label.empty() && b.label.front() != '<') draw_shell_text(canvas, *label_font_, b.label_x, b.label_y, b.label, remap);
+    }
+}
+
+ShellArchive::ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode)
+    : background_(decode_pcx(database.unpack(mode == 1 ? 19 : 12))),          // 0x10078cf8
+      archive_([&] {
+          const std::string wanted = mode == 1 ? "archjf.mw2" : "archwo.mw2";  // 0x100762d8
+          std::error_code error;
+          for (const auto& file : std::filesystem::directory_iterator(directory, error)) {
+              auto name = file.path().filename().string();
+              for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+              if (name == wanted) return MPackDatabase(read_file(file.path()));
+          }
+          throw std::runtime_error("Could not open archive database");
+      }()),
+      font_(parse_vfx_font(database.raw(0x20))), title_font_(parse_vfx_font(database.raw(0x1b))),
+      label_font_(parse_vfx_font(database.raw(0x1c))) {
+    // 0x10076720 / 0x10077460: EXIT only at first (FUN_1002326d's count 1), BACK added.
+    std::vector<ShellHotspot> table = mode == 1
+        ? std::vector<ShellHotspot>{{0, 440, 639, 479, 320, 455, "~EXIT"}, {405, 364, 479, 397, 449, 346, "~PREV PAGE"},
+              {480, 364, 556, 397, 511, 400, "~NEXT PAGE"}, {67, 358, 120, 410, 92, 400, "~BACK"}}
+        : std::vector<ShellHotspot>{{0, 440, 639, 479, 320, 455, "~EXIT"}, {405, 372, 479, 405, 449, 354, "~PREV PAGE"},
+              {480, 372, 556, 405, 511, 408, "~NEXT PAGE"}, {67, 358, 120, 410, 92, 408, "~BACK"}};
+    viewer_ = std::make_unique<ShellViewer>(archive_, 1, font_, title_font_, label_font_, std::move(table), 1);
+}
+
+std::optional<std::uint32_t> ShellArchive::click(int x, int y) {
+    const auto result = viewer_->click(x, y);
+    if (result == 0x40b) return std::nullopt;
+    return result;
+}
+
+ShellCanvas ShellArchive::render(int mouse_x, int mouse_y) const {
+    ShellCanvas canvas;
+    canvas.pixels = background_.pixels;
+    canvas.palette = background_.palette;
+    viewer_->draw(canvas, mouse_x, mouse_y);
+    return canvas;
+}
+
 
 ShellPagedScreen::ShellPagedScreen(const MPackDatabase& database, std::int32_t mode)
     : background_(decode_pcx(database.unpack(mode == 1 ? 0x17 : mode == 0 ? 0x10 : 0xa))), // 0x10078de8 / 0x10078d88
-      text_font_(parse_vfx_font(database.raw(0x20))), label_font_(parse_vfx_font(database.raw(0x1c))) {}
+      text_font_(parse_vfx_font(database.raw(0x20))), label_font_(parse_vfx_font(database.raw(0x1c))),
+      title_font_(parse_vfx_font(database.raw(0x1b))) {
+    // FUN_100033f2's remap: glyph 1 to palette 1, everything else transparent.
+    remap_.fill(0xff);
+    remap_[1] = 1;
+}
+
+void ShellPagedScreen::advance(double ms) {
+    if (viewer_) { viewer_->advance(ms); return; }
+    clock_ += ms;
+    while (clock_ >= kTypeStepMs) { clock_ -= kTypeStepMs; ++typed_; }
+}
+
+void ShellPagedScreen::open_viewer(const std::vector<ShellHotspot>& table) {
+    // FUN_100213db stops the type-out, the screen's hotspots go, and FUN_1002326d gets every
+    // page with no title (DAT_10079a88 is empty) and four records.
+    viewer_ = std::make_unique<ShellViewer>(pages_, remap_, text_font_, title_font_, label_font_, table, 4);
+}
+
+bool ShellPagedScreen::viewer_click(int x, int y) {
+    if (!viewer_) return false;
+    // FUN_10022934 is never 0x402 or 0x40e here; anything but 0x40b closes the viewer and
+    // FUN_1002129a types the first page again.
+    if (viewer_->click(x, y) != 0x40b) {
+        viewer_.reset();
+        typed_ = 0;
+        clock_ = 0;
+    }
+    return true;
+}
 
 std::array<int, 4> ShellPagedScreen::text_box(std::int32_t mode) noexcept {
     if (mode == 0) return {0x58, 0x1e, 0x1c6, 400};
@@ -1987,19 +2375,18 @@ int ShellPagedScreen::hit(int x, int y) const {
     return hit;
 }
 
-ShellCanvas ShellPagedScreen::render(int, int) const {
+ShellCanvas ShellPagedScreen::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
+    if (viewer_) {
+        viewer_->draw(canvas, mouse_x, mouse_y);
+        return canvas;
+    }
     for (std::size_t i = 0; i < hotspots_.size(); ++i)
         if (enabled_[i]) draw_shell_text(canvas, label_font_, hotspots_[i].label_x, hotspots_[i].label_y,
             hotspots_[i].label.substr(1), shell_hotspot_remap());
-    // FUN_100033f2's remap: glyph 1 to palette 1, everything else transparent.
-    std::array<std::uint8_t, 256> remap{};
-    remap.fill(0xff);
-    remap[1] = 1;
-    if (!pages_.empty())
-        for (const auto& line : pages_.front().lines) draw_shell_line(canvas, text_font_, line, remap, remap);
+    if (!pages_.empty()) draw_typed_page(canvas, text_font_, pages_.front(), remap_, typed_);
     return canvas;
 }
 
@@ -2049,12 +2436,25 @@ ShellBriefingScreen::ShellBriefingScreen(const MPackDatabase& database, const Pr
     if (pages_.size() < 2) enabled_[1] = false;
 }
 
-std::optional<std::uint32_t> ShellBriefingScreen::click(int x, int y) const {
+namespace {
+
+// 0x10076c70 / 0x100779b0 (SITUATION) and 0x10076d78 / 0x10077ab8 (AFTERMATH) hold the
+// same records; the fourth is off the screen.
+std::vector<ShellHotspot> shell_pager_table() {
+    return {{110, 450, 209, 474, 160, 455, "<~EXIT"}, {270, 450, 369, 474, 320, 455, "<~PREV PAGE"},
+        {430, 450, 529, 474, 480, 455, "<~NEXT PAGE"}, {510, 550, 609, 574, 560, 555, ""}};
+}
+
+} // namespace
+
+std::optional<std::uint32_t> ShellBriefingScreen::click(int x, int y) {
+    if (viewer_click(x, y)) return std::nullopt;
     switch (hit(x, y)) {
     case 0: return 0x411;
+    case 1: open_viewer(shell_pager_table()); return std::nullopt;
     case 2: return 0x410;
     case 3: return 0x409;
-    default: return std::nullopt; // SITUATION's viewer (FUN_1002326d) is not ported.
+    default: return std::nullopt;
     }
 }
 
@@ -2120,10 +2520,11 @@ ShellDebriefScreen::ShellDebriefScreen(const MPackDatabase& database, const Proj
     if (pages_.empty() || !success) enabled_[1] = false; // FUN_1000423d(hotspots, 1)
 }
 
-std::optional<ShellDebriefScreen::Action> ShellDebriefScreen::click(int x, int y) const {
+std::optional<ShellDebriefScreen::Action> ShellDebriefScreen::click(int x, int y) {
+    if (viewer_click(x, y)) return std::nullopt;
     switch (hit(x, y)) {
     case 0: return Action::Exit;
-    case 1: return Action::Aftermath;
+    case 1: open_viewer(shell_pager_table()); return std::nullopt;
     case 2: return Action::Replay;
     default: return std::nullopt;
     }
@@ -2567,6 +2968,8 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
     star_config_.reset();
     mech_lab_.reset();
     trials_.reset();
+    training_.reset();
+    archive_.reset();
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -2678,6 +3081,15 @@ void ShellRunner::dispatch(std::uint32_t message, std::uint32_t wparam) {
             ready_ = std::make_unique<ShellReadyRoom>(database_, directory_, mode_, wparam, cheat, chassis);
             break;
         }
+        if (message == 0x40b) { // FUN_10021f10
+            archive_ = std::make_unique<ShellArchive>(database_, directory_, mode_);
+            archive_from_ = wparam;
+            break;
+        }
+        if (message == 0x414 && mode_ != 2) { // FUN_100218d0
+            training_ = std::make_unique<ShellTraining>(database_, directory_, mode_);
+            break;
+        }
         if (message == 0x40d || (message == 0x411 && mode_ == 2)) { // FUN_10019d26
             if (!project_ && std::filesystem::exists(directory_ / "MW2.PRJ"))
                 project_ = std::make_unique<Project>(Project::load(directory_ / "MW2.PRJ"));
@@ -2750,6 +3162,15 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         last_click_x_ = mouse_x;
         last_click_y_ = mouse_y;
+    } else if (archive_) {
+        if (click) // FUN_1002201d: leaving posts back the wParam 0x40b came with.
+            if (archive_->click(mouse_x, mouse_y)) post(archive_from_, 0x40b);
+    } else if (training_) {
+        if (click) {
+            const auto result = training_->click(mouse_x, mouse_y);
+            if (!result.mission.empty()) load_mission(mission_ = result.mission, false); // FUN_10019737(world, 0, 0)
+            if (result.message) post(*result.message, 0x414);
+        }
     } else if (trials_) {
         if (click) {
             const auto result = trials_->click(mouse_x, mouse_y);
@@ -2811,7 +3232,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
                             post(0x406, 0x409);
                         });
                     else post(0x406, 0x409);
-                } else log_.push_back("the AFTERMATH window (FUN_1002326d) is not ported");
+                }
             }
     } else if (briefing_screen_) {
         if (click)
@@ -2862,6 +3283,11 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
     if (star_config_) star_config_->advance(ms, mouse_x, mouse_y, click);
     if (mech_lab_) mech_lab_->advance(ms, mouse_x, mouse_y, click);
     if (trials_) trials_->advance(ms);
+    if (training_)
+        if (const auto result = training_->advance(ms); result.message) post(*result.message, 0x414);
+    if (archive_) archive_->advance(ms);
+    if (briefing_screen_) briefing_screen_->advance(ms);
+    if (debrief_screen_) debrief_screen_->advance(ms);
     while (!queue_.empty()) {
         const auto [message, wparam] = queue_.front();
         queue_.pop_front();
@@ -2904,6 +3330,8 @@ ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (star_config_) return star_config_->render(mouse_x, mouse_y);
     if (mech_lab_) return mech_lab_->render(mouse_x, mouse_y);
     if (trials_) return trials_->render(mouse_x, mouse_y);
+    if (training_) return training_->render(mouse_x, mouse_y);
+    if (archive_) return archive_->render(mouse_x, mouse_y);
     if (screen_ == 0x40e) return menu_.render(mouse_x, mouse_y);
     return {};
 }

@@ -15,6 +15,7 @@
 
 #include "mech2/core.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -381,6 +382,35 @@ private:
     std::int32_t planet_{};                       // DAT_10087864
 };
 
+// Cadet training (0x414, FUN_100218d0 / FUN_10021a10). The intro clip (awotrnwn/ajftrnwn)
+// plays first; then the six courses (NAV COMPUTER .. TRIAL: tnw1..6SCN1 / tnj1..6SCN1)
+// become hotspots. A pick plays the door (awotrndr/ajftrndr) and launches; CLAN HALL leaves.
+class ShellTraining {
+public:
+    ShellTraining(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode);
+    struct Result {
+        std::optional<std::uint32_t> message;  // 0x407, or 0x410 once the door has played (wParam 0x414)
+        std::string mission;                   // The course picked
+    };
+    Result click(int x, int y);
+    Result advance(double ms);
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    [[nodiscard]] bool courses_open() const noexcept { return courses_open_; }
+
+private:
+    std::filesystem::path directory_;
+    std::int32_t mode_{};
+    PcxImage background_;
+    VfxFont font_;
+    std::vector<ShellHotspot> hotspots_;
+    std::array<std::unique_ptr<ShellSlot>, 17> slots_;
+    bool courses_open_{};                         // DAT_10089440
+    bool alternate_{};                            // DAT_10089438
+    std::int32_t countdown_{-1};                  // DAT_1008943c
+    bool door_{};                                 // DAT_10089444 != -1
+    std::string mission_;
+};
+
 // The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into
 // pages of a box, and the line renderer (FUN_10018c80). Escapes: \n line, \c centre the
 // next line, \s page break, \t tab (stops every 36 px to 612, then 640), \a## a
@@ -390,19 +420,104 @@ struct ShellTextLine {
     int x{}, y{};
     std::string text;      // With its \t, \a, \g and \b codes.
 };
+// A \a## link's rectangle (FUN_100209e3, page +0x30): `id` is the ## (the archive's link
+// hotspot is id + 4).
+struct ShellTextLink {
+    int x1{}, y1{}, x2{}, y2{};
+    int id{};
+};
 struct ShellTextPage {
     std::vector<ShellTextLine> lines;
+    std::vector<ShellTextLink> links;
 };
 [[nodiscard]] std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::string& text, int x, int y,
     int width, int height);
 // FUN_10018c80 for a whole line: draws through `remap`; \a switches to `link_remap` until
 // the next space.
-void draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
-    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap);
+// `limit` counts FUN_10018c80 steps (a character or an escape each, the type-out's unit);
+// returns the steps taken.
+std::size_t draw_shell_line(ShellCanvas& canvas, const VfxFont& font, const ShellTextLine& line,
+    const std::array<std::uint8_t, 256>& remap, const std::array<std::uint8_t, 256>& link_remap,
+    std::size_t limit = static_cast<std::size_t>(-1));
+// FUN_10018b00's link colours (DAT_100872e0): glyph 1 to palette 1, 0 transparent.
+[[nodiscard]] std::array<std::uint8_t, 256> shell_link_remap() noexcept;
+
+// FUN_1002326d's hypertext viewer: the archive (ARCHWO.MW2 / ARCHJF.MW2 topics) and the
+// briefing's SITUATION and the debrief's AFTERMATH pagers. Hotspot records 0 EXIT, 1 PREV
+// PAGE, 2 NEXT PAGE, 3 BACK (to the first page, or out); a page's \a## links become hotspots
+// ## + 4 that open the linked topic in a child viewer. Pages type out a step per tick. The
+// text is in `font` (0x20), the title in `title_font` (0x1b) and the hotspot labels in
+// `label_font` (FUN_10003b60 always takes DAT_10087a20, ID 0x1c).
+class ShellViewer {
+public:
+    // An archive topic (FUN_10022c0b): 0x100 title, 0x200 text, 0x300 picture, 0x400 link,
+    // 0xff00 end. The text is typeset at (0x58, 0x46, 0x1d2, 0xde) with glyph 1 in palette 5.
+    ShellViewer(const MPackDatabase& archive, std::int32_t topic, const VfxFont& font, const VfxFont& title_font,
+        const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial);
+    // Pages already laid out (SITUATION, AFTERMATH), drawn through `remap`.
+    ShellViewer(std::vector<ShellTextPage> pages, const std::array<std::uint8_t, 256>& remap, const VfxFont& font,
+        const VfxFont& title_font, const VfxFont& label_font, std::vector<ShellHotspot> table, std::size_t initial);
+    ~ShellViewer();
+    ShellViewer(const ShellViewer&) = delete;
+    ShellViewer& operator=(const ShellViewer&) = delete;
+    // FUN_10022934's click: 0x40b to stay, 0x405 (EXIT) or 0x403 (BACK on the first page).
+    std::uint32_t click(int x, int y);
+    void advance(double ms);                       // FUN_10021356: the type-out
+    void draw(ShellCanvas& canvas, int mouse_x, int mouse_y) const;
+    [[nodiscard]] const std::string& title() const noexcept { return title_; }
+    [[nodiscard]] std::size_t page() const noexcept { return static_cast<std::size_t>(std::max(page_, 0)); }
+    [[nodiscard]] std::size_t page_count() const noexcept { return pages_.size(); }
+    [[nodiscard]] const std::vector<ShellTextPage>& pages() const noexcept { return pages_; }
+    [[nodiscard]] const ShellViewer* child() const noexcept { return child_.get(); }
+    [[nodiscard]] std::vector<int> hotspot_ids() const;
+
+private:
+    struct Link { int hotspot{}; std::int32_t topic{}; };
+    struct Spot { ShellHotspot box; int id{}; };
+    void previous();                               // FUN_10022298
+    void next();                                   // FUN_1002257b
+    void first();                                  // FUN_100221dc
+    void show_links();
+    void remove(int id);                           // FUN_1000400d
+    void add(int record);                          // FUN_100040b6 from the table
+    const MPackDatabase* archive_{};
+    const VfxFont* font_{};
+    const VfxFont* title_font_{};
+    const VfxFont* label_font_{};
+    std::vector<ShellHotspot> table_;
+    std::size_t initial_{};
+    std::vector<Spot> spots_;
+    std::vector<ShellTextPage> pages_;
+    std::vector<std::vector<std::uint8_t>> pictures_;   // A page's 0x300 picture (a VFX shape), or empty
+    std::vector<Link> links_;
+    std::array<std::uint8_t, 256> remap_{};
+    std::string title_;
+    int page_{-1};                                  // +0x131
+    std::size_t typed_{};                           // Steps typed on the current page
+    double clock_{};
+    std::unique_ptr<ShellViewer> child_;
+};
+
+// The archive holoprojector (0x40b, FUN_10021f10 / FUN_1002201d): ARCHWO.MW2 (Wolf) or
+// ARCHJF.MW2 at topic 1 over background 12 / 19. Leaving posts the wParam it came with.
+class ShellArchive {
+public:
+    ShellArchive(const MPackDatabase& database, const std::filesystem::path& directory, std::int32_t mode);
+    std::optional<std::uint32_t> click(int x, int y);  // 0x405 / 0x403: leave
+    void advance(double ms) { viewer_->advance(ms); }
+    [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
+    [[nodiscard]] const ShellViewer& viewer() const noexcept { return *viewer_; }
+
+private:
+    PcxImage background_;
+    MPackDatabase archive_;
+    VfxFont font_, title_font_, label_font_;
+    std::unique_ptr<ShellViewer> viewer_;
+};
 
 // The briefing and debrief screens: a clan background (ID 0x10 Wolf, 0x17 Jade Falcon, 0xa
 // otherwise), three or four hotspots in font 0x1c, and the first page of a typeset text in
-// font 0x20 (the others go to a pager window, FUN_1002326d, which is not ported).
+// font 0x20, typed out a step per tick; SITUATION / AFTERMATH show every page in a viewer.
 class ShellPagedScreen {
 public:
     [[nodiscard]] bool empty() const noexcept { return pages_.empty(); }
@@ -414,13 +529,26 @@ public:
     // The text box FUN_10007280 and FUN_1000f159 use for a mode: x, y, width, height.
     [[nodiscard]] static std::array<int, 4> text_box(std::int32_t mode) noexcept;
 
+    // FUN_10021356 each tick: the first page types out a step at a time.
+    void advance(double ms);
+    // SITUATION / AFTERMATH: the pages in a viewer (tables 0x10078e10 / 0x10078db0) until it
+    // returns; then the first page types out again (FUN_1002129a).
+    void open_viewer(const std::vector<ShellHotspot>& table);
+    [[nodiscard]] const ShellViewer* viewer() const noexcept { return viewer_.get(); }
+
 protected:
     ShellPagedScreen(const MPackDatabase& database, std::int32_t mode);
+    // A click while the viewer is open; true when it took it.
+    bool viewer_click(int x, int y);
     PcxImage background_;
-    VfxFont text_font_, label_font_;
+    VfxFont text_font_, label_font_, title_font_;
     std::vector<ShellHotspot> hotspots_;
     std::vector<bool> enabled_;
     std::vector<ShellTextPage> pages_;
+    std::array<std::uint8_t, 256> remap_{};
+    std::size_t typed_{};
+    double clock_{};
+    std::unique_ptr<ShellViewer> viewer_;
 };
 
 // The ORDR text of `name`.BWD in MW2.PRJ, without the last byte (FUN_10003325 writes the
@@ -435,8 +563,9 @@ class ShellBriefingScreen : public ShellPagedScreen {
 public:
     ShellBriefingScreen(const MPackDatabase& database, const Project& project, std::int32_t mode,
         const std::string& mission, bool finale, bool skip_allowed);
-    // ABORT 0x411, LAUNCH 0x410, SKIP 0x409 (all with wParam 0x406).
-    [[nodiscard]] std::optional<std::uint32_t> click(int x, int y) const;
+    // ABORT 0x411, LAUNCH 0x410, SKIP 0x409 (all with wParam 0x406); SITUATION opens the
+    // viewer (0x10078e10).
+    [[nodiscard]] std::optional<std::uint32_t> click(int x, int y);
 };
 
 // FUN_1000e956's debrief text: the objective table (`\g` columns 50, 170, 370), the score
@@ -454,8 +583,9 @@ class ShellDebriefScreen : public ShellPagedScreen {
 public:
     ShellDebriefScreen(const MPackDatabase& database, const Project* project, std::int32_t mode,
         const std::string& mission, bool success, const PilotRecord& pilot, const std::string& debrief);
-    enum class Action { Exit, Aftermath, Replay };
-    [[nodiscard]] std::optional<Action> click(int x, int y) const;
+    enum class Action { Exit, Replay };
+    // AFTERMATH opens the viewer (0x10078db0).
+    [[nodiscard]] std::optional<Action> click(int x, int y);
 };
 
 // FUN_10002c19's message box: "line|line|line#Button|Button". The text before '#' fills
@@ -542,6 +672,7 @@ public:
     [[nodiscard]] const ShellStarConfig* star_config() const noexcept { return star_config_.get(); }
     [[nodiscard]] const ShellMechLab* mech_lab() const noexcept { return mech_lab_.get(); }
     [[nodiscard]] const ShellTrials* trials() const noexcept { return trials_.get(); }
+    [[nodiscard]] const ShellArchive* archive() const noexcept { return archive_.get(); }
     [[nodiscard]] bool editing_starmate() const noexcept { return starmate_; }
     // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
@@ -583,6 +714,9 @@ private:
     std::unique_ptr<ShellStarConfig> star_config_;
     std::unique_ptr<ShellMechLab> mech_lab_;
     std::unique_ptr<ShellTrials> trials_;
+    std::unique_ptr<ShellTraining> training_;
+    std::unique_ptr<ShellArchive> archive_;
+    std::uint32_t archive_from_{};                    // The wParam 0x40b arrived with
     std::int32_t trial_{};                            // DAT_1005f148
     std::optional<PilotRecord> debrief_snapshot_;     // 0x1005b638, for REPLAY
     bool debrief_success_{};

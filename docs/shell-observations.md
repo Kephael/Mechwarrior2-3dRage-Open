@@ -411,9 +411,14 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
   Every exit posts with wParam 0x406, which the launch turns into a 0x409 resume.
 - No pages at all: 0x410 is posted at once.
 - The loop (`FUN_10007681`, message 0x404) calls `FUN_10021356` every tick: the first page
-  whose +0x35 byte is clear gets `FUN_100190fd` (the type-out, not ported), then
-  `FUN_100255ce` on +0x28. SITUATION frees the hotspot set and opens `FUN_1002326d` with the
-  tables at 0x10078e10 (not ported); its result 0x402 or 0x40e leaves, 0x40b keeps it open.
+  whose +0x35 byte is clear gets `FUN_100190fd`, the type-out (one `FUN_10018c80` step, a
+  character or an escape, per tick; lines in order), then `FUN_100255ce` on +0x28.
+- SITUATION stops the type-out (`FUN_100213db`), frees the hotspot set and opens
+  `FUN_1002326d` with every page, an empty title (DAT_10079a88), font 0x20 (DAT_10087a2c)
+  and the table at 0x10078e10 (four records). A viewer result of 0x402 or 0x40e leaves;
+  0x40b keeps it open; anything else closes it, rebuilds the hotspots and restarts the
+  type-out (`FUN_1002129a`).
+- The port's type-out takes one step per 10 ms; the shell's tick rate is not traced.
 
 ### Typesetter (`FUN_10020240`, `FUN_100209e3`, `FUN_1002040a`, `FUN_10018c80`)
 
@@ -424,7 +429,17 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
 - Tokens (`FUN_1002040a`, characters & 0x7f, words end at a space and keep their trailing
   spaces): `\a##` link (6), `\b###` back up (7), `\c` centre (2: pad with
   (w − line width) / 2 / space width spaces), `\g###` column (8), `\n` newline (1),
-  `\s` page break (3), `\t` tab (5). Other `\x` stay in the word.
+  `\s` page break (3), `\t` tab (5). Any other escape keeps its backslash and drops the
+  character after it.
+- `FUN_100209e3` details the port follows:
+  - `\b` and `\g` go into the line as `\b%03d` / `\g%03d` words, and both subtract their
+    value from the running line width.
+  - Widths are plain glyph sums (`FUN_1001753e`), escape characters included.
+  - A newline when the page is full drops that line; a page break does not flush the
+    pending word. The text's last word is appended bare.
+  - A `\a##` link records a rectangle for the word: when the word wrapped, (x, line y);
+    otherwise (x + line width − word width, font height + line y); the line height tall;
+    id ##.
 - Tab stops 0x10076260: every 36 px from 0 to 612, then 640.
 - `FUN_10018c80` draws a line: `\a` switches the colour (DAT_100872e0) until a space,
   `\b###` moves x back N, `\g###` sets x to the line start + N, `\t` jumps to the next stop;
@@ -444,7 +459,7 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
   any other `\R` drops two characters); other escapes are kept. It also writes the raw text
   to `tmp.out` (not reproduced).
 - AFTERMATH is disabled (`FUN_1000423d`) with no pages or without a success; it opens the
-  pager window (`FUN_1002326d`, tables 0x10078db0), not ported.
+  viewer (`FUN_1002326d`, table 0x10078db0) the way SITUATION does.
 - EXIT posts 0x411. After a campaign success the mission becomes the campaign entry at the
   pilot's new position, or 0x416 (the ending) from position 16.
 - REPLAY posts 0x406. After a success it first asks "Are you Sure?#Yes|No" (0x1007dc70);
@@ -877,3 +892,67 @@ drawn at the member hotspots' label corners, and the formation names at hotspots
   beside `mw2prm.cfg`.
 - QuickTips' dialog 0x6f is not shown.
 
+
+## Cadet training (`0x414`, `FUN_100218d0` / `FUN_10021a10`)
+
+- Not in mode 2. Backgrounds 13 (Wolf) / 20 (Jade Falcon).
+- Hotspots 0x100767f0 / 0x10077530: CLAN HALL (hover label) → 0x407, then `<~NAV
+  COMPUTER`, `<~MECH HANDLING`, `<~WEAPONS USAGE`, `<~HUNTING`, `<~INSPECTION`, `<~TRIAL`.
+  Only CLAN HALL is live until the intro clip in slot 0 (awotrnwn at (0x1c5, 0) / ajftrnwn
+  at (0x1a0, 0), flags 0x42) ends.
+- Slot 3 idles on awotrnwa / awotrnwb (ajftrnwa / ajftrnwb) at (0x48, 0xe0), flags 2,
+  alternating; the countdown starts at −1 and resets to 20000 ticks.
+- A course picks mission tnwNSCN1 / tnjNSCN1 (0x10078c88 → 0x10078c10 / 0x10078c70),
+  loads it (`FUN_10019737(world, 0, 0)`) and plays the door, awotrndr at (0x230, 0xa8) /
+  ajftrndr at (0x21c, 0xa8), in slot 0x10 with flags 2. When it ends, 0x410 is posted with
+  wParam 0x414, so SimMain returns to training.
+- Port: `ShellTraining`.
+
+## Archive and the hypertext viewer (`0x40b`, `FUN_10021f10` / `FUN_1002201d`, `FUN_1002326d`)
+
+**Archive.** Background 12 (Wolf) / 19 (Jade Falcon) (0x10078cf8). The database is
+ARCHWO.MW2 / ARCHJF.MW2 (0x100762d8), an MPack file; the viewer opens topic 1 with the
+table at 0x10078cf0 (0x10076720 Wolf, 0x10077460 Jade Falcon: hover labels `~EXIT`
+(0,440)-(639,479), `~PREV PAGE`, `~NEXT PAGE`, `~BACK` (67,358)-(120,410)) and a count of 1.
+A viewer result of 0x405 or 0x403 posts the wParam the archive arrived with (the hall's
+0x407), with wParam 0x40b; 0x402 posts 0x402.
+
+**`FUN_1002326d(obj, title, font, topic, dbflag, db, pages, table, count)`.**
+- Hotspots: the first `count` table records (ids = their indices), then record 3 again
+  with id 3. `FUN_10003b60` ignores the font it is passed: labels are always in
+  DAT_10087a20 (ID 0x1c).
+- The title is drawn at (320, 50) in font 0x1b without a remap; an archive topic's title is
+  `~` + its 0x100 string.
+- SITUATION / AFTERMATH tables (0x10076c70 / 0x100779b0 and 0x10076d78 / 0x10077ab8, all
+  four identical): `<~EXIT` (110,450)-(209,474), `<~PREV PAGE` (270,450)-(369,474),
+  `<~NEXT PAGE` (430,450)-(529,474), and an empty record at (510,550)-(609,574).
+
+**Topic format (`FUN_10022c0b`).** Little-endian u16 commands in the raw MPack entry:
+- 0x0100: the title string.
+- 0x0400: u16 target topic, then a label string; the link's hotspot id is its index + 4.
+- 0x0300: picture entry byte, flag byte; a VFX shape from the same file, drawn centred
+  (`FUN_10019350`) on the current page (a page is created if there is none).
+- 0x0200: text. Lines up to '\n' are each appended with a space until the NUL; the part
+  before the NUL is not appended. It is typeset at (0x58, 0x46, 0x1d2, 0xde) through the
+  identity remap with 0 transparent and glyph 1 in palette 5; the first page fills a page a
+  picture opened.
+- 0xff00: the end. Anything else is "Unknown Archive Command Code".
+- Link words draw through `FUN_10018b00`'s remap (DAT_100872e0: glyph 1 in palette 1).
+
+**Paging.**
+- Previous (`FUN_10022298`): with one page remove id 2; between pages remove the link
+  hotspots (ids ≥ 4); page − 1, clamped at 0; on page 0 remove id 1; with more pages
+  remove and re-add record 2; add the page's links (its rectangle, id link + 4, no label);
+  restart the type-out. Opening the viewer calls it with page −1.
+- Next (`FUN_1002257b`): page + 1, clamped at the last; on the last remove id 2; past page 0
+  remove and re-add record 1.
+- First (`FUN_100221dc`): with one page remove id 2; page 0; then previous.
+
+**Click (`FUN_10022934`).** A child viewer takes the click first; when it returns anything
+but 0x40b it is destroyed, and a 0x403 from it counts as 0x40b. Otherwise: id 0 → 0x405;
+1 → previous; 2 → next; 3 → 0x403 on page 0, else first; any other id with a database
+follows the matching link into a child viewer (`FUN_100227ba`) with the same table and
+count. Keys 0xc2 (back), 0xc4 (previous) and 0xc5 (next) are not mapped in the port.
+
+**Port:** `ShellViewer`, `ShellArchive`; `ShellPagedScreen::open_viewer` for SITUATION and
+AFTERMATH. The type-out runs one step per 10 ms (the tick rate is unverified).

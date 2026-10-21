@@ -287,6 +287,15 @@ int main(int argc, char** argv) {
         runner.step(0, 400, 350, true);               // ARCHIVE HOLOPROJECTOR
         check(runner.screen() == 0x407, "the holoprojector clip plays in the hall first");
         check(run_until(runner, 0x40b), "the holoprojector clip ends in 0x40b");
+        const auto* archive = runner.archive();
+        check(archive && archive->viewer().title() == "~Clan History" && archive->viewer().page_count() == 1 &&
+            archive->viewer().hotspot_ids().size() > 4, "ARCHWO.MW2 topic 1 with its links");
+        runner.step(0, 150, 133, true);               // "The Clans"
+        check(archive->viewer().child() != nullptr, "a link opens its topic");
+        runner.step(0, 90, 380, true);                // BACK out of the child
+        check(runner.screen() == 0x40b && !archive->viewer().child(), "BACK on its first page closes the child");
+        runner.step(0, 90, 380, true);                // BACK on the first topic page
+        check(runner.screen() == 0x407, "and then leaves for the hall");
     }
     {
         ShellRunner runner(directory, save);
@@ -324,6 +333,16 @@ int main(int argc, char** argv) {
         for (const auto& page : briefing->pages())
             for (const auto& line : page.lines)
                 check(line.x == 0x58 && line.y >= 0x1e && line.y + 14 <= 0x1e + 400, "lines stay in the Wolf box");
+        if (briefing->pages().size() > 1) {
+            runner.step(0, 160, 460, true);           // SITUATION: every page in the viewer
+            const auto* viewer = briefing->viewer();
+            check(viewer && viewer->page() == 0 && viewer->page_count() == briefing->pages().size() &&
+                viewer->title().empty(), "SITUATION opens the pages");
+            runner.step(0, 480, 460, true);           // NEXT PAGE
+            check(viewer->page() == 1, "NEXT PAGE");
+            runner.step(0, 160, 460, true);           // EXIT
+            check(!briefing->viewer() && runner.screen() == 0x406, "EXIT returns to the briefing");
+        }
         runner.step(0, 300, 460, true);               // LAUNCH
         check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x409,
             "LAUNCH hands over, resuming at the debrief");
@@ -364,6 +383,11 @@ int main(int argc, char** argv) {
         check(markup.starts_with("Time\\g050Type\\g170Objective\\g370Status\\n\\n02:05\\g050Primary Objective"
             "\\g170DESTROY the CHEMICAL PLANT\\g370Successful\\n\\nMission Completion:\\g350\\b"),
             "FUN_1000e956's markup");
+        back.step(0, 160, 460, true);                 // AFTERMATH
+        check(debrief->viewer() && debrief->viewer()->page_count() == debrief->pages().size(), "AFTERMATH opens the pages");
+        back.step(10000, -1, -1, false);
+        back.step(0, 160, 460, true);                 // The viewer's EXIT
+        check(!debrief->viewer() && back.screen() == 0x409, "and EXIT closes them");
         back.step(0, 300, 460, true);                 // EXIT
         check(back.screen() == 0x411 && back.mission() == "oranSCN1", "EXIT goes to the ready room with the next mission");
     }
@@ -523,6 +547,21 @@ int main(int argc, char** argv) {
         check(designer.mech().variant == "User Variant #1" && designer.mech().tons == 55, "the saved design reloads");
         std::filesystem::remove(save / "mek" / "stm00usr.mek");
         std::cout << "[PASS] Shell mech lab\n";
+    }
+    // Cadet training (0x414).
+    {
+        ShellRunner runner(directory, save);
+        to_hall(runner, 500);
+        runner.step(0, 210, 330, true);               // CADET TRAINING
+        check(runner.screen() == 0x414, "the hall opens training");
+        runner.step(0, 540, 150, true);               // TRIAL before the intro ends: not yet a hotspot
+        check(runner.screen() == 0x414 && !runner.launch(), "the courses wait for the intro clip");
+        for (int i = 0; i < 3000 && runner.screen() == 0x414; ++i) {
+            runner.step(10, -1, -1, false);
+            if (i == 1500) runner.step(0, 540, 150, true); // TRIAL
+        }
+        check(runner.screen() == 0x410 && runner.launch() && runner.launch()->message == 0x414 &&
+            shell_command_mission(*runner.launch()) == "tnw6SCN1", "TRIAL plays the door and launches tnw6SCN1");
     }
     // The Trials of Grievance (0x40d).
     {

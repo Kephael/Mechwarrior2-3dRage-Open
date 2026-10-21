@@ -312,8 +312,14 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Trials of Grievance (`0x40d`): the ten scenarios with planet and briefing, both
   stars' chassis, formations and clan pictures, their mech lab / star configuration, and
   LAUNCH with the `instmap1.bwd` camouflage.
-- Not yet: the SITUATION/AFTERMATH pager (`FUN_1002326d`), the type-out animation
-  (`FUN_100190fd`), training (`0x414`), archive (`0x40b`) and the shell's cursor.
+- [x] Cadet training (`0x414`): the intro, idle and door clips, the six courses launching
+  `tnwNSCN1` / `tnjNSCN1` and returning to training.
+- [x] The hypertext viewer (`FUN_1002326d`): the archive (`0x40b`, ARCHWO/ARCHJF topics with
+  pictures, links and child topics), the briefing's SITUATION and the debrief's AFTERMATH
+  pagers, and the type-out (`FUN_100190fd`, rate unverified). The typesetter now follows
+  `FUN_100209e3`'s width rules and records link rectangles.
+- Not yet: the shell's cursor (ID 0x19), shell sounds and music, QuickTips dialogs, the
+  viewer's keys, and hands-on verification against the original.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.
 - Mech lab: chassis, armor and weapon selection from `.MEK`/`MTAB` data.
 - Save/load and settings.
