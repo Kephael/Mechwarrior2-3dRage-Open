@@ -231,6 +231,10 @@ private:
     VfxFont font_;
     std::vector<ShellHotspot> hotspots_;
     std::array<std::unique_ptr<ShellSlot>, 2> slots_;   // 0: the grid or a clip; 1: slot 0x10.
+public:
+    // FUN_10008821(0x10): the Jade Falcon door still moving.
+    [[nodiscard]] bool door_active() const noexcept { return slots_[1] && slots_[1]->active(); }
+private:
     int pending_{-1};                // DAT_100878dc: 0 or 1 (slot 0x10) while a clip plays.
     std::uint32_t after_{0x404};     // DAT_100878e0
 };
@@ -670,6 +674,42 @@ private:
     std::vector<bool> icon_mask_;        // AND mask: true is transparent
 };
 
+// A DIALOG template of MW2SHELL.DLL (RT_DIALOG `id`) laid out as DialogBoxParamA would:
+// DS_MODALFRAME at its (x, y) in dialog units of MS Sans Serif 8, a caption, then the
+// controls: push buttons (BS_DEFPUSHBUTTON outlined), auto check boxes, statics (SS_LEFT
+// or SS_CENTER, word-wrapped as DrawText's DT_WORDBREAK) and SS_ICON 103. The QuickTips
+// (0x68, 0x6f, 0x70, 0x71, 0x72, 0x7c) and the registration choices (0x65, 0x66) use it.
+class ShellDialog {
+public:
+    ShellDialog(std::span<const std::uint8_t> shell_dll, std::uint16_t id, const VfxFont& font,
+        std::optional<WinFont> dialog_font = std::nullopt);
+    struct Rect { int x{}, y{}, w{}, h{}; };
+    enum class Kind { Push, DefaultPush, CheckBox, Static, Icon };
+    struct Control { Rect rect; std::string text; int id{}; Kind kind{}; bool centre{}; bool checked{}; };
+    [[nodiscard]] std::uint16_t id() const noexcept { return id_; }
+    [[nodiscard]] const std::string& title() const noexcept { return title_; }
+    [[nodiscard]] const std::vector<Control>& controls() const noexcept { return controls_; }
+    [[nodiscard]] Rect window() const noexcept { return window_; }
+    // A click on a button or check box (an auto check box toggles first): its ID, the
+    // WM_COMMAND the dialog procedure sees.
+    std::optional<int> click(int x, int y);
+    // Enter or space: the default push button's ID.
+    [[nodiscard]] std::optional<int> key(char c) const;
+    [[nodiscard]] bool checked(int id) const noexcept;
+    void check(int id, bool on) noexcept;           // CheckDlgButton
+    void draw(ShellCanvas& canvas) const;
+
+private:
+    std::uint16_t id_{};
+    std::string title_;
+    VfxFont font_;
+    std::optional<WinFont> dialog_font_;
+    Rect window_, client_;
+    std::vector<Control> controls_;
+    std::vector<RgbColor> icon_;                    // 32 x 32, empty without the DLL
+    std::vector<bool> icon_mask_;
+};
+
 // FUN_10007c68: plays smk\<name>.smk, then posts `next` with `wparam`. A file that
 // cannot open posts at once. The original's placement of 320 x 200 movies is not traced;
 // the port doubles them, centred (640 x 400 at y = 40).
@@ -722,6 +762,7 @@ public:
     [[nodiscard]] const ShellMechLab* mech_lab() const noexcept { return mech_lab_.get(); }
     [[nodiscard]] const ShellTrials* trials() const noexcept { return trials_.get(); }
     [[nodiscard]] const ShellArchive* archive() const noexcept { return archive_.get(); }
+    [[nodiscard]] const ShellTraining* training() const noexcept { return training_.get(); }
     [[nodiscard]] bool editing_starmate() const noexcept { return starmate_; }
     // FUN_10021640, the shell's start after SimMain: mw2prm.cfg from the save directory gives
     // the mode, flag, pilot, stars and mission, and 0x410 is posted with its message, which
@@ -745,6 +786,11 @@ public:
     void sound_output(bool on) noexcept { sound_out_ = on; }
     [[nodiscard]] std::vector<std::int16_t> take_sound();
     [[nodiscard]] const ShellMessageBox* message() const noexcept { return box_.get(); }
+    [[nodiscard]] const ShellDialog* dialog() const noexcept { return dialog_.get(); }
+    // HKLM\Software\Activision\MechWarrior 2's QuickTips and ShowDialog (FUN_1001d052, both
+    // 1 when missing), kept in the save directory's MW2SHELL.REG ("QuickTips=1" lines).
+    [[nodiscard]] bool quick_tips() const noexcept { return quick_tips_; }
+    void set_quick_tips(bool on);
     [[nodiscard]] const std::string& mission() const noexcept { return mission_; }
     [[nodiscard]] const ShellStars& stars() const noexcept { return stars_; }
     // The latest FUN_10002c19 message box text.
@@ -785,6 +831,17 @@ private:
     bool starmate_{};                                 // DAT_10086694
     std::unique_ptr<ShellMessageBox> box_;
     std::function<void(int)> box_done_;
+    std::unique_ptr<ShellDialog> dialog_;             // A modal DIALOG template
+    std::function<bool(int)> dialog_command_;         // Its procedure: true ends it
+    void open_dialog(std::uint16_t id, std::function<bool(int)> command);
+    void tips_tick();                                 // The screens' QuickTips checks
+    void save_settings() const;
+    bool quick_tips_{true};                           // DAT_100896e4
+    bool show_dialog_{true};                          // DAT_100896e8
+    bool tip_shown_{};                                // The screen's own flag (reset as it closes)
+    bool design_tip_shown_{};                         // DAT_100866a8
+    std::array<bool, 2> welcome_shown_{};             // DAT_100872a0 (Wolf), DAT_1008729c (Jade Falcon)
+    std::uint32_t arrived_from_{};                    // The wParam the screen opened with
     std::vector<std::uint8_t> shell_dll_;
     std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};

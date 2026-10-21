@@ -2722,6 +2722,135 @@ int mul_div(int value, int numerator, int denominator) {
 
 } // namespace
 
+namespace {
+
+// Icon 103: RT_GROUP_ICON 103 names an RT_ICON, a 32 x 32 4-bit DIB with its AND mask.
+void load_icon_103(std::span<const std::uint8_t> shell_dll, std::vector<RgbColor>& icon, std::vector<bool>& mask_out) {
+    const auto group = pe_resource(shell_dll, 14, 103);
+    if (group.size() < 6 + 14) return;
+    const auto image = pe_resource(shell_dll, 3, le16(group, 6 + 12));
+    if (image.size() < 40 || le32(image, 0) != 40 || le32(image, 4) != 32 || le16(image, 14) != 4) return;
+    const std::size_t colours = 40, pixels = colours + 16 * 4, mask = pixels + 32 * 16;
+    if (image.size() < mask + 32 * 4) return;
+    icon.resize(32 * 32);
+    mask_out.resize(32 * 32);
+    for (std::size_t y = 0; y < 32; ++y)
+        for (std::size_t x = 0; x < 32; ++x) {
+            const std::size_t row = 31 - y; // Bottom-up.
+            const auto byte = image[pixels + row * 16 + x / 2];
+            const auto index = static_cast<std::size_t>(x % 2 ? byte & 0xf : byte >> 4);
+            const auto quad = colours + index * 4; // B, G, R, 0
+            icon[y * 32 + x] = {image[quad + 2], image[quad + 1], image[quad]};
+            mask_out[y * 32 + x] = (image[mask + row * 4 + x / 8] >> (7 - x % 8)) & 1;
+        }
+}
+
+// Windows 95's dialog drawing in the shell's palette, MS Sans Serif when there is one.
+struct DialogInk {
+    ShellCanvas& canvas;
+    const VfxFont& font;
+    const std::optional<WinFont>& dialog_font;
+    std::uint8_t face, white, shadow, black, caption;
+    DialogInk(ShellCanvas& c, const VfxFont& f, const std::optional<WinFont>& d)
+        : canvas(c), font(f), dialog_font(d), face(nearest(c.palette, 192, 192, 192)), white(nearest(c.palette, 255, 255, 255)),
+          shadow(nearest(c.palette, 128, 128, 128)), black(nearest(c.palette, 0, 0, 0)), caption(nearest(c.palette, 0, 0, 128)) {}
+    [[nodiscard]] int height() const { return dialog_font ? dialog_font->height : static_cast<int>(font.point_height); }
+    [[nodiscard]] int width(const std::string& t) const { return dialog_font ? dialog_font->text_width(t) : shell_text_width(font, t); }
+    void text(int x, int y, const std::string& t, std::uint8_t colour, bool bold = false) const {
+        if (!dialog_font) {
+            std::array<std::uint8_t, 256> ink{};
+            ink.fill(0xff);
+            ink[1] = colour;
+            draw_shell_text(canvas, font, x, y, t, ink);
+            return;
+        }
+        for (const char ch : t) { // `bold` is GDI's simulation: one pixel over.
+            const auto& g = dialog_font->glyph(static_cast<unsigned char>(ch));
+            for (int gy = 0; gy < dialog_font->height; ++gy)
+                for (int gx = 0; gx < g.width; ++gx)
+                    if (g.bits[static_cast<std::size_t>(gy * g.width + gx)]) fill(canvas, x + gx, y + gy, bold ? 2 : 1, 1, colour);
+            x += g.width + (bold ? 1 : 0);
+        }
+    }
+    // DS_MODALFRAME: light grey / black outside, white / dark grey inside, the face, and the
+    // caption with its title in bold white.
+    void frame(int x, int y, int w, int h, const std::string& title) const {
+        edge(canvas, x, y, w, h, face, black);
+        edge(canvas, x + 1, y + 1, w - 2, h - 2, white, shadow);
+        fill(canvas, x + 2, y + 2, w - 4, h - 4, face);
+        fill(canvas, x + 3, y + 3, w - 6, 17, caption);
+        text(x + 5, y + 3 + (17 - height()) / 2, title, white, true);
+    }
+    // A push button, its label centred with the '&' mnemonic underlined.
+    void button(int x, int y, int w, int h, const std::string& label_text, bool primary) const {
+        const int lx = x, ly = y, lw = w, lh = h;
+        if (primary) { // BS_DEFPUSHBUTTON: a black outline.
+            edge(canvas, x, y, w, h, black, black);
+            ++x; ++y; w -= 2; h -= 2;
+        }
+        edge(canvas, x, y, w, h, white, black);
+        fill(canvas, x + w - 2, y + 1, 1, h - 2, shadow);
+        fill(canvas, x + 1, y + h - 2, w - 2, 1, shadow);
+        std::string label;
+        int underline = -1;
+        for (const char ch : label_text) {
+            if (ch == '&') { underline = static_cast<int>(label.size()); continue; }
+            label += ch;
+        }
+        const int tx = lx + (lw - width(label)) / 2, ty = ly + (lh - height()) / 2;
+        text(tx, ty, label, black);
+        if (underline >= 0) {
+            const int ux = tx + width(label.substr(0, static_cast<std::size_t>(underline)));
+            const int uy = ty + (dialog_font ? dialog_font->ascent + 1 : height());
+            fill(canvas, ux, uy, width(label.substr(static_cast<std::size_t>(underline), 1)), 1, black);
+        }
+    }
+    // BS_AUTOCHECKBOX: a sunken 13-pixel box, its check, and the text 16 pixels on.
+    void check_box(int x, int y, int h, const std::string& label, bool checked) const {
+        const int by = y + (h - 13) / 2;
+        edge(canvas, x, by, 13, 13, shadow, white);
+        edge(canvas, x + 1, by + 1, 11, 11, black, face);
+        fill(canvas, x + 2, by + 2, 9, 9, white);
+        if (checked) // The tick: three pixels thick, from (3, 5) down to (5, 7) and up to (9, 3).
+            for (int i = 0; i < 7; ++i) {
+                const int cx = x + 3 + i, cy = by + (i < 3 ? 5 + i : 7 - (i - 2));
+                fill(canvas, cx, cy, 1, 3, black);
+            }
+        text(x + 16, y + (h - height()) / 2, label, black);
+    }
+    // DrawText with DT_WORDBREAK: words to the width, lines a font height apart.
+    void wrapped(int x, int y, int w, const std::string& t, bool centre) const {
+        std::vector<std::string> lines;
+        std::string line;
+        std::size_t at = 0;
+        while (at < t.size()) {
+            const auto end = t.find(' ', at);
+            const auto word = t.substr(at, end == std::string::npos ? std::string::npos : end - at);
+            const auto candidate = line.empty() ? word : line + " " + word;
+            if (!line.empty() && width(candidate) > w) {
+                lines.push_back(line);
+                line = word;
+            } else line = candidate;
+            if (end == std::string::npos) break;
+            at = end + 1;
+        }
+        if (!line.empty()) lines.push_back(line);
+        for (std::size_t i = 0; i < lines.size(); ++i)
+            text(centre ? x + (w - width(lines[i])) / 2 : x, y + static_cast<int>(i) * height(), lines[i], black);
+    }
+    void icon(int x, int y, const std::vector<RgbColor>& pixels, const std::vector<bool>& mask) const {
+        if (pixels.empty()) return;
+        for (int iy = 0; iy < 32; ++iy)
+            for (int ix = 0; ix < 32; ++ix) {
+                const auto i = static_cast<std::size_t>(iy * 32 + ix);
+                if (mask[i]) continue;
+                fill(canvas, x + ix, y + iy, 1, 1, nearest(canvas.palette, pixels[i].r, pixels[i].g, pixels[i].b));
+            }
+    }
+};
+
+} // namespace
+
 ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, std::span<const std::uint8_t> shell_dll,
     std::optional<WinFont> dialog_font)
     : font_(font), dialog_font_(std::move(dialog_font)) {
@@ -2777,27 +2906,7 @@ ShellMessageBox::ShellMessageBox(const std::string& text, const VfxFont& font, s
     }
     icon_rect_.x += client_.x;
     icon_rect_.y += client_.y;
-    // Icon 103: RT_GROUP_ICON 103 names an RT_ICON, a 32 x 32 4-bit DIB with its AND mask.
-    const auto group = pe_resource(shell_dll, 14, 103);
-    if (group.size() >= 6 + 14) {
-        const auto image = pe_resource(shell_dll, 3, le16(group, 6 + 12));
-        if (image.size() >= 40 && le32(image, 0) == 40 && le32(image, 4) == 32 && le16(image, 14) == 4) {
-            const std::size_t colours = 40, pixels = colours + 16 * 4, mask = pixels + 32 * 16;
-            if (image.size() >= mask + 32 * 4) {
-                icon_.resize(32 * 32);
-                icon_mask_.resize(32 * 32);
-                for (std::size_t y = 0; y < 32; ++y)
-                    for (std::size_t x = 0; x < 32; ++x) {
-                        const std::size_t row = 31 - y; // Bottom-up.
-                        const auto byte = image[pixels + row * 16 + x / 2];
-                        const auto index = static_cast<std::size_t>(x % 2 ? byte & 0xf : byte >> 4);
-                        const auto quad = colours + index * 4; // B, G, R, 0
-                        icon_[y * 32 + x] = {image[quad + 2], image[quad + 1], image[quad]};
-                        icon_mask_[y * 32 + x] = (image[mask + row * 4 + x / 8] >> (7 - x % 8)) & 1;
-                    }
-            }
-        }
-    }
+    load_icon_103(shell_dll, icon_, icon_mask_);
 }
 
 std::optional<int> ShellMessageBox::click(int x, int y) const {
@@ -2816,76 +2925,122 @@ std::optional<int> ShellMessageBox::key(char c) const {
 }
 
 void ShellMessageBox::draw(ShellCanvas& canvas) const {
-    const auto& palette = canvas.palette;
-    const auto face = nearest(palette, 192, 192, 192), white = nearest(palette, 255, 255, 255),
-               shadow = nearest(palette, 128, 128, 128), black = nearest(palette, 0, 0, 0),
-               caption = nearest(palette, 0, 0, 128);
-    // The frame: light grey / black outside, white / dark grey inside, then the face.
-    edge(canvas, window_.x, window_.y, window_.w, window_.h, face, black);
-    edge(canvas, window_.x + 1, window_.y + 1, window_.w - 2, window_.h - 2, white, shadow);
-    fill(canvas, window_.x + 2, window_.y + 2, window_.w - 4, window_.h - 4, face);
-    fill(canvas, window_.x + 3, window_.y + 3, window_.w - 6, 17, caption);
-    const int text_height = dialog_font_ ? dialog_font_->height : static_cast<int>(font_.point_height);
-    const auto width_of = [&](const std::string& t) {
-        return dialog_font_ ? dialog_font_->text_width(t) : shell_text_width(font_, t);
-    };
-    // Text in MS Sans Serif when there is one; `bold` is GDI's simulation (one pixel over).
-    const auto text_at = [&](int x, int y, const std::string& t, std::uint8_t colour, bool bold = false) {
-        if (!dialog_font_) {
-            std::array<std::uint8_t, 256> ink{};
-            ink.fill(0xff);
-            ink[1] = colour;
-            draw_shell_text(canvas, font_, x, y, t, ink);
-            return;
-        }
-        for (const char ch : t) {
-            const auto& g = dialog_font_->glyph(static_cast<unsigned char>(ch));
-            for (int gy = 0; gy < dialog_font_->height; ++gy)
-                for (int gx = 0; gx < g.width; ++gx)
-                    if (g.bits[static_cast<std::size_t>(gy * g.width + gx)])
-                        fill(canvas, x + gx, y + gy, bold ? 2 : 1, 1, colour);
-            x += g.width + (bold ? 1 : 0);
-        }
-    };
-    text_at(window_.x + 5, window_.y + 3 + (17 - text_height) / 2, "MECHWARRIOR 2", white, true);
+    const DialogInk ink(canvas, font_, dialog_font_);
+    ink.frame(window_.x, window_.y, window_.w, window_.h, "MECHWARRIOR 2");
     for (const auto& c : controls_) {
-        if (c.id >= 1000) { // SS_LEFT statics.
-            text_at(c.rect.x, c.rect.y, c.text, black);
-            continue;
-        }
+        if (c.id >= 1000) ink.text(c.rect.x, c.rect.y, c.text, ink.black); // SS_LEFT statics
+        else ink.button(c.rect.x, c.rect.y, c.rect.w, c.rect.h, c.text, c.id != 7); // "&No" is not the default
+    }
+    ink.icon(icon_rect_.x, icon_rect_.y, icon_, icon_mask_); // SS_ICON: the icon at its size, from the corner
+}
+
+ShellDialog::ShellDialog(std::span<const std::uint8_t> shell_dll, std::uint16_t id, const VfxFont& font,
+    std::optional<WinFont> dialog_font)
+    : id_(id), font_(font), dialog_font_(std::move(dialog_font)) {
+    const auto t = pe_resource(shell_dll, 5, id);
+    if (t.size() < 18) throw std::runtime_error("no DIALOG " + std::to_string(id) + " in MW2SHELL.DLL");
+    std::size_t at = 0;
+    const auto u16 = [&] { const auto v = le16(t, at); at += 2; return v; };
+    const auto s16 = [&] { return static_cast<std::int16_t>(u16()); };
+    const auto wide = [&] {
+        std::string out;
+        for (auto c = u16(); c != 0; c = u16()) out += c < 0x80 ? static_cast<char>(c) : '?';
+        return out;
+    };
+    const auto name = [&]() -> std::string { // sz_Or_Ord
+        const auto first = le16(t, at);
+        if (first == 0) { at += 2; return {}; }
+        if (first == 0xffff) { at += 4; return "#" + std::to_string(le16(t, at - 2)); }
+        return wide();
+    };
+    const auto style = le32(t, 0);
+    at = 8;
+    const auto count = u16();
+    const int x = s16(), y = s16(), cx = s16(), cy = s16();
+    (void)name();           // Menu
+    (void)name();           // Class
+    title_ = wide();
+    if (style & 0x40) {     // DS_SETFONT: point size and face (MS Sans Serif 8 throughout).
+        (void)u16();
+        (void)wide();
+    }
+    const int unit_x = dialog_font_ ? dialog_font_->average_width() : 6;
+    const int unit_y = dialog_font_ ? dialog_font_->height : 13;
+    const auto rect = [&](int rx, int ry, int rw, int rh) {
+        return Rect{mul_div(rx, unit_x, 4), mul_div(ry, unit_y, 8), mul_div(rw, unit_x, 4), mul_div(rh, unit_y, 8)};
+    };
+    const auto client = rect(x, y, cx, cy);
+    window_ = {client.x, client.y, client.w + 6, client.h + 6 + 18}; // The frame and caption
+    client_ = {window_.x + 3, window_.y + 3 + 18, client.w, client.h};
+    for (std::uint16_t i = 0; i < count; ++i) {
+        at = (at + 3) & ~std::size_t{3};
+        const auto control_style = le32(t, at);
+        at += 8;
+        const int ix = s16(), iy = s16(), icx = s16(), icy = s16();
+        const int control_id = u16();
+        const auto kind_name = name();
+        const auto text = name();
+        at += 2 + le16(t, at);  // Creation data
+        Control c;
+        c.rect = rect(ix, iy, icx, icy);
+        c.rect.x += client_.x;
+        c.rect.y += client_.y;
+        c.text = text;
+        c.id = control_id;
+        if (kind_name == "#128") { // BUTTON
+            const auto type = control_style & 0xf;
+            c.kind = type == 1 ? Kind::DefaultPush : type == 3 ? Kind::CheckBox : Kind::Push;
+        } else if (kind_name == "#130") { // STATIC
+            const auto type = control_style & 0xf;
+            c.kind = type == 3 ? Kind::Icon : Kind::Static;
+            c.centre = type == 1;
+        } else continue;
+        controls_.push_back(std::move(c));
+    }
+    load_icon_103(shell_dll, icon_, icon_mask_);
+}
+
+std::optional<int> ShellDialog::click(int x, int y) {
+    for (auto& c : controls_) {
+        if (c.kind == Kind::Static || c.kind == Kind::Icon) continue;
+        if (x < c.rect.x || y < c.rect.y || x >= c.rect.x + c.rect.w || y >= c.rect.y + c.rect.h) continue;
+        if (c.kind == Kind::CheckBox) c.checked = !c.checked;
+        return c.id;
+    }
+    return std::nullopt;
+}
+
+std::optional<int> ShellDialog::key(char c) const {
+    if (c != '\r' && c != ' ') return std::nullopt;
+    for (const auto& control : controls_)
+        if (control.kind == Kind::DefaultPush) return control.id;
+    return std::nullopt;
+}
+
+bool ShellDialog::checked(int id) const noexcept {
+    for (const auto& c : controls_)
+        if (c.id == id) return c.checked;
+    return false;
+}
+
+void ShellDialog::check(int id, bool on) noexcept {
+    for (auto& c : controls_)
+        if (c.id == id) c.checked = on;
+}
+
+void ShellDialog::draw(ShellCanvas& canvas) const {
+    const DialogInk ink(canvas, font_, dialog_font_);
+    ink.frame(window_.x, window_.y, window_.w, window_.h, title_);
+    for (const auto& c : controls_) {
         const auto& r = c.rect;
-        const bool primary = c.id != 7;    // BS_DEFPUSHBUTTON: a black outline.
-        int x = r.x, y = r.y, w = r.w, h = r.h;
-        if (primary) {
-            edge(canvas, x, y, w, h, black, black);
-            ++x; ++y; w -= 2; h -= 2;
-        }
-        edge(canvas, x, y, w, h, white, black);
-        fill(canvas, x + w - 2, y + 1, 1, h - 2, shadow);
-        fill(canvas, x + 1, y + h - 2, w - 2, 1, shadow);
-        std::string label;
-        int underline = -1;
-        for (const char ch : c.text) {
-            if (ch == '&') { underline = static_cast<int>(label.size()); continue; }
-            label += ch;
-        }
-        // DT_CENTER | DT_VCENTER; the mnemonic is underlined below the baseline.
-        const int tx = r.x + (r.w - width_of(label)) / 2, ty = r.y + (r.h - text_height) / 2;
-        text_at(tx, ty, label, black);
-        if (underline >= 0) {
-            const int ux = tx + width_of(label.substr(0, static_cast<std::size_t>(underline)));
-            const int uy = ty + (dialog_font_ ? dialog_font_->ascent + 1 : text_height);
-            fill(canvas, ux, uy, width_of(label.substr(static_cast<std::size_t>(underline), 1)), 1, black);
+        switch (c.kind) {
+        case Kind::Push:
+        case Kind::DefaultPush: ink.button(r.x, r.y, r.w, r.h, c.text, c.kind == Kind::DefaultPush); break;
+        case Kind::CheckBox: ink.check_box(r.x, r.y, r.h, c.text, c.checked); break;
+        case Kind::Static: ink.wrapped(r.x, r.y, r.w, c.text, c.centre); break;
+        case Kind::Icon: ink.icon(r.x, r.y, icon_, icon_mask_); break;
         }
     }
-    if (!icon_.empty()) // SS_ICON draws the icon at its size, from the control's corner.
-        for (int y = 0; y < 32; ++y)
-            for (int x = 0; x < 32; ++x) {
-                const auto i = static_cast<std::size_t>(y * 32 + x);
-                if (icon_mask_[i]) continue;
-                const auto c = icon_[i];
-                fill(canvas, icon_rect_.x + x, icon_rect_.y + y, 1, 1, nearest(palette, c.r, c.g, c.b));
-            }
 }
 
 ShellMovie::ShellMovie(const std::filesystem::path& file, std::uint32_t next, std::uint32_t wparam)
@@ -2977,6 +3132,11 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
     for (const char* name : {"MW2SHELL.DLL", "mw2shell.dll"}) // The message box's icon.
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     dialog_font_ = find_ms_sans_serif(directory_, 8);
+    if (std::ifstream in(save_directory_ / "MW2SHELL.REG"); in) // FUN_1001d052's registry values
+        for (std::string line; std::getline(in, line);) {
+            if (line.rfind("QuickTips=", 0) == 0) quick_tips_ = line.substr(10) != "0";
+            if (line.rfind("ShowDialog=", 0) == 0) show_dialog_ = line.substr(11) != "0";
+        }
     // FUN_10020060: a missing MW2REG.CFG leaves the default career.
     for (const auto& folder : {save_directory_, directory_}) {
         std::ifstream in(folder / "MW2REG.CFG", std::ios::binary);
@@ -3020,6 +3180,59 @@ void ShellRunner::close_box(int result) {
     box_.reset();
     log_.push_back("notice answered " + std::to_string(result));
     if (done) done(result);
+}
+
+void ShellRunner::open_dialog(std::uint16_t id, std::function<bool(int)> command) {
+    dialog_ = std::make_unique<ShellDialog>(shell_dll_, id, parse_vfx_font(database_.raw(0x20)), dialog_font_);
+    dialog_command_ = std::move(command);
+    log_.push_back("dialog " + hex(id) + ": " + dialog_->title());
+}
+
+void ShellRunner::set_quick_tips(bool on) {
+    quick_tips_ = on;
+    save_settings();
+}
+
+void ShellRunner::save_settings() const {
+    // FUN_1001d1ae writes these back to the registry as ShellMain ends.
+    std::ofstream(save_directory_ / "MW2SHELL.REG") << "QuickTips=" << (quick_tips_ ? 1 : 0)
+                                                    << "\nShowDialog=" << (show_dialog_ ? 1 : 0) << '\n';
+}
+
+void ShellRunner::tips_tick() {
+    if (shell_dll_.empty()) return;
+    // FUN_1001d2ef: OK (1) ends a QuickTip.
+    const auto tip = [&](std::uint16_t id) {
+        tip_shown_ = true;
+        open_dialog(id, [](int command) { return command == 1; });
+    };
+    if (registry_ && show_dialog_ && (mode_ == 0 || mode_ == 1) && !welcome_shown_[static_cast<std::size_t>(mode_)]) {
+        // FUN_10018197: 0x66 (Wolf) or 0x65 (Jade Falcon), FUN_100188d6 for its buttons.
+        welcome_shown_[static_cast<std::size_t>(mode_)] = true;
+        open_dialog(mode_ == 0 ? 0x66 : 0x65, [this](int command) {
+            auto& d = *dialog_;
+            if (command == 1000) d.check(1001, !d.checked(1000));
+            if (command == 1001) d.check(1000, !d.checked(1001));
+            if (command == 1002) show_dialog_ = !d.checked(1002);
+            quick_tips_ = d.checked(1000);
+            save_settings();
+            return command == 1;
+        });
+        dialog_->check(quick_tips_ ? 1000 : 1001, true);
+        return;
+    }
+    if (!quick_tips_) return;
+    if (mech_lab_ && mech_lab_->designing() && !design_tip_shown_) { // CUSTOMIZE's own tip
+        design_tip_shown_ = true;
+        open_dialog(0x72, [](int command) { return command == 1; });
+        return;
+    }
+    if (tip_shown_) return;
+    if (star_config_) tip(0x7c);                                                       // FUN_10006be0
+    else if (mech_lab_ && !(replacing_ && replacing_->playing())) tip(0x71);           // FUN_10015fb7
+    else if (trials_ && arrived_from_ == 0x40e) tip(0x6f);                             // FUN_1001a102
+    else if (ready_ && arrived_from_ == 0x407 && !ready_->door_active()) tip(0x70);    // FUN_1001af4d
+    else if (training_ && arrived_from_ == 0x407 && training_->courses_open()) tip(0x68); // FUN_10021a10
 }
 
 void ShellRunner::flee() {
@@ -3096,6 +3309,9 @@ void ShellRunner::dispatch_screen(std::uint32_t message, std::uint32_t wparam) {
     greeting_.reset();
     replacing_.reset();
     training_loop_ = false;
+    tip_shown_ = false;
+    design_tip_shown_ = false;
+    arrived_from_ = wparam;
     if (registry_) { // FUN_10018197 leaving: FUN_100201cc writes MW2REG.CFG.
         registry_.reset();
         save_career();
@@ -3366,12 +3582,24 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         }
         return;
     }
-    for (sound_ticks_ += ms; sound_ticks_ >= kShellTickMs; sound_ticks_ -= kShellTickMs) sound_tick();
     if (box_) { // DialogBoxParamA is modal: nothing else runs until it ends.
         if (click)
             if (const auto result = box_->click(mouse_x, mouse_y)) close_box(*result);
         return;
     }
+    if (dialog_) {
+        if (click)
+            if (const auto command = dialog_->click(mouse_x, mouse_y); command && dialog_command_(*command)) {
+                log_.push_back("dialog " + hex(dialog_->id()) + " closed");
+                dialog_.reset();
+            }
+        return;
+    }
+    for (sound_ticks_ += ms; sound_ticks_ >= kShellTickMs && !dialog_; sound_ticks_ -= kShellTickMs) {
+        tips_tick();
+        if (!dialog_) sound_tick();
+    }
+    if (dialog_) return;
     // FUN_10001335: a press within 200 ms of the last one recorded is a double click (+0x1c),
     // wherever it lands; a double click leaves the recorded time alone.
     clock_ms_ += ms;
@@ -3557,6 +3785,13 @@ void ShellRunner::type(char c) {
         if (const auto result = box_->key(c)) close_box(*result);
         return;
     }
+    if (dialog_) {
+        if (const auto command = dialog_->key(c); command && dialog_command_(*command)) {
+            log_.push_back("dialog " + hex(dialog_->id()) + " closed");
+            dialog_.reset();
+        }
+        return;
+    }
     if (star_config_) {
         star_config_->type(c);
         return;
@@ -3576,6 +3811,7 @@ void ShellRunner::type(char c) {
 ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
     auto canvas = screen_frame(mouse_x, mouse_y);
     if (box_) box_->draw(canvas);
+    if (dialog_) dialog_->draw(canvas);
     return canvas;
 }
 

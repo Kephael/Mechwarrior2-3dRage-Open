@@ -667,7 +667,7 @@ six formations × three positions of {member, x, y, place}.
   - Enter, Escape and a click all keep the text.
 - **Double click (`FUN_10005bc0`):** within ±50 pixels of a foot and up to 100 pixels above
   it, on a member with a chassis, it opens the mech lab for that member.
-- With QuickTips on (`DAT_100896e4`), the first tick shows dialog 0x7c (not ported).
+- With QuickTips on (`DAT_100896e4`), the first tick shows dialog 0x7c (see QuickTips).
 
 **Port (`ShellStarConfig`):**
 - Mech lab (0x40f) is still unported.
@@ -943,7 +943,7 @@ drawn at the member hotspots' label corners, and the formation names at hotspots
 - `ShellTrials` and `encode_shell_instmap`.
 - The runner writes `instmap1.bwd` to the save directory, and `sim-main` loads it from
   beside `mw2prm.cfg`.
-- QuickTips' dialog 0x6f is not shown.
+- QuickTips' dialog 0x6f: see QuickTips.
 
 
 ## Cadet training (`0x414`, `FUN_100218d0` / `FUN_10021a10`)
@@ -1087,3 +1087,36 @@ variable-length number in place of a note-off; there is no running status; contr
   without one the music is silent. The MIDI-to-wave balance was the sound card mixer's,
   so FluidSynth's gain is set to 1.0, a port choice.
 - `mech2 shell-music <game dir> <id> <out.mid|out.wav> [seconds]` exports or renders a song.
+
+## QuickTips and the registration choice
+
+**Settings (`FUN_1001d052`).** HKLM\Software\Activision\MechWarrior 2: `QuickTips`
+(DAT_100896e4), `ShowDialog` (DAT_100896e8) and `LittleMovies` (DAT_100896f8), each 1
+when missing; `FUN_1001d1ae` writes them back as ShellMain ends. The port keeps the first
+two in the save directory's `MW2SHELL.REG` ("QuickTips=1" lines).
+
+**The registration choice (`FUN_10018197`, procedure `FUN_100188d6`).** On the registry's
+tick, with ShowDialog set and the clan's flag clear (DAT_100872a0 Wolf, DAT_1008729c Jade
+Falcon; never reset in a session), dialog 0x66 (Wolf) or 0x65 (Jade Falcon): "Play with
+QuickTips" (1000) and "Play without QuickTips" (1001) start checked from QuickTips and stay
+exclusive; "Do not show me this box again" (1002) clears ShowDialog; after any command
+QuickTips is 1000's state; OK (1) ends it.
+
+**The QuickTips** (procedure `FUN_1001d2ef`: OK ends), each once per visit (its flag clears
+as the screen closes), all DS_MODALFRAME templates in MS Sans Serif 8:
+
+| Dialog | Screen | When |
+| --- | --- | --- |
+| 0x7c STAR CONFIGURATION | `FUN_10006be0` | The first tick |
+| 0x71 'MECH LAB | `FUN_10015fb7` | Once the chassis sound (DAT_10086690) is done |
+| 0x72 CUSTOMIZE 'MECH | `FUN_10015fb7` | CUSTOMIZE (DAT_100866a8) |
+| 0x6f TRIALS OF GRIEVANCE | `FUN_1001a102` | Arriving from the main menu |
+| 0x70 COMBAT READY ROOM | `FUN_1001af4d` | Arriving from the hall, slot 0x10 (the Jade Falcon door) done |
+| 0x68 CADET TRAINING | `FUN_10021a10` | Arriving from the hall, the courses open |
+
+Dialog 0x8a (movie playback size, `FUN_1001d394`) belongs to the Clan menu, which the port
+lacks.
+
+**Port:** `ShellDialog` lays out any of MW2SHELL's DIALOG templates (push buttons, auto
+check boxes, word-wrapped statics, icon 103) with `ShellMessageBox`'s drawing; the runner
+shows them modally as above.

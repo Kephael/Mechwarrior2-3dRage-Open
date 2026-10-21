@@ -173,6 +173,9 @@ int main(int argc, char** argv) {
     const auto save = std::filesystem::temp_directory_path() / "mech2-shell-test";
     std::filesystem::remove_all(save);
     std::filesystem::create_directories(save);
+    // The scripted screens below run without QuickTips or the registration choice; the
+    // QuickTips test turns them on in a save directory of its own.
+    std::ofstream(save / "MW2SHELL.REG") << "QuickTips=0\nShowDialog=0\n";
     const auto to_registry = [&](ShellRunner& runner) {
         runner.post(0x40e);
         runner.step(0, -1, -1, false);
@@ -353,6 +356,45 @@ int main(int argc, char** argv) {
         const auto pcm = runner.take_sound();
         check(pcm.size() > static_cast<std::size_t>(intro_ms * ShellSound::kRate / 1000.0) &&
             std::any_of(pcm.begin(), pcm.end(), [](std::int16_t v) { return v != 0; }), "the mix is heard");
+    }
+    // QuickTips (DAT_100896e4) and the registration choice (dialogs 0x65 / 0x66).
+    {
+        const auto tips_save = std::filesystem::temp_directory_path() / "mech2-shell-tips";
+        std::filesystem::remove_all(tips_save);
+        std::filesystem::create_directories(tips_save);
+        std::filesystem::copy_file(save / "MW2REG.CFG", tips_save / "MW2REG.CFG");
+        ShellRunner runner(directory, tips_save);
+        check(runner.quick_tips(), "QuickTips start on (FUN_1001d052's default)");
+        const auto press = [&](int id) { // The click may close the dialog: find the spot first.
+            std::optional<ShellDialog::Rect> at;
+            for (const auto& c : runner.dialog()->controls())
+                if (c.id == id) at = c.rect;
+            if (at) runner.step(300, at->x + at->w / 2, at->y + at->h / 2, true);
+        };
+        runner.post(0x40e);
+        runner.step(0, -1, -1, false);
+        runner.step(0, 500, 300, true);              // Wolf Clan Hall
+        runner.step(0, -1, -1, false, true);
+        check(run_until(runner, 0x412), "the registry opens");
+        runner.step(10, -1, -1, false);
+        const auto* welcome = runner.dialog();
+        check(welcome && welcome->id() == 0x66 && welcome->title() == "SIBKO IDENTITY REGISTRATION - CLAN WOLF" &&
+            welcome->checked(1000) && !welcome->checked(1001), "the registry asks first (dialog 0x66)");
+        press(1001);                                  // Play without QuickTips
+        check(!runner.quick_tips() && !runner.dialog()->checked(1000), "the choice is exclusive and takes effect");
+        press(1);                                     // OK
+        check(!runner.dialog(), "OK ends it");
+        std::string reg;
+        std::getline(std::ifstream(tips_save / "MW2SHELL.REG"), reg);
+        check(reg == "QuickTips=0", "and MW2SHELL.REG keeps it");
+        runner.set_quick_tips(true);
+        runner.post(0x414, 0x407);                    // Training from the hall
+        for (int i = 0; i < 3000 && !runner.dialog(); ++i) runner.step(10, -1, -1, false);
+        check(runner.dialog() && runner.dialog()->id() == 0x68 && runner.training()->courses_open(),
+            "training's QuickTip waits for the courses (dialog 0x68)");
+        press(1);
+        check(!runner.dialog(), "OK closes the tip");
+        std::filesystem::remove_all(tips_save);
     }
     // FUN_10001335: a second press within 200 ms is a double click, wherever it lands.
     {
