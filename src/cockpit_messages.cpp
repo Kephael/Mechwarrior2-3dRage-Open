@@ -208,7 +208,7 @@ bool NativeMessageQueue::start(NativeMessage& message, std::int64_t now) {
 
 void NativeMessageQueue::update(std::int64_t now) {
     if (displayed_ && now >= displayed_->expires) displayed_.reset();
-    // Confirmed at 100301da..100301e9: JGE skips retirement, not JL.
+    // Confirmed at 0x100301da..0x100301e9: JGE skips retirement, not JL.
     if (queue_.empty()) return;
     const auto expires = queue_.front().expires;
     if (expires == 0 ? voice_ && voice_->voice_playing() : now >= expires) return;

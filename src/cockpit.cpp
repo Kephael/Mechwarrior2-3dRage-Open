@@ -107,7 +107,7 @@ CockpitResources load_cockpit_resources(const Project& project,const std::string
         else if(e.filename.starts_with("MON_"))out.mfd_frames.push_back(parse_xyc_table(project.data(e),e.filename));
     }
     if(out.has_damage_diagram){
-        // HUD field +40 is the base SHP resource ID (1001b5c0), not a scale.
+        // HUD field +40 is the base SHP resource ID (0x1001b5c0), not a scale.
         for(const auto& entry:project.entries())if(entry.category=="SHP"&&entry.id==out.damage_diagram.scale[0]){
             out.paperdoll_shapes=parse_vfx_shape_table(project.data(entry),entry.filename);break;
         }
@@ -166,7 +166,7 @@ void sky_quad(SoftwareFramebuffer& fb,const CockpitCamera& camera,const SceneMat
 } // namespace
 
 void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,const PlanetEnvironment& planet,const SceneMaterialContext& materials,NativeSkyGround* sky_ground) {
-    // 10027930 selects texture bindings 0x18c/0x108 and feeds their RGB555
+    // 0x10027930 selects texture bindings 0x18c/0x108 and feeds their RGB555
     // averages to sky/ground clear. Palette fallback is for minimal fixtures.
     const auto sky=materials.resolve_binding_image(396)?materials.resolve_mode15_color(396):
         materials.palette.colors[static_cast<std::uint8_t>(planet.sky_color_index)];
@@ -329,7 +329,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                     if(queue.polygon(static_cast<std::int32_t>(polygons.size()),depths)) {
                         auto attr=native_texture_face_attr(nodes[i].code,face.attr,materials.texture_disable_mask);
                         if(materials.image_enhancement) {
-                            // Default enhancement hook, LAB_1002a210..1002a27b.
+                            // Default enhancement hook, LAB_1002a210..0x1002a27b.
                             const auto code=nodes[i].code;
                             const auto subtype=(code&0xf0u)>>4;
                             const unsigned color=(code&0x200u)?7u:(code&0x400u)?11u:

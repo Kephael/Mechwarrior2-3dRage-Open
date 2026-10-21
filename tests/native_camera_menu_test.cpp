@@ -132,4 +132,11 @@ void descriptors(){
     key(credits,0x1b);check(credits.stack.size()==1,"programmer page returns to index");
 }
 }
-int main(){try{camera();script();menu();descriptors();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+// FUN_1003bab0 / FUN_1003ba10: the Sky, Ground and Filter values round-trip through the file.
+void graphics_registry(){
+    const auto values=parse_graphics_registry("Sky=0\r\nGround=1\nbogus\nFilter=x\n");
+    check(values.sky==0&&values.ground==1&&!values.filter,"graphics registry parse");
+    check(format_graphics_registry(values)=="Sky=0\nGround=1\n","graphics registry format");
+    check(parse_graphics_registry(format_graphics_registry({1,0,1}))==NativeGraphicsRegistry{1,0,1},"graphics registry round trip");
+}
+int main(){try{camera();script();menu();descriptors();graphics_registry();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

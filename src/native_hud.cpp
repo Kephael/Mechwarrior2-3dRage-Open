@@ -1572,7 +1572,7 @@ void draw_native_radar(NativeHudState& state, const NativeHudLayout& layout, con
     }
     if (!map) { // FUN_100034c0 skips the center marker and FUN_100035f0 on the map.
         put(shapes[0], {cx, cy});
-        for (const auto& contact : in.radar_contacts) {
+        for (const auto& contact : in.radar_contacts) { // FUN_10003560 per contact.
             bool shown = false;
             const auto p = project(contact.position, shown);
             if (shown) put(shapes[3 + static_cast<std::size_t>(std::clamp(contact.alliance, 0, 2))], p);

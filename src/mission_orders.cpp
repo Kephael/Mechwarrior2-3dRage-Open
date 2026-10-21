@@ -159,6 +159,7 @@ void NativeOrderSystem::start(std::int32_t now_seconds) {
     }
 }
 
+// FUN_1000a940 over its conditions; FUN_1000a8b0 tests one (C: done, S: succeeded, F: failed).
 bool NativeOrderSystem::conditions_met(std::int32_t team_index, std::int32_t order_index) const {
     const auto* team = this->team(team_index);
     if (!team || order_index < 0 || static_cast<std::size_t>(order_index) >= team->orders.size()) return false;

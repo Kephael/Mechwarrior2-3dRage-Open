@@ -18,13 +18,13 @@ class TextureTable {
 public:
     static constexpr std::size_t capacity = 512, frames_per_group = 32;
     using Group = std::array<std::int16_t, frames_per_group>;
-    TextureTable();
-    void add_frame(int image, int group = -1);
-    void bind(int binding, int group = -1);
-    void set_period(int binding, std::uint16_t period);
-    void set_mode(int binding, std::uint16_t mode);
-    void advance(std::uint32_t tick);
-    std::optional<std::uint16_t> image_id(int binding) const;
+    TextureTable();                                       // FUN_1002c350
+    void add_frame(int image, int group = -1);            // FUN_1002c210 (BMPJ)
+    void bind(int binding, int group = -1);               // FUN_1002c2d0 (BMID)
+    void set_period(int binding, std::uint16_t period);   // FUN_1002c450 (BSEC)
+    void set_mode(int binding, std::uint16_t mode);       // FUN_1002c3c0 (BMEN)
+    void advance(std::uint32_t tick);                     // FUN_1002c150
+    std::optional<std::uint16_t> image_id(int binding) const; // FUN_1002c480
     const TextureBinding& binding(int id) const;
     const Group& group(int id) const;
     std::size_t binding_count() const noexcept;

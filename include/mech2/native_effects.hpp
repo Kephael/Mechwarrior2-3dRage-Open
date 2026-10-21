@@ -47,8 +47,8 @@ struct NativeDebris {
 };
 
 // FUN_10043bc0 extra flag emits these before lifetime subtraction. Consumers
-// apply native approximate-radius checks in registry reverse order, 10043e30
-// to mechs (zones1..8, head half; phase4 doubles), 10043fe0 to GT, 10015ee0
+// apply native approximate-radius checks in registry reverse order, 0x10043e30
+// to mechs (zones1..8, head half; phase4 doubles), 0x10043fe0 to GT, 0x10015ee0
 // to detached-object health. These do not imply an optical LOS test.
 struct NativeEffectArea {
     math::Vec3 position{};

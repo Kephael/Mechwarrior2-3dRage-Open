@@ -237,7 +237,7 @@ def classify(binary, cited):
     for d in dispositions:  # Known gaps override what the citations suggest.
         if d.get("force"):
             for a in game:
-                if d["from"] <= a <= d["to"]:
+                if d["from"] <= a <= d["to"] and a not in status:
                     status[a] = d["status"]
     for a in game:
         if a in status:
@@ -294,7 +294,11 @@ def classify(binary, cited):
             if cs and cs <= network:
                 network.add(a)
                 changed = True
-    # Absorbed helpers: uncited, every caller covered (ported, traced or absorbed).
+    # Uncited helpers take their callers' coverage once every caller is classified: absorbed
+    # when any caller is covered (ported, traced or absorbed), otherwise the callers' status
+    # (a gap's helper is part of the gap; a platform, library or debug helper likewise).
+    covered = ("ported", "traced", "absorbed")
+    inherited = ("gap", "platform", "library", "debug", "dead", "multiplayer")
     changed = True
     while changed:
         changed = False
@@ -302,9 +306,14 @@ def classify(binary, cited):
             if a in status:
                 continue
             cs = callers.get(a, set()) & set(game)
-            if cs and all(status.get(c, "").split(":")[-1] in ("ported", "traced", "absorbed") for c in cs):
+            kinds = [status.get(c, "").split(":")[-1] for c in cs]
+            if not cs or not all(k in covered + inherited for k in kinds):
+                continue
+            if any(k in covered for k in kinds):
                 status[a] = "absorbed"
-                changed = True
+            else:
+                status[a] = next(k for k in inherited if k in kinds)
+            changed = True
     # Fragments take their parent's status (following chains of split tails).
     for a in sorted(game):
         if a in fragments and (a not in status or status[a] in ("absorbed",)):
@@ -351,6 +360,8 @@ def main():
             spec = json.loads(Path(args.dispositions).read_text()).get(name, [])
             b["dispositions"] = [{"from": int(d["from"], 16), "to": int(d.get("to", d["from"]), 16),
                                   "status": d["status"], "note": d.get("note", ""), "force": d.get("force", False)} for d in spec]
+            # The narrowest disposition covering an address decides it (and gives its note).
+            b["dispositions"].sort(key=lambda d: d["to"] - d["from"])
         b["graph"] = graph(Path(asm), starts, set(functions), imports, image)
         b["size"] = {a: (starts[i + 1] - a if i + 1 < len(starts) else 0) for i, a in enumerate(starts)}
         binaries.append(b)

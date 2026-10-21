@@ -84,7 +84,7 @@ void NativeGaitRuntime::reset() {
     world_flags_ &= ~0x11U;
 }
 
-int NativeGaitRuntime::interval() const {
+int NativeGaitRuntime::interval() const { // FUN_1000ecf0
     if (request_.tier == 1) return base_ticks_ + (base_ticks_ >> 1);
     if (request_.tier == 3) return base_ticks_ - (base_ticks_ >> 2);
     return base_ticks_;

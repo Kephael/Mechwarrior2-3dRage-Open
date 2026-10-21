@@ -70,7 +70,8 @@ math::Vec3 native_polygon_normal(std::span<const math::Vec3> vertices) noexcept;
 
 // FUN_100105e0: first positive-Y polygon in each terrain leaf, then highest
 // surface strictly within reference_y +/-1000, otherwise highest below it.
-// Type0 world-box tops also participate; type1 boxes do not. No surface returns
+// Type0 world-box tops also participate (FUN_1000d960 / FUN_1000d9c0 over the bounds
+// FUN_1000dfc0 caches); type1 boxes do not; terrain leaves go through FUN_1000de00. No surface returns
 // height0 and preserves the caller's cached normal. A terrain leaf with no
 // containing face contributes native height0 rather than a missing query.
 TerrainSampleResult native_ground_sample(

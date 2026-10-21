@@ -664,6 +664,7 @@ void Simulation::respawn_player() {
     native_damage_ = initialize_native_damage(loadout_);
     player_health_.write_native_health(native_damage_);
     native_hud_restart_player(native_hud_);
+    // FUN_1000bd10's mover reset (+0x80 |= 0x10, targets -1, +0x8c timer 0) is the fresh MechSimState.
     // FUN_100238a0 rebuilds the mover from its variant-0 model; undo the wreck parts.
     if (bound_scene_ && player_scene_root_ >= 0 && player_wreck_shown_) {
         apply_wreck_subtree(*bound_scene_, player_scene_root_, player_model_);

@@ -119,7 +119,7 @@ struct SceneMaterialContext {
     // Resolves Mode 15 (0xf) average color from a texture binding (FUN_1002c5e0).
     RgbColor resolve_mode15_color(int binding) const noexcept;
 };
-// Normal material hook, LAB_1002a358/1002a378 (entry 1002a0c0).
+// Normal material hook, LAB_1002a358/0x1002a378 (entry 0x1002a0c0).
 std::uint16_t native_texture_face_attr(std::uint16_t code, std::uint16_t attr,
                                      std::uint16_t disable_mask) noexcept;
 

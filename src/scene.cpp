@@ -841,6 +841,8 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 result.gps_units.push_back(std::move(unit));
                 continue;
             }
+            // BLKX stages the next BLK transform (FUN_100250b0); BLK pushes it (FUN_10024dc0) and
+            // ENDB pops (FUN_10025080).
             if(chunk.tag=="BLKX"&&b.size()>=36) {
                 pending_blkx.scale=vector(b,0);
                 pending_blkx.rot_deg=vector(b,12,1.0F/65536.0F);

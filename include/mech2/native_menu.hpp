@@ -7,6 +7,7 @@
 #include <span>
 #include <string_view>
 #include <string>
+#include <optional>
 #include <vector>
 
 namespace mech2 {
@@ -134,5 +135,16 @@ struct NativeMenuGeometry {
 };
 [[nodiscard]] NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height,
     std::uint32_t frame_bounds, std::int32_t overlay = 4);
+
+// The REG_DWORD values Sky, Ground and Filter under HKLM\Software\Activision\MechWarrior 2:
+// the menu setters 0x100639d0/0x10063a40/0x10063aa0 save through FUN_1003bab0 and the getters
+// 0x10063990/0x10063a00/0x10063a70 read them back (FUN_1003ba10), Filter falling back to 1. The
+// port keeps them as "Name=value" lines in a settings file.
+struct NativeGraphicsRegistry {
+    std::optional<std::int32_t> sky, ground, filter;
+    bool operator==(const NativeGraphicsRegistry&) const = default;
+};
+[[nodiscard]] NativeGraphicsRegistry parse_graphics_registry(std::string_view text);
+[[nodiscard]] std::string format_graphics_registry(const NativeGraphicsRegistry& values);
 
 } // namespace mech2

@@ -174,6 +174,7 @@ private:
                 have_substitutions_ = true;
             } else if (chunk.tag == "INCL") {
                 BwdReference next{s16(chunk.payload, 0), reference_name(chunk.payload, 2)};
+                // FUN_10040800: an INCL named ^... takes the next STBL name (FUN_10040550's table).
                 if ((next.id == -1 || next.id == -2) && !next.name.empty() && next.name.front() == '^') {
                     if (!have_substitutions_) fail("INCL requires a preceding STBL");
                     if (substitution_index_ >= substitutions_.size()) fail("STBL substitutions exhausted");

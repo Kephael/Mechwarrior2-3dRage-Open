@@ -574,7 +574,8 @@ public:
     }
 };
 
-// Paperdoll resources: HUD file integer 0 (DAT_101125a0) and its 15 zone rectangles.
+// Paperdoll resources (FUN_1003e100 loads the HUDF file): integer 0 (DAT_101125a0) and its
+// 15 zone rectangles.
 struct NativeHudPaperdoll {
     std::int32_t shape_id{-1};     // Base SHP ID; the drawn shape adds DAT_101791e8.
     std::array<CockpitRect, 15> zones{};

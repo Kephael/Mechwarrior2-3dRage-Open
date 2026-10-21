@@ -121,7 +121,7 @@ NativeDamageResult native_component_critical(NativeDamageState& state,
 NativeDamageResult native_heat_ammo_explosion(NativeDamageState& state,
     NativeRandomSequence& random, const NativeDamageContext& context = {});
 
-// FUN_10016a50: remove all remaining slots silently, detach/cascade zones and
+// FUN_10016a50: remove all remaining slots silently (FUN_10016a10 per zone), detach/cascade zones and
 // handle first-leg mobility loss versus second-leg terminal destruction.
 NativeDamageResult native_destroy_zone(NativeDamageState& state,
     std::uint16_t zone, NativeRandomSequence& random,

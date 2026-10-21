@@ -98,7 +98,7 @@ struct NativeDayPhase {
     std::uint32_t transition_ticks{}; // 181 Hz: 2715, 2715, 3620, 2715.
 };
 
-// FUN_10008260/10008330: phase selection from a native day clock value in
+// FUN_10008260/0x10008330: phase selection from a native day clock value in
 // seconds. This is palette/daylight cycling, not atmospheric distance fog.
 NativeDayPhase native_day_phase(std::int32_t day_period_seconds, std::int32_t time_of_day_seconds);
 

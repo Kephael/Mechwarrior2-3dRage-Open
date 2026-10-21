@@ -253,7 +253,7 @@ std::uint8_t native_paperdoll_palette(const NativeDamageZone& zone, float armor_
     if ((zone.flags & 0x2000u) != 0) return 0;
     const auto level = [&](float armor, unsigned capacity) {
         if (capacity == 0) return 0;
-        // Assembly 1001ba6b..1001bac1 and 1001badf..1001bb35:
+        // Assembly 0x1001ba6b..0x1001bac1 and 0x1001badf..0x1001bb35:
         // 15 - trunc(3 * (armor / DAT_10180344 + structure) / max_nibble).
         // Clamp before conversion to keep malformed/extreme caller input safe.
         const double remaining = 3.0 * (static_cast<double>(armor) / armor_scale +

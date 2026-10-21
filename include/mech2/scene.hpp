@@ -80,7 +80,7 @@ struct SceneObject {
     // (hidden, FUN_1000e3e0) is `hidden` here; 0x800 and 0x200 have no draw effect.
     std::uint16_t node_word{0x8000};
     bool hidden{false}; // GT rubble object until its intact structure is destroyed
-    std::uint64_t render_relink{}; // A later FUN_1000e420/10026160 head insertion.
+    std::uint64_t render_relink{}; // A later FUN_1000e420/0x10026160 head insertion.
     std::uint16_t mesh_id{};
     std::string mesh_name;
     math::Vec3 scale{1,1,1};

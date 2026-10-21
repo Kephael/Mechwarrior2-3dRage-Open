@@ -19,7 +19,7 @@ namespace mech2 {
 enum class CockpitViewMode { Cockpit, FullScreen };
 
 // World units are the same units used by BWD vertices and Simulation. Positive
-// pitch follows mode 0 of 1002e150 (looks down); no meter conversion is applied.
+// pitch follows mode 0 of 0x1002e150 (looks down); no meter conversion is applied.
 class CockpitCamera {
 public:
     CockpitCamera() noexcept;
@@ -45,11 +45,11 @@ public:
     float far_clip() const noexcept { return far_; }
     void set_fov_deg(float degrees) noexcept;
     void set_clip_planes(float near_z, float far_z) noexcept;
-    // 1002e820 uses cam+18 as normalized focal length (clamped .5..16),
+    // 0x1002e820 uses cam+18 as normalized focal length (clamped .5..16),
     // and multiplies vertical focal length by cam+44.
     void set_projection_scale(float normalized_focal, float vertical_scale) noexcept;
     float vertical_scale() const noexcept { return vertical_scale_; }
-    // 10002370 sets vertical scale to (height / width) * 1.3333334.
+    // 0x10002370 sets vertical scale to (height / width) * 1.3333334.
     void set_aspect_ratio(float aspect) noexcept;
     void set_viewport(int width, int height) noexcept;
 private:

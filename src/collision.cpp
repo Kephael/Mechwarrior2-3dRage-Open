@@ -63,7 +63,7 @@ bool box_ray(Vec3 start, Vec3 direction, float ray_length,
     return true;
 }
 
-// FUN_10010ff0, and the equivalent XY/YZ projections selected by 10010f40.
+// FUN_10010ff0, and the equivalent XY/YZ projections selected by 0x10010f40.
 bool projected_polygon(std::span<const Vec3> vertices, Vec3 point, int projection) {
     const auto coordinates=[projection](Vec3 p) -> std::array<float,2> {
         if(projection==0) return {p.x,p.z};
@@ -186,7 +186,7 @@ bool terrain_ray(const NativeStaticObstacle& obstacle,int index,Vec3 start,Vec3 
             found=true; best=std::min(best,candidate);
         }
     }
-    // 1000d640 keeps the shortest child ray but the shared normal comes from
+    // 0x1000d640 keeps the shortest child ray but the shared normal comes from
     // the last successful child. Preserve that native distinction.
     if(found) distance=best;
     return found;
@@ -215,7 +215,7 @@ bool terrain_height(const NativeStaticObstacle& obstacle,int index,float x,float
 }
 
 // FUN_1000d280 returns 0 outside XZ, 2 above, 3 below. Its caller
-// (1000ddb0) keeps only bit 0. Child order and strict below tests matter.
+// (0x1000ddb0) keeps only bit 0. Child order and strict below tests matter.
 int terrain_point(const NativeStaticObstacle& obstacle,int index,Vec3 point) {
     if(index<0) return 0;
     const auto& node=obstacle.terrain_nodes[static_cast<std::size_t>(index)];
@@ -503,6 +503,7 @@ NativeCollisionResult native_static_collision(
         result.collided=true; result.object_id=obstacle.object_id;
         return result;
     }
+    // FUN_10010a90: one swept ray over every non-sphere kind, keeping the nearest hit.
     const float movement_length=length(displacement);
     if(movement_length==0) return result;
     const auto direction=scale(displacement,1.0f/movement_length);
@@ -526,7 +527,7 @@ NativeCollisionResult native_static_collision(
                 }
             }
         } else if(obstacle.shape==NativeObstacleShape::BoundSphereRay) {
-            // A null callback in 10010bb0 invokes 10010d10, which accepts
+            // A null callback in 0x10010bb0 invokes 0x10010d10, which accepts
             // the conservative sphere hint rather than an exact sphere hit.
             hit=hint>0?hint:ray_length;
             normal=sub(hint==10.0f?start:add(start,scale(direction,hit)),obstacle.center);

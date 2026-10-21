@@ -19,7 +19,7 @@ void NativeRandomSequence::reset(std::uint32_t seed) {
     }
     index_ = 0;
     // FUN_1003b660: each signed sample sums thirty further CRT draws, then
-    // applies the four double constants at 1017c450..1017c468 and truncates.
+    // applies the four double constants at 0x1017c450..0x1017c468 and truncates.
     const long double root=std::sqrt(90.0L);
     const double offset=static_cast<double>(root);
     const double scale=static_cast<double>(root*2.0L*

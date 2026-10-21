@@ -45,7 +45,8 @@
    "from": "0x1003a520",
    "to": "0x1003aab0",
    "status": "debug",
-   "note": "SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported"
+   "note": "SimMain debug overlay: framerate, object / polygon / vertex counts, timers (the M debug options); not ported",
+   "force": true
   },
   {
    "from": "0x1003bab0",
@@ -92,13 +93,2589 @@
    "from": "0x1004493c",
    "to": "0x10048fff",
    "status": "library",
-   "note": "Miles VFX (hand-written assembly): clipped blits and polygon fills the game never calls"
+   "note": "Miles VFX (hand-written assembly): clipped blits and polygon fills the game never calls",
+   "force": true
   },
   {
    "from": "0x1005867e",
    "to": "0x1006187f",
    "status": "library",
    "note": "Miles VFX (hand-written assembly): shape, line, font and window routines; the port reimplements the ones the game calls"
+  },
+  {
+   "from": "0x100011b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Restores the main camera and the node-cull/projection hooks after FUN_100032b0's orthographic pane render; the port renders the pane with its own camera record (cockpit.cpp FUN_100032b0)"
+  },
+  {
+   "from": "0x100015e0",
+   "status": "library",
+   "force": true,
+   "note": "VFX pen-colour translation table (FUN_1005f8d6 for 256 indices); the port writes palette indices directly"
+  },
+  {
+   "from": "0x100021f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees one HUD pane buffer (HeapFree) and its cached shape; std containers in the port"
+  },
+  {
+   "from": "0x100024f0",
+   "status": "platform",
+   "force": true,
+   "note": "Display mode switch: window rectangle, GetSystemMetrics, display-driver selection and fallback; SDL window"
+  },
+  {
+   "from": "0x10002780",
+   "status": "platform",
+   "force": true,
+   "note": "Display refresh-rate probe with QueryPerformanceCounter; SDL presentation"
+  },
+  {
+   "from": "0x100032bc",
+   "status": "ported",
+   "force": true,
+   "note": "Body of FUN_100032b0 (orthographic pane render), cited in src/cockpit.cpp and src/native_hud.cpp"
+  },
+  {
+   "from": "0x10004a90",
+   "status": "absorbed",
+   "force": true,
+   "note": "SimMain teardown: frees the screen buffer and clears it through the display driver"
+  },
+  {
+   "from": "0x10006260",
+   "status": "platform",
+   "force": true,
+   "note": "DirectDraw fill / restore / blit"
+  },
+  {
+   "from": "0x100071e0",
+   "status": "debug",
+   "force": true,
+   "note": "Text extent for the debug overlay's tiled CEL (FUN_10002da0)"
+  },
+  {
+   "from": "0x10008160",
+   "status": "platform",
+   "force": true,
+   "note": "Releases the AIL timer and its locked buffers"
+  },
+  {
+   "from": "0x10008450",
+   "status": "platform",
+   "force": true,
+   "note": "CD-ROM drive search (GetLogicalDriveStringsA, \\OLD_HERC.DRV); the port reads the game directory"
+  },
+  {
+   "from": "0x10008740",
+   "status": "platform",
+   "force": true,
+   "note": "AIL startup and the 0x199c-divisor tick timer (DAT_1017ef94 ticks); Simulation::step's native tick clock"
+  },
+  {
+   "from": "0x100089d0",
+   "status": "platform",
+   "force": true,
+   "note": "AIL timer release and shutdown"
+  },
+  {
+   "from": "0x10008b40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Removes a task record from the native task list (callback, HeapFree); the port's task lists are std containers"
+  },
+  {
+   "from": "0x10008ab0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Task-list current-record accessor (DAT_1017f018)"
+  },
+  {
+   "from": "0x10008c00",
+   "status": "absorbed",
+   "force": true,
+   "note": "Task-record payload pointer (+4)"
+  },
+  {
+   "from": "0x10008ca0",
+   "status": "platform",
+   "force": true,
+   "note": "Debug log formatter (sprintf into a log)"
+  },
+  {
+   "from": "0x10009e50",
+   "status": "platform",
+   "force": true,
+   "note": "Windows message pump (PeekMessageA, WM_QUIT); SDL events"
+  },
+  {
+   "from": "0x1000a060",
+   "status": "platform",
+   "force": true,
+   "note": "Display driver DLL name to resolution (MCGA/VESA480/VESA768); the port's window size"
+  },
+  {
+   "from": "0x1000b570",
+   "status": "absorbed",
+   "force": true,
+   "note": "Empty function called from the destroy paths"
+  },
+  {
+   "from": "0x1000b580",
+   "status": "absorbed",
+   "force": true,
+   "note": "Returns 1 (stub)"
+  },
+  {
+   "from": "0x1000b5f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Returns 0 (stub)"
+  },
+  {
+   "from": "0x1000b600",
+   "status": "absorbed",
+   "force": true,
+   "note": "Ray record from two endpoints (start, end, delta, length unset); math::Vec3 rays in collision.cpp"
+  },
+  {
+   "from": "0x1000b670",
+   "status": "absorbed",
+   "force": true,
+   "note": "Ray record from start, direction and length (length known); math::Vec3 rays in collision.cpp"
+  },
+  {
+   "from": "0x1000b700",
+   "status": "absorbed",
+   "force": true,
+   "note": "Ray length accessor (normalizes on demand)"
+  },
+  {
+   "from": "0x1000b720",
+   "status": "absorbed",
+   "force": true,
+   "note": "Ray direction normalization (FUN_1002f390 length), in the ported ray tests"
+  },
+  {
+   "from": "0x1000b7d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Ray direction normalization (exact sqrt variant)"
+  },
+  {
+   "from": "0x1000b940",
+   "status": "absorbed",
+   "force": true,
+   "note": "Clips a ray at a Y plane (FUN_1000b860), used by the ported ray tests"
+  },
+  {
+   "from": "0x1000b990",
+   "status": "absorbed",
+   "force": true,
+   "note": "Copies a 14-dword ray record"
+  },
+  {
+   "from": "0x10002070",
+   "status": "dead",
+   "force": true,
+   "note": "FPRJ chunk records go into a 96-entry table (0x10179210) that nothing reads"
+  },
+  {
+   "from": "0x10002430",
+   "status": "absorbed",
+   "force": true,
+   "note": "Window resize: rescales the HUD panes' 16.16 descriptors and resets the viewport; the port derives pane geometry from the window size every frame"
+  },
+  {
+   "from": "0x1000b3b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Refreshes the order clock DAT_1013bcb0 = ticks / 181 before FUN_1000b3d0; NativeOrderSystem::update takes the same seconds"
+  },
+  {
+   "from": "0x1000d8d0",
+   "status": "debug",
+   "force": true,
+   "note": "Command-line Q: DAT_1017f678 skips FUN_1000ccc0's terrain quadtree (developer switch)"
+  },
+  {
+   "from": "0x10008670",
+   "status": "debug",
+   "force": true,
+   "note": "Command-line X=F/M/S: the debug log destination (DAT_1017ee20 for FUN_10008690)"
+  },
+  {
+   "from": "0x10008cd0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Hash table of loose voice names (101 buckets, 200 names); NativeSoundRuntime::load_loose_voices keys them in a std map"
+  },
+  {
+   "from": "0x10004720",
+   "status": "gap",
+   "force": true,
+   "note": "World frame render: the first class-0x90 object (Trial arena dome) is drawn first as a backdrop with no far clip"
+  },
+  {
+   "from": "0x10007c20",
+   "status": "gap",
+   "force": true,
+   "note": "Builds the 16 gamma curves (1/(level/16 + 0.5)) applied to palette uploads at mw2snd.cfg +0x28's level"
+  },
+  {
+   "from": "0x1000d920",
+   "status": "absorbed",
+   "force": true,
+   "note": "Point-in-box test wrapper over FUN_1000d9c0 (box ground and collision helpers in collision.cpp)"
+  },
+  {
+   "from": "0x1000e2d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Unlinks an object from the collision list (scene-graph bookkeeping)"
+  },
+  {
+   "from": "0x1000e350",
+   "status": "absorbed",
+   "force": true,
+   "note": "Relinks a type-4 object into the collision list (FUN_10010530 kind changes)"
+  },
+  {
+   "from": "0x1000e4f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Unlinks a node from its sibling list"
+  },
+  {
+   "from": "0x1000ed20",
+   "status": "absorbed",
+   "force": true,
+   "note": "ANIM chunk: reuses a loaded animation id (60 slots) before FUN_1003df20; the port loads ANIM per scene by id (scene.cpp)"
+  },
+  {
+   "from": "0x1000edb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Current ANIM slot accessor for FUN_1003df20"
+  },
+  {
+   "from": "0x1000fcb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Scene-graph node allocation and linking (the port's Scene objects)"
+  },
+  {
+   "from": "0x1000fe20",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node object link setter (+0x6c) and dirty flag"
+  },
+  {
+   "from": "0x1000fe40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node Euler angles (FUN_1002e490) accessor"
+  },
+  {
+   "from": "0x1000fe80",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node world-position accessor (+0x60..+0x68)"
+  },
+  {
+   "from": "0x1000ff20",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node local-transform copy and dirty flag"
+  },
+  {
+   "from": "0x1000ff40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node local-transform set from a 3x4 matrix and dirty flag"
+  },
+  {
+   "from": "0x1000ffe0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node local transform from Euler angles (FUN_1002e150) and position; math::make_transform"
+  },
+  {
+   "from": "0x10010080",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive hide (FUN_1000e3e0) over a node subtree; SceneObject::hidden for the subtree"
+  },
+  {
+   "from": "0x100100b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive show (FUN_1000e420) over a subtree, except 0x70 joint dummies"
+  },
+  {
+   "from": "0x100100e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive removal from the collision list (FUN_1000e390) over a subtree"
+  },
+  {
+   "from": "0x100101a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive object word +0x14 store over a subtree (owner tag)"
+  },
+  {
+   "from": "0x100101d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive collision-kind assignment (FUN_10010530) over a subtree"
+  },
+  {
+   "from": "0x10010230",
+   "status": "absorbed",
+   "force": true,
+   "note": "Recursive world-transform composition (recompute_scene_world_transforms)"
+  },
+  {
+   "from": "0x100103c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Last child of a node"
+  },
+  {
+   "from": "0x100103e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "N-th child from the end of a node"
+  },
+  {
+   "from": "0x10010530",
+   "status": "absorbed",
+   "force": true,
+   "note": "Sets an object's collision kind; kind 4 leaves the collision list"
+  },
+  {
+   "from": "0x10010820",
+   "status": "absorbed",
+   "force": true,
+   "note": "Whether a collision kind has a ray handler (table 0x1017f728)"
+  },
+  {
+   "from": "0x100124e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Id lookup in an {value, id} table (AI debug formatter and order helpers)"
+  },
+  {
+   "from": "0x10013230",
+   "status": "debug",
+   "force": true,
+   "note": "AI debug display selection (DAT_1017f7c8) for the telemetry formatter FUN_100126b0 / FUN_10012c90"
+  },
+  {
+   "from": "0x10013740",
+   "status": "absorbed",
+   "force": true,
+   "note": "AI record +0x140 reset returning 1 (FUN_10014290 helper)"
+  },
+  {
+   "from": "0x10013a30",
+   "status": "absorbed",
+   "force": true,
+   "note": "AI speed request FUN_10014920(2n, 1, v / 11520) for the ported FUN_10023460"
+  },
+  {
+   "from": "0x10013a60",
+   "status": "absorbed",
+   "force": true,
+   "note": "AI speed request from mover +0xd8 / 3840 for the ported FUN_10023460"
+  },
+  {
+   "from": "0x10014700",
+   "status": "absorbed",
+   "force": true,
+   "note": "AI pending-order store (+0x144/+0x146 when empty)"
+  },
+  {
+   "from": "0x10014d10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Team member list without flags 6 / 0x16 (NativeAiWorld team scans)"
+  },
+  {
+   "from": "0x100153e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Player team size for the command computer pages"
+  },
+  {
+   "from": "0x10016010",
+   "status": "gap",
+   "force": true,
+   "note": "Autopilot: drives the player along its nav sequence while mover +0xbc is set"
+  },
+  {
+   "from": "0x10018b80",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mover class init callbacks (+0x28) after load; Simulation and NativeAiWorld binding"
+  },
+  {
+   "from": "0x10018c40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Player mover callback (+0x34) each frame; Simulation::step"
+  },
+  {
+   "from": "0x10018ca0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mover +0x3c callbacks at shutdown"
+  },
+  {
+   "from": "0x10018d10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees all 254 mover records at shutdown"
+  },
+  {
+   "from": "0x10018d30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mover record allocation and control-record binding at load (GPS units in the port's mission binding)"
+  },
+  {
+   "from": "0x10018f30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resets the team tables at mission load"
+  },
+  {
+   "from": "0x10019440",
+   "status": "absorbed",
+   "force": true,
+   "note": "Same-team test (FUN_10019400 on both)"
+  },
+  {
+   "from": "0x1001c170",
+   "status": "platform",
+   "force": true,
+   "note": "At SimMain exit loads PAL 0x10 / 0x11 into the display for the shell; the port's shell sets its own palette"
+  },
+  {
+   "from": "0x1001dd90",
+   "status": "absorbed",
+   "force": true,
+   "note": "Target cycling wrapper FUN_1001cfd0(filter 1 / 0x101)"
+  },
+  {
+   "from": "0x1001ddb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Target cycling wrapper, filter 4"
+  },
+  {
+   "from": "0x1001ddd0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Target cycling wrapper, filter 2"
+  },
+  {
+   "from": "0x1001ddf0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Target cycling wrapper, filter 0x20008"
+  },
+  {
+   "from": "0x1001ead0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Static pane draw wrapper (FUN_10002240) for the instruments"
+  },
+  {
+   "from": "0x1001f530",
+   "status": "absorbed",
+   "force": true,
+   "note": "Gait sequence lookup by id"
+  },
+  {
+   "from": "0x10020480",
+   "status": "absorbed",
+   "force": true,
+   "note": "Control record +0x1d store"
+  },
+  {
+   "from": "0x10020a30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Clamp to +/- limit"
+  },
+  {
+   "from": "0x10020bb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Control record +0x20/+0x21 store"
+  },
+  {
+   "from": "0x10020d40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Object link (+0x6c) of a mover or GT code"
+  },
+  {
+   "from": "0x100210d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Gait gate (+0x2f, +0x196, +0x170 != 10) in the ported gait code"
+  },
+  {
+   "from": "0x10023700",
+   "status": "absorbed",
+   "force": true,
+   "note": "Instrument record constructor (26 instruments, native_hud's instrument table)"
+  },
+  {
+   "from": "0x10023ce0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Rebuilds a mover's node tree from its saved description on respawn (FUN_100238a0)"
+  },
+  {
+   "from": "0x100221f0",
+   "status": "gap",
+   "force": true,
+   "note": "Class-7 (door) mover controller"
+  },
+  {
+   "from": "0x10023e70",
+   "status": "library",
+   "force": true,
+   "note": "SimMain memory pools from a size list (FUN_10024140): heap blocks per pool; std allocation in the port"
+  },
+  {
+   "from": "0x10024000",
+   "status": "library",
+   "force": true,
+   "note": "Pool allocation for a size class"
+  },
+  {
+   "from": "0x10024620",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource release by id (FUN_10024390 / FUN_10024200); the port's resources are owned containers"
+  },
+  {
+   "from": "0x100248c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource release variant (FUN_100243f0)"
+  },
+  {
+   "from": "0x10024910",
+   "status": "absorbed",
+   "force": true,
+   "note": "HeapAlloc wrapper"
+  },
+  {
+   "from": "0x100249b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Allocates the OBJ / chunk / part registries from the load sizes (FUN_1003ebd0 7/8/9)"
+  },
+  {
+   "from": "0x10024a60",
+   "status": "absorbed",
+   "force": true,
+   "note": "OBJ id registry append (FUN_10040ac0)"
+  },
+  {
+   "from": "0x10024a90",
+   "status": "absorbed",
+   "force": true,
+   "note": "OBJ id registry lookup"
+  },
+  {
+   "from": "0x10024ac0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees the OBJ / chunk / part registries"
+  },
+  {
+   "from": "0x10024ba0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Part registry lookup (REPR models; the port's per-model part tables)"
+  },
+  {
+   "from": "0x10024c50",
+   "status": "absorbed",
+   "force": true,
+   "note": "Chunk table append (GT and BLK OBJ entries)"
+  },
+  {
+   "from": "0x10025070",
+   "status": "absorbed",
+   "force": true,
+   "note": "Empty chunk handler"
+  },
+  {
+   "from": "0x10025200",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads every chunk's geometry at mission start (FUN_10025620)"
+  },
+  {
+   "from": "0x10025230",
+   "status": "absorbed",
+   "force": true,
+   "note": "Adds a task to a chunk's own task list (world animation TSKs inside BLKs)"
+  },
+  {
+   "from": "0x100255e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Whether every chunk slot is in use"
+  },
+  {
+   "from": "0x10025950",
+   "status": "absorbed",
+   "force": true,
+   "note": "Chunk object accessor (+0x1c)"
+  },
+  {
+   "from": "0x10025970",
+   "status": "absorbed",
+   "force": true,
+   "note": "Chunk position (object +0x34.. or node +0x60..)"
+  },
+  {
+   "from": "0x10025ac0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Chunky explosions setting (DAT_10181e9c, mw2snd.cfg +0x24); ExplosionChunks in the menu"
+  },
+  {
+   "from": "0x10025ce0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource load by id or name with loose-file fallback (Project::data and the loaders)"
+  },
+  {
+   "from": "0x10024be0",
+   "status": "gap",
+   "force": true,
+   "note": "Per-frame chunk update (FUN_100254e0 when dirty), then FUN_10026490 and FUN_10025260"
+  },
+  {
+   "from": "0x10024cc0",
+   "status": "gap",
+   "force": true,
+   "note": "BLK OBJ chunk registration with its parent chunk"
+  },
+  {
+   "from": "0x100254e0",
+   "status": "gap",
+   "force": true,
+   "note": "Chunk hierarchy update: parent destroyed / hidden propagates to children"
+  },
+  {
+   "from": "0x10025e50",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads a GPS model's REPR part models into the part registry"
+  },
+  {
+   "from": "0x10025ff0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Part registry reset"
+  },
+  {
+   "from": "0x10026060",
+   "status": "absorbed",
+   "force": true,
+   "note": "Part registry owner fix-up"
+  },
+  {
+   "from": "0x10026450",
+   "status": "absorbed",
+   "force": true,
+   "note": "Part registry accessor"
+  },
+  {
+   "from": "0x100272e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Sky/ground quad through the polygon hook (FUN_10027930's render_sky_and_horizon)"
+  },
+  {
+   "from": "0x10028ba0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Horizon corner classification (terrain-observations.md; render_sky_and_horizon)"
+  },
+  {
+   "from": "0x10028c40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Horizon edge row (render_sky_and_horizon)"
+  },
+  {
+   "from": "0x10028cb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Horizon edge column (render_sky_and_horizon)"
+  },
+  {
+   "from": "0x10029240",
+   "status": "absorbed",
+   "force": true,
+   "note": "Geometry record header store (BWD mesh loading)"
+  },
+  {
+   "from": "0x10029300",
+   "status": "absorbed",
+   "force": true,
+   "note": "Geometry vertex append (BWD mesh loading)"
+  },
+  {
+   "from": "0x10029380",
+   "status": "absorbed",
+   "force": true,
+   "note": "Geometry face append (BWD mesh loading)"
+  },
+  {
+   "from": "0x100293d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Geometry face index append (BWD mesh loading)"
+  },
+  {
+   "from": "0x10029460",
+   "status": "gap",
+   "force": true,
+   "note": "Node damage level store (word +0 bits 0xf0), see FUN_10010460"
+  },
+  {
+   "from": "0x10029480",
+   "status": "gap",
+   "force": true,
+   "note": "Node damage level read (word +0 & 0x7ef0)"
+  },
+  {
+   "from": "0x100294b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node owner word +0x14"
+  },
+  {
+   "from": "0x100294f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Geometry finalizer: face normals (FUN_10028ed0) and bounds (FUN_10028d20); native_polygon_normal"
+  },
+  {
+   "from": "0x100295a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Face attribute store (REPR cycling task, ai-observations.md)"
+  },
+  {
+   "from": "0x100295e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node +0x18 store"
+  },
+  {
+   "from": "0x100296e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Transforms a node's vertices and normals (world transforms in scene.cpp)"
+  },
+  {
+   "from": "0x100298b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Node world transform and its geometry (FUN_10029840 / FUN_100296e0)"
+  },
+  {
+   "from": "0x1002a440",
+   "status": "absorbed",
+   "force": true,
+   "note": "Texture disable mask bits (DAT_10182538) for the menu textmap settings; SceneMaterialContext::texture_disable_mask"
+  },
+  {
+   "from": "0x1002a480",
+   "status": "absorbed",
+   "force": true,
+   "note": "Textured span setup for FUN_10064b60 (SoftwareFramebuffer)"
+  },
+  {
+   "from": "0x1002a770",
+   "status": "absorbed",
+   "force": true,
+   "note": "HUD pane table init"
+  },
+  {
+   "from": "0x1002a7a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Selects a HUD pane as the render viewport"
+  },
+  {
+   "from": "0x1002a820",
+   "status": "absorbed",
+   "force": true,
+   "note": "Deferred palette switch (the viewer's palette handling)"
+  },
+  {
+   "from": "0x1002a860",
+   "status": "absorbed",
+   "force": true,
+   "note": "PAL to VFX colour map and palette upload (native_paperdoll_palette and the viewer's palette)"
+  },
+  {
+   "from": "0x1002aba0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Palette slot assignment (terrain-observations.md)"
+  },
+  {
+   "from": "0x1002ac00",
+   "status": "absorbed",
+   "force": true,
+   "note": "Initial palette at SimMain start"
+  },
+  {
+   "from": "0x1002b270",
+   "status": "absorbed",
+   "force": true,
+   "note": "Perspective projection and outcode (CockpitCamera::project)"
+  },
+  {
+   "from": "0x1002bc10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Near-plane clipping of a polygon (render_world_scene_geometry)"
+  },
+  {
+   "from": "0x1002c150",
+   "status": "gap",
+   "force": true,
+   "note": "Texture animation tick (TextureTable::advance is not driven in play)"
+  },
+  {
+   "from": "0x1002c880",
+   "status": "gap",
+   "force": true,
+   "note": "Per-frame mode-15 average colour of animated textures (with texture animation)"
+  },
+  {
+   "from": "0x1002e0d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "3x3 transpose (math)"
+  },
+  {
+   "from": "0x1002e110",
+   "status": "absorbed",
+   "force": true,
+   "note": "Identity transform (math)"
+  },
+  {
+   "from": "0x1002e490",
+   "status": "absorbed",
+   "force": true,
+   "note": "Euler angles from a transform (math)"
+  },
+  {
+   "from": "0x1002e580",
+   "status": "absorbed",
+   "force": true,
+   "note": "Vector normalization (math)"
+  },
+  {
+   "from": "0x1002e5e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Orthonormalization of a rotation (math)"
+  },
+  {
+   "from": "0x1002e9e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Camera near-plane setter"
+  },
+  {
+   "from": "0x10030ce0",
+   "status": "gap",
+   "force": true,
+   "note": "SimMain sound shutdown and mw2snd.cfg write-back"
+  },
+  {
+   "from": "0x100326e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Returns 1 (stub)"
+  },
+  {
+   "from": "0x10032b50",
+   "status": "platform",
+   "force": true,
+   "note": "Network shutdown (DirectPlay buffers)"
+  },
+  {
+   "from": "0x10033db0",
+   "status": "gap",
+   "force": true,
+   "note": "Network WE receive: remote weapons fired (not applied by the sim)"
+  },
+  {
+   "from": "0x10033f60",
+   "status": "gap",
+   "force": true,
+   "note": "Network CO receive: collision impulse and sound 0xf0 (not applied by the sim)"
+  },
+  {
+   "from": "0x10034470",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay player enumeration callback"
+  },
+  {
+   "from": "0x10034530",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay provider enumeration callback"
+  },
+  {
+   "from": "0x10034f70",
+   "status": "gap",
+   "force": true,
+   "note": "PAUSE picture (shape 0x61) drawn while paused"
+  },
+  {
+   "from": "0x10036f00",
+   "status": "platform",
+   "force": true,
+   "note": "GIDDI keyboard device descriptor (121 buttons); SDL keyboard"
+  },
+  {
+   "from": "0x10038f20",
+   "status": "platform",
+   "force": true,
+   "note": "GIDDI device shutdown callbacks"
+  },
+  {
+   "from": "0x10039180",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay send wrapper"
+  },
+  {
+   "from": "0x100391a0",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay receive (bad-packet retry)"
+  },
+  {
+   "from": "0x10039dd0",
+   "status": "platform",
+   "force": true,
+   "note": "Joystick class naming (tracker, sidewind, fltstick, tmaster, joystick)"
+  },
+  {
+   "from": "0x1003a670",
+   "status": "debug",
+   "force": true,
+   "note": "Command-line M: clears the debug string"
+  },
+  {
+   "from": "0x1003aae0",
+   "status": "debug",
+   "force": true,
+   "note": "Pads the debug string (no other effect)"
+  },
+  {
+   "from": "0x1003abd0",
+   "status": "debug",
+   "force": true,
+   "note": "Rescales the debug overlay panes on a resize"
+  },
+  {
+   "from": "0x1003ac10",
+   "status": "debug",
+   "force": true,
+   "note": "Debug-mode start message \"%s Res: %dx%d Mem: %ld\" (DAT_10184838)"
+  },
+  {
+   "from": "0x1003af40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Opens MW2.PRJ (Project::load)"
+  },
+  {
+   "from": "0x1003afc0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Closes MW2.PRJ"
+  },
+  {
+   "from": "0x1003afd0",
+   "status": "absorbed",
+   "force": true,
+   "note": "SimMain teardown: frees mission resources"
+  },
+  {
+   "from": "0x1003b0d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "PRJ archive header and directory read (Project::load)"
+  },
+  {
+   "from": "0x1003b410",
+   "status": "absorbed",
+   "force": true,
+   "note": "PRJ type directory read (Project::load)"
+  },
+  {
+   "from": "0x1003b4f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource size by type and id (Project::data)"
+  },
+  {
+   "from": "0x1003b750",
+   "status": "platform",
+   "force": true,
+   "note": "mw2.log open (debug log)"
+  },
+  {
+   "from": "0x1003b7c0",
+   "status": "platform",
+   "force": true,
+   "note": "mw2.log close"
+  },
+  {
+   "from": "0x1003b875",
+   "status": "absorbed",
+   "force": true,
+   "note": "Allocates a tick counter slot over the AIL timer (two banks); the port's simulation_ticks"
+  },
+  {
+   "from": "0x1003b8e3",
+   "status": "absorbed",
+   "force": true,
+   "note": "Tick counter elapsed value"
+  },
+  {
+   "from": "0x1003b91e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Tick counter reset"
+  },
+  {
+   "from": "0x1003b959",
+   "status": "absorbed",
+   "force": true,
+   "note": "Tick counter set"
+  },
+  {
+   "from": "0x1003b997",
+   "status": "absorbed",
+   "force": true,
+   "note": "Tick counter release"
+  },
+  {
+   "from": "0x10008a50",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resets the network tick counter"
+  },
+  {
+   "from": "0x10008a60",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resets SimMain's three tick counters at start"
+  },
+  {
+   "from": "0x1003ba10",
+   "status": "gap",
+   "force": true,
+   "note": "Registry read for Sky / Ground / Filter (persistence, task #29)"
+  },
+  {
+   "from": "0x10008fd0",
+   "status": "gap",
+   "force": true,
+   "note": "SimMain reads Sky / Ground / Filter from the registry, default 1 (task #29)"
+  },
+  {
+   "from": "0x1003d340",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mission BWD load driver (FUN_1003bb70 and registries); the port's load_world_scene and mission binding"
+  },
+  {
+   "from": "0x1003d540",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource name table append"
+  },
+  {
+   "from": "0x1003d5b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resource name table lookup"
+  },
+  {
+   "from": "0x1003e3c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loose file load (fopen / read)"
+  },
+  {
+   "from": "0x1003e4c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "MW2CAR.CFG write (encode_mission_stats in the viewer)"
+  },
+  {
+   "from": "0x1003e5d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "mw2snd.cfg read (ViewerOptions::sound_config)"
+  },
+  {
+   "from": "0x1003e680",
+   "status": "platform",
+   "force": true,
+   "note": "In-game screenshot to mw2NNNN.888 (raw RGB); the port's --screenshot"
+  },
+  {
+   "from": "0x1003e780",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loose-file path build (game directory prefix)"
+  },
+  {
+   "from": "0x1003e810",
+   "status": "absorbed",
+   "force": true,
+   "note": "Opens a BWD by id or name (archive, else loose file) for the walker"
+  },
+  {
+   "from": "0x1003ea60",
+   "status": "absorbed",
+   "force": true,
+   "note": "Next BWD chunk (the port's chunk walker)"
+  },
+  {
+   "from": "0x1003ead0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees an opened BWD"
+  },
+  {
+   "from": "0x1003eb50",
+   "status": "platform",
+   "force": true,
+   "note": "mw2debug.txt trace line"
+  },
+  {
+   "from": "0x1003eb90",
+   "status": "platform",
+   "force": true,
+   "note": "mw2debug.txt chunk trace"
+  },
+  {
+   "from": "0x1003ebd0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Load-size table accessor (registry capacities)"
+  },
+  {
+   "from": "0x1003ec90",
+   "status": "absorbed",
+   "force": true,
+   "note": "Pre-pass over a BWD and its INCL / GPS children to size the registries"
+  },
+  {
+   "from": "0x1003fbb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "OBJ id offset for star variant models (ids ending 0x00 / 0x14)"
+  },
+  {
+   "from": "0x1003fc10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mission origin offset (DAT_1018e8cc..d4)"
+  },
+  {
+   "from": "0x10040460",
+   "status": "absorbed",
+   "force": true,
+   "note": "OBJ list loader with the node word selector (FUN_100295f0; native_node_word)"
+  },
+  {
+   "from": "0x10040510",
+   "status": "absorbed",
+   "force": true,
+   "note": "Chunk payload read helper (terrain-observations.md)"
+  },
+  {
+   "from": "0x100405f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Per-team table copy (0x97-byte records) at load"
+  },
+  {
+   "from": "0x100408e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Star table: per-team star files with the OE= / OF= overrides"
+  },
+  {
+   "from": "0x10040980",
+   "status": "absorbed",
+   "force": true,
+   "note": "Star names for all teams"
+  },
+  {
+   "from": "0x100409b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "GPS chunk: loads the mover model BWD immediately"
+  },
+  {
+   "from": "0x10040a20",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees the loader tables"
+  },
+  {
+   "from": "0x10040ab0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Current OBJ id base (DAT_1018e910)"
+  },
+  {
+   "from": "0x10040f70",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mover id allocation (254 max)"
+  },
+  {
+   "from": "0x10041a40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Current weapon group state test (+0xac)"
+  },
+  {
+   "from": "0x10041b20",
+   "status": "absorbed",
+   "force": true,
+   "note": "Frees weapon and effect resources at shutdown"
+  },
+  {
+   "from": "0x10041d70",
+   "status": "absorbed",
+   "force": true,
+   "note": "Weapon group toggle flag 0x40 (combat-fidelity-observations.md: no combat source)"
+  },
+  {
+   "from": "0x10042120",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mover +0xa0 accessor"
+  },
+  {
+   "from": "0x100425b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Effect slot reset (NativeEffectPool)"
+  },
+  {
+   "from": "0x10042620",
+   "status": "absorbed",
+   "force": true,
+   "note": "Projectile slot reset"
+  },
+  {
+   "from": "0x10042700",
+   "status": "absorbed",
+   "force": true,
+   "note": "Advances the 175 projectile records each tick (FUN_100427b0 per record; Simulation's projectile update)"
+  },
+  {
+   "from": "0x100433f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Effect spawn wrapper with an attachment (spawn_native_hit_effects)"
+  },
+  {
+   "from": "0x10044470",
+   "status": "absorbed",
+   "force": true,
+   "note": "Debris burst of type-0x0b effects (16/4/8) over detached parts (launch_object_debris)"
+  },
+  {
+   "from": "0x10044e15",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX shaded polygon fill (hand-written assembly)"
+  },
+  {
+   "from": "0x10059d14",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX"
+  },
+  {
+   "from": "0x1005f899",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX"
+  },
+  {
+   "from": "0x1005fe13",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX shape draw"
+  },
+  {
+   "from": "0x1006137f",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX string draw"
+  },
+  {
+   "from": "0x10062960",
+   "status": "absorbed",
+   "force": true,
+   "note": "Object textmaps setter (DAT_10182538 0x100 | 0x200, mw2snd.cfg +0x14)"
+  },
+  {
+   "from": "0x100629b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Terrain textmaps setter (0x800, FUN_10011c30, mw2snd.cfg +0x18)"
+  },
+  {
+   "from": "0x10062da0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Overlay frame and slider shapes load (native_menu)"
+  },
+  {
+   "from": "0x10062f70",
+   "status": "absorbed",
+   "force": true,
+   "note": "Overlay geometry rescale on a resize (native_menu_geometry each frame)"
+  },
+  {
+   "from": "0x10063af0",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF init and render state"
+  },
+  {
+   "from": "0x10063c40",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF render target binding"
+  },
+  {
+   "from": "0x10063d10",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF RenderBegin"
+  },
+  {
+   "from": "0x10063d30",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF RenderEnd"
+  },
+  {
+   "from": "0x10063db0",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF target check"
+  },
+  {
+   "from": "0x10063e00",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF error check"
+  },
+  {
+   "from": "0x10063e20",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF clip rectangle"
+  },
+  {
+   "from": "0x10063f60",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache: log2 size"
+  },
+  {
+   "from": "0x100640e0",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF texture registration"
+  },
+  {
+   "from": "0x100641a0",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF texture release"
+  },
+  {
+   "from": "0x10064200",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache surface allocation"
+  },
+  {
+   "from": "0x10064570",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache fill and mipmaps"
+  },
+  {
+   "from": "0x10064630",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache lookup"
+  },
+  {
+   "from": "0x10064650",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache LRU victim"
+  },
+  {
+   "from": "0x10064690",
+   "status": "platform",
+   "force": true,
+   "note": "DirectDraw texture surface restore"
+  },
+  {
+   "from": "0x10064710",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache frame stamp"
+  },
+  {
+   "from": "0x10064720",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache preallocation"
+  },
+  {
+   "from": "0x10064780",
+   "status": "platform",
+   "force": true,
+   "note": "Texture cache: upload a texture for a draw"
+  },
+  {
+   "from": "0x10064d00",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF shutdown"
+  },
+  {
+   "from": "0x1000c5db",
+   "status": "gap",
+   "force": true,
+   "note": "Inside FUN_1000c5d0: a mover touching a lying detached part kicks it (FUN_10015d30) with sound 0xb5"
+  },
+  {
+   "from": "0x10010460",
+   "status": "gap",
+   "force": true,
+   "note": "Zone damage level written to the zone objects (word +0 bits 0xf0) for image enhancement"
+  },
+  {
+   "from": "0x1001df20",
+   "status": "absorbed",
+   "force": true,
+   "note": "Releases eight preloaded sounds at shutdown"
+  },
+  {
+   "from": "0x100044f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Resets the HUD layout state (DAT_10178b74, DAT_10178afc) for FUN_1001e610"
+  },
+  {
+   "from": "0x10004500",
+   "status": "absorbed",
+   "force": true,
+   "note": "Allocates the HUD layout buffer (FUN_100045a0)"
+  },
+  {
+   "from": "0x10004a10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Selects pane 0 as the viewport (FUN_1002a7a0(0))"
+  },
+  {
+   "from": "0x100020d0",
+   "to": "0x10002100",
+   "status": "dead",
+   "force": true,
+   "note": "FPRJ table reset: the table nothing reads"
+  },
+  {
+   "from": "0x10059d14",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX (hand-written assembly)"
+  },
+  {
+   "from": "0x1005f899",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX (hand-written assembly)"
+  },
+  {
+   "from": "0x1005fe13",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX (hand-written assembly)"
+  },
+  {
+   "from": "0x1006137f",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX (hand-written assembly)"
+  },
+  {
+   "from": "0x1005f8b8",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX palette colour set; the port keeps the palette directly"
+  },
+  {
+   "from": "0x1005f8d6",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX palette colour get"
+  },
+  {
+   "from": "0x10007cb0",
+   "status": "gap",
+   "force": true,
+   "note": "Reloads the palette at a gamma level (gamma, gap 3)"
+  },
+  {
+   "from": "0x10008530",
+   "status": "platform",
+   "force": true,
+   "note": "CD drive count"
+  },
+  {
+   "from": "0x10008aa0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10008ba0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10008bc0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10008be0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000b8d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000d030",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000d0d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000df90",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000e180",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000e200",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000e460",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000fda0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000fe60",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000fea0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1000ff90",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010060",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010110",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010200",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100102c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100102d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100102e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010370",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010420",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10010520",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10011310",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10011630",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10011c30",
+   "status": "gap",
+   "force": true,
+   "note": "Terrain textmaps: hides / shows the SCRG scrolling ground node"
+  },
+  {
+   "from": "0x10012c30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Team order remap (+0x14e) when an order changes (native_ai order handling)"
+  },
+  {
+   "from": "0x10015eb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10015fa0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100161e0",
+   "status": "gap",
+   "force": true,
+   "note": "PUNCH_IN_AUTO_HDG: holds the torso heading at +0xd4"
+  },
+  {
+   "from": "0x10018ce0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10018da0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1001b520",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1001b5b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1001c130",
+   "status": "gap",
+   "force": true,
+   "note": "Player damage palette flash (slot 0x11)"
+  },
+  {
+   "from": "0x10021cb0",
+   "status": "gap",
+   "force": true,
+   "note": "Turret reset (class-3 controller, gap 7)"
+  },
+  {
+   "from": "0x10023b80",
+   "status": "absorbed",
+   "force": true,
+   "note": "Remembers a mech model and node tree for respawn (multiplayer respawn_player)"
+  },
+  {
+   "from": "0x10023c60",
+   "status": "absorbed",
+   "force": true,
+   "note": "Remembers a mech model and node tree for respawn (multiplayer respawn_player)"
+  },
+  {
+   "from": "0x10023da0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Remembers a mech model and node tree for respawn (multiplayer respawn_player)"
+  },
+  {
+   "from": "0x10024200",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024240",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100242a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100242c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024310",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024370",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024390",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100243f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024500",
+   "status": "debug",
+   "force": true,
+   "note": "Resource cache dump (dbugcch log)"
+  },
+  {
+   "from": "0x100248f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024930",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024960",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024990",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10024cb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10025170",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100251d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100252a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100252c0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10025350",
+   "status": "gap",
+   "force": true,
+   "note": "GT chunk destruction: replacement chunk (verify against the port's rubble swap)"
+  },
+  {
+   "from": "0x10025460",
+   "status": "gap",
+   "force": true,
+   "note": "GT destroyed: chunk swap and flying parts for GT flag 0x8000"
+  },
+  {
+   "from": "0x10025930",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10025a10",
+   "status": "gap",
+   "force": true,
+   "note": "Frees a chunk subtree after its parts flew off"
+  },
+  {
+   "from": "0x10025a80",
+   "status": "gap",
+   "force": true,
+   "note": "Frees a flying rubble node"
+  },
+  {
+   "from": "0x10025ad0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10026410",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100266b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10027220",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10027380",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10027400",
+   "status": "library",
+   "force": true,
+   "note": "fgets"
+  },
+  {
+   "from": "0x10029110",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10029400",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10029420",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100294a0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10029610",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10029630",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100298e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10029f30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002a420",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002a460",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002a470",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002c470",
+   "status": "platform",
+   "force": true,
+   "note": "ATI3DCIF RenderEnd thunk"
+  },
+  {
+   "from": "0x1002c900",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002ccb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002dd10",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002efe0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002eff0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002f320",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002f450",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1002f660",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f710",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f840",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f870",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f8a0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f8d0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f900",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002f9e0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fa10",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fac0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fad0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fb20",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fb40",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fe20",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fe50",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002fec0",
+   "status": "platform",
+   "force": true,
+   "note": "MCI CD audio (NativeCdAudio)"
+  },
+  {
+   "from": "0x1002ff30",
+   "status": "gap",
+   "force": true,
+   "note": "Music volume preview (volume slider, gap 16)"
+  },
+  {
+   "from": "0x100303e0",
+   "status": "gap",
+   "force": true,
+   "note": "Voice volume preview sample 0x36 / 0x54"
+  },
+  {
+   "from": "0x100304f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10030550",
+   "status": "gap",
+   "force": true,
+   "note": "Pause: stops voices and samples (PAUSE_GAME, gap 11)"
+  },
+  {
+   "from": "0x10030580",
+   "status": "gap",
+   "force": true,
+   "note": "Unpause: resumes samples (PAUSE_GAME, gap 11)"
+  },
+  {
+   "from": "0x10030b90",
+   "status": "absorbed",
+   "force": true,
+   "note": "Stops the mission music at exit (NativeCdAudio)"
+  },
+  {
+   "from": "0x10030d20",
+   "status": "gap",
+   "force": true,
+   "note": "Pause: stops voices and samples (PAUSE_GAME, gap 11)"
+  },
+  {
+   "from": "0x10030d40",
+   "status": "gap",
+   "force": true,
+   "note": "Unpause: resumes samples (PAUSE_GAME, gap 11)"
+  },
+  {
+   "from": "0x10030db0",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI out open for the MIDI music"
+  },
+  {
+   "from": "0x10031830",
+   "status": "gap",
+   "force": true,
+   "note": "Effects volume preview sound 0xd2"
+  },
+  {
+   "from": "0x10031860",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10031da0",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music release"
+  },
+  {
+   "from": "0x10031e10",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music pause"
+  },
+  {
+   "from": "0x10031e60",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music resume"
+  },
+  {
+   "from": "0x10031ea0",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music init; FUN_10030a20 always clears the sequence index (DAT_101839e4)"
+  },
+  {
+   "from": "0x10031f80",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music status"
+  },
+  {
+   "from": "0x10031fe0",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI music volume"
+  },
+  {
+   "from": "0x10032040",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10032050",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10032060",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10032070",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI engine-channel pitch bend; the channel (DAT_10183a80) is never allocated"
+  },
+  {
+   "from": "0x10032130",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI engine-channel release"
+  },
+  {
+   "from": "0x10032180",
+   "status": "dead",
+   "force": true,
+   "note": "MIDI engine-channel mute"
+  },
+  {
+   "from": "0x100344b0",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay session enumeration callback"
+  },
+  {
+   "from": "0x10034570",
+   "status": "platform",
+   "force": true,
+   "note": "DirectPlay session lookup"
+  },
+  {
+   "from": "0x10034f00",
+   "status": "platform",
+   "force": true,
+   "note": "Client rectangle to screen (cursor clip)"
+  },
+  {
+   "from": "0x10034ff0",
+   "status": "gap",
+   "force": true,
+   "note": "Pause sound 0xc6"
+  },
+  {
+   "from": "0x10035010",
+   "status": "gap",
+   "force": true,
+   "note": "Unpause sound 0xf1"
+  },
+  {
+   "from": "0x10038fb0",
+   "status": "platform",
+   "force": true,
+   "note": "Input device error message box"
+  },
+  {
+   "from": "0x10039980",
+   "status": "platform",
+   "force": true,
+   "note": "GIDDI device record free"
+  },
+  {
+   "from": "0x10039f30",
+   "status": "platform",
+   "force": true,
+   "note": "mw2.ini section lookup"
+  },
+  {
+   "from": "0x1003a010",
+   "status": "platform",
+   "force": true,
+   "note": "mw2.ini key lookup"
+  },
+  {
+   "from": "0x1003a100",
+   "status": "library",
+   "force": true,
+   "note": "String trim"
+  },
+  {
+   "from": "0x1003ab30",
+   "status": "debug",
+   "force": true,
+   "note": "Debug text cursor reset"
+  },
+  {
+   "from": "0x1003ab50",
+   "status": "debug",
+   "force": true,
+   "note": "Debug text cursor advance"
+  },
+  {
+   "from": "0x1003ad90",
+   "status": "absorbed",
+   "force": true,
+   "note": "SimMain teardown sequence"
+  },
+  {
+   "from": "0x1003adc0",
+   "status": "platform",
+   "force": true,
+   "note": "Fatal error message box and exit"
+  },
+  {
+   "from": "0x1003ae50",
+   "status": "platform",
+   "force": true,
+   "note": "Error text from mw2.ini [SystemError]"
+  },
+  {
+   "from": "0x1003af10",
+   "status": "platform",
+   "force": true,
+   "note": "Warning formatter"
+  },
+  {
+   "from": "0x1003afe0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b050",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b060",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b070",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b080",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b2e0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b380",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b590",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x1003b820",
+   "status": "platform",
+   "force": true,
+   "note": "mw2.log flush"
+  },
+  {
+   "from": "0x1003d620",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10040f40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10040fb0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10041a70",
+   "status": "gap",
+   "force": true,
+   "note": "JETTISON_AMMO: empties the current weapon's ammo"
+  },
+  {
+   "from": "0x10041b70",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10061880",
+   "status": "dead",
+   "force": true,
+   "note": "Brightness slider preview (the \"Unused\" menu record nobody references)"
+  },
+  {
+   "from": "0x100618c0",
+   "status": "dead",
+   "force": true,
+   "note": "Brightness slider setter (the \"Unused\" menu record)"
+  },
+  {
+   "from": "0x100629d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10062a30",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100638b0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100638d0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x100638f0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10063910",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
+  },
+  {
+   "from": "0x10063920",
+   "status": "absorbed",
+   "force": true,
+   "note": "Helper of ported code (reviewed: allocation, list, accessor, math or MCI/AIL wrapper)"
   }
  ],
  "MW2SHELL.DLL": [
@@ -207,6 +2784,666 @@
    "to": "0x100466ff",
    "status": "library",
    "note": "Miles VFX (hand-written assembly) linked into the shell; the port reimplements the shape, font and blit routines it uses"
+  },
+  {
+   "from": "0x10001000",
+   "status": "dead",
+   "force": true,
+   "note": "Stores a value nothing reads back (shell-observations.md)"
+  },
+  {
+   "from": "0x100011a4",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mouse object click accessor (+0x10)"
+  },
+  {
+   "from": "0x100011f8",
+   "status": "debug",
+   "force": true,
+   "note": "Right-button mouse position readout"
+  },
+  {
+   "from": "0x100016df",
+   "status": "absorbed",
+   "force": true,
+   "note": "Reads a std variant from MW2.PRJ (category 6) for the mech lab"
+  },
+  {
+   "from": "0x10005ac1",
+   "status": "gap",
+   "force": true,
+   "note": "Appends -of= / -oe= formation overrides to the mw2prm.cfg command line"
+  },
+  {
+   "from": "0x100092fa",
+   "status": "absorbed",
+   "force": true,
+   "note": "Smacker slot allocation (ShellSlot)"
+  },
+  {
+   "from": "0x1000ee5c",
+   "status": "absorbed",
+   "force": true,
+   "note": "MW2MSN.CFG read for the debrief (ShellRunner::resume)"
+  },
+  {
+   "from": "0x1001038b",
+   "status": "absorbed",
+   "force": true,
+   "note": "Mech lab critical-slot check (\"Insufficient criticals for item placement\")"
+  },
+  {
+   "from": "0x10017797",
+   "status": "absorbed",
+   "force": true,
+   "note": "Text escapes (backslash) in the text drawer (ShellCanvas)"
+  },
+  {
+   "from": "0x1001d555",
+   "status": "absorbed",
+   "force": true,
+   "note": "Screen loop entry"
+  },
+  {
+   "from": "0x1001d5ae",
+   "status": "absorbed",
+   "force": true,
+   "note": "Current screen procedure dispatch (message 0x404)"
+  },
+  {
+   "from": "0x1001e131",
+   "status": "platform",
+   "force": true,
+   "note": "Opens the GDI display driver"
+  },
+  {
+   "from": "0x1001e6a8",
+   "status": "platform",
+   "force": true,
+   "note": "Present (BitBlt of the DIB section)"
+  },
+  {
+   "from": "0x1001ebaa",
+   "status": "absorbed",
+   "force": true,
+   "note": "Saves the palette"
+  },
+  {
+   "from": "0x1001edf6",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shows a screen (palette and present)"
+  },
+  {
+   "from": "0x1001f46f",
+   "status": "absorbed",
+   "force": true,
+   "note": "Saves the screen and its palette"
+  },
+  {
+   "from": "0x10024b20",
+   "status": "library",
+   "force": true,
+   "note": "List lookup by index"
+  },
+  {
+   "from": "0x10025177",
+   "status": "absorbed",
+   "force": true,
+   "note": "Song volume and loop (ShellMusic)"
+  },
+  {
+   "from": "0x10026050",
+   "status": "platform",
+   "force": true,
+   "note": "Display driver open by index"
+  },
+  {
+   "from": "0x10032773",
+   "status": "library",
+   "force": true,
+   "note": "Miles VFX fill"
+  },
+  {
+   "from": "0x10046a50",
+   "status": "platform",
+   "force": true,
+   "note": "Joystick count (joyGetNumDevs); SDL joysticks"
+  },
+  {
+   "from": "0x1004794e",
+   "status": "platform",
+   "force": true,
+   "note": "Joystick OEM name from the registry"
+  },
+  {
+   "from": "0x100010f4",
+   "status": "platform",
+   "force": true,
+   "note": "Cursor warp (SetCursorPos)"
+  },
+  {
+   "from": "0x10001148",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001590",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100015b2",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100015d4",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001694",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001714",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001755",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000178a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001822",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100018e8",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001948",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10001adc",
+   "status": "platform",
+   "force": true,
+   "note": "Writes a byte block to a file (debug)"
+  },
+  {
+   "from": "0x1000224a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000229c",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100022fc",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000235f",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100023d7",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10002449",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10003d5f",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10003e0e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000431b",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100043f1",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100045d1",
+   "status": "library",
+   "force": true,
+   "note": "CRect constructor (MFC)"
+  },
+  {
+   "from": "0x100058b3",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10005985",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10007a40",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10007ab1",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10007ef0",
+   "status": "platform",
+   "force": true,
+   "note": "Smacker close (SMACKW32 ordinal 14)"
+  },
+  {
+   "from": "0x10008202",
+   "status": "absorbed",
+   "force": true,
+   "note": "Smacker frame step for a slot (ShellSlot)"
+  },
+  {
+   "from": "0x1000892d",
+   "status": "absorbed",
+   "force": true,
+   "note": "Smacker slot rewind (ShellSlot)"
+  },
+  {
+   "from": "0x1000894e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Smacker slot seek (ShellSlot)"
+  },
+  {
+   "from": "0x10009430",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10009ce3",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10009d6f",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10009ec9",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10009fd6",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000b592",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000dbce",
+   "status": "platform",
+   "force": true,
+   "note": "Input device error message boxes"
+  },
+  {
+   "from": "0x1000fddc",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1000ff48",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10010018",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10010ce4",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001119e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001121e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001133a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100113bd",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10011418",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10011482",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100115e4",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001163c",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100116fa",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001174a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001179a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100117f2",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001184a",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10011915",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100119ad",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10011a28",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10011c2b",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100122be",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001271e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10012776",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10014377",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100143bb",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100150f5",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10016af0",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10016b27",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10016b3d",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10016c80",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100172fd",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001ac40",
+   "status": "gap",
+   "force": true,
+   "note": "Ready room: awogrid2 / ajfgrid2 after grid1 (gap 19)"
+  },
+  {
+   "from": "0x1001cac3",
+   "status": "platform",
+   "force": true,
+   "note": "Message pump"
+  },
+  {
+   "from": "0x1001cda7",
+   "status": "debug",
+   "force": true,
+   "note": "Shell command line -X=F/M/S: the debug log destination"
+  },
+  {
+   "from": "0x1001d56d",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001d628",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001d669",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001d74c",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001d994",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001de59",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001decf",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1001df92",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100211b8",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10021463",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100214cc",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x1002215e",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x100221b9",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
+  },
+  {
+   "from": "0x10023522",
+   "status": "absorbed",
+   "force": true,
+   "note": "Shell UI helper (reviewed: label callback, MPack reader, list, free or wrapper) covered by the ported screens"
   }
  ],
  "MECH2.EX_": [
@@ -234,6 +3471,156 @@
    "from": "0x0040234e",
    "status": "dead",
    "note": "CreateProcessA launcher nothing calls"
+  },
+  {
+   "from": "0x0040137b",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads MW2.DLL and calls SimMain with mw2prm.cfg; mech2 sim-main"
+  },
+  {
+   "from": "0x00401448",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads MW2SHELL.DLL and calls ShellMain; mech2 shell"
+  },
+  {
+   "from": "0x0040100f",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401014",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x00401019",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads MW2.DLL / MW2SHELL.DLL and enters SimMain / ShellMain (mech2 sim-main, mech2 shell)"
+  },
+  {
+   "from": "0x00401023",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x0040102d",
+   "status": "absorbed",
+   "force": true,
+   "note": "Loads MW2.DLL / MW2SHELL.DLL and enters SimMain / ShellMain (mech2 sim-main, mech2 shell)"
+  },
+  {
+   "from": "0x00401037",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x0040104b",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401050",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x0040105f",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401064",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x004010e0",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x004011d5",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x00401511",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x00401567",
+   "status": "platform",
+   "force": true,
+   "note": "Window class, window creation, single-instance check, setup prompt or window procedure"
+  },
+  {
+   "from": "0x00401e80",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401ea2",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401edc",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401f59",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401fa6",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x00401fc8",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x0040209f",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x004020d1",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
+  },
+  {
+   "from": "0x004020f2",
+   "status": "debug",
+   "force": true,
+   "note": "Debug output (mono screen at 0xb0000, debug.log, OutputDebugString)"
   }
  ]
 }

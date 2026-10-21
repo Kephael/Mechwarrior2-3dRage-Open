@@ -1,6 +1,7 @@
 #include "mech2/native_menu.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <string>
 
 namespace mech2 {
@@ -171,13 +172,18 @@ void run_page(NativeOverlayState& s, const Draw& d, const NativeOverlayDescripto
         }
     }
     ps.selected = selected;
-    // Title in +0x34 with a FUN_10006ea0 underline in color 1 (descriptor flag 4 clear).
+    // Title in +0x34 with a FUN_10006ea0 underline in color 1; with descriptor flag 4 (the
+    // programmers' page) FUN_10006e60 rules the pane's full width instead.
     d.text(d.g.title[0], d.g.title[1], page.title, descriptor.text_color);
-    if (d.canvas && (descriptor.flags & 4) == 0) {
-        std::int32_t w = 0;
-        for (const char ch : page.title) w += d.canvas->char_width(ch);
+    if (d.canvas) {
         const auto y = d.g.text.y0 + d.g.title[1] + d.canvas->font_height();
-        d.canvas->line(d.g.text.x0 + d.g.title[0], y, d.g.text.x0 + d.g.title[0] + w - 1, y, 1, d.g.text);
+        if ((descriptor.flags & 4) == 0) {
+            std::int32_t w = 0;
+            for (const char ch : page.title) w += d.canvas->char_width(ch);
+            d.canvas->line(d.g.text.x0 + d.g.title[0], y, d.g.text.x0 + d.g.title[0] + w - 1, y, 1, d.g.text);
+        } else {
+            d.canvas->line(d.g.text.x0, y, d.g.text.x1, y, 1, d.g.text);
+        }
     }
     const auto label_x = d.canvas ? d.canvas->char_width('.') + 2 * d.canvas->char_width('0') : 0;
     std::int32_t y_number = d.g.number[1], y_value = d.g.value[1], advance = 0, number = 0;
@@ -399,6 +405,37 @@ NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height,
     g.value = at(descriptor->value_x, row * 2);
     g.row_height = at(0, row)[1];
     return g;
+}
+
+NativeGraphicsRegistry parse_graphics_registry(std::string_view text) {
+    NativeGraphicsRegistry values;
+    while (!text.empty()) {
+        const auto end = text.find('\n');
+        auto line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const auto equals = line.find('=');
+        if (equals == std::string_view::npos) continue;
+        const auto name = line.substr(0, equals), number = line.substr(equals + 1);
+        std::int32_t value{};
+        const auto [ptr, error] = std::from_chars(number.data(), number.data() + number.size(), value);
+        if (error != std::errc{} || ptr != number.data() + number.size()) continue;
+        if (name == "Sky") values.sky = value;
+        else if (name == "Ground") values.ground = value;
+        else if (name == "Filter") values.filter = value;
+    }
+    return values;
+}
+
+std::string format_graphics_registry(const NativeGraphicsRegistry& values) {
+    std::string text;
+    const auto line = [&](std::string_view name, const std::optional<std::int32_t>& value) {
+        if (value) text.append(name).append("=").append(std::to_string(*value)).append("\n");
+    };
+    line("Sky", values.sky);
+    line("Ground", values.ground);
+    line("Filter", values.filter);
+    return text;
 }
 
 } // namespace mech2
