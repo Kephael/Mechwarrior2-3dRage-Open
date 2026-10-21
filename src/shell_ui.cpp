@@ -379,10 +379,31 @@ std::unique_ptr<ShellSlot> open_slot(const std::filesystem::path& directory, con
 
 } // namespace
 
+// FUN_1000832b's order: slots decoded into the background (flag 2, finished) are part of it.
+template <std::size_t N>
+void draw_slots(ShellCanvas& canvas, const std::array<std::unique_ptr<ShellSlot>, N>& slots) {
+    for (const auto& slot : slots)
+        if (slot && slot->baked()) slot->draw(canvas);
+    for (const auto& slot : slots)
+        if (slot && !slot->baked()) slot->draw(canvas);
+}
+
 bool ShellSlot::playing() const noexcept { return active_ && !(flags_ & 1); }
 
 void ShellSlot::set_flags(std::uint32_t mask, std::uint32_t value) noexcept {
     flags_ = (flags_ & ~mask) | (value & mask);
+}
+
+void ShellSlot::set_frame(std::uint32_t frame) noexcept {
+    if (video_) return;
+    if (frame >= shapes_.shapes.size()) frame = 0;
+    shown_ = frame + 1;
+}
+
+void ShellSlot::move(int x, int y) noexcept {
+    if (flags_ & 0x80) { x -= width_ / 2; y -= height_; }
+    x_ = x;
+    y_ = y;
 }
 
 void ShellSlot::show() noexcept {
@@ -426,6 +447,10 @@ void ShellSlot::advance(double ms) {
             continue;
         }
         if (flags_ & 4) flags_ |= 1;                  // Hold the last frame.
+        else if ((flags_ & 2) && !(flags_ & 8)) {     // Decoded into the background: it stays there.
+            flags_ |= 1;
+            baked_ = true;
+        }
         else if (flags_ & 8) {                        // Loop: SmackGoto(1), or shape 0.
             if (video_) {
                 video_->rewind();
@@ -436,7 +461,7 @@ void ShellSlot::advance(double ms) {
 }
 
 void ShellSlot::draw(ShellCanvas& canvas) const {
-    if (!active_ || (flags_ & 0x20)) return;
+    if (!active_ || ((flags_ & 0x20) && !baked_)) return;
     if (!video_) { // FUN_1001f5d6: the current shape, transparent where it skips.
         const auto& shape = shapes_.shapes[std::min<std::size_t>(shown_ - 1, shapes_.shapes.size() - 1)];
         for (int y = 0; y < shape.height; ++y)
@@ -500,12 +525,12 @@ std::optional<std::uint32_t> ShellHall::advance(double ms) {
     for (auto& slot : slots_)
         if (slot) {
             slot->advance(ms);
-            if (!slot->active()) slot.reset();
+            if (!slot->active() && !slot->baked()) slot.reset();
         }
     if (pending_ < 0) return std::nullopt;
     // FUN_10004aca: waits for slot `pending_` to end.
     const auto index = static_cast<std::size_t>(pending_);
-    if (index < slots_.size() && slots_[index]) return std::nullopt;
+    if (index < slots_.size() && slots_[index] && slots_[index]->active()) return std::nullopt;
     if (after_ == 0x404) { // The Jade Falcon doors: the turn clip, then the room.
         if (pending_ == 2) { slots_[2] = open("ajf8torl", 0, 0, 2); after_ = 0x414; }
         else { slots_[3] = open("ajf8torr", 0x194, 1, 2); pending_ = 3; after_ = 0x411; }
@@ -547,8 +572,7 @@ ShellCanvas ShellHall::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
-    for (const auto& slot : slots_)
-        if (slot) slot->draw(canvas);
+    draw_slots(canvas, slots_);
     const auto hovered = shell_hotspot_at(hotspots_, mouse_x, mouse_y);
     if (hovered >= 0 && pending_ < 0) {
         const auto& h = hotspots_[static_cast<std::size_t>(hovered)];
@@ -590,7 +614,7 @@ ShellReadyRoom::Result ShellReadyRoom::advance(double ms) {
     for (auto& slot : slots_)
         if (slot) {
             slot->advance(ms);
-            if (!slot->active()) slot.reset();
+            if (!slot->active() && !slot->baked()) slot.reset();
         }
     if (pending_ < 0) return {};
     const auto& slot = slots_[static_cast<std::size_t>(pending_)];
@@ -651,8 +675,7 @@ ShellCanvas ShellReadyRoom::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
-    for (const auto& slot : slots_)
-        if (slot) slot->draw(canvas);
+    draw_slots(canvas, slots_);
     const auto remap = shell_hotspot_remap();
     for (const auto& h : hotspots_)
         if (!h.label.empty() && h.label.front() == '<') draw_shell_text(canvas, font_, h.label_x, h.label_y, h.label.substr(1), remap);
@@ -895,8 +918,7 @@ ShellCanvas ShellStarConfig::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
-    for (const auto& slot : slots_)
-        if (slot) slot->draw(canvas);
+    draw_slots(canvas, slots_);
     const auto plain = identity_remap(); // The text sprites take no remap.
     const auto lines = header();
     draw_shell_text(canvas, title_font_, 0x140, 4, lines[0], plain);
@@ -932,6 +954,66 @@ ShellCanvas ShellStarConfig::render(int mouse_x, int mouse_y) const {
     }
     return canvas;
 }
+
+struct ShellMechLab::Entry {
+    int x{};
+    std::uint32_t y{};                       // A high bit: rows of the previous height plus the low nibble
+    int w{-1}, h{-1};
+    std::optional<std::string> text;         // nullopt: the builder made no sprite
+    std::uint8_t colour{6};
+    bool title{};
+    std::function<void(bool)> click;         // The double-click flag
+};
+
+namespace {
+
+constexpr std::uint8_t kNormal = 6, kHighlight = 1;                  // 0x1005ea70 / 0x1005eb70 [1]
+constexpr std::uint32_t kSameRow = 0x80000000u, kNextRow = 0x80000011u, kGap = 0x80000022u;
+
+std::string lab_mass(std::int32_t hundredths) { // "%d.%d%d T"
+    char b[32];
+    std::snprintf(b, sizeof b, "%d.%d%d T", hundredths / 100, hundredths / 10 % 10, hundredths % 10);
+    return b;
+}
+
+std::string lab_format(const char* pattern, auto... args) {
+    char b[96];
+    std::snprintf(b, sizeof b, pattern, args...);
+    return b;
+}
+
+// FUN_10011aa5's weapons-list line.
+std::string lab_weapon_line(const MechLabMech& m, std::int32_t id) {
+    if (id == -1) return "-";
+    const auto* weapon = mechlab_weapon(id / 100);
+    if (!weapon) return "-";
+    if (weapon->rounds_per_ton == 0) return lab_format("%s #%d", weapon->name, id % 100);
+    const auto tons = m.ammo_tons(id);
+    return lab_format("%s #%d (ammo %dT/%d)", weapon->name, id % 100, tons, weapon->rounds_per_ton * tons);
+}
+
+// FUN_10012317 / FUN_10012500: a critical item's name.
+std::string lab_item(std::int32_t v) {
+    if (v < 5000) {
+        const auto* weapon = mechlab_weapon(v / 100);
+        return lab_format("%s #%d", weapon ? weapon->name : "?", v % 100);
+    }
+    if (v < 10000) {
+        const char* name = mechlab_item_name(v);
+        return name ? std::string(name) : lab_format("BAD CRITICAL %d", v);
+    }
+    const auto* weapon = mechlab_weapon((v - 10000) / 10000);
+    return lab_format("Ammo (%s #%d) #%d", weapon ? weapon->name : "?", (v / 100) % 100, v % 100);
+}
+
+// 0x10082378 / 0x10082398: the section boxes on the diagram (slot 12 at + (0xd8, 0x34)).
+constexpr std::array<int, 8> kSectionX{75, 46, 86, 126, 10, 162, 39, 109};
+constexpr std::array<int, 8> kSectionY{171, 206, 206, 206, 204, 204, 310, 310};
+// The diagram's click regions (armor and criticals panels): {x, y, w, h}.
+constexpr std::array<std::array<int, 4>, 8> kDiagram{{{291, 223, 100, 34}, {262, 258, 35, 100}, {301, 258, 35, 100},
+    {342, 258, 35, 100}, {226, 256, 35, 100}, {378, 256, 35, 100}, {255, 362, 60, 100}, {325, 362, 60, 100}}};
+
+} // namespace
 
 ShellMechLab::ShellMechLab(const MPackDatabase& database, const std::filesystem::path& directory,
     const std::filesystem::path& user_directory, const Project& project, std::int32_t mode, ShellStars& stars,
@@ -1032,51 +1114,6 @@ void ShellMechLab::step_variant(int direction) {
         mech_ = *loaded;
 }
 
-ShellMechLab::Result ShellMechLab::click(int x, int y) {
-    Result out;
-    int hit = -1;
-    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
-        const auto& h = hotspots_[i];
-        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hit = static_cast<int>(i);
-    }
-    const auto assign = [&] { // FUN_10005687(-1, variant): 0 when the slot's KDMT refuses it.
-        return stars_.member(-1, variant_name().c_str(), nullptr) != 0;
-    };
-    static constexpr const char* kTooHeavy = "'Mech exceeds|Keshik Defined Maximum Tonnage (KDMT)|for mission.#Ok";
-    switch (hit) {
-    case 0: out.message = 0x411; break;
-    case 1: // STAR CONFIG: a starmate's 'Mech is taken first.
-        if (!starmate_) out.message = 0x413;
-        else if (!assign()) out.notice = kTooHeavy;      // 0x10086c80
-        else out.message = 0x413;
-        break;
-    case 2: case 3: // NEXT / PREV CHASSIS (FUN_10015225 / FUN_1001526a): variant 0 of the next.
-        chassis_ += hit == 2 ? 1 : -1;
-        if (chassis_ >= chassis_count_) chassis_ = 0;
-        if (chassis_ < 0) chassis_ = chassis_count_ - 1;
-        variant_ = 0;
-        load();
-        enabled_[6] = chassis_ < 0xf && !starmate_;
-        enabled_[10] = false;
-        break;
-    case 4: case 5: // NEXT / PREV VARIANT
-        step_variant(hit == 4 ? 1 : -1);
-        enabled_[10] = variant_ >= 100;
-        break;
-    case 6: break;  // CUSTOMIZE: the design panels (0x10085220) are not ported yet.
-    case 7: // ACCEPT MECH: back to the caller with the variant in the star.
-        if (!assign()) out.notice = kTooHeavy;           // 0x10086d40
-        else out.message = caller_;
-        break;
-    case 10: // DELETE (user variants only)
-        out.notice = "Delete this 'Mech?|Are you sure?#Yes|No"; // 0x10086cc4
-        out.confirm_delete = true;
-        break;
-    default: break;
-    }
-    return out;
-}
-
 void ShellMechLab::delete_variant() {
     std::error_code error;
     std::filesystem::remove(user_directory_ / "mek" / (variant_name() + ".mek"), error); // "mek\\%s.mek"
@@ -1099,6 +1136,12 @@ void ShellMechLab::advance(double ms, int mouse_x, int mouse_y, bool pressed) {
         if (mode_ == 2) slots_[5]->show();
         else slots_[5]->set_flags(1, 0);
     }
+    if (designing_ && (sub_ == Panel::Armor || sub_ == Panel::Criticals) && slots_[12] && mech_.section >= 0) {
+        const auto section = static_cast<std::size_t>(std::min(mech_.section, 7)); // FUN_1001113c
+        slots_[12]->set_frame(static_cast<std::uint32_t>(section));
+        slots_[12]->move(kSectionX[section] + 0xd8, kSectionY[section] + 0x34);
+        slots_[12]->show();
+    }
     // NEXT/PREV CHASSIS press slots 8/9, NEXT/PREV VARIANT 6/7.
     static constexpr std::array<int, 4> kPressed{8, 9, 6, 7};
     if (hovered >= 2 && hovered <= 5 && pressed && slots_[static_cast<std::size_t>(kPressed[static_cast<std::size_t>(hovered - 2)])])
@@ -1107,80 +1150,448 @@ void ShellMechLab::advance(double ms, int mouse_x, int mouse_y, bool pressed) {
         if (slot) slot->advance(ms);
 }
 
-std::vector<ShellMechLab::Text> ShellMechLab::panel() const {
-    // 0x10085a10: {x, y, ...}. A negative y is ((y & 0xff0) >> 4) rows of the previous
-    // height plus (y & 0xf) below the previous entry.
-    const std::uint8_t normal = 6, over = mode_ == 2 ? 0xca : 0x17;   // 0x1005ea70 / 0x1005ec70 [1]
-    const auto mass = [](std::int32_t hundredths) { // "%d.%d%d T"
-        char b[32];
-        std::snprintf(b, sizeof b, "%d.%d%d T", hundredths / 100, hundredths / 10 % 10, hundredths % 10);
-        return std::string(b);
-    };
-    const auto number = [](std::int32_t v) { return std::to_string(v); };
+std::vector<ShellMechLab::Entry> ShellMechLab::main_entries() const {
+    const auto& m = mech_;
     const auto* chassis = shell_chassis(chassis_);
-    struct Entry { int x; std::uint32_t y; std::string text; std::uint8_t colour; bool title; };
-    char b[96];
-    std::vector<Entry> entries{
-        {320, 4, callsign_, normal, true},
-        {320, 28, std::string("~") + (chassis ? chassis->name : ""), normal, true},
-        {20, 64, "Variant:", normal, false}, {65, 64, mech_.variant, normal, false},
-        {20, 0x80000022, "COMPONENT", normal, false}, {98, 0x80000000, "MASS", normal, false},
-        {147, 0x80000000, "NOTES", normal, false},
-        {20, 0x80000022, "Engine", normal, false}, {98, 0x80000000, mass(mech_.engine_mass), normal, false},
-        {147, 0x80000000, mech_.engine >= 10000 ? number(mech_.rating) + "XL" : number(mech_.rating), normal, false},
-        {20, 0x80000011, "Gyro", normal, false}, {98, 0x80000000, mass(mech_.gyro_mass), normal, false},
-        {20, 0x80000011, "Cockpit", normal, false}, {98, 0x80000000, mass(mech_.cockpit_mass), normal, false},
-        {20, 0x80000011, "Heat Sinks", normal, false}, {98, 0x80000000, mass(mech_.heat_sink_mass), normal, false},
-        {147, 0x80000000, mech_.heat_sink_kind == 1 ? number(mech_.heat_sinks())
-            : (std::snprintf(b, sizeof b, "%d (%d)", mech_.heat_sinks(), mech_.heat_sinks() * 2), std::string(b)), normal, false},
-        {20, 0x80000011, "Jump Jets", normal, false}, {98, 0x80000000, mass(mech_.jump_jet_mass), normal, false},
-        {147, 0x80000000, number(mech_.jump_jets), normal, false},
-        {20, 0x80000011, "Internal", normal, false}, {98, 0x80000000, mass(mech_.internal_mass), normal, false},
-        {147, 0x80000000, mech_.endo_steel ? "Endo-S" : "Std", normal, false},
-        {20, 0x80000011, "Armor", normal, false}, {98, 0x80000000, mass(mech_.armor_mass), normal, false},
-        {147, 0x80000000, mech_.ferro_fibrous ? "Ferro-F" : "Std", normal, false},
-        {20, 0x80000011, "Weapons", normal, false}, {98, 0x80000000, mass(mech_.weapons_mass), normal, false},
-        {20, 0x80000011, "Ammo", normal, false}, {98, 0x80000000, mass(mech_.ammo_mass), normal, false},
-        {20, 0x80000011, "Equipment", normal, false}, {98, 0x80000000, mass(mech_.equipment_mass), normal, false},
-        {20, 0x80000022, "Used Mass", normal, false},
-        {98, 0x80000000, mass(mech_.used_mass), mech_.used_mass > mech_.max_mass ? over : normal, false},
-        {20, 0x80000011, "Max Mass", normal, false}, {98, 0x80000000, mass(mech_.max_mass), normal, false},
-        {444, 64, "WEAPONS AND AMMO", normal, false},
+    const std::uint8_t over = mode_ == 2 ? 0xca : 0x17;                 // 0x1005ec70 [1]
+    const std::uint8_t pick = designing_ ? kHighlight : kNormal;
+    auto* self = const_cast<ShellMechLab*>(this);
+    const auto go = [self](Panel p) { return [self, p](bool) { self->open_panel(p); }; };
+    const auto none = std::function<void(bool)>{};
+    std::vector<Entry> e{
+        {320, 4, -1, -1, designing_ ? std::string("~CUSTOMIZING") : callsign_, kNormal, true, none},
+        {320, 28, -1, -1, std::string("~") + (chassis ? chassis->name : ""), kNormal, true, none},
+        {20, 64, -1, -1, "Variant:", kNormal, false, none},
+        {65, 64, designing_ ? 130 : -1, -1, editing_ ? entry_ + "_" : m.variant, pick, false,
+            designing_ ? std::function<void(bool)>([self](bool) { self->editing_ = true; self->entry_ = self->mech_.variant; }) : none},
+        {20, kGap, -1, -1, "COMPONENT", kNormal, false, none}, {98, kSameRow, -1, -1, "MASS", kNormal, false, none},
+        {147, kSameRow, -1, -1, "NOTES", kNormal, false, none},
+        {20, kGap, designing_ ? 100 : -1, -1, "Engine", pick, false, designing_ ? go(Panel::Engine) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.engine_mass), kNormal, false, none},
+        {147, kSameRow, -1, -1, m.engine >= 10000 ? lab_format("%dXL", m.rating) : lab_format("%d", m.rating), kNormal, false, none},
+        {20, kNextRow, -1, -1, "Gyro", kNormal, false, none}, {98, kSameRow, -1, -1, lab_mass(m.gyro_mass), kNormal, false, none},
+        {20, kNextRow, -1, -1, "Cockpit", kNormal, false, none}, {98, kSameRow, -1, -1, lab_mass(m.cockpit_mass), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Heat Sinks", pick, false, designing_ ? go(Panel::HeatSinks) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.heat_sink_mass), kNormal, false, none},
+        {147, kSameRow, -1, -1, m.heat_sink_kind == 1 ? lab_format("%d", m.heat_sinks())
+            : lab_format("%d (%d)", m.heat_sinks(), m.heat_sinks() * 2), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Jump Jets", pick, false, designing_ ? go(Panel::JumpJets) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.jump_jet_mass), kNormal, false, none},
+        {147, kSameRow, -1, -1, lab_format("%d", m.jump_jets), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Internal", pick, false, designing_ ? go(Panel::Internal) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.internal_mass), kNormal, false, none},
+        {147, kSameRow, -1, -1, std::string(m.endo_steel ? "Endo-S" : "Std"), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Armor", pick, false, designing_ ? go(Panel::Armor) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.armor_mass), kNormal, false, none},
+        {147, kSameRow, -1, -1, std::string(m.ferro_fibrous ? "Ferro-F" : "Std"), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Weapons", pick, false, designing_ ? go(Panel::Weapons) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.weapons_mass), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Ammo", pick, false, designing_ ? go(Panel::Weapons) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.ammo_mass), kNormal, false, none},
+        {20, kNextRow, designing_ ? 100 : -1, -1, "Equipment", pick, false, designing_ ? go(Panel::Equipment) : none},
+        {98, kSameRow, -1, -1, lab_mass(m.equipment_mass), kNormal, false, none},
+        {20, kGap, -1, -1, "Used Mass", kNormal, false, none},
+        {98, kSameRow, -1, -1, lab_mass(m.used_mass), m.used_mass > m.max_mass ? over : kNormal, false, none},
+        {20, kNextRow, -1, -1, "Max Mass", kNormal, false, none}, {98, kSameRow, -1, -1, lab_mass(m.max_mass), kNormal, false, none},
     };
-    for (std::size_t i = 0; i < 10; ++i) { // FUN_10011aa5
-        const auto id = mech_.weapons[i];
-        std::string text = "-";
-        if (id != -1)
-            if (const auto* weapon = mechlab_weapon(id / 100)) {
-                if (weapon->rounds_per_ton == 0) std::snprintf(b, sizeof b, "%s #%d", weapon->name, id % 100);
-                else {
-                    const auto tons = mech_.ammo_tons(id);
-                    std::snprintf(b, sizeof b, "%s #%d (ammo %dT/%d)", weapon->name, id % 100, tons,
-                        weapon->rounds_per_ton * tons);
-                }
-                text = b;
-            }
-        entries.push_back({444, i == 0 ? 0x80000022u : 0x80000011u, text, normal, false});
+    if (designing_) {
+        e.push_back({20, kGap, -1, -1, "Assign Criticals", kHighlight, false, go(Panel::Criticals)});
+        return e;
     }
+    e.push_back({444, 64, -1, -1, "WEAPONS AND AMMO", kNormal, false, none});
+    for (std::size_t i = 0; i < 10; ++i) { // The weapons list (FUN_10013418 clicks even here)
+        const auto id = m.weapons[i];
+        e.push_back({444, i == 0 ? kGap : kNextRow, 130, -1, lab_weapon_line(m, id),
+            id != -1 && id == m.selected_weapon ? kHighlight : kNormal, false, [self, i](bool twice) {
+                const auto id = self->mech_.weapons[i];
+                if (id < 0) return;
+                if (self->mech_.select_weapon(id) && twice) self->mech_.remove_weapon();
+            }});
+    }
+    return e;
+}
+
+std::vector<ShellMechLab::Entry> ShellMechLab::sub_entries() const {
+    std::vector<Entry> e;
+    if (!designing_) return e;
+    const auto& m = mech_;
+    auto* self = const_cast<ShellMechLab*>(this);
+    const auto none = std::function<void(bool)>{};
+    const auto act = [self](void (MechLabMech::*f)()) { return [self, f](bool) { (self->mech_.*f)(); }; };
+    const auto label = [&](int x, std::uint32_t y, std::string text) { e.push_back({x, y, -1, -1, std::move(text), kNormal, false, none}); };
+    const auto button = [&](int x, std::uint32_t y, int w, std::string text, std::function<void(bool)> f) {
+        e.push_back({x, y, w, -1, std::move(text), kHighlight, false, std::move(f)});
+    };
+    const auto diagram = [&] {
+        for (std::int32_t s = 0; s < 8; ++s) {
+            const auto& r = kDiagram[static_cast<std::size_t>(s)];
+            e.push_back({r[0], static_cast<std::uint32_t>(r[1]), r[2], r[3], std::nullopt, kNormal, false,
+                [self, s](bool) { self->mech_.section = s; }}); // FUN_10013537
+        }
+    };
+    switch (sub_) {
+    case Panel::Engine: // 0x10082478
+        label(444, 64, "ENGINE");
+        label(444, kGap, "Rating");
+        label(544, kSameRow, m.engine >= 10000 ? lab_format("%dXL", m.rating) : lab_format("%d", m.rating));
+        label(444, kNextRow, "Type");
+        button(544, kSameRow, 50, m.engine >= 10000 ? "XL" : "Std", act(&MechLabMech::toggle_engine_type));
+        label(444, kNextRow, "Manufactur");
+        if (const auto* engine = mechlab_engine(m.engine % 10000)) label(544, kSameRow, engine->maker);
+        label(444, kNextRow, "Mass");
+        label(544, kSameRow, lab_mass(m.engine_mass));
+        label(444, kNextRow, "Walking Speed");
+        label(544, kSameRow, lab_format("%1.1f kph", m.walk * 10.8));
+        label(444, kNextRow, "Running Speed");
+        label(544, kSameRow, lab_format("%1.1f kph", m.run * 10.8));
+        button(444, kGap, -1, "FASTER", act(&MechLabMech::faster));
+        button(444, kNextRow, -1, "SLOWER", act(&MechLabMech::slower));
+        break;
+    case Panel::HeatSinks: // 0x10082798
+        label(444, 64, "HEAT SINKS");
+        label(444, kGap, "Count");
+        label(544, kSameRow, m.heat_sink_kind == 1 ? lab_format("%d", m.heat_sinks())
+            : lab_format("%d (%d)", m.heat_sinks(), m.heat_sinks() * 2));
+        label(444, kNextRow, "Type");
+        button(544, kSameRow, 50, m.heat_sink_kind == 1 ? "Single" : "Double", act(&MechLabMech::toggle_heat_sink_type));
+        label(444, kNextRow, "Mass");
+        label(544, kSameRow, lab_mass(m.heat_sink_mass));
+        button(444, kGap, -1, "ADD", act(&MechLabMech::add_heat_sink));
+        button(444, kNextRow, -1, "DELETE", act(&MechLabMech::remove_heat_sink));
+        break;
+    case Panel::JumpJets: // 0x100829a0
+        label(444, 64, "JUMP JETS");
+        label(444, kGap, "Count");
+        label(544, kSameRow, lab_format("%d", m.jump_jets));
+        label(444, kNextRow, "Mass");
+        label(544, kSameRow, lab_mass(m.jump_jet_mass));
+        button(444, kGap, -1, "ADD", act(&MechLabMech::add_jump_jet));
+        button(444, kNextRow, -1, "DELETE", act(&MechLabMech::remove_jump_jet));
+        break;
+    case Panel::Internal: { // 0x10082c08
+        label(444, 64, "INTERNAL STRUCTURE");
+        label(444, kGap, "Type");
+        button(544, kSameRow, 50, m.endo_steel ? "Endo-S" : "Std", act(&MechLabMech::toggle_endo_steel));
+        label(444, kNextRow, "Mass");
+        label(544, kSameRow, lab_mass(m.internal_mass));
+        static constexpr std::array<const char*, 8> kNames{"Head", "Right Torso", "Center Torso", "Left Torso",
+            "Right Arm", "Left Arm", "Right Leg", "Left Leg"};
+        for (std::size_t s = 0; s < 8; ++s) {
+            label(444, s == 0 ? kGap : kNextRow, kNames[s]);
+            label(544, kSameRow, lab_format("%d", m.sections[s].internal));
+        }
+        break;
+    }
+    case Panel::Armor: { // 0x10083088
+        e.push_back({0, 0, -1, -1, std::nullopt, kNormal, false, none}); // FUN_1001113c: the diagram highlight
+        label(444, 64, "ARMOR");
+        label(444, kGap, "Factor");
+        label(544, kSameRow, lab_format("%d", m.armor_points));
+        label(444, kNextRow, "Allocated");
+        label(544, kSameRow, lab_format("%d", m.armor_allocated));
+        label(444, kNextRow, "Mass");
+        label(544, kSameRow, lab_mass(m.armor_mass));
+        label(444, kNextRow, "Type");
+        button(544, kSameRow, 100, m.ferro_fibrous ? "Ferro-F" : "Std", act(&MechLabMech::toggle_ferro_fibrous));
+        button(444, kGap, -1, "ADD", act(&MechLabMech::add_armor));
+        button(444, kNextRow, -1, "DELETE", act(&MechLabMech::remove_armor));
+        const auto s = static_cast<std::size_t>(std::clamp(m.section, 0, 7));
+        if (m.section != -1)
+            button(444, 0x80000033u, 100, lab_format("%s (%d)", mechlab_section_name(m.section), m.sections[s].max_armor),
+                act(&MechLabMech::next_section));
+        else e.push_back({444, 0x80000033u, 100, -1, std::nullopt, kHighlight, false, act(&MechLabMech::next_section)});
+        label(554, kSameRow, lab_format("~%d", m.sections[s].front));
+        label(584, kSameRow, m.sections[s].rear < 0 ? std::string("~--") : lab_format("~%d", m.sections[s].rear));
+        button(551, 168, -1, "\x01", act(&MechLabMech::front_up));
+        button(581, kSameRow, -1, "\x01", act(&MechLabMech::rear_up));
+        button(551, 202, -1, "\x02", act(&MechLabMech::front_down));
+        button(581, kSameRow, -1, "\x02", act(&MechLabMech::rear_down));
+        label(224, 64, "ARMOR ALLOCATION");
+        for (std::size_t i = 0; i < 8; ++i) {
+            label(224, i == 0 ? kGap : kNextRow, lab_format("%s (%d)", mechlab_section_name(static_cast<std::int32_t>(i)),
+                m.sections[i].max_armor));
+            label(344, kSameRow, m.sections[i].rear < 0 ? lab_format("~%d", m.sections[i].front)
+                : lab_format("~%d/%d", m.sections[i].front, m.sections[i].rear));
+        }
+        diagram();
+        break;
+    }
+    case Panel::Weapons: { // 0x10083c18
+        label(224, 64, "WEAPONS AND AMMO");
+        for (std::size_t i = 0; i < 10; ++i) {
+            const auto id = m.weapons[i];
+            e.push_back({224, i == 0 ? kGap : kNextRow, 130, -1, lab_weapon_line(m, id),
+                id != -1 && id == m.selected_weapon ? kHighlight : kNormal, false, [self, i](bool twice) {
+                    const auto id = self->mech_.weapons[i];
+                    if (id < 0) return;
+                    if (self->mech_.select_weapon(id) && twice) self->mech_.remove_weapon();
+                }});
+        }
+        button(224, kGap, -1, "ADD WEAPON", act(&MechLabMech::add_weapon));
+        button(324, kSameRow, -1, "ADD AMMO", act(&MechLabMech::add_ammo));
+        button(224, kNextRow, -1, "DELETE WEAPON", act(&MechLabMech::remove_weapon));
+        button(324, kSameRow, -1, "DELETE AMMO", act(&MechLabMech::remove_ammo));
+        label(224, kGap, "WEAPON INFO");
+        // FUN_10011d0e: nothing until a weapon or type is chosen.
+        const auto b = m.selected_weapon;
+        const auto* w = b >= 0 ? mechlab_weapon(b / 100) : nullptr;
+        const auto info = [&](int x, std::uint32_t y, std::string text) {
+            e.push_back({x, y, -1, -1, w ? std::optional<std::string>(std::move(text)) : std::nullopt, kNormal, false, none});
+        };
+        label(224, kGap, "Type");
+        info(264, kSameRow, w ? (b % 100 == 0 ? std::string(w->name) : lab_format("%s #%d", w->name, b % 100)) : "");
+        label(224, kGap, "Heat");
+        info(274, kSameRow, w ? lab_format("%d", w->heat) : "");
+        label(324, kSameRow, "Mass");
+        info(374, kSameRow, !w ? "" : w->mass % 10 != 0 ? lab_format("%d.%d%dT", w->mass / 100, w->mass / 10 % 10, w->mass % 10)
+            : w->mass % 100 != 0 ? lab_format("%d.%dT", w->mass / 100, w->mass / 10 % 10) : lab_format("%dT", w->mass / 100));
+        label(224, kNextRow, "Damage");
+        info(274, kSameRow, !w ? "" : w->damage == 0 ? "-" : w->damage < 0 ? lab_format("%d/missile", -w->damage)
+            : lab_format("%d", w->damage));
+        label(324, kSameRow, "Crit");
+        info(374, kSameRow, w ? lab_format("%d", w->criticals) : "");
+        label(224, kNextRow, "Range");
+        info(274, kSameRow, !w ? "" : w->range == -1 ? "-" : lab_format("%d", w->range));
+        label(324, kSameRow, "Ammo");
+        info(374, kSameRow, !w ? "" : w->rounds_per_ton == 0 ? "-" : lab_format("%d", w->rounds_per_ton));
+        label(444, 64, "WEAPONS TABLE");
+        // The table's order: lasers, autocannon and the rest, missiles.
+        static constexpr std::array<std::int32_t, 27> kOrder{0x16, 0x17, 0x18, 0x15, 0x19, 0x1a, 0x1b, 0xb, 0xc, 0xd, 0xe,
+            0xf, 0xa, 0x10, 0x11, 0x12, 0x13, 6, 5, 4, 9, 8, 7, 3, 2, 1, 0};
+        for (std::size_t i = 0; i < kOrder.size(); ++i) {
+            const auto type = kOrder[i];
+            e.push_back({444, i == 0 || i == 7 || i == 17 ? kGap : kNextRow, -1, -1, std::string(mechlab_weapon(type)->name),
+                type * 100 == m.selected_weapon ? kHighlight : kNormal, false, [self, type](bool twice) {
+                    // FUN_10013484: a second (double) click on the chosen type adds one.
+                    if (type * 100 == self->mech_.selected_weapon) { if (twice) self->mech_.add_weapon(); }
+                    else self->mech_.selected_weapon = type * 100;
+                }});
+        }
+        break;
+    }
+    case Panel::Equipment: { // 0x10083878
+        label(444, 64, "EQUIPMENT");
+        label(444, kGap, "Yes");
+        label(474, kSameRow, "CASE");
+        static constexpr std::array<std::pair<std::int32_t, const char*>, 5> kRows{{{0x1388, "MASC"},
+            {0x1519, "Right Lower Arm Actuator"}, {0x154b, "Right Hand Actuator"}, {0x151a, "Left Lower Arm Actuator"},
+            {0x154c, "Left Hand Actuator"}}};
+        const std::array<bool, 5> flags{m.masc, m.right_lower_arm, m.right_hand, m.left_lower_arm, m.left_hand};
+        for (std::size_t i = 0; i < kRows.size(); ++i) {
+            const auto item = kRows[i].first;
+            button(444, kNextRow, 100, flags[i] ? "Yes" : "No", [self, item](bool) { self->mech_.toggle_equipment(item); });
+            label(474, kSameRow, kRows[i].second);
+        }
+        break;
+    }
+    case Panel::Criticals: { // 0x10084670
+        e.push_back({0, 0, -1, -1, std::nullopt, kNormal, false, none});
+        e.push_back({224, 64, 100, -1, m.section == -1 ? std::nullopt : std::optional<std::string>(mechlab_section_name(m.section)),
+            kHighlight, false, act(&MechLabMech::next_section)});
+        for (std::int32_t i = 0; i < 12; ++i) {
+            std::optional<std::string> text;
+            if (m.section != -1) {
+                const auto raw = m.criticals[static_cast<std::size_t>(m.section)][static_cast<std::size_t>(i)];
+                if (raw != -1) {
+                    const auto v = raw & 0x7fffffff;
+                    text = v == 0 ? std::string("-") : lab_item(v);
+                }
+            }
+            e.push_back({224, i == 0 ? 0x80000015u : kNextRow, 100, -1, text, kNormal, false, [self, i](bool) {
+                if (!self->mech_.unassign_slot(i)) self->pending_notice_ = "Selected critical|can not be removed.#Ok";
+            }});
+        }
+        label(444, 64, "UNASSIGNED CRITICALS");
+        for (std::int32_t i = 0; i < 34; ++i) {
+            const auto& u = m.unassigned[static_cast<std::size_t>(i)];
+            std::optional<std::string> text;
+            if (m.section != -1 && u.item != -1 && u.item != 0 && u.criticals != 0) {
+                if (u.item < 5000 || u.item >= 10000) text = lab_item(u.item) + lab_format(" (%d)", u.criticals);
+                else text = lab_format("%s (%d)", mechlab_item_name(u.item) ? mechlab_item_name(u.item) : "?", u.criticals);
+            }
+            e.push_back({444, i == 0 ? kGap : kNextRow, 100, -1, text, kNormal, false, [self, i](bool) {
+                const auto outcome = self->mech_.assign(i);
+                if (outcome == "jump") self->pending_notice_ = "Jump Jets may only|be assigned to torso|or leg sections.#Ok";
+                else if (outcome == "full") self->pending_notice_ = "Insufficient criticals|for item placement.#Ok";
+            }});
+        }
+        e.push_back({444, kNextRow, 100, -1, m.unassigned[34].item >= 1 ? std::optional<std::string>("More...") : std::nullopt,
+            kNormal, false, none});
+        diagram();
+        break;
+    }
+    }
+    return e;
+}
+
+std::vector<ShellMechLab::Text> ShellMechLab::layout(const std::vector<Entry>& entries) const {
     std::vector<Text> out;
     int previous_y = 0, previous_h = 0;
     for (const auto& e : entries) { // FUN_1000fe1d
         int y = static_cast<int>(e.y);
         if (e.y & 0x80000000u) y = static_cast<int>((e.y & 0xff0) >> 4) * previous_h + static_cast<int>(e.y & 0xf) + previous_y;
+        const auto& font = e.title ? title_font_ : text_font_;
+        int w = e.w, h = e.h;
+        if (e.text) {
+            if (w == -1) w = shell_text_width(font, *e.text);
+            if (h == -1) h = static_cast<int>(font.point_height);
+        }
+        if (w == -1) w = 0;
+        if (h == -1) h = previous_h;
         previous_y = y;
-        previous_h = static_cast<int>((e.title ? title_font_ : text_font_).point_height);
-        out.push_back({e.x, y, e.text, e.colour, e.title});
+        previous_h = h;
+        out.push_back({e.x, y, w, h, e.text.value_or(""), e.colour, e.title, static_cast<bool>(e.click)});
     }
     return out;
+}
+
+std::vector<ShellMechLab::Text> ShellMechLab::panel() const {
+    auto out = layout(main_entries());
+    const auto sub = layout(sub_entries());
+    out.insert(out.end(), sub.begin(), sub.end());
+    return out;
+}
+
+void ShellMechLab::open_panel(Panel panel) {
+    sub_ = panel;
+    for (std::size_t i = 10; i <= 13; ++i)
+        if (slots_[i]) slots_[i]->set_flags(0x20, 0x20);
+    if (slots_[14]) slots_[14]->show();
+    const auto show = [&](std::size_t i) { if (slots_[i]) slots_[i]->show(); };
+    const auto hide14 = [&] { if (slots_[14]) slots_[14]->set_flags(0x20, 0x20); };
+    if (panel == Panel::Armor) { show(10); show(12); hide14(); }                        // FUN_10012923
+    if (panel == Panel::Weapons) { mech_.selected_weapon = -1; show(11); show(13); hide14(); } // FUN_100128db
+    if (panel == Panel::Criticals) { show(10); show(11); show(12); hide14(); }         // FUN_10012961
+}
+
+ShellMechLab::Result ShellMechLab::click(int x, int y, bool double_click) {
+    Result out;
+    if (editing_) { type('\r'); return out; }   // FUN_10016ea1 ends on a click.
+    // FUN_10013b5b over the main panel, then the design's sub-panel.
+    const auto hit = [&](const std::vector<Entry>& entries) -> std::function<void(bool)> {
+        const auto texts = layout(entries);
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            const auto& t = texts[i];
+            if (entries[i].click && x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h) return entries[i].click;
+        }
+        return {};
+    };
+    if (auto f = hit(main_entries())) f(double_click);
+    else if (auto g = hit(sub_entries())) g(double_click);
+    if (!pending_notice_.empty()) { out.notice = pending_notice_; pending_notice_.clear(); }
+    int hotspot = -1;
+    for (std::size_t i = 0; i < hotspots_.size(); ++i) {
+        const auto& h = hotspots_[i];
+        if (enabled_[i] && x >= h.x1 && x <= h.x2 && y >= h.y1 && y <= h.y2) hotspot = static_cast<int>(i);
+    }
+    const auto assign = [&] { // FUN_10005687(-1, variant): 0 when the slot's KDMT refuses it.
+        return stars_.member(-1, variant_name().c_str(), nullptr) != 0;
+    };
+    static constexpr const char* kTooHeavy = "'Mech exceeds|Keshik Defined Maximum Tonnage (KDMT)|for mission.#Ok";
+    switch (hotspot) {
+    case 0: out.message = 0x411; break;
+    case 1: // STAR CONFIG: a starmate's 'Mech is taken first.
+        if (!starmate_) out.message = 0x413;
+        else if (!assign()) out.notice = kTooHeavy;      // 0x10086c80
+        else out.message = 0x413;
+        break;
+    case 2: case 3: // NEXT / PREV CHASSIS (FUN_10015225 / FUN_1001526a): variant 0 of the next.
+        chassis_ += hotspot == 2 ? 1 : -1;
+        if (chassis_ >= chassis_count_) chassis_ = 0;
+        if (chassis_ < 0) chassis_ = chassis_count_ - 1;
+        variant_ = 0;
+        load();
+        enabled_[6] = chassis_ < 0xf && !starmate_;
+        enabled_[10] = false;
+        break;
+    case 4: case 5: // NEXT / PREV VARIANT
+        step_variant(hotspot == 4 ? 1 : -1);
+        enabled_[10] = variant_ >= 100;
+        break;
+    case 6: { // CUSTOMIZE: a free user slot is needed.
+        std::int32_t slot = 100;
+        while (slot < 200 && !variants_[static_cast<std::size_t>(slot)].empty()) ++slot;
+        if (slot >= 200) { out.notice = "Error: Too many mechs|of this variant to save.#Ok"; break; } // 0x10086cf8
+        mech_.variant = lab_format("User Variant #%d", slot - 99);  // 0x10086d2c
+        if (slots_[0]) slots_[0]->set_flags(1, 1);
+        slots_[0x10].reset();                     // FUN_100150d1
+        designing_ = true;
+        sub_ = Panel::Engine;
+        for (const int i : {0, 1, 2, 3, 4, 5, 6, 7, 10}) enabled_[static_cast<std::size_t>(i)] = false;
+        enabled_[8] = enabled_[9] = true;
+        break;
+    }
+    case 7: // ACCEPT MECH: back to the caller with the variant in the star.
+        if (!assign()) out.notice = kTooHeavy;           // 0x10086d40
+        else out.message = caller_;
+        break;
+    case 8: { // SAVE (FUN_1001548c): a refusal stays in the design.
+        const auto notice = save();
+        if (!notice.empty()) out.notice = notice;
+        if (notice.empty() || notice.starts_with("Error")) leave_design();
+        break;
+    }
+    case 9: leave_design(); break;                       // ABORT
+    case 10: // DELETE (user variants only)
+        out.notice = "Delete this 'Mech?|Are you sure?#Yes|No"; // 0x10086cc4
+        out.confirm_delete = true;
+        break;
+    default: break;
+    }
+    return out;
+}
+
+std::string ShellMechLab::save() {
+    if (mech_.unassigned[0].item != -1) return "Invalid 'Mech specification:|Unassigned criticals detected.#Ok";
+    if (mech_.max_mass < mech_.used_mass)
+        return "Invalid 'Mech specification:|Chassis can not support|current mass.#Ok";
+    std::int32_t slot = 100;
+    while (slot < 200 && !variants_[static_cast<std::size_t>(slot)].empty()) ++slot;
+    if (slot >= 200) return "Error: Too many mechs|of this variant to save.#Ok";
+    const auto* chassis = shell_chassis(chassis_);
+    const auto name = lab_format("%s%02dusr", chassis ? chassis->prefix : "", slot - 100);  // "%s%02dusr.mek"
+    variants_[static_cast<std::size_t>(slot)] = name;
+    // FUN_10013cdf: mek\\ is made when missing.
+    std::error_code error;
+    std::filesystem::create_directories(user_directory_ / "mek", error);
+    const auto bytes = encode_mechlab_mech(mech_);
+    std::ofstream file(user_directory_ / "mek" / (name + ".mek"), std::ios::binary);
+    if (!file || !file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+        return "Error saving 'Mech.#Ok";
+    variant_ = slot;
+    return {};
+}
+
+void ShellMechLab::leave_design() {
+    for (std::size_t i = 10; i <= 13; ++i)
+        if (slots_[i]) slots_[i]->set_flags(0x20, 0x20);
+    if (slots_[14]) slots_[14]->show();
+    designing_ = false;
+    editing_ = false;
+    load();                                       // FUN_10014ffa
+    if (slots_[0]) slots_[0]->set_flags(1, 0);
+    for (const int i : {0, 1, 2, 3, 4, 5, 6, 7}) enabled_[static_cast<std::size_t>(i)] = true;
+    enabled_[8] = enabled_[9] = false;
+    enabled_[10] = variant_ >= 100;
+}
+
+void ShellMechLab::type(char c) {
+    if (!editing_) return;
+    if (c == '\r' || c == '\x1b') { editing_ = false; mech_.variant = entry_; return; }
+    if (c == '\b') { if (!entry_.empty()) entry_.pop_back(); return; }
+    if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) >= 0x80 || c == '~' || entry_.size() >= 0x1c) return;
+    if (shell_text_width(text_font_, std::string(1, c)) == 0) return;
+    if (shell_text_width(text_font_, entry_ + c + "_") >= 130) return;
+    entry_ += c;
 }
 
 ShellCanvas ShellMechLab::render(int mouse_x, int mouse_y) const {
     ShellCanvas canvas;
     canvas.pixels = background_.pixels;
     canvas.palette = background_.palette;
-    for (const auto& slot : slots_)
-        if (slot) slot->draw(canvas);
+    draw_slots(canvas, slots_);
     for (const auto& t : panel()) {
+        if (t.text.empty()) continue;
         auto remap = identity_remap();
         remap[1] = t.colour;
         draw_shell_text(canvas, t.title_font ? title_font_ : text_font_, t.x, t.y, t.text, remap);
@@ -1199,6 +1610,7 @@ ShellCanvas ShellMechLab::render(int mouse_x, int mouse_y) const {
     }
     return canvas;
 }
+
 
 namespace {
 
@@ -2153,7 +2565,10 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         last_click_y_ = mouse_y;
     } else if (mech_lab_) {
         if (click) {
-            const auto result = mech_lab_->click(mouse_x, mouse_y);
+            const bool double_click = mouse_x == last_click_x_ && mouse_y == last_click_y_;
+            last_click_x_ = mouse_x;
+            last_click_y_ = mouse_y;
+            const auto result = mech_lab_->click(mouse_x, mouse_y, double_click);
             if (!result.notice.empty()) {
                 if (result.confirm_delete)
                     message_box(result.notice, [this](int answer) {
@@ -2261,6 +2676,10 @@ void ShellRunner::type(char c) {
     }
     if (star_config_) {
         star_config_->type(c);
+        return;
+    }
+    if (mech_lab_) {
+        mech_lab_->type(c);
         return;
     }
     if (!registry_) return;

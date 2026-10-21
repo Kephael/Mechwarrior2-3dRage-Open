@@ -707,7 +707,121 @@ and any other from `mek\<name>.mek` (0x800 bytes).
 - `shell_mechlab.{hpp,cpp}` holds `load_mechlab_mech`, `mechlab_variants` and
   `mechlab_mek_bytes`.
 - The `ShellMechLab` screen uses user variants from `mek\` in the save directory.
-- Not yet: CUSTOMIZE's design panels (0x10085220, 0x10082478..), criticals assignment, the
-  arm actuators of `FUN_100143e8`, SAVE (`FUN_1001548c`, `FUN_10013cdf`) and the chassis
-  sounds.
+- Not yet: the chassis sounds.
+
+## Mech lab design mode (CUSTOMIZE / SAVE / ABORT)
+
+**CUSTOMIZE (hotspot 6).**
+- Needs a free user slot (100..199), else "Error: Too many mechs|of this variant to save."
+- The variant becomes `User Variant #%d` (slot − 99).
+- The grid freezes and the turntable closes (`FUN_100150d1`).
+- The design panel (0x10085220) replaces the view panel, with the engine sub-panel
+  (0x10082478).
+- Hotspots 0–7 and 10 are disabled; SAVE (8) and ABORT (9) are enabled.
+
+**Design panel.** It repeats the view panel with the component names clickable
+(`FUN_10012859` opens their sub-panel `+0x28`), the variant name editable (`FUN_100129a9`:
+`FUN_10016ea1`, 28 characters under 130 pixels) and "Assign Criticals".
+
+A sub-panel's click is tried only when the main panel's is not (`FUN_10013b5b`). Sub-panels
+draw over the art slots:
+
+| Slot | Art | Sub-panel |
+| --- | --- | --- |
+| 14 | `mp1es` | the plain sub-panels |
+| 10 + 12 | `mp4ar` + the section highlight | armor |
+| 11 + 13 | `mp7cr` + `mp5wa` | weapons |
+| 10 + 11 + 12 | the three | criticals |
+
+**Slot 12** is an 8-frame shape. `FUN_1001113c` sets its frame to the section and moves it
+to (0x10082378[s] + 0xd8, 0x10082398[s] + 0x34).
+
+A flag-2 slot decodes into the background buffer. When it ends, the restore
+(`FUN_1001f353`) copies that buffer, so its last frame stays painted. `ShellSlot` keeps it
+as "baked": drawn first, and no longer open.
+
+**Sub-panels and their actions:**
+- **Engine:**
+  - FASTER / SLOWER (`FUN_10012a5e`/`b11`): rating = tons × (walk ± 1), within 10..400.
+  - Std/XL (`FUN_10012bd6`): an XL takes slots 0–1 of both side torsos (5850), and anything
+    there is unassigned.
+  - Manufacturer: the engine table's third word.
+  - Speeds: `%1.1f kph` at walk / run × 10.8.
+- **Heat sinks:**
+  - ADD / DELETE ±1 ton (`FUN_10012dbb`/`de6`).
+  - Single/Double (`FUN_10012e1e`).
+  - `FUN_10010cf4` keeps `rating / 25` sinks in the engine and lists the rest (6001..) as
+    unassigned with 1 or 2 criticals each.
+- **Jump jets:**
+  - ADD (up to walk, 7001..) and DELETE.
+  - Jets cannot go in the head or arms ("Jump Jets may only be assigned to torso or leg
+    sections").
+- **Internal structure:**
+  - Endo-S/Std (`FUN_10013030`): 8001..8007 listed or removed.
+  - It also shows per-section structure from 0x100806c8 by tonnage ({centre torso, side
+    torso, arm, leg}, head 3).
+- **Armor (0x10083088):**
+  - **Factor:** ADD / DELETE ½ ton (`FUN_10012ec3`/`eee`). The factor is mass × 16 (× 1.2
+    ferro), + 49, / 100 (`FUN_10010f84`). An over-allocation is trimmed a point per section
+    in turn, front then rear.
+  - **Ferro-F/Std:** 9001..9007.
+  - **Sections:** the section line cycles; the four arrow buttons (glyphs 1 and 2) are
+    FRONT+, REAR+, FRONT−, REAR− (`FUN_100136d4`/`137f2`/`137a7`/`138a7`). A section takes up
+    to twice its structure (head 9).
+  - **Diagram:** the eight regions select a section.
+- **Weapons and ammo (0x10083c18):**
+  - **The list:** selects a weapon; a double click deletes it (`FUN_10013418`).
+  - **The weapons table:** selects a type; a double click adds it (`FUN_10013484`).
+  - **ADD WEAPON:** the next instance, listed with its criticals, plus a ton of ammo when it
+    uses ammo.
+  - **ADD AMMO / DELETE AMMO:** at most 10 tons per weapon.
+  - **DELETE WEAPON:** renumbers later instances and takes the ammo with it (`FUN_100109c0`,
+    `FUN_100103e0`).
+  - **WEAPON INFO:**
+
+    | Line | Source |
+    | --- | --- |
+    | Type | name, or name `#n` |
+    | Heat | +0 |
+    | Mass | `%d.%d%dT` etc. |
+    | Damage | +4, negative "per missile" |
+    | Crit | |
+    | Range | +0x14 |
+    | Ammo | rounds per ton |
+
+  - The weapon table row is 0x10081e90 + 0x28 × type.
+- **Equipment (0x10083878):**
+  - Yes/No for MASC: 5001..`max/25+50)/100` items, and that many tons.
+  - The lower arm and hand actuators: slots 2 and 3 of each arm.
+- **Criticals (0x10084670):**
+  - The section's 12 slots: `-`, the weapon `#n`, the equipment name by ID / 50
+    (0x10080590), or `Ammo (%s #%d) #%d`. Clicking unassigns, except 5300..5999.
+  - The unassigned list: 34 rows plus "More...". Clicking places the item into free slots
+    of the section (`FUN_1001038b`), or "Insufficient criticals for item placement".
+
+**Loading also fits the arm actuators** (`FUN_100143e8`). Shoulders and upper arms are in
+slots 0 and 1 of each arm; lower arms and hands go in slots 2 and 3 only if the MEK had
+them. Anything displaced is replaced in the section or listed.
+
+**SAVE (`FUN_1001548c`).**
+- **Refusals** (stay in the design):
+  - unassigned criticals ("Invalid 'Mech specification:|Unassigned criticals detected.");
+  - overweight ("...|Chassis can not support|current mass.").
+- **Otherwise:** the first free user slot is named `%s%02dusr` (prefix, slot − 100), and
+  `FUN_10013cdf` writes `mek\<name>.mek`, creating `mek\`.
+- **Error messages:** "Error saving 'Mech." and "Too many mechs" leave the design anyway.
+- **The image:**
+  - Header: tons, walk, jump jets, heat sinks `((mass + 50) / 100 + 10) × kind`, weapons,
+    items.
+  - Sections: front armor, rear (side torsos and centre only), the structure, 12 criticals
+    with ammo IDs mapped back to item IDs, the count (12, or 6 when any slot is past the
+    section), and a flag of 1.
+  - Weapons `{id, -1}`; items `{type × 100 + 10001 (+n), weapon id}`; the 0x32-byte name.
+- Of the 97 shipped MEKs, 52 re-encode byte for byte up to the name. The rest differ only in
+  stale bytes past a section's slot count or name, or are not lab 'Mechs (doors, turrets,
+  dropships).
+
+**ABORT and the end of SAVE** close the design art. The variant reloads (`FUN_10014ffa`),
+the grid resumes, and the browse hotspots come back.
+
 

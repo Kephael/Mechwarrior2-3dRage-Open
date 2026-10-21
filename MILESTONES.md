@@ -306,7 +306,10 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - [x] Mech lab browsing (`0x40f`): chassis and variant stepping, stock and user variants,
   the MEK-derived masses (engine, gyro, heat sinks, armor, ammo, ...), the view panel and
   weapons list, ACCEPT MECH / STAR CONFIG with the KDMT check, and DELETE.
-- Not yet: the mech lab's CUSTOMIZE design mode and SAVE, the SITUATION/AFTERMATH pager
+- [x] Mech lab design mode: CUSTOMIZE, the engine, heat sink, jump jet, internal, armor,
+  weapons/ammo, equipment and criticals panels, and SAVE writing `mek\<prefix>NNusr.mek`
+  (stock MEKs re-encode byte for byte).
+- Not yet: the SITUATION/AFTERMATH pager
   (`FUN_1002326d`), the type-out animation (`FUN_100190fd`), trials setup (`0x40d`),
   training (`0x414`), archive (`0x40b`) and the shell's cursor.
 - Reverse `MW2SHELL.DLL` and `MECH2.EX_`: menus, mission selection, campaign structure, pilot/lance data.

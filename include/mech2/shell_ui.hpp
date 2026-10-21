@@ -141,14 +141,21 @@ public:
     void set_flags(std::uint32_t mask, std::uint32_t value) noexcept;  // FUN_100089d0
     void show() noexcept;                                              // FUN_10008a37: clears 0x20
     [[nodiscard]] std::uint32_t flags() const noexcept { return flags_; }
+    // A flag-2 slot that played out: its last frame stays painted into the background.
+    [[nodiscard]] bool baked() const noexcept { return baked_; }
+    // FUN_100093b0: a shape slot's frame (out of range: 0). FUN_10008c9a: a new position,
+    // anchored like the opening one.
+    void set_frame(std::uint32_t frame) noexcept;
+    void move(int x, int y) noexcept;
     void draw(ShellCanvas& canvas) const;
-    [[nodiscard]] bool active() const noexcept { return active_; }   // Still drawn.
+    [[nodiscard]] bool active() const noexcept { return active_ && !baked_; } // Still open (FUN_10008821).
     [[nodiscard]] bool playing() const noexcept;                     // FUN_10008821: open, not stopped.
 private:
     std::unique_ptr<SmackerVideo> video_;
     SmackerFrame frame_;
     VfxShapeTable shapes_;
     double shape_ms_{100};
+    bool baked_{};
     int width_{}, height_{};
     int x_{}, y_{};
     std::uint32_t flags_{};
@@ -257,10 +264,12 @@ private:
     std::string entry_;
 };
 
-// The mech lab (0x40f, FUN_10015614 / FUN_10015fb7), browsing: the chassis (15, or in the
+// The mech lab (0x40f, FUN_10015614 / FUN_10015fb7). Browsing: the chassis (15, or in the
 // Trials 15..18 by the player's name) and their 200 variant slots, the turntable shape
-// (awomp/ajfmp/aiamp + code), and the view panel (0x10085a10): the callsign, the chassis,
-// the variant and the component masses of FUN_1001446c, and the weapons with their ammo.
+// (awomp/ajfmp/aiamp + code), and the view panel (0x10085a10). CUSTOMIZE opens the design
+// panel (0x10085220) with its sub-panels (engine 0x10082478, heat sinks 0x10082798, jump
+// jets 0x100829a0, internal structure 0x10082c08, armor 0x10083088, weapons and ammo
+// 0x10083c18, equipment 0x10083878, criticals 0x10084670); SAVE writes mek\<prefix>NNusr.mek.
 class ShellMechLab {
 public:
     // `starmate` is DAT_1005bc08: arrived from star configuration's CHANGE MECH. `caller`
@@ -273,23 +282,37 @@ public:
         std::string notice;                    // A FUN_10002c19 box
         bool confirm_delete{};                 // The notice is DELETE's question
     };
-    Result click(int x, int y);
+    Result click(int x, int y, bool double_click = false);
     void advance(double ms, int mouse_x, int mouse_y, bool pressed);
     // DELETE after Yes: mek\<variant>.mek goes, then the next variant (FUN_100152a5).
     void delete_variant();
+    // FUN_100129a9's variant name entry (FUN_10016ea1, 28 characters under 130 pixels).
+    [[nodiscard]] bool editing() const noexcept { return editing_; }
+    void type(char c);
     [[nodiscard]] ShellCanvas render(int mouse_x, int mouse_y) const;
     [[nodiscard]] const MechLabMech& mech() const noexcept { return mech_; }
+    [[nodiscard]] MechLabMech& mech() noexcept { return mech_; }
     [[nodiscard]] std::int32_t chassis() const noexcept { return chassis_; }
     [[nodiscard]] std::int32_t variant() const noexcept { return variant_; }
     [[nodiscard]] const std::string& variant_name() const noexcept { return variants_[static_cast<std::size_t>(variant_)]; }
     [[nodiscard]] bool enabled(std::size_t hotspot) const noexcept { return hotspot < enabled_.size() && enabled_[hotspot]; }
-    // The view panel's text: {x, y, text, colour} after FUN_1000fe1d's layout.
-    struct Text { int x{}, y{}; std::string text; std::uint8_t colour{}; bool title_font{}; };
+    [[nodiscard]] bool designing() const noexcept { return designing_; }
+    enum class Panel { Engine, HeatSinks, JumpJets, Internal, Armor, Weapons, Equipment, Criticals };
+    [[nodiscard]] Panel panel_shown() const noexcept { return sub_; }
+    // The panels' text after FUN_1000fe1d's layout: the main panel, then the design's sub-panel.
+    struct Text { int x{}, y{}, w{}, h{}; std::string text; std::uint8_t colour{}; bool title_font{}; bool clickable{}; };
     [[nodiscard]] std::vector<Text> panel() const;
 
 private:
+    struct Entry;
+    [[nodiscard]] std::vector<Entry> main_entries() const;
+    [[nodiscard]] std::vector<Entry> sub_entries() const;
+    [[nodiscard]] std::vector<Text> layout(const std::vector<Entry>& entries) const;
+    void open_panel(Panel panel);                 // FUN_10012859 and its variants
     void load();                                  // FUN_10014ffa
     void step_variant(int direction);             // FUN_100152a5 / FUN_10015390
+    void leave_design();                          // FUN_10015fb7's SAVE / ABORT tail
+    std::string save();                           // FUN_1001548c: a notice, or "" when saved
     const Project& project_;
     std::filesystem::path directory_, user_directory_;
     std::int32_t mode_{};
@@ -307,6 +330,11 @@ private:
     std::array<std::string, 200> variants_;       // DAT_1005be38
     MechLabMech mech_;
     std::string callsign_;                        // DAT_1005ed70
+    bool designing_{};
+    Panel sub_{Panel::Engine};
+    bool editing_{};
+    std::string entry_;
+    std::string pending_notice_;                  // A box a panel callback raised
 };
 
 // The shell's typesetter (FUN_10003325 / FUN_100209e3 / FUN_1002040a) laying text into

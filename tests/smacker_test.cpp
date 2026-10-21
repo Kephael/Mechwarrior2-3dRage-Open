@@ -466,6 +466,62 @@ int main(int argc, char** argv) {
             stars.stars[0].members[0].chassis == 4, "ACCEPT MECH puts the variant in the star");
         for (int i = 0; i < 10; ++i) (void)lab.click(310, 440); // On to the 100-ton Dire Wolf
         check(lab.chassis() == 14 && lab.click(100, 405).notice.starts_with("'Mech exceeds"), "the KDMT refuses a heavier 'Mech");
+        // Design mode on the stock Mad Dog.
+        auto design = *mad_dog;
+        check(design.unassigned_count == 0 && design.criticals[4][0] == 0x14b5 && design.heat_sink_items >= 0,
+            "the loaded design has its actuators and nothing unassigned");
+        design.toggle_engine_type();                    // XL -> standard
+        check(design.engine < 10000 && design.engine_mass == 1900 && design.used_mass == 6950 &&
+            design.criticals[1][0] == 0 && design.criticals[3][1] == 0, "a standard engine: double mass, side torsos freed");
+        design.toggle_engine_type();
+        check(design.engine >= 10000 && design.criticals[1][0] == 0x16da && design.used_mass == 6000, "and back to XL");
+        design.slower();
+        check(design.walk == 4 && design.rating == 240 && design.engine_mass == 1150 / 2, "SLOWER: rating 240");
+        design.faster();
+        check(design.walk == 5 && design.rating == 300, "FASTER");
+        design.add_jump_jet();
+        check(design.jump_jets == 1 && design.unassigned[0].item == 7001 && design.jump_jet_mass == 100, "a jump jet to place");
+        design.section = 0;
+        check(design.assign(0) == "jump", "jump jets refuse the head");
+        design.section = 6;                             // Right leg
+        check(design.assign(0).empty() && design.unassigned_count == 0 && design.criticals[6][4] == 7001, "and go in a leg");
+        check(!design.unassign_slot(0) && design.unassign_slot(4) && design.unassigned[0].item == 7001,
+            "fixed parts stay; the jump jet comes back out");
+        design.remove_jump_jet();
+        check(design.jump_jets == 0 && design.unassigned_count == 0, "DELETE takes it from the list");
+        design.selected_weapon = 23 * 100;              // ER Laser (Medium) from the table
+        design.add_weapon();
+        check(design.weapons[6] == 2301 && design.unassigned[0].item == 2301 && design.weapons_mass == 2700, "ADD WEAPON");
+        design.selected_weapon = 2301;
+        design.remove_weapon();
+        check(design.weapons[6] == -1 && design.unassigned_count == 0 && design.weapons_mass == 2600, "DELETE WEAPON");
+        design.selected_weapon = 1;                     // LRM 20 #1
+        design.add_ammo();
+        check(design.ammo_tons(1) == 2 && design.ammo_mass == 300 && design.unassigned[0].item == 10102, "ADD AMMO");
+        design.remove_ammo();
+        check(design.ammo_tons(1) == 1 && design.unassigned_count == 0, "DELETE AMMO");
+        design.section = 2;                             // Centre torso: 23 front, 7 rear
+        design.front_up();
+        check(design.sections[2].front == 24 && design.sections[2].rear == 6 && design.armor_allocated == design.armor_points,
+            "with no points to spare, front armor comes from the rear");
+        design.remove_armor();
+        check(design.armor_mass == 800 && design.armor_allocated <= design.armor_points, "DELETE armor trims the allocation");
+        // The stock image re-encodes byte for byte up to its name.
+        const auto encoded = encode_mechlab_mech(*mad_dog);
+        check(encoded.size() == bytes.size() && std::equal(encoded.begin(), encoded.end() - 0x32, bytes.begin()),
+            "FUN_10013cdf writes the stock Mad Dog back unchanged");
+        // CUSTOMIZE then SAVE: a user variant in slot 100.
+        ShellMechLab designer(database, directory, save, project, 0, stars, false, 0x411);
+        (void)designer.click(100, 430);                 // CUSTOMIZE
+        check(designer.designing() && designer.mech().variant == "User Variant #1" && designer.enabled(8) &&
+            !designer.enabled(0), "CUSTOMIZE: a named design, SAVE and ABORT");
+        (void)designer.click(30, 190);                  // "Weapons": the weapons panel
+        check(designer.panel_shown() == ShellMechLab::Panel::Weapons, "the weapons panel");
+        const auto saved = designer.click(100, 430);    // SAVE
+        check(saved.notice.empty() && !designer.designing() && designer.variant() == 100 &&
+            std::filesystem::exists(save / "mek" / "stm00usr.mek"), "SAVE writes mek\\stm00usr.mek and selects it");
+        check(designer.mech().variant == "User Variant #1" && designer.mech().tons == 55, "the saved design reloads");
+        std::filesystem::remove(save / "mek" / "stm00usr.mek");
         std::cout << "[PASS] Shell mech lab\n";
     }
     std::filesystem::remove_all(save);
