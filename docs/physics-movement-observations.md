@@ -224,3 +224,47 @@ previous controller targets before current controls set the next targets.
 See [phase evidence](physics-jump-integration-observations.md). The earlier
 same-frame integration examples remain standalone helper equations, not a claim
 that fresh input bypasses controller latency in the combined simulation.
+
+## Contact effects (`FUN_100196a0`, 0x10019eba..0x1001a186)
+
+After a contact and the ground sample (`FUN_100105e0`), `FUN_100196a0` branches as follows.
+`ebx` is "this mover is the player" (0x100196f7) and `DAT_10182988` the cockpit view.
+`DAT_10071338` latches one collision sound per player contact; a player update without
+contact clears it (0x1001a13f).
+
+1. **Network game, a mover contact, normal.y <= 0.866 (0x10019eea).**
+   - Send "CO" to that mover's slot (0x10019f3d).
+   - For the player in the cockpit, the latch clear and speed |+0x100| above 3.0694:
+     sound 0xf0 at ftol(min(speed, 23.02) x 0.2046), pan 0x40, priority 0x32.
+   - Stop: the receiver works out the damage.
+2. **Walkable contact.** normal.y above 0.707 and the clearance gap in [-10000, 1000) is
+   step support (0x10019fe0) with no effects.
+3. **Otherwise.**
+   - For the player in the cockpit, with the latch clear and speed above 3.0694:
+     - the sound is 0xf0 against a mover (in a network game also "CO", 0x1001a09c), 0xc8
+       against an obstacle with descriptor +3 bit 2 (`flags & 0x200`), else 0xe5;
+     - its volume is min(speed / 23.02, 1) x 200;
+     - then `FUN_1001c450` with the contact normal.
+   - Damage always follows: `FUN_1000c8d0` (relative speed against the other mover) or
+     `FUN_1000cb30` (own speed, the obstacle's descriptor), both scaled from 3.0694.
+
+**Port.**
+- `Simulation::contact_effects` runs this branch for the player after its ground sample.
+  It runs for each NPC from the contact `advance_native_npc_physics` records
+  (`NpcMechUnit::contact`), after the physics pass rather than inside it.
+- Damage goes through `native_mover_collision_effects` / `native_static_collision_effects`
+  and the native damage path. The obstacle effects (`FUN_10044350` damage, and the network
+  removal of 0xbx objects with effect 0x0d) use the ground-target collider.
+
+**Two port bugs fixed with this.**
+- The player's mover contacts read a peer list only tests ever filled, so the player
+  walked through NPC 'Mechs. They now use `npc_collision_peers()`.
+- `set_mover_collision_peers` never set its manual flag.
+
+**Self-destruct (0x1001a5e4).**
+- In power state 2, control `+0x43` (SELF_DESTRUCT, CTRL+ALT+X) enters state 7 with
+  `+0x8c` = now + 0x16a, plays voice 4 for the player, and clears the byte.
+- Outside state 2 the byte stays set until the mover reaches state 2.
+- State 7 is not state 2, so the control record is cleared each update (0x1001aea3).
+- At the deadline case 7 runs `FUN_100178f0(mover, 0)` (0x1001b0cf).
+- The player's path was missing: the command set the byte but nothing read it.

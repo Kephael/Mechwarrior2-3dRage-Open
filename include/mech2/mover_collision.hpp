@@ -28,6 +28,7 @@ struct NativeMoverCollisionPeer {
     bool has_mover{true};
     std::uint8_t mover_flags_10d{};
     std::uint8_t object_flags_15{};
+    std::int32_t tonnage{1};             // FUN_1000c960 scales head damage by the other's mass.
 };
 
 enum class NativeMoverContactKind {

@@ -314,6 +314,34 @@ void simulation() {
     sim.step(1.0f/181.0f,{});
     near(sim.state().pos_z,0); // Native state3 does not enter collision dispatch.
 }
+// FUN_100196a0's contact branch (0x1001a015..0x1001a134): the player running into an obstacle
+// above 3.07 units a tick plays 0xe5 at min(speed / 23.02, 1) * 200, once per contact
+// (DAT_10071338), and takes FUN_1000cb30's damage; a slow touch does neither.
+void contact_effects() {
+    Scene scene; auto item=object(1,6); item.meshes[0].vertices={{-10,-10,-10},{10,10,10}};
+    item.world.translation={0,100,60}; scene.objects.push_back(item);
+    NativeSoundRuntime runtime;
+    Simulation sim; MechPhysics physics; physics.ground_clearance=100; physics.collision_radius=2;
+    MechLoadout loadout; loadout.tonnage=50; loadout.armor.fill(20); loadout.internal_structure.fill(20);
+    sim.init_mech(loadout,physics); sim.bind_world_scene(&scene); sim.attach_sound(&runtime);
+    const auto armor=[&]{float sum=0;for(const auto& z:sim.damage_state().zones) sum+=z.front_armor+z.rear_armor+z.internal_structure;return sum;};
+    const float before=armor();
+    sim.mutable_state().pos_y=100;
+    sim.mutable_state().ground_velocity={0,0,50*181.0f}; // 50 units a tick toward the sphere.
+    sim.step(1.0f/181.0f,{});
+    bool loud=false;
+    for(const auto& r:sim.sound_requests()) loud|=r.sound==0xe5 && r.volume==200 && r.pan==0x40 && r.priority==0x32;
+    check(loud,"a fast contact plays 0xe5 at full volume");
+    check(armor()<before,"FUN_1000cb30 damages the player");
+    // A slow touch (under 3.0694 units a tick) makes no sound and no damage.
+    Simulation slow; slow.init_mech(loadout,physics); slow.bind_world_scene(&scene); slow.attach_sound(&runtime);
+    slow.mutable_state().pos_y=100; slow.mutable_state().pos_z=40;
+    slow.mutable_state().ground_velocity={0,0,2*181.0f};
+    slow.step(1.0f/181.0f,{});
+    bool any=false; for(const auto& r:slow.sound_requests()) any|=r.sound==0xe5;
+    float slow_sum=0; for(const auto& z:slow.damage_state().zones) slow_sum+=z.front_armor+z.rear_armor+z.internal_structure;
+    check(!any && slow_sum==before,"a slow touch is silent and harmless");
+}
 void mech_parts(const Project& project) {
     // FUN_10026160 + OBJL (FUN_10026470): Direwolf parts as kind-6 spheres.
     const auto entry=std::find_if(project.entries().begin(),project.entries().end(),
@@ -441,7 +469,7 @@ void point_queries() {
 }
 }
 int main(int argc,char** argv) {
-    try {spheres(); boxes(); registration(); polygon_contacts(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); if(argc>1) corpus(argv[1]);
+    try {spheres(); boxes(); registration(); polygon_contacts(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
         std::cout<<"collision tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -62,10 +62,15 @@ def check_input(executable, project, directory):
 
 
 def check_exit(executable, project, directory):
-    # A stationary player in a Kit Fox is destroyed by the first star; FUN_100360a0's
-    # single-player path then exits 0x71c native ticks (about 10 s) later and the run
-    # stops early.
-    out, _ = play(executable, project, directory, "death", "--ticks", "9000", "--hold", "Y", mek="KTF00STD.MEK")
+    # SELF_DESTRUCT (CTRL+ALT+X) once the Kit Fox is powered: power state 7 for 0x16a ticks,
+    # then FUN_100178f0 destroys it (0x1001a5e4, 0x1001b0cf). FUN_100360a0's single-player
+    # path then exits 0x71c native ticks (about 10 s) later and the run stops early.
+    script = Path(directory) / "self_destruct.script"
+    script.write_text("10 down Left_Ctrl\n10 down Left_Alt\n10.2 tap X\n10.5 up Left_Alt\n10.5 up Left_Ctrl\n")
+    out, _ = play(executable, project, directory, "death", "--ticks", "9000", "--input-script", str(script),
+                  mek="KTF00STD.MEK")
+    destroyed = re.search(r"tick (\d+): player destroyed", out)
+    assert destroyed and 240 <= int(destroyed.group(1)) <= 250, "self-destruct is 0x16a ticks after the key"
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"

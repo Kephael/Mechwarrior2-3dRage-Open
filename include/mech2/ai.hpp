@@ -437,6 +437,24 @@ struct NpcMechUnit {
     bool running_cleared{}; // This physics update cleared object +0x80 bit 0 (0x1001a1a2).
     std::int32_t previous_contact_id{-1};
     bool blocked{};               // Mover +0xa4: collided this update off walkable ground.
+    // This update's contact after the ground sample (FUN_100196a0, 0x10019eba), for the
+    // caller's effects: mover or obstacle, its id, the contact normal (DAT_1017f7a0..a8),
+    // the proposed velocity (+0x100) and the clearance gap to the sampled ground.
+    struct Contact {
+        bool hit{};
+        bool mover{};
+        std::int32_t id{-1};
+        math::Vec3 normal{};
+        math::Vec3 velocity{};
+        float gap{};
+    } contact;
+    // A network slot's mover (object +0x14 & 1): FUN_10033330 places it from "DA" records,
+    // FUN_100196a0 skips its physics (0x100196fa) and no AI drives it.
+    std::int32_t remote_slot{-1};
+    bool remote_lock{};           // Mover +0x10c & 0x80 from "DA" flag 0x800.
+    bool remote_reverse{};        // Control +0x2f from "DA" flag 0x10.
+    std::int32_t remote_attacker{-1}; // Object +0x114.
+    bool remote_destroyed{};      // DAT_1008dfa0[slot].
     math::Vec3 ground_normal{};
     NativeDamageState damage;
     std::int32_t native_skill{2}; // FUN_10012560 +0x158 from the GPS AI words.

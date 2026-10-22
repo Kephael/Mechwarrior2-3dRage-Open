@@ -98,8 +98,8 @@ It runs while `DAT_1018431c` = 1 and no exit is requested.
 | Tag | Sender | Size | Payload | Receiver |
 | --- | --- | --- | --- | --- |
 | `DA` | `FUN_10032c00`, broadcast | 0x85 | see below | `FUN_10033330` |
-| `WE` | `FUN_10033ce0`, broadcast | 5 | +2 slot, +3 u16 weapons fired (`DAT_1008d4b0[0..9]`) | `FUN_10033db0`: `DAT_1008d480`, `FUN_10041bf0` |
-| `CO` | `FUN_10033e50`, one slot (from `0x10019f3d`, `0x1001a09c`) | 0x1a | six 16.16: contact `DAT_1017f7a0..a8`, impulse for receiver +0x100..+0x108 | `FUN_10033f60`: sound 0xf0, `FUN_1000c8d0` |
+| `WE` | `FUN_10033ce0`, broadcast | 5 | +2 slot, +3 u16 weapons fired (`DAT_1008d4b0[0..9]`) | `FUN_10033db0`: `DAT_1008d480`, `FUN_10041bf0` (`fire_remote_weapons`) |
+| `CO` | `FUN_10033e50`, one slot (from `0x10019f3d`, `0x1001a09c`) | 0x1a | six 16.16: contact normal `DAT_1017f7a0..a8`, the sender's velocity +0x100..+0x108 | `FUN_10033f60`: sound 0xf0, `FUN_1000c8d0` (`apply_remote_collision`) |
 | `GO` | `FUN_10034100`, broadcast | 2 | none | `FUN_10034150` |
 | `SN` | `FUN_10034210`, broadcast | 0x27 | +2 u32 sequence, +6 object bits | `FUN_100342d0`: `FUN_100441c0` per newly set bit |
 | `SU` | `FUN_100343a0` (mission success, once) | 2 | none | `FUN_100343f0`: "'%s' successful.", `DAT_10177f52` = sender |
@@ -126,7 +126,63 @@ are read back `* 1.5258789e-05`.
 - `+0x71..+0x81`: mover `[0xa]/[0xb]`, `[0x12]/[0x13]`, `[0xe]`, `[2]`, `[6]`.
 
 The receiver also redraws zone damage (`FUN_10010460`) and destroys zones
-(`FUN_10016a50`). Neither is ported.
+(`FUN_10016a50`).
+
+## Remote movers (`FUN_10033330`, `FUN_10033db0`, `FUN_10033f60`)
+
+The slot indexes the object table (`DAT_10113e50[slot]`), so in a network mission the
+GPS unit for slot n is that player's 'Mech. The port spawns every GPS unit with AI 0 after
+the player's as a remote mover. It is a unit with `remote_slot` set, with no AI and no
+prototype controller.
+
+- **Applying "DA" (`FUN_10033330`).**
+  - Only a record newer than `DAT_1008df80[slot]` is applied.
+  - It sets the target (`+0xdc`) and the attacker (`+0x114`), and object `+0x14 |= 1`.
+  - Flag 0x400 with a GT target sets the object's `+0 & 0x20` and the sender's team bit.
+  - It places position `+0x50..+0x58` and angles `+0x5c..+0x64` (`FUN_1000fec0`,
+    `FUN_1000ffe0`).
+  - It copies the mover values. These are the response ramps' targets and currents:
+    speed `[0xa]/[0xb]` (+0x28/+0x2c, world units a tick), throttle `[0x12]/[0x13]`,
+    leg-yaw target `[0xe]` (+0x38), torso azimuth `[2]` (+0x08) and elevation `[6]`
+    (+0x18) targets.
+  - It sets the power state, the 0x800 lock flag (`+0x10c & 0x80`), and control bytes
+    `+0x2f` (reverse) and `+0x1d..+0x21` (jets).
+  - Per zone, it writes armor and structure and the damage level `FUN_10010460`:
+    15 - ftol(3 x (armor / DAT_10180344 + structure) / capacity nibble), the larger of
+    rear and front. `FUN_10016a50` destroys a zone whose structure is below 1e-7 unless
+    it is already destroyed (0x2000).
+  - Power state 4 or 5 destroys the mover once (`FUN_10016690`). Another state on a
+    destroyed slot regenerates it (`FUN_100238a0(slot, 0)`). That clears the ramps and
+    controls, reloads records and model and targets 0x1000.
+  - Port: `Simulation::apply_remote_state`, `respawn_remote`. The kill credit and notices
+    stay with `NativeNetGame::receive_state`.
+- **Between records** `FUN_100196a0` skips the whole physics of a mover with object
+  `+0x14 & 1` (0x100196fa). It only refreshes the heading sine and cosine (`+0xbc/+0xb8`),
+  so a remote 'Mech stands where the last "DA" put it. It still collides with the other
+  movers. Port: `advance_native_npc_physics` skips it; its gait follows the throttle.
+- **"WE" (`FUN_10033db0` -> `FUN_10041bf0`).** Each named record not destroyed starts
+  its volley (`+8 = 2`, `+0x10 = 0`, `+0x24` the catalog's count), whatever its cycle,
+  with the lock target when guided and `+0x10c & 0x80`.
+  - The sender marks a record at its volley's first round (+0x24 equal to the count,
+    0x100412ae). It uses the record's original index `+0x5c` (0x10041357, set before
+    the cockpit reorder at 0x1001dfaf), so both ends index the MEK order.
+  - Port: `fire_remote_weapons`, `take_fired_weapons`.
+- **"CO" (`FUN_10033e50` / `FUN_10033f60`).**
+  - A player in a network game touching a mover off a steep normal
+    (normal.y <= 0.866, 0x10019eea) sends the contact normal (`DAT_1017f7a0..a8`, set by
+    `FUN_1000c190`, default (0, 0, 1)) and its own velocity `+0x100..+0x108`. It plays
+    0xf0 at ftol(min(|v|, 23.02) x 0.2046) and takes no damage there.
+  - The receiver stores the normal and the sender's velocity, then plays 0xf0 at
+    ftol(min(|v|, 23.02) x 200 / 150 / 6.516) (pan 0x40, priority 0x32).
+  - Finally it runs `FUN_1000c8d0(player, sender)`.
+  - Port: `take_collision_packets`, `apply_remote_collision`.
+- **Sender fields.** `network_state` now fills the five mover values and the jet bits,
+  sent only with fuel in power state 2. It reports power state 7 during a self-destruct.
+- **Lock flag not sent.** The port has no player lock flag, so 0x800 is never set.
+- **No real game to drive it yet.** A network mission's star with one AI-0 GPS unit per
+  human comes from the shell's network lobby, which is not ported. `--network-loopback`
+  on a single-player world has no slot-1 GPS unit, so it applies nothing. The archive
+  test makes AMY_SCN1's second GPS unit human (`native_ai_test`).
 
 **Death and resurrection from `DA`.**
 - Power state 4 or 5 on a slot not yet marked destroyed (`DAT_1008dfa0`):

@@ -735,7 +735,15 @@ struct LoopbackPlay {
         std::int64_t ticks = clock;
         const std::array<bool, kNativeObjectCount> objects{};
         std::vector<NativeNetEvent> events;
+        // DAT_1008d4b0 ("WE") and this update's FUN_10033e50 contacts ("CO").
+        local.fire_weapons(sim.take_fired_weapons());
+        for (const auto& [slot, values] : sim.take_collision_packets()) local.send_collision(slot, values);
         local.update(clock, ticks, sim.network_state(), objects, events);
+        // FUN_10033330: each remote slot's newest "DA" record onto its mover.
+        for (std::int32_t slot = 0; slot < 8; ++slot) {
+            const auto& p = local.players()[static_cast<std::size_t>(slot)];
+            if (slot != local.player_slot() && p.present && p.state) (void)sim.apply_remote_state(slot, *p.state);
+        }
         start.bits |= local.start_bit();
         sim.set_network_role(local.role());
         for (const auto& e : events) {
@@ -748,6 +756,8 @@ struct LoopbackPlay {
                 sim.net_mechs()[slot].flags = static_cast<std::uint16_t>(sim.net_mechs()[slot].flags | 0x4800);
             else if (e.kind == NativeNetEvent::Kind::Rejoined)
                 sim.net_mechs()[slot].flags = static_cast<std::uint16_t>(sim.net_mechs()[slot].flags & 0xb7ff);
+            else if (e.kind == NativeNetEvent::Kind::Weapons) sim.fire_remote_weapons(e.slot, e.weapons); // FUN_10033db0
+            else if (e.kind == NativeNetEvent::Kind::Collision) sim.apply_remote_collision(e.slot, e.collision); // FUN_10033f60
         }
         std::vector<NativeNetEvent> replies;
         peer_state.tick = static_cast<std::uint32_t>(clock);

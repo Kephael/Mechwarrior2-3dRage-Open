@@ -452,6 +452,33 @@ void test_simulation() {
         sim.hud_text().slots[0].expires == 0x2d4, "chat echo through FUN_10002c00");
 }
 
+// FUN_10032c00's mover fields and DAT_1008d4b0 (0x10041357) for "WE".
+void test_sender() {
+    Simulation sim;
+    MechLoadout loadout;
+    loadout.tonnage = 75;
+    loadout.walk_mp = 5;
+    loadout.heat_sinks = 15;
+    WeaponHardpoint ppc;
+    ppc.location = 5;
+    ppc.weapon_id = 21;
+    ppc.weapon_group = 1;
+    loadout.weapons.push_back(ppc);
+    sim.init_mech(loadout, {});
+    sim.set_network(true, 1, native_game_config({}, 1), 0, 2);
+    sim.mutable_state().current_speed = 5.0f * 181.0f;
+    check(sim.network_state().mover[0] == 5 << 16, "+0x71 is the speed in world units a tick (+0x2c)");
+    AnalogControlState fire;
+    fire.fire_primary = true;
+    std::uint16_t fired = 0;
+    for (int i = 0; i < 40 && !fired; ++i) {
+        sim.step(0.05f, fire);
+        fired = sim.take_fired_weapons();
+    }
+    check(fired == 1, "the volley's first round marks record 0 for \"WE\"");
+    check(sim.take_fired_weapons() == 0, "the bits are taken once");
+}
+
 } // namespace
 
 int main() {
@@ -467,6 +494,7 @@ int main() {
     test_packets();
     test_loopback();
     test_simulation();
+    test_sender();
     std::cout << "native_net tests passed\n";
     return 0;
 }

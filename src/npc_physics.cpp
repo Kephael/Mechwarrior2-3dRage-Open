@@ -24,6 +24,7 @@ NativeMoverCollisionPeer peer_snapshot(const NpcMechUnit& unit) {
     peer.position=unit.position;
     peer.proposed_velocity=unit.native_proposed_velocity;
     peer.present=unit.physics_bound && unit.damage.power_state!=5;
+    peer.tonnage=static_cast<std::int32_t>(unit.loadout.tonnage);
     return peer;
 }
 }
@@ -50,6 +51,10 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     for(const auto index:order) {
         auto& unit=units[index];
         unit.running_cleared=false;
+        unit.contact={};
+        // 0x100196fa: a network slot's mover (object +0x14 & 1) only refreshes its heading
+        // sine and cosine (+0xbc/+0xb8); "DA" records place it.
+        if(unit.remote_slot>=0) continue;
         // Turrets (FUN_10021cb0) and doors (FUN_10022130) have no ground physics; their
         // controllers pose them (Simulation::advance_npc_combat).
         if(unit.mover_class==3 || unit.mover_class==7) continue;
@@ -139,6 +144,10 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         const auto ground=native_ground_sample(unit.position.x,unit.position.z,unit.position.y,
             obstacles,{0,0,0},&scratch_normal);
         unit.ground_normal=ground.normal;
+        if(collision.collided)
+            unit.contact={true,collision.object_id==unit.previous_contact_id && unit.previous_contact_id!=-1,
+                collision.object_id,collision.normal,unit.native_proposed_velocity,
+                (unit.position.y-static_cast<float>(unit.physics.ground_clearance))-ground.ground_y};
         float contact_y=unit.position.y;
         if(collision.collided && native_ground_contact_kind(collision.normal.y,
             (unit.position.y-unit.physics.ground_clearance)-ground.ground_y,

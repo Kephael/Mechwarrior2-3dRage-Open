@@ -918,6 +918,78 @@ void player_orders() {
     check(!native_ai_player_order(world,7,5),"absent point rejects the command");
 }
 
+// Remote 'Mechs: AMY_SCN1 with its second GPS unit made human becomes slot 1's mover.
+void remote_mechs(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "MDG00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "AMY assets present");
+    Simulation sim;
+    const auto chassis = load_mech_chassis(project, *mek);
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    scene.gps_units[1].is_ai = 0;
+    sim.bind_world_scene(&scene, project);
+    sim.set_network(true, 1, native_game_config({}, 1), 0, 2);
+    const auto index = sim.remote_unit(1);
+    check(index >= 0 && sim.ai_manager().units()[static_cast<std::size_t>(index)].remote_slot == 1,
+          "a second human GPS unit is slot 1's remote mover");
+    auto& unit = sim.ai_manager().units()[static_cast<std::size_t>(index)];
+    // FUN_10033330: a newer "DA" places it and sets its speed, throttle and controls.
+    NativeNetMechState s;
+    s.slot = 1;
+    s.tick = 100;
+    s.flags = 2 | 0x10 | 0x20;
+    s.position = {1000, 2000, 3000};
+    s.orientation = {0, 90 << 16, 0};
+    s.mover = {5 << 16, 1 << 14, 0, 0, 0};
+    for (std::size_t z = 0; z < 8; ++z) {
+        s.front[z] = static_cast<std::int32_t>(unit.damage.zones[z].front_armor * 65536.0f);
+        s.internal[z] = static_cast<std::int32_t>(unit.damage.zones[z].internal_structure * 65536.0f);
+        if (z >= 1 && z <= 3) s.rear[z - 1] = static_cast<std::int32_t>(unit.damage.zones[z].rear_armor * 65536.0f);
+    }
+    check(sim.apply_remote_state(1, s), "a newer record applies");
+    check(unit.position.x == 1000 && unit.position.y == 2000 && unit.position.z == 3000 &&
+          std::abs(unit.heading_deg - 90.0f) < 1e-3f, "+0x59 position and +0x65 heading");
+    check(std::abs(unit.current_speed - 5.0f * 181.0f) < 1e-2f && std::abs(unit.smoothed_throttle - 0.25f) < 1e-6f &&
+          unit.remote_reverse && unit.jump_held && unit.damage.power_state == 2, "speed, throttle and controls");
+    check(!sim.apply_remote_state(1, s), "DAT_1008df80: an equal tick is stale");
+    // 0x100196fa: no physics between records.
+    for (int i = 0; i < 20; ++i) sim.step(1.0f / 181.0f, {});
+    check(unit.position.x == 1000 && unit.position.z == 3000, "a remote mover holds its place between records");
+    // FUN_10041bf0: "WE" bit 0 starts slot 0's volley.
+    sim.fire_remote_weapons(1, 1);
+    const auto slots = sim.npc_weapon_slots(static_cast<std::size_t>(index));
+    check(!slots.empty() && slots[0].cycle.phase == NativeWeaponCycle::Phase::Streaming, "\"WE\" arms the record");
+    // FUN_10016a50 for a zone whose structure is gone; then destruction and resurrection.
+    s.tick = 200;
+    s.internal[6] = 0;
+    check(sim.apply_remote_state(1, s) && (unit.damage.zones[6].flags & 0x2000u), "a zone at zero structure is destroyed");
+    s.tick = 300;
+    s.flags = 4;
+    (void)sim.apply_remote_state(1, s);
+    check(!unit.is_alive() && unit.remote_destroyed, "power state 4 destroys the remote mover");
+    s.tick = 400;
+    s.flags = 2;
+    s.internal[6] = static_cast<std::int32_t>(10.0f * 65536.0f);
+    (void)sim.apply_remote_state(1, s);
+    check(unit.is_alive() && !unit.remote_destroyed && unit.damage.power_state == 2, "FUN_100238a0 resurrects it");
+    // FUN_10033f60: "CO" damages the player above 3.07 units a tick of relative speed.
+    float before = 0.0f;
+    for (const auto& z : sim.damage_state().zones) before += z.front_armor + z.rear_armor + z.internal_structure;
+    const auto fixed = [](float v) { return static_cast<std::int32_t>(v * 65536.0f); };
+    sim.apply_remote_collision(1, {0, 0, fixed(1.0f), fixed(30.0f), 0, 0});
+    float after = 0.0f;
+    for (const auto& z : sim.damage_state().zones) after += z.front_armor + z.rear_armor + z.internal_structure;
+    check(after < before, "\"CO\" runs FUN_1000c8d0 against the player");
+    std::cout << "[PASS] FUN_10033330 / FUN_10033db0 / FUN_10033f60 remote movers\n";
+}
+
 int main(int argc, char** argv) {
     player_orders();
     rules_and_transitions();
@@ -932,5 +1004,6 @@ int main(int argc, char** argv) {
     if (argc > 1) fixed_movers(argv[1]);
     if (argc > 1) formation_overrides(argv[1]);
     if (argc > 1) chunk_hierarchy(argv[1]);
+    if (argc > 1) remote_mechs(argv[1]);
     return 0;
 }

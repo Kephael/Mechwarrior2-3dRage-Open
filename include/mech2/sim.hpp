@@ -221,6 +221,23 @@ public:
     void respawn_player();
     // FUN_10032c00's DA record of the player.
     [[nodiscard]] NativeNetMechState network_state() const;
+    // Remote 'Mechs: in a network mission the GPS units with AI 0 after the player's are the
+    // other slots' movers (DAT_10113e50[slot]). FUN_10033330 places one from a newer "DA"
+    // record and returns whether it applied; FUN_10033db0 arms the weapons a "WE" names
+    // (FUN_10041bf0); FUN_10033f60 takes a "CO" impulse, plays 0xf0 and runs FUN_1000c8d0.
+    bool apply_remote_state(std::int32_t slot, const NativeNetMechState& state);
+    void fire_remote_weapons(std::int32_t slot, std::uint16_t fired);
+    void apply_remote_collision(std::int32_t slot, const std::array<std::int32_t, 6>& values);
+    // FUN_100238a0(slot, 0) for a remote slot destroyed by "DA" and now powered again.
+    void respawn_remote(std::int32_t slot);
+    // The unit index of a slot's remote mover, or -1.
+    [[nodiscard]] std::int32_t remote_unit(std::int32_t slot) const noexcept;
+    // DAT_1008d4b0: the player's weapons whose volley began since the last call (0x10041357).
+    [[nodiscard]] std::uint16_t take_fired_weapons() noexcept { return std::exchange(net_fired_, 0); }
+    // FUN_10033e50 requests from this update's contacts: {slot, six 16.16 values}.
+    [[nodiscard]] std::vector<std::pair<std::int32_t, std::array<std::int32_t, 6>>> take_collision_packets() {
+        return std::exchange(pending_collision_packets_, {});
+    }
     NativeNetFlow& net_flow() noexcept { return net_flow_; }
     NativeNetScore& net_score() noexcept { return net_score_; }
     [[nodiscard]] const NativeNetScore& net_score() const noexcept { return net_score_; }
@@ -323,6 +340,10 @@ public:
     std::int32_t designation_message() const noexcept { return designation_message_; }
     math::Vec3 npc_weapon_muzzle(std::size_t unit, std::size_t slot);
     // Mover ID of an AI unit index (GPS order), or -1.
+    [[nodiscard]] std::span<const NativeNpcWeaponSlot> npc_weapon_slots(std::size_t unit) const noexcept {
+        return unit < npc_weapon_slots_.size() ? std::span<const NativeNpcWeaponSlot>(npc_weapon_slots_[unit])
+                                               : std::span<const NativeNpcWeaponSlot>{};
+    }
     std::int32_t npc_mover_id(std::size_t unit) const noexcept {
         return unit < unit_mover_.size() ? unit_mover_[unit] : -1;
     }
@@ -508,6 +529,16 @@ private:
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
     std::int32_t collision_self_id_{};
+    // FUN_100196a0 0x10019eba..0x1001a186 for the player (-1) or an NPC unit's contact.
+    void contact_effects(std::int32_t unit_index, const NpcMechUnit::Contact& contact);
+    void apply_collision_effects(std::int32_t unit_index, const NativePhysicsEffectResult& effects);
+    bool collision_sound_latch_{};    // DAT_10071338: one collision sound per player contact.
+    std::uint16_t net_fired_{};       // DAT_1008d4b0
+    std::uint16_t net_jet_flags_{};   // "DA" +7 bits 0x20..0x200 of this update
+    std::optional<std::uint32_t> self_destruct_deadline_; // Power state 7's +0x8c (0x1001a5f5)
+    std::vector<std::pair<std::int32_t, std::array<std::int32_t, 6>>> pending_collision_packets_;
+    std::array<std::int32_t, 8> remote_units_{-1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<std::int32_t, 8> remote_ticks_{}; // DAT_1008df80: the newest applied "DA" tick.
     std::vector<NativeMoverCollisionPeer> collision_peers_;
     Scene* bound_scene_{nullptr};
     ThermalDifficulty thermal_difficulty_{ThermalDifficulty::Normal};

@@ -932,15 +932,15 @@
   },
   {
    "from": "0x10033db0",
-   "status": "gap",
+   "status": "ported",
    "force": true,
-   "note": "Network WE receive: remote weapons fired (not applied by the sim)"
+   "note": "Network WE receive: Simulation::fire_remote_weapons (FUN_10041bf0 on the slot's remote mover)"
   },
   {
    "from": "0x10033f60",
-   "status": "gap",
+   "status": "ported",
    "force": true,
-   "note": "Network CO receive: collision impulse and sound 0xf0 (not applied by the sim)"
+   "note": "Network CO receive: Simulation::apply_remote_collision (sound 0xf0, FUN_1000c8d0 against the player)"
   },
   {
    "from": "0x10034470",

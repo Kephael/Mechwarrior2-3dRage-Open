@@ -301,6 +301,8 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         if(!selected) throw std::runtime_error("missing GPS "+std::string(category)+" resource: "+name);
         return *selected;
     };
+    remote_units_.fill(-1);
+    remote_ticks_.fill(0);
     for(const auto& gps:scene->gps_units) {
         if(gps.is_ai==0) {
             if(!placed_player) {
@@ -314,8 +316,9 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                     reference("BWD",gps.bwd_id,gps.bwd_name));
                 spawn_pose_={state_.pos_x,state_.pos_y,state_.pos_z,state_.heading_deg};
                 placed_player=true;
+                continue;
             }
-            continue;
+            // Another human slot (DAT_10113e50[slot]): a remote mover driven by "DA" records.
         }
         const auto& mek=reference("MEK",gps.mek_id,gps.mek_name);
         const auto& model=reference("BWD",gps.bwd_id,gps.bwd_name);
@@ -354,6 +357,12 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         npc_models_.resize(index);
         npc_models_.push_back(std::move(npc_model));
         bind_mover_representations(*scene,gps.root_object_id,project,model);
+        if(gps.is_ai==0) {
+            const auto slot=static_cast<std::int32_t>(&gps-scene->gps_units.data());
+            unit.remote_slot=slot;
+            unit.native_controlled=true; // No prototype AI either.
+            if(slot<8) remote_units_[static_cast<std::size_t>(slot)]=static_cast<std::int32_t>(index);
+        }
     }
     reset_npc_combat();
     bind_native_ai(*scene,player_gps);
@@ -379,6 +388,7 @@ std::vector<NativeMoverCollisionPeer> Simulation::npc_collision_peers() const {
         peer.position=unit.position;
         peer.proposed_velocity=unit.native_proposed_velocity;
         peer.present=unit.is_alive() || peer.power_state==4;
+        peer.tonnage=static_cast<std::int32_t>(unit.loadout.tonnage);
         peers.push_back(peer);
     }
     return peers;
@@ -586,9 +596,14 @@ void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
         auto& cycle = weapon_cycles_[i];
         // FUN_10041510 copies the record clock +0x10 as it stands before each shot.
         const auto clock = static_cast<std::int32_t>(cycle.elapsed_ticks);
+        // 0x100412ae: the volley's first round (+0x24 equal to the catalog's count) marks the
+        // record's original index (+0x5c) in DAT_1008d4b0 for "WE" (0x10041357).
+        const bool volley_start = cycle.phase == NativeWeaponCycle::Phase::Streaming &&
+            cycle.remaining_shots == std::max(1, def->volley_count);
         const auto shots = advance_native_weapon_cycle(cycle, *def, elapsed_ticks,
             native_cycle_triggers(player_weapon_controls_, player_weapons_,
                 static_cast<std::size_t>(player_slot_of(i))));
+        if (shots > 0 && volley_start && network() && i < 10) net_fired_ = static_cast<std::uint16_t>(net_fired_ | (1u << i));
         for (int shot = 0; shot < shots; ++shot)
             emit_weapon_shot(i, shot == 0 ? clock : clock + elapsed_ticks - shot * std::max(1, def->burst_interval_ticks));
         state_.weapon_cooldowns[i] = cycle.phase == NativeWeaponCycle::Phase::Cooling
@@ -699,6 +714,7 @@ void Simulation::respawn_player() {
     override_requested_ = false;
     yaw_rate_deg_ = throttle_ = throttle_target_ = speed_target_ = yaw_target_ = 0.0f;
     torso_yaw_target_ = torso_pitch_target_ = 0.0f;
+    self_destruct_deadline_.reset();
     weapon_cycles_.assign(loadout_.weapons.size(), {});
     weapon_targets_.assign(loadout_.weapons.size(), {});
     player_weapons_ = {};
@@ -722,7 +738,7 @@ NativeNetMechState Simulation::network_state() const {
     s.slot = static_cast<std::uint8_t>(net_player_slot_);
     s.target = static_cast<std::int16_t>(native_hud_input().target);
     s.attacker = -1;
-    s.flags = static_cast<std::uint16_t>(static_cast<std::int32_t>(state_.power_phase) & 0xf);
+    s.flags = static_cast<std::uint16_t>((self_destruct_deadline_ ? 7 : static_cast<std::int32_t>(state_.power_phase)) & 0xf);
     if (hud_reverse_) s.flags |= 0x10;
     for (std::size_t z = 0; z < native_damage_.zones.size() && z < 8; ++z) {
         s.front[z] = fixed(native_damage_.zones[z].front_armor);
@@ -733,7 +749,340 @@ NativeNetMechState Simulation::network_state() const {
     s.position = {static_cast<std::int32_t>(state_.pos_x), static_cast<std::int32_t>(state_.pos_y),
         static_cast<std::int32_t>(state_.pos_z)};
     s.orientation = {fixed(state_.torso_pitch_deg), fixed(state_.heading_deg), 0};
+    // +0x71..+0x81: speed (+0x2c, world units/tick), throttle (+0x4c), leg yaw target (+0x38),
+    // torso azimuth (+0x08) and elevation (+0x18) targets.
+    s.mover = {fixed(state_.current_speed / kMovementTicksPerSecond), fixed(throttle_), fixed(yaw_target_),
+        fixed(torso_yaw_target_), fixed(torso_pitch_target_)};
+    s.flags = static_cast<std::uint16_t>(s.flags | net_jet_flags_); // Control +0x1d..+0x21
     return s;
+}
+
+std::int32_t Simulation::remote_unit(std::int32_t slot) const noexcept {
+    return slot >= 0 && slot < 8 ? remote_units_[static_cast<std::size_t>(slot)] : -1;
+}
+
+bool Simulation::apply_remote_state(std::int32_t slot, const NativeNetMechState& s) {
+    const auto index = remote_unit(slot);
+    if (index < 0 || static_cast<std::int32_t>(s.slot) == net_player_slot_) return false;
+    auto& last = remote_ticks_[static_cast<std::size_t>(slot)];
+    if (!(static_cast<std::int32_t>(last) < static_cast<std::int32_t>(s.tick))) return false; // DAT_1008df80
+    last = static_cast<std::int32_t>(s.tick);
+    auto& unit = ai_.units()[static_cast<std::size_t>(index)];
+    const auto unfixed = [](std::int32_t v) { return static_cast<float>(v) * 1.5258789e-05f; };
+    NativeAiMover* mover = native_ai_bound_ && static_cast<std::size_t>(index) < unit_mover_.size()
+        ? &native_ai_.movers[static_cast<std::size_t>(unit_mover_[static_cast<std::size_t>(index)])] : nullptr;
+    // +3 target (+0xdc); with flag 0x400 a GT target is designated with the sender's team bit.
+    const auto target = static_cast<std::uint16_t>(s.target);
+    if (mover) mover->current = target;
+    if (((target >> 8) & 0xf) == 4 && (s.flags & 0x400) && native_ai_bound_ && mover) {
+        const auto object = static_cast<std::size_t>(target & 0xff);
+        if (object < native_ai_.objects.size()) {
+            native_ai_.objects[object].designated = true;
+            native_ai_.objects[object].designated_by = static_cast<std::uint16_t>(
+                native_ai_.objects[object].designated_by | (1u << (static_cast<unsigned>(mover->team) & 0x1f)));
+        }
+    }
+    unit.remote_attacker = s.attacker; // +0x114
+    // +0x59 position and +0x65 orientation onto the object (FUN_1000fec0, FUN_1000ffe0).
+    unit.position = {static_cast<float>(s.position[0]), static_cast<float>(s.position[1]),
+        static_cast<float>(s.position[2])};
+    unit.heading_deg = unfixed(s.orientation[1]);
+    // +0x71..+0x81: speed [0xa]/[0xb] (world units/tick), throttle [0x12]/[0x13], leg yaw
+    // target [0xe], torso azimuth [2] and elevation [6] targets. FUN_100196a0 never moves
+    // a remote mover's ramps, so only the targets and these currents change.
+    unit.current_speed = unit.target_speed = unfixed(s.mover[0]) * kMovementTicksPerSecond;
+    unit.smoothed_throttle = unit.throttle_target = unfixed(s.mover[1]);
+    unit.target_yaw_rate = unfixed(s.mover[2]);
+    const auto flags = s.flags;
+    unit.damage.power_state = flags & 0xf; // [0x28]
+    unit.remote_lock = (flags & 0x800) != 0;
+    unit.remote_reverse = (flags & 0x10) != 0;
+    unit.jump_held = (flags & 0x20) != 0;
+    unit.jet_left = (flags & 0x40) != 0;
+    unit.jet_right = (flags & 0x80) != 0;
+    unit.jet_forward = (flags & 0x100) != 0;
+    unit.jet_backward = (flags & 0x200) != 0;
+    // Zones: armor and structure, the damage level (FUN_10010460) and zone destruction.
+    for (std::size_t z = 0; z < 8 && z < unit.damage.zones.size(); ++z) {
+        auto& zone = unit.damage.zones[z];
+        zone.front_armor = unfixed(s.front[z]);
+        zone.internal_structure = unfixed(s.internal[z]);
+        std::int32_t rear_level = 0, front_level = 0;
+        if (z >= 1 && z <= 3) {
+            zone.rear_armor = unfixed(s.rear[z - 1]);
+            if (const auto capacity = (zone.flags >> 4) & 0xfu)
+                rear_level = 15 - static_cast<std::int32_t>(3.0f * (zone.rear_armor + zone.internal_structure) /
+                    static_cast<float>(capacity));
+        }
+        if (const auto capacity = zone.flags & 0xfu)
+            front_level = 15 - static_cast<std::int32_t>(3.0f * (zone.front_armor + zone.internal_structure) /
+                static_cast<float>(capacity));
+        detach_zones(index, {}, static_cast<std::int16_t>(z + 1), std::max(rear_level, front_level));
+        if (zone.internal_structure < 1e-7f && !(zone.flags & 0x2000u)) {
+            NativeDamageContext context;
+            context.player = false;
+            context.victim_id = part_owner_npc(static_cast<std::size_t>(index));
+            context.attacker_id = -2;
+            const auto result = native_destroy_zone(unit.damage, static_cast<std::uint16_t>(z + 1), random_, context);
+            damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            detach_zones(index, result.events);
+        }
+    }
+    unit.damage.power_state = flags & 0xf; // Zone destruction does not override the sender.
+    unit.health.read_native_health(unit.damage);
+    // Power state 4 or 5 destroys the mover once (FUN_10016690); the kill credit and notice
+    // are the net layer's (NativeNetGame::receive_state).
+    const auto power = flags & 0xf;
+    if (power == 4 || power == 5) {
+        if (!unit.remote_destroyed) {
+            NativeDamageContext context;
+            context.player = false;
+            context.victim_id = part_owner_npc(static_cast<std::size_t>(index));
+            context.attacker_id = -2;
+            const auto result = native_destroy_mech(unit.damage, context);
+            damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            detach_zones(index, result.events);
+            unit.damage.power_state = power;
+            unit.health.read_native_health(unit.damage);
+            report_npc_destroyed(static_cast<std::size_t>(index));
+            unit.remote_destroyed = true;
+        }
+    } else if (unit.remote_destroyed) {
+        respawn_remote(slot);
+        unit.damage.power_state = power;
+    }
+    return true;
+}
+
+void Simulation::respawn_remote(std::int32_t slot) {
+    const auto index = remote_unit(slot);
+    if (index < 0) return;
+    auto& unit = ai_.units()[static_cast<std::size_t>(index)];
+    // FUN_100238a0: ramps and controls cleared, records reloaded, the variant-0 model, target
+    // 0x1000, and the mover reinitialised (FUN_10019460: power state 0).
+    unit.current_speed = unit.target_speed = unit.target_yaw_rate = unit.yaw_rate = 0.0f;
+    unit.smoothed_throttle = unit.throttle_target = 0.0f;
+    unit.torso_twist_deg = 0.0f;
+    unit.jump_held = unit.jet_left = unit.jet_right = unit.jet_forward = unit.jet_backward = false;
+    unit.remote_reverse = false;
+    unit.damage = initialize_native_damage(unit.loadout);
+    unit.damage.power_state = 0;
+    unit.health.init_from_loadout(unit.loadout);
+    unit.health.write_native_health(unit.damage);
+    unit.behavior = AiBehaviorState::Attack;
+    unit.remote_destroyed = false;
+    if (native_ai_bound_ && static_cast<std::size_t>(index) < unit_mover_.size())
+        native_ai_.movers[static_cast<std::size_t>(unit_mover_[static_cast<std::size_t>(index)])].current = 0x1000;
+    if (bound_scene_ && static_cast<std::size_t>(index) < npc_models_.size() && npc_models_[static_cast<std::size_t>(index)].wreck_shown &&
+        unit.scene_root_id >= 0) {
+        apply_wreck_subtree(*bound_scene_, unit.scene_root_id, npc_models_[static_cast<std::size_t>(index)].scene);
+        npc_models_[static_cast<std::size_t>(index)].wreck_shown = false;
+    }
+}
+
+void Simulation::fire_remote_weapons(std::int32_t slot, std::uint16_t fired) {
+    const auto index = remote_unit(slot);
+    if (index < 0 || static_cast<std::size_t>(index) >= npc_weapon_slots_.size()) return;
+    auto& slots = npc_weapon_slots_[static_cast<std::size_t>(index)];
+    // FUN_10041bf0: every named record not destroyed (+8 != -1) starts its volley (+8 = 2,
+    // +0x10 = 0, +0x24 = the catalog's shots), whatever its cycle state.
+    for (std::size_t w = 0; w < 10 && w < slots.size(); ++w) {
+        if (!(fired & (1u << w)) || !slots[w].weapon) continue;
+        if (w < ai_.units()[static_cast<std::size_t>(index)].damage.weapons.size() &&
+            !ai_.units()[static_cast<std::size_t>(index)].damage.weapons[w].enabled) continue;
+        slots[w].cycle.phase = NativeWeaponCycle::Phase::Streaming;
+        slots[w].cycle.remaining_shots = std::max(1, slots[w].weapon->volley_count);
+        slots[w].cycle.elapsed_ticks = 0;
+        // +0x18/+0x1c: a guided weapon takes the mover's target while +0x10c & 0x80 is set.
+        npc_slot_locked_[static_cast<std::size_t>(index)][w] =
+            slots[w].weapon->is_guided && ai_.units()[static_cast<std::size_t>(index)].remote_lock;
+        if (native_ai_bound_ && static_cast<std::size_t>(index) < unit_mover_.size())
+            npc_shot_target_[static_cast<std::size_t>(index)][w] =
+                native_ai_.movers[static_cast<std::size_t>(unit_mover_[static_cast<std::size_t>(index)])].current;
+    }
+}
+
+void Simulation::apply_remote_collision(std::int32_t slot, const std::array<std::int32_t, 6>& values) {
+    const auto index = remote_unit(slot);
+    if (index < 0 || slot == net_player_slot_) return;
+    auto& unit = ai_.units()[static_cast<std::size_t>(index)];
+    const auto unfixed = [](std::int32_t v) { return static_cast<float>(v) * 1.5258789e-05f; };
+    // FUN_10033f60: DAT_1017f7a0..a8 takes the contact normal; the sender's mover +0x100..+0x108
+    // its velocity.
+    const math::Vec3 normal{unfixed(values[0]), unfixed(values[1]), unfixed(values[2])};
+    unit.native_proposed_velocity = {unfixed(values[3]), unfixed(values[4]), unfixed(values[5])};
+    const auto speed = std::min(static_cast<float>(native_approximate_length(unit.native_proposed_velocity)),
+                                23.020258f); // 0x1017b8ac
+    NativeSoundRequest request; // FUN_10031960(0xf0, ftol(speed * 200 / 150 / 6.516), 0x40, 5, 0x32)
+    request.sound = 0xf0;
+    request.volume = static_cast<std::int32_t>(speed * 200.0f / 150.0f / 6.516f);
+    request.pan = 0x40;
+    request.priority = 0x32;
+    queue_sound(request);
+    // FUN_1000c8d0(player mover, sender mover) with this contact normal.
+    NativeCollisionDamageContext context;
+    context.collision_damage_enabled = difficulty_config_[3] != 0;
+    context.remote_authority = network();
+    context.leg_heading_deg = state_.heading_deg;
+    context.torso_twist_deg = state_.torso_twist_deg;
+    context.tonnage = static_cast<std::int32_t>(loadout_.tonnage);
+    NativeCollisionOtherMover other;
+    other.id = index;
+    other.tonnage = static_cast<std::int32_t>(unit.loadout.tonnage);
+    other.native_velocity = unit.native_proposed_velocity;
+    apply_collision_effects(-1, native_mover_collision_effects(state_.native_proposed_velocity, other, normal, context));
+}
+
+void Simulation::contact_effects(std::int32_t unit_index, const NpcMechUnit::Contact& contact) {
+    const bool player = unit_index < 0;
+    auto& units = ai_.units();
+    if (!player && static_cast<std::size_t>(unit_index) >= units.size()) return;
+    const auto bits = [](float f) { return std::bit_cast<std::int32_t>(f); };
+    const auto speed = static_cast<float>(native_approximate_length(contact.velocity)); // FUN_1002f390
+    constexpr float kThreshold = 3.0693676f; // 0x1017b38c, as FUN_1000c8d0's
+    constexpr float kLoudest = 23.020258f;   // 0x41b8297d
+    // The other mover: the player (collision id), or a unit by id.
+    std::int32_t other_unit = -1;
+    bool other_player = false;
+    if (contact.mover) {
+        if (contact.id == collision_self_id_ && !player) other_player = true;
+        else for (std::size_t u = 0; u < units.size(); ++u)
+            if (static_cast<std::int32_t>(units[u].unit_id) == contact.id) other_unit = static_cast<std::int32_t>(u);
+    }
+    const auto play = [&](std::int32_t sound, float volume) { // FUN_10031960(id, volume, 0x40, 5, 0x32)
+        NativeSoundRequest request;
+        request.sound = sound;
+        request.volume = static_cast<std::int32_t>(volume);
+        request.pan = 0x40;
+        request.priority = 0x32;
+        queue_sound(request);
+    };
+    const auto send_co = [&] { // 0x10019f3d / 0x1001a09c: FUN_10033e50(slot of the other mover).
+        if (!player || other_unit < 0 || units[static_cast<std::size_t>(other_unit)].remote_slot < 0) return;
+        const auto fixed = [](float v) { return static_cast<std::int32_t>(std::clamp(v * 65536.0f, -2.1e9f, 2.1e9f)); };
+        pending_collision_packets_.push_back({units[static_cast<std::size_t>(other_unit)].remote_slot,
+            {fixed(contact.normal.x), fixed(contact.normal.y), fixed(contact.normal.z),
+             fixed(contact.velocity.x), fixed(contact.velocity.y), fixed(contact.velocity.z)}});
+    };
+    const bool cockpit = sound_listener_.cockpit; // DAT_10182988
+    // 0x10019eea: in a network game a steep contact with a mover only sends "CO" and plays
+    // 0xf0; the receiver works out the damage.
+    if (network() && bits(contact.normal.y) <= 0x3f5db22d && contact.mover) {
+        send_co();
+        if (player && cockpit && !collision_sound_latch_) {
+            collision_sound_latch_ = true;
+            if (speed > kThreshold) play(0xf0, std::min(speed, kLoudest) * 0.20462452f);
+        }
+        return;
+    }
+    // 0x10019fe0: a walkable normal within the ground gap is step support.
+    if (bits(contact.normal.y) > 0x3f350481 && bits(contact.gap) < 0x447a0000 &&
+        std::bit_cast<std::uint32_t>(contact.gap) < 0xc61c4000u) return;
+    const NativeStaticObstacle* obstacle = nullptr;
+    if (!contact.mover)
+        for (const auto& o : native_static_obstacles_) if (o.object_id == contact.id) obstacle = &o;
+    if (player && cockpit && !collision_sound_latch_) {
+        collision_sound_latch_ = true;
+        if (speed > kThreshold) {
+            std::int32_t sound = 0xe5;
+            if (contact.mover) {
+                if (network()) send_co();
+                sound = 0xf0;
+            } else if (obstacle && (obstacle->flags & 0x200u)) sound = 0xc8;
+            play(sound, (speed > kLoudest ? 1.0f : speed * 0.04344f) * 200.0f);
+            // FUN_1001c450 with the contact normal.
+            const auto impulse = native_physics_camera_impulse(contact.normal,
+                hit_camera_impulse_.requested || native_hud_.camera.script.active);
+            if (impulse.requested) hit_camera_impulse_ = impulse;
+        }
+    }
+    // 0x1001a11a: FUN_1000c8d0 against a mover, else FUN_1000cb30 against the obstacle.
+    NativeCollisionDamageContext context;
+    context.collision_damage_enabled = difficulty_config_[3] != 0;
+    context.remote_authority = network();
+    if (player) {
+        context.leg_heading_deg = state_.heading_deg;
+        context.torso_twist_deg = state_.torso_twist_deg;
+        context.tonnage = static_cast<std::int32_t>(loadout_.tonnage);
+    } else {
+        const auto& unit = units[static_cast<std::size_t>(unit_index)];
+        context.leg_heading_deg = unit.heading_deg;
+        context.torso_twist_deg = unit.torso_twist_deg;
+        context.tonnage = static_cast<std::int32_t>(unit.loadout.tonnage);
+    }
+    NativePhysicsEffectResult effects;
+    if (contact.mover) {
+        if (!other_player && other_unit < 0) return;
+        NativeCollisionOtherMover other;
+        other.id = other_player ? -1 : other_unit; // The damage attacker, in the unit convention.
+        if (other_player) {
+            other.tonnage = static_cast<std::int32_t>(loadout_.tonnage);
+            other.native_velocity = state_.native_proposed_velocity;
+        } else {
+            const auto& unit = units[static_cast<std::size_t>(other_unit)];
+            other.tonnage = static_cast<std::int32_t>(unit.loadout.tonnage);
+            other.native_velocity = unit.native_proposed_velocity;
+        }
+        effects = native_mover_collision_effects(contact.velocity, other, contact.normal, context);
+    } else {
+        std::optional<NativeCollisionObstacle> described;
+        if (obstacle) described = NativeCollisionObstacle{static_cast<std::uint16_t>(obstacle->flags),
+            static_cast<std::uint16_t>(obstacle->object_id), obstacle->center};
+        effects = native_static_collision_effects(contact.velocity, contact.normal, context, described);
+    }
+    apply_collision_effects(unit_index, effects);
+}
+
+void Simulation::apply_collision_effects(std::int32_t unit_index, const NativePhysicsEffectResult& effects) {
+    for (const auto& packet : effects.damage) {
+        if (unit_index < 0) {
+            sync_native_damage_input();
+            auto context = damage_context_;
+            context.attacker_id = packet.attacker_id;
+            apply_native_damage_result(native_apply_damage(native_damage_, packet.zone, packet.damage, random_, context),
+                packet.attacker_id >= -1 ? attacker_mover(packet.attacker_id) : -2);
+        } else {
+            auto& unit = ai_.units()[static_cast<std::size_t>(unit_index)];
+            NativeDamageContext context;
+            context.player = false;
+            context.victim_id = part_owner_npc(static_cast<std::size_t>(unit_index));
+            context.attacker_id = packet.attacker_id;
+            const auto result = native_apply_damage(unit.damage, packet.zone, packet.damage, random_, context);
+            damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
+            if (result.destroyed)
+                record_mover_destroyed(attacker_mover(unit_index), attacker_mover(packet.attacker_id), false);
+            detach_zones(unit_index, result.events, result.level_zone, result.level);
+            unit.health.read_native_health(unit.damage);
+            if (result.destroyed) report_npc_destroyed(static_cast<std::size_t>(unit_index));
+        }
+    }
+    for (const auto& effect : effects.effects) {
+        switch (effect.kind) {
+        case NativePhysicsEffectKind::VisualEffect:
+            spawn_native_hit_effects(static_cast<std::uint32_t>(effect.id), effect.position, effect.position, -2);
+            break;
+        case NativePhysicsEffectKind::ObstacleDamage: // FUN_10044350 on the touched object.
+            if (bound_scene_ && building_collider_.damage_ground_target(effect.id, effect.damage, bound_scene_)) {
+                ground_target_destroyed(effect.id);
+                mission_.complete_objective(effect.id);
+            }
+            break;
+        case NativePhysicsEffectKind::RemoveObstacle:
+            if (bound_scene_ && building_collider_.destroy_ground_target(effect.id, bound_scene_)) {
+                ground_target_destroyed(effect.id);
+                mission_.complete_objective(effect.id);
+            }
+            break;
+        case NativePhysicsEffectKind::PositionalSound: {
+            NativeSoundRequest request;
+            request.kind = NativeSoundRequest::Kind::Positional;
+            request.sound = effect.id;
+            request.position = effect.position;
+            queue_sound(request);
+            break;
+        }
+        }
+    }
 }
 
 void Simulation::register_projectile(CombatProjectile projectile) {
@@ -1239,6 +1588,7 @@ void Simulation::set_mover_collision_peers(std::int32_t self_id,
         })) throw std::invalid_argument("mover collision peers must be in native registry order");
     collision_self_id_=self_id;
     collision_peers_=std::move(peers);
+    manual_collision_peers_=true;
 }
 
 void Simulation::step(float delta_time, const AnalogControlState& controls) {
@@ -1426,6 +1776,11 @@ AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manua
 }
 
 void Simulation::step_controls(float delta_time, const AnalogControlState& controls) {
+    // "DA" flags 0x20..0x200: control +0x1d..+0x21, sent with jump fuel in power state 2.
+    net_jet_flags_ = 0;
+    if (state_.jump.fuel_ticks > 0 && native_power_is_active(thermal_power_))
+        net_jet_flags_ = static_cast<std::uint16_t>((controls.jumpjets ? 0x20 : 0) | (controls.jet_left ? 0x40 : 0) |
+            (controls.jet_right ? 0x80 : 0) | (controls.jet_forward ? 0x100 : 0) | (controls.jet_backward ? 0x200 : 0));
     if (!std::isfinite(delta_time) ||
         static_cast<double>(delta_time) * kMovementTicksPerSecond > std::numeric_limits<int>::max()) {
         throw std::invalid_argument("simulation delta time is not a finite tick interval");
@@ -1543,10 +1898,14 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
          state_.ground_velocity.z/kMovementTicksPerSecond};
     const auto mover_velocity=proposed_velocity; // Mover +0xf4 for a detached-part kick.
     const auto detached_parts=detached_part_spheres();
+    bool mover_contact=false; // The latest resolve met a mover (FUN_1000c190), not an obstacle.
+    // The bound NPC movers (or a test's manual list) in registry order.
+    const auto mover_peers=npc_collision_peers();
     const auto resolve_collision=[&](math::Vec3 position) {
         const auto mover=native_mover_collision({collision_self_id_,2,mech_radius,
-                                                 position,proposed_velocity},collision_peers_);
+                                                 position,proposed_velocity},mover_peers);
         proposed_velocity=mover.proposed_velocity;
+        mover_contact=mover.kind==NativeMoverContactKind::Contact;
         if (mover.kind==NativeMoverContactKind::Contact)
             return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
         const auto part=native_detached_part_contact(position,mech_radius,detached_parts);
@@ -1557,6 +1916,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             part<0);
     };
     auto collision=powered ? resolve_collision({state_.pos_x,state_.pos_y,state_.pos_z}) : NativeCollisionResult{};
+    const bool first_contact_mover=mover_contact;
     if (collision.collided) {
         const auto second=resolve_collision(collision.position);
         if (second.collided) {
@@ -1592,6 +1952,11 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             state_.ground_normal = sample.normal;
         }
     }
+    // FUN_100196a0's contact branch after the ground sample: sounds, camera, damage and "CO".
+    if (collision.collided)
+        contact_effects(-1, {true, first_contact_mover, collision.object_id, collision.normal, proposed_velocity,
+            (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y});
+    else collision_sound_latch_ = false; // 0x1001a13f
     // A walkable collision normal near the ground is step support: the gap becomes -1
     // and the vertical snap places the mover (native_ground_contact_kind).
     float contact_y = state_.pos_y;
@@ -1810,7 +2175,26 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     }
     // FUN_1001a530 outside power state 2 (0x1001aea3): every update clears the player's control
     // record (mover +0x4c = record +0x50), so a throttle preset given while starting up is lost.
-    if(control_record_ && native_power_phase(thermal_power_)!=NativePowerPhase::Active) {
+    // 0x1001a5e4: in power state 2 a SELF_DESTRUCT (control +0x43) enters state 7 with the
+    // deadline now + 0x16a; the player hears voice 4 (FUN_10030660(4, -1)). The byte waits
+    // for power state 2 otherwise. At the deadline case 7 runs FUN_100178f0(mover, 0).
+    if(control_record_ && control_record_->b(native_control::kSelfDestruct) &&
+       native_power_is_active(thermal_power_) && !self_destruct_deadline_) {
+        self_destruct_deadline_=simulation_ticks_+0x16a;
+        (void)messages_.push_message(4,-1,simulation_ticks_);
+        control_record_->set_b(native_control::kSelfDestruct,0);
+    }
+    if(self_destruct_deadline_ &&
+       std::bit_cast<std::int32_t>(*self_destruct_deadline_)<std::bit_cast<std::int32_t>(simulation_ticks_)) {
+        self_destruct_deadline_.reset();
+        if(thermal_power_.terminal_state!=4 && thermal_power_.terminal_state!=5) {
+            sync_native_damage_input();
+            auto context=damage_context_;context.player=true;
+            context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1);
+        }
+    }
+    if(control_record_ && (native_power_phase(thermal_power_)!=NativePowerPhase::Active || self_destruct_deadline_)) {
         namespace c=native_control;
         control_record_->set_f(c::kThrottle,0.0f);                         // +0x08
         for(const std::uint16_t offset:{c::kJumpjet,c::kJetLeft,c::kJetRight,c::kJetForward,c::kJetBackward,
@@ -2092,11 +2476,15 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         player_peer.radius = static_cast<float>(physics_.collision_radius);
         player_peer.position = player_pos;
         player_peer.proposed_velocity = state_.native_proposed_velocity;
+        player_peer.tonnage = static_cast<std::int32_t>(loadout_.tonnage);
         std::vector<std::pair<std::int32_t, math::Vec3>> kicks;
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
             falling_damage_enabled_, detached_part_spheres(), &kicks);
         for (const auto& [part, velocity] : kicks) kick_detached_part(part, velocity);
+        // Each NPC's FUN_100196a0 contact branch, applied after the physics pass.
+        for (std::size_t i = 0; i < ai_.units().size(); ++i)
+            if (ai_.units()[i].contact.hit) contact_effects(static_cast<std::int32_t>(i), ai_.units()[i].contact);
         for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
             if (ai_.units()[i].running_cleared) npc_models_[i].gait.pause();
     }
@@ -3123,7 +3511,7 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
 
 void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events,
     std::int16_t level_zone, std::int32_t level) {
-    if (!bound_scene_) return;
+    if (!bound_scene_ || (events.empty() && !(level > 0 && level < 16 && level_zone > 0))) return;
     const std::int32_t root = owner < 0 ? player_scene_root_
         : (static_cast<std::size_t>(owner) < ai_.units().size() ? ai_.units()[static_cast<std::size_t>(owner)].scene_root_id : -1);
     if (root < 0) return;
@@ -3145,6 +3533,7 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
         }
         return node->id == root;
     };
+    bool detached = false;
     for (const auto& event : events) {
         if (event.kind != NativeDamageEventKind::ModelPartDetached) continue;
         // FUN_100104d0(root, zone): the mover part whose OBJL location (+0x16) is the zone.
@@ -3155,13 +3544,14 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
                 found = i;
         if (!found) continue;
         detach_subtree(objects[*found].id, owner, true);
+        detached = true;
     }
     // FUN_10010460: a level of 1..15 raises the zone's nodes (word +0 bits 0xf0).
     if (level > 0 && level < 16 && level_zone > 0)
         for (std::size_t i = 0; i < objects.size(); ++i)
             if (location_of(objects[i].id) == level_zone && objects[i].damage_level < level && under_root(i))
                 objects[i].damage_level = static_cast<std::uint8_t>(level);
-    rebuild_static_obstacles();
+    if (detached) rebuild_static_obstacles();
 }
 
 void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool vanish_unlocated) {
@@ -3880,6 +4270,14 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         const float cooling = heat_sink_cooling_per_tick(unit.loadout.heat_sinks,
             planet_.ambient_temperature, thermal_difficulty_, false);
         state.heat = cool_heat(state.heat, incoming_heat, cooling, elapsed_ticks, false);
+        if (unit.remote_slot >= 0) {
+            // A network slot's mover: no AI think or controls. Its weapons fire from "WE"
+            // (FUN_10041bf0) and its gait follows the speed "DA" sets.
+            state.trigger = false;
+            if (mover) { mover->controls = {}; }
+            npc_gait_controller(i, unit.remote_reverse, unit.damage.power_state == 2);
+            continue;
+        }
 
         NativeLockInput lock;
         if (mover) {
