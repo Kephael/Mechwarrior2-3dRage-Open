@@ -54,7 +54,7 @@ enum Prim : u32 { kLine = 0, kTri = 1, kQuad = 2, kRect = 3, kPoint = 4 };
 
 // Textures inside DirectDraw surfaces hold 5:6:5 once the compat layer has unlocked them
 // (compat.cpp, the 5:5:5 view of Wine's 5:6:5 surfaces); the Rage kept the CIF format.
-struct Texture { bool used; TexMap map; bool rgb565; };
+struct Texture { bool used; TexMap map; bool rgb565[11]; };  // Per level: in a converted surface.
 constexpr u32 kMaxTextures = 1024;
 Texture g_textures[kMaxTextures];
 
@@ -273,7 +273,7 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const bool textured = s[kTexEnable] != 0 && s[kTexSelect] != 0 && s[kTexSelect] <= kMaxTextures &&
                           g_textures[s[kTexSelect] - 1].used;
     const TexMap* tex = textured ? &g_textures[s[kTexSelect] - 1].map : nullptr;
-    const bool texture565 = textured && g_textures[s[kTexSelect] - 1].rgb565;
+    const bool* level565 = textured ? g_textures[s[kTexSelect] - 1].rgb565 : nullptr;
     const u16* texels = tex ? static_cast<const u16*>(tex->levels[0]) : nullptr;
     const u32 tw_log = tex ? tex->log2_width : 0, th_log = tex ? tex->log2_height : 0;
     const i32 tw = 1 << tw_log, th = 1 << th_log;
@@ -293,9 +293,8 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
     const bool mipmap = tex && tex->mipmapped && (filter == 3 || filter == 4 || filter == 5);
     const u32 shade = s[kShadeMode];
     const Rgb solid = unpack_color(s[kSolidColor]);
-    const u16 key = !tex ? 0 : texture565 ? pack(unpack_color(tex->chroma_key), 4)
-                                         : static_cast<u16>(pack(unpack_color(tex->chroma_key), 3) & 0x7fff);
-    const u16 key_mask = texture565 ? 0xffff : 0x7fff;
+    const u16 key565 = !tex ? 0 : pack(unpack_color(tex->chroma_key), 4);
+    const u16 key555 = !tex ? 0 : static_cast<u16>(pack(unpack_color(tex->chroma_key), 3) & 0x7fff);
 
     const float inv = 1.0f / area;
     const float dw0 = (v1.y - v2.y) * inv, dw1 = (v2.y - v0.y) * inv;  // per +1 in x
@@ -350,7 +349,10 @@ void draw_triangle(const Target& t, const Vertex& v0, const Vertex& v1, const Ve
                 const u16* map = static_cast<const u16*>(tex->levels[level]);
                 const i32 lw = 1 << lw_log, lh = 1 << lh_log;
                 const bool bilinear = footprint <= 1.0f ? mag_bilinear : min_bilinear;
+                const bool texture565 = level565 && level565[level];
                 const u32 fmt = tex->format == 4 || texture565 ? 4 : 3;
+                const u16 key = texture565 ? key565 : key555;
+                const u16 key_mask = texture565 ? 0xffff : 0x7fff;
                 const auto fetch = [&](i32 x, i32 y) { return map[((y & (lh - 1)) << lw_log) + (x & (lw - 1))]; };
                 const auto clear = [&](u16 texel) {
                     if (keyed) return (texel & key_mask) == key;
@@ -399,7 +401,7 @@ void draw_line(const Target& t, const Vertex& a, const Vertex& b) {
     const i32 sx = x < xe ? 1 : -1, sy = y < ye ? 1 : -1;
     i32 err = dx - dy;
     ++g_frame_lines;
-    for (i32 guard = 0; guard < 4096; ++guard) {
+    for (i32 guard = 0; guard <= dx + dy; ++guard) {  // Bresenham visits at most dx + dy + 1 pixels.
         if (x >= t.x0 && x <= t.x1 && y >= t.y0 && y <= t.y1) t.base[y * t.pitch + x] = p;
         if (x == xe && y == ye) break;
         const i32 e2 = 2 * err;
@@ -587,7 +589,8 @@ u32 __stdcall ATI3DCIF_TextureReg(const TexMap* map, u32* handle) {
         if (!g_textures[i].used) {
             g_textures[i].used = true;
             g_textures[i].map = *map;
-            g_textures[i].rgb565 = map->format == 3 && mw2_in_565_surface(map->levels[0]) != 0;
+            for (u32 l = 0; l < 11; ++l)
+                g_textures[i].rgb565[l] = map->format == 3 && map->levels[l] && mw2_in_565_surface(map->levels[l]) != 0;
             *handle = i + 1;
             if (g_log && g_frame < 2) {
                 char line[128]; u32 n = 0;

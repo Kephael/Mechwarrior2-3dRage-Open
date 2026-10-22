@@ -231,6 +231,8 @@ i32 __stdcall lock_hook(void* surface, const i32* rect, u8* desc, u32 flags, voi
     Locked l{surface, *reinterpret_cast<u8**>(desc + 0x24), *reinterpret_cast<i32*>(desc + 0x10),
              rect ? rect[2] - rect[0] : *reinterpret_cast<i32*>(desc + 0xc),
              rect ? rect[3] - rect[1] : *reinterpret_cast<i32*>(desc + 8)};
+    for (const Locked& slot : g_locked)
+        if (slot.surface == surface) return hr;  // Already converted by an outer lock.
     for (Locked& slot : g_locked) {
         if (slot.surface) continue;
         slot = l;

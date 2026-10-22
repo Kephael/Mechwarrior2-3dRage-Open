@@ -133,7 +133,8 @@ pass (`ev_3d9309eee9fa4c154973c5965546ef4a9823af505cf0829800cd649725abd19a`):
   quad-strip handling are never exercised.
 - Every texture level the game registers lies inside a converted DirectDraw surface
   (`TextureReg ... in565=` in the log: level 0 and all seven mip levels of the two mipmapped
-  128x128 maps), so decoding every level as 5:6:5 from the level-0 test is sound.
+  128x128 maps). The shim now records the test per level rather than taking level 0's
+  answer for all of them.
 - The frame summaries of the 60-second runs show 600..1000 triangles and no lines per
   frame; the line path is exercised by the radar ring and the map only.
 
@@ -141,6 +142,7 @@ Not modelled, and visible only as sub-texel differences against the port: the Ra
 sub-pixel and fill conventions (the shim samples pixel centres and draws shared edges
 twice, harmless without blending), dithering, the perspective-correction subdivision error
 (the shim divides per pixel) and the trilinear blend of filter 5 (never set by MW2). Colour
-packing truncates to 5 bits where the Rage dithered. The compat layer assumes one lock per
-surface at a time and a 16-bit 5:6:5 surface; both hold for this game under Wine. The
-`MW2_CIF_PROBE` sampler dereferences the game's mover pointers and is diagnostics only.
+packing truncates to 5 bits where the Rage dithered. The compat layer assumes a 16-bit
+5:6:5 surface; a nested lock of a surface already converted is left alone. Lines now walk
+exactly their Bresenham length instead of a fixed pixel budget. The `MW2_CIF_PROBE` sampler
+dereferences the game's mover pointers and is diagnostics only.
