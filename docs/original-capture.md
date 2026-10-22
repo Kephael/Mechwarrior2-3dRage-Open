@@ -133,3 +133,13 @@ timing, is comparable. `MW2_DLL_OVERRIDES` (for example `winepulse.drv,winealsa.
 adds Wine DLL overrides to the launcher for silent runs. The captured stream is a local,
 ignored artifact (`scratch/original-audio/`); it has not yet been compared with the
 port's mix.
+
+## Mover state probe
+
+Set `MW2_CIF_PROBE` to a Windows path (and `MW2_CIF_PROBE_EVERY` to a frame count, default
+10) and the shim writes one line per sampled frame from `MW2.DLL`'s memory, relocated from
+the Ghidra image base: the tick, the player index, the hits-taken statistic, every mover's
+team / kind / flags / AI state / target / maneuver / power state / heat / position / heading
+and the player's weapon records. `tools/compare/run_original_script.py` enables it and
+`tools/compare/compare_probe.py` lines the log up with the port's `movers` telemetry. The
+probe only reads memory; the game's bytes are never written.

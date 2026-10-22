@@ -98,10 +98,15 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     game = SCRATCH / "wineprefix" / "drive_c" / "MW2"
     cif = game / "cif.log"
-    if cif.exists():
-        cif.unlink()
+    probe = game / "probe.log"
+    for stale in (cif, probe):
+        if stale.exists():
+            stale.unlink()
     budget = args.load_timeout + args.seconds + 15
-    env = dict(os.environ, MW2_SCRATCH=str(SCRATCH), MW2_DISPLAY=DISPLAY)
+    # The shim's MW2_CIF_PROBE logs every mover's AI state, power state, position and
+    # heading from the original's memory every few frames (compare_probe.py reads it).
+    env = dict(os.environ, MW2_SCRATCH=str(SCRATCH), MW2_DISPLAY=DISPLAY,
+               MW2_CIF_PROBE="C:\\MW2\\probe.log", MW2_CIF_PROBE_EVERY=os.environ.get("MW2_CIF_PROBE_EVERY", "5"))
     runner = subprocess.Popen(["bash", str(ROOT / "tools/ati3dcif_shim/run_original.sh"), "--seconds", str(int(budget)),
                                "--interval", "1", "--log", str(out / "original-run.log"), "--", args.mission, "-s"],
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -158,6 +163,9 @@ def main():
     subprocess.run(["wineserver", "-k"], env=env_kill, check=False)
     runner.wait(timeout=60)
     print(runner.stdout.read().strip())
+    for name in ("cif.log", "probe.log"):
+        if (game / name).exists():
+            (out / name).write_bytes((game / name).read_bytes())
 
 
 if __name__ == "__main__":

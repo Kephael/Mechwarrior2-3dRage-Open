@@ -7,6 +7,7 @@
 //
 // Freestanding: no CRT. Only KERNEL32 imports (environment, file output).
 using u8 = unsigned char;
+using i16 = short;
 using u16 = unsigned short;
 using u32 = unsigned int;
 using i32 = int;
@@ -17,6 +18,7 @@ int _fltused = 0;
 __declspec(dllimport) u32 __stdcall GetEnvironmentVariableA(const char*, char*, u32);
 __declspec(dllimport) void* __stdcall CreateFileA(const char*, u32, u32, void*, u32, u32, void*);
 __declspec(dllimport) i32 __stdcall WriteFile(void*, const void*, u32, u32*, void*);
+__declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
 __declspec(dllimport) i32 __stdcall CloseHandle(void*);
 __declspec(dllimport) u32 __stdcall GetTickCount();
 }
@@ -72,6 +74,8 @@ u32 g_dump_first = 0;
 u32 g_frame = 0;
 u32 g_frame_tris = 0, g_frame_lines = 0, g_frame_calls = 0;
 u32 g_total_tris = 0;
+void* g_probe = nullptr;      // MW2_CIF_PROBE: per-frame mover state from MW2.DLL's memory.
+u32 g_probe_every = 10;       // MW2_CIF_PROBE_EVERY frames.
 
 u32 length(const char* s) { u32 n = 0; while (s[n]) ++n; return n; }
 void append(char* out, u32& n, u32 cap, const char* s) { while (*s && n + 1 < cap) out[n++] = *s++; out[n] = 0; }
@@ -104,6 +108,101 @@ void read_environment() {
     if (GetEnvironmentVariableA("MW2_CIF_DUMP_FIRST", number, sizeof number) - 1 < sizeof number - 1)
         g_dump_first = parse(number);
     if (g_dump_dir[0] && g_dump_every == 0) g_dump_every = 30;
+    if (GetEnvironmentVariableA("MW2_CIF_PROBE", path, sizeof path) - 1 < sizeof path - 1) {
+        g_probe = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
+        if (g_probe == reinterpret_cast<void*>(-1)) g_probe = nullptr;
+    }
+    if (GetEnvironmentVariableA("MW2_CIF_PROBE_EVERY", number, sizeof number) - 1 < sizeof number - 1)
+        g_probe_every = parse(number);
+    if (g_probe_every == 0) g_probe_every = 1;
+}
+
+// ---- Mover state probe --------------------------------------------------------
+// Reads MW2.DLL's globals at their Ghidra addresses (image base 0x10000000) relocated to
+// the loaded module. Diagnostics only; nothing is written to the game's memory.
+void append_i(char* out, u32& n, u32 cap, i32 v) {
+    if (v < 0) { append(out, n, cap, "-"); v = -v; }
+    append_u(out, n, cap, static_cast<u32>(v));
+}
+void probe_frame() {
+    if (!g_probe || g_frame % g_probe_every != 0) return;
+    const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"));
+    if (!base) return;
+    const auto at = [&](u32 va) { return base + (va - 0x10000000u); };
+    const auto rd32 = [&](const u8* p) { return *reinterpret_cast<const i32*>(p); };
+    const auto rd16 = [&](const u8* p) { return *reinterpret_cast<const u16*>(p); };
+    const auto rdf = [&](const u8* p) { return *reinterpret_cast<const float*>(p); };
+    char line[1600]; u32 n = 0;
+    append(line, n, sizeof line, "probe frame=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, rd32(at(0x1017ef94)));            // DAT_1017ef94
+    append(line, n, sizeof line, " player=");
+    append_i(line, n, sizeof line, rd32(at(0x1017f0a8)));            // DAT_1017f0a8
+    append(line, n, sizeof line, " hits_taken=");
+    append_u(line, n, sizeof line, rd16(at(0x10177e80 + 0x1b)));     // mission stats +0x1b
+    const i32 count = rd32(at(0x101807f0));                          // DAT_101807f0
+    for (i32 i = 0; i < count && i < 24; ++i) {
+        const u8* rec = reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(i) * 4)));
+        if (!rec) continue;
+        const u8* physics = reinterpret_cast<const u8*>(rd32(rec + 0x20));
+        const u8* controls = reinterpret_cast<const u8*>(rd32(rec + 0x4c));
+        append(line, n, sizeof line, " |");
+        append_i(line, n, sizeof line, i);
+        append(line, n, sizeof line, ":t");
+        append_i(line, n, sizeof line, rd32(rec + 0x08));
+        append(line, n, sizeof line, " k");
+        append_i(line, n, sizeof line, rd32(rec + 0x00));
+        append(line, n, sizeof line, " f");
+        append_u(line, n, sizeof line, rd16(rec + 0x14), 16);
+        append(line, n, sizeof line, " s");
+        append_i(line, n, sizeof line, static_cast<i16>(rd16(rec + 0x14a)));
+        append(line, n, sizeof line, " tg");
+        append_u(line, n, sizeof line, rd16(rec + 0x14e), 16);
+        append(line, n, sizeof line, " mv");
+        append_i(line, n, sizeof line, static_cast<i16>(rd16(rec + 0x170)));
+        append(line, n, sizeof line, " pw");
+        append_i(line, n, sizeof line, physics ? rd32(physics + 0xa0) : -99);
+        append(line, n, sizeof line, " ht");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x98)) : -99);
+        append(line, n, sizeof line, " p");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x50)));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x54)));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x58)));
+        append(line, n, sizeof line, " h");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x60)));
+        append(line, n, sizeof line, " th");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(rdf(controls + 0x08) * 10000.0f) : -99);
+    }
+    // The player's weapon records live on the mover's object (+0x20): records +0x54 (0x68
+    // each), count +0xa8, selection +0xac (FUN_10040ff0); each record: kind +0, catalog +4,
+    // state +8, group +0xc.
+    const i32 player = rd32(at(0x1017f0a8));
+    const u8* pmover = player >= 0 && player < count
+        ? reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(player) * 4))) : nullptr;
+    const u8* prec = pmover ? reinterpret_cast<const u8*>(rd32(pmover + 0x20)) : nullptr;
+    if (prec) {
+        const u8* records = reinterpret_cast<const u8*>(rd32(prec + 0x54));
+        const i32 slots = rd32(prec + 0xa8);
+        append(line, n, sizeof line, " wp sel=");
+        append_i(line, n, sizeof line, rd32(prec + 0xac));
+        for (i32 w = 0; records && w < slots && w < 10; ++w) {
+            const u8* r = records + static_cast<u32>(w) * 0x68;
+            append(line, n, sizeof line, " ");
+            append_i(line, n, sizeof line, rd32(r + 0x04));
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, rd32(r + 0x08));
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, rd32(r + 0x0c));
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, rd32(r + 0x00));
+        }
+    }
+    u32 written = 0;
+    WriteFile(g_probe, line, n, &written, nullptr);
+    WriteFile(g_probe, "\n", 1, &written, nullptr);
 }
 
 // ---- Pixel formats ----------------------------------------------------------
@@ -477,6 +576,7 @@ u32 __stdcall ATI3DCIF_RenderEnd() {
         log_line(line);
     }
     dump_frame();
+    probe_frame();
     ++g_frame;
     return 0;
 }

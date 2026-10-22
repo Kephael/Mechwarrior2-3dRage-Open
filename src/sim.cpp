@@ -517,20 +517,7 @@ void Simulation::trigger_native_weapons(const AnalogControlState& controls) {
     pending_add_to_group_ = -1;
     player_weapon_controls_ = bytes;
     sync_native_damage_input();
-    std::vector<NativeNpcWeaponSlot> slots(kNativeWeaponSlots);
-    for (std::size_t n = 0; n < slots.size(); ++n) {
-        const auto h = player_slot_hardpoint_[n];
-        if (h < 0 || static_cast<std::size_t>(h) >= loadout_.weapons.size()) continue; // Empty record.
-        const auto i = static_cast<std::size_t>(h);
-        const auto& hp = loadout_.weapons[i];
-        auto& slot = slots[n];
-        slot.weapon = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
-        // Record +0x08 is -1 once the component is destroyed.
-        slot.enabled = is_weapon_hardpoint_functional(hp, player_health_) && native_damage_.weapons[i].enabled;
-        slot.group = player_weapon_groups_[n];
-        slot.ammo_rounds = native_damage_.weapons[i].ammo_rounds;
-        slot.cycle = weapon_cycles_[i];
-    }
+    auto slots = player_weapon_slots();
     const auto result = native_player_weapon_controls(slots, player_weapons_, bytes);
     for (std::size_t n = 0; n < slots.size(); ++n) {
         player_weapon_groups_[n] = slots[n].group;
@@ -3199,6 +3186,25 @@ void Simulation::request_unit_power(std::int32_t mover, bool shutdown) {
     } else {
         power = 0;
     }
+}
+
+// The player's weapon records as FUN_10040ff0 sees them (mover +0x54, ten 0x68-byte slots).
+std::vector<NativeNpcWeaponSlot> Simulation::player_weapon_slots() const {
+    std::vector<NativeNpcWeaponSlot> slots(kNativeWeaponSlots);
+    for (std::size_t n = 0; n < slots.size(); ++n) {
+        const auto h = player_slot_hardpoint_[n];
+        if (h < 0 || static_cast<std::size_t>(h) >= loadout_.weapons.size()) continue; // Empty record.
+        const auto i = static_cast<std::size_t>(h);
+        const auto& hp = loadout_.weapons[i];
+        auto& slot = slots[n];
+        slot.weapon = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+        // Record +0x08 is -1 once the component is destroyed.
+        slot.enabled = is_weapon_hardpoint_functional(hp, player_health_) && native_damage_.weapons[i].enabled;
+        slot.group = player_weapon_groups_[n];
+        slot.ammo_rounds = native_damage_.weapons[i].ammo_rounds;
+        slot.cycle = weapon_cycles_[i];
+    }
+    return slots;
 }
 
 void Simulation::scale_player_armor() {

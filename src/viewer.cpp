@@ -1292,6 +1292,47 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 t * 0.05, st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
                 static_cast<int>(per_tick * 6.516 * 1.5), st.current_heat, static_cast<int>(st.power_phase), target,
                 sim.active_chunks());
+            if (sim.native_ai_bound()) {
+                // One record per mover, in the layout the ATI3DCIF shim's MW2_CIF_PROBE logs for
+                // the original: team, kind, +0x14 flags, AI state, target, maneuver, power state,
+                // heat, position and heading.
+                const auto& world = sim.native_ai();
+                const auto& units = sim.ai_manager().units();
+                std::vector<int> mover_unit(world.movers.size(), -1);
+                for (std::size_t u = 0; u < units.size(); ++u) {
+                    const auto id = sim.npc_mover_id(u);
+                    if (id >= 0 && static_cast<std::size_t>(id) < mover_unit.size()) mover_unit[static_cast<std::size_t>(id)] = static_cast<int>(u);
+                }
+                std::string line = "movers t=" + std::to_string(t * 0.05) + " hits_taken=" +
+                    std::to_string(sim.mission_stats().player_hits_taken) + " player_shots=" +
+                    std::to_string(sim.mission_stats().player_shots);
+                for (const auto& m : world.movers) {
+                    const auto unit = m.id >= 0 && static_cast<std::size_t>(m.id) < mover_unit.size() ? mover_unit[static_cast<std::size_t>(m.id)] : -1;
+                    const int power = m.id == world.player ? static_cast<int>(st.power_phase)
+                        : unit >= 0 ? units[static_cast<std::size_t>(unit)].damage.power_state : -99;
+                    const float heat = m.id == world.player ? st.current_heat : m.heat;
+                    const unsigned flags = (m.hidden ? 2u : 0u) | (m.destroyed ? 4u : 0u) | (m.flag10 ? 0x10u : 0u) | (m.designated ? 0x20u : 0u);
+                    char buf[200];
+                    std::snprintf(buf, sizeof buf, " |%d:t%d k%d f%x s%d tg%x mv%d pw%d ht%d p%d,%d,%d h%d", m.id, m.team, m.kind,
+                        flags, static_cast<int>(static_cast<std::int16_t>(m.state)), m.target, m.maneuver, power,
+                        static_cast<int>(heat), static_cast<int>(m.position.x), static_cast<int>(m.position.y),
+                        static_cast<int>(m.position.z), static_cast<int>(m.heading_deg));
+                    line += buf;
+                }
+                // The player's weapon records as the shim logs them: catalog/state/group/ammo.
+                line += " wp sel=" + std::to_string(sim.player_weapon_state().selected);
+                for (const auto& slot : sim.player_weapon_slots()) {
+                    if (!slot.weapon) break;
+                    int phase = !slot.enabled ? -1 : slot.cycle.phase == NativeWeaponCycle::Phase::Ready ? 1
+                        : slot.cycle.phase == NativeWeaponCycle::Phase::Streaming ? 2
+                        : slot.cycle.phase == NativeWeaponCycle::Phase::Repeat ? 3 : 0;
+                    char buf[64];
+                    std::snprintf(buf, sizeof buf, " %d/%d/%d/%d", static_cast<int>(slot.weapon - get_standard_weapon_catalog().data()), phase,
+                        slot.group, slot.ammo_rounds);
+                    line += buf;
+                }
+                std::printf("%s\n", line.c_str());
+            }
             ++next_shot;
         };
         // Held CTRL / ALT / SHIFT go into each key word, as SDL's modifier state does in the

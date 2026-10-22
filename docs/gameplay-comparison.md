@@ -248,3 +248,37 @@ The canned minute:
   multipliers (player x4, enemies x3 at the shipped MW2DIF), so every 'Mech in the port
   had a quarter or a third of the original's armor. See
   [physics-damage-runtime-observations.md](physics-damage-runtime-observations.md).
+
+## State probe comparison (2026-10-22)
+
+The shim now logs the original's mover state from `MW2.DLL`'s memory (`MW2_CIF_PROBE`, every
+`MW2_CIF_PROBE_EVERY` frames; `run_original_script.py` sets both and keeps `probe.log` next to
+the shots): per mover the team, kind, `+0x14` flags, AI state `+0x14a`, target `+0x14e`,
+maneuver `+0x170`, power state (object `+0xa0`), heat, position and heading, the player's
+hits taken (`DAT_10177e80 + 0x1b`) and the player's weapon records (object `+0x54`, selection
+`+0xac`). The port prints the same fields with every shot (`movers t=...` lines in
+`port-telemetry.txt`), and `tools/compare/compare_probe.py` lines the two up by mission time.
+Four runs of the canned minute (three with the probe) gave:
+
+- **Mission start.** At the original's frame 0 every AI mover is in AI state 11 with the
+  reactor in state 3 and `+0x14 & 0x10` set: the drop order (`0x10`) is current and
+  `FUN_100149b0` has shut the lance down. By 0.12 s the order evaluation has moved on, the
+  movers are in states 2 / 2 / 0 / 5 and their reactors restart from 0. Power state 2 comes
+  at 6.3 to 7.5 s in both games (1086 + RNG(362) ticks). The port's own trace shows the same
+  states and the same power-up window (the port evaluates the orders before its first shot,
+  so its t = 0 line already shows the second order's states).
+- **Weapon selection.** The original's selection (`+0xac`) goes 0 -> 1 at 19.15 s and
+  1 -> 2 at 55.5 s, on each trigger release after a shot (`FUN_100417d0`); its record states
+  run 1 -> 2 -> 3 -> 0 -> 1 around each shot. The port's go 0 -> 1 by 20 s and 1 -> 2 by
+  55 s with the same record states. The screenshot difference at 55 s (box on the second
+  'Mech-side LPLAS in the original, on MPLAS in the port) is the original's trigger release
+  landing half a second later under Wine, not a selection rule.
+- **Hits taken.** The player's counter reached 76 and 92 in two original runs against 79
+  in the port at 60 s; the per-5-second rates overlap (original 9 / 23 / 50 / 57 / 76 at
+  20 / 30 / 40 / 50 / 60 s in one run, port 10 / 27 / 32 / 49 / 79).
+- **Chaotic.** The NPC positions separate by 3000 to 36000 units after 20 s and the
+  maneuver choices differ (both random-driven), as before. In the original one enemy
+  ('Mech 1) never heats up during the minute while 'Mech 2 fires throughout; in the port both
+  fire.
+
+Nothing in these runs showed a port rule that differs from the original.

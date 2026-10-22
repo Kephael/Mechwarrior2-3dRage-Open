@@ -193,6 +193,7 @@ public:
     // the native FUN_10040ff0 trigger controller on the control bytes.
     void fire_weapons(int group = 0);
     [[nodiscard]] const NativePlayerWeaponState& player_weapon_state() const noexcept { return player_weapons_; }
+    [[nodiscard]] std::vector<NativeNpcWeaponSlot> player_weapon_slots() const; // Mover +0x54 records.
     // Hardpoint (MEK order) held by a native weapon slot, or -1 for an empty slot.
     [[nodiscard]] std::int32_t player_slot_hardpoint(std::size_t slot) const noexcept {
         return slot < player_slot_hardpoint_.size() ? player_slot_hardpoint_[slot] : -1;
