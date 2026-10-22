@@ -729,8 +729,14 @@ void original_amy(const std::filesystem::path& prj) {
     // Close the distance: the first star enters state 3 and runs FUN_1001ed10 maneuvers that fire.
     bool maneuvered = false;
     std::size_t shots = 0;
+    std::vector<int> held(sim.npc_combat_states().size(), 0);
+    int longest_hold = 0;
     for (int frame = 0; frame < 30 * 90; ++frame) {
         sim.step(1.0f / 30.0f, controls);
+        for (std::size_t i = 0; i < held.size() && i < sim.npc_combat_states().size(); ++i) {
+            held[i] = sim.npc_combat_states()[i].trigger ? held[i] + 1 : 0;
+            longest_hold = std::max(longest_hold, held[i]);
+        }
         for (const auto& m : sim.native_ai().movers)
             if (m.team == 1) maneuvered = maneuvered || m.maneuver != -1;
         shots = std::max(shots, sim.combat_projectiles().size());
@@ -739,6 +745,9 @@ void original_amy(const std::filesystem::path& prj) {
         if (maneuvered && shots > 0 && armor_total() < initial_armor) break;
     }
     check(maneuvered && shots > 0, "state 3 maneuvers run and fire on the player");
+    // FUN_10023460 sets control +0x25 only on a firing attempt, in the record each think
+    // clears (FUN_10013720), so an NPC's trigger never stays held between attempts.
+    check(longest_hold > 0 && longest_hold < 10, "NPC triggers are pulled per attempt, not held");
     // FUN_100427b0: shots strike the player's posed part spheres (OBJL locations).
     check(armor_total() < initial_armor, "native part rays deliver FUN_100175d0 damage to the player");
     // The player's shots strike an NPC's OBJL-located parts and turn the player's own

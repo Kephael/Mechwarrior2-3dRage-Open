@@ -226,6 +226,20 @@ The canned minute:
     - **Result.** At tick 2500 the port's player spheres are within 9 units of the
       original's. The eye is 517 above the mover, against the original's 513–527 during
       power-up.
+  - **Fixed: splash frequency was NPC fire rate.** In the original nearly every hit makes
+    a splash (24 hits, 18 effect records from tick 2793 to 6176), so the gap was hits.
+    A probe of the projectile slots (`0x100875b4 + i x 0x50`, free when -1 per
+    `FUN_10042620`, shooter at +0x3c) showed the original's mover 2 firing weapon pairs at
+    irregular gaps of 180–580 ticks, plus one five-round missile salvo 44 ticks apart.
+    The port's fired one weapon every 172 ticks and never its missiles. A probe of mover 2
+    at each attempt (`+0x15a` next attempt, `+0x158` skill 3, `+0x14e`, control `+0x25`)
+    showed the original's trigger set for one attempt only. `FUN_10023460` writes
+    control +0x25 = 1 into the record each think clears (`FUN_10013720`). The port copied
+    a persistent `NativeNpcCombatState::trigger` back into the controls, so after the
+    first shot the trigger stayed held and the weapon re-fired on every reload. With the
+    trigger taken from the cleared controls, the port fires pairs at irregular gaps and
+    a 45-tick missile salvo. From 16 to 25 s, 10 of the port's 0.25 s frames show a
+    splash, against 9 of the original's.
   - **Not this:** both use the same per-face near rejection, focal x 0.5 + 1. The black
     original frames at 26–32 s are just the hangar's inside wall after the torso twist.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the

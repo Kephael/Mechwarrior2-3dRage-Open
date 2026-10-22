@@ -3114,6 +3114,9 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         const auto unit = mover_unit_[static_cast<std::size_t>(m.id)];
         auto& state = npc_combat_states_[static_cast<std::size_t>(unit)];
         state.next_attempt_tick = m.next_attempt;
+        // FUN_10023460 only ever sets control +0x25, in the record the think cleared
+        // (FUN_10013720); the trigger is not held from an earlier attempt.
+        state.trigger = m.controls.trigger;
         NativeNpcFireInput input;
         input.now_tick = simulation_ticks_;
         input.relative_bearing_deg = relative;

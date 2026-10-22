@@ -21,7 +21,9 @@ RUNS = [
     ("PROVSCN1.BWD", "MDG00STD.MEK", "jnr00std"),
     # Detached parts draw on the shared native RNG (FUN_100156f0 / FUN_10015b00), so a
     # pairing's course depends on them; against Kit Foxes the last enemy now wanders off.
-    ("PROVSCN1.BWD", "DRW00STD.MEK", "mdg00std"),
+    # Since NPCs pull the trigger per attempt (FUN_10023460) they pick among all their
+    # weapons, missiles included, and a lance of Mad Dogs destroys the Dragon.
+    ("PROVSCN1.BWD", "DRW00STD.MEK", "jnr00std"),
 ]
 
 
