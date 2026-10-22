@@ -654,8 +654,8 @@ void start_maneuver(NativeAiWorld& world, NativeAiMover& m) { // FUN_1001f560
         break;
     case 8: m.timer_178 = world.now + draw(11) * 0xb5 + 0x712; m.controls.hold = true; break;
     case 9: m.value_180 = 0; m.controls.rudder = 0.0f; m.jets_locked = true; break;
-    case 10:
-        if (m.blocked && m.last_maneuver == 10) m.timer_178 = world.now + 0x2d4;
+    case 10: // Blocked by something other than a mover (+0x7c == -1) after an avoid: a short retry.
+        if (m.blocked && m.last_maneuver == 10 && m.contact_mover == -1) m.timer_178 = world.now + 0x2d4;
         else { m.timer_178 = world.now + 0x5a8; m.controls.hold = true; }
         break;
     case 11:

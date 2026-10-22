@@ -652,7 +652,7 @@
   "FUN_10014ff0 type 0x1000 calls FUN_10044750 on the chosen member (NativeAiWorld::nuke).",
   "FUN_10013520 reports radio message 5 when the team's leader is the player.",
   "FUN_10020490: the player's walk rechecks after 10 ticks and keeps +0x180 (the pilot's throttle, FUN_10016010) when only the edge probe hit.",
-  "Mover +0x7c is written only by the record init and FUN_10019460 (-1); FUN_100121b0's collision-attack branch and FUN_1001f560's +0x7c test are therefore constant.",
+  "Object +0x7c is -1 except on an update in which FUN_1000bd50 met another mover (0x1000be38); FUN_1001f560's mode-10 retry needs it to be -1 (NativeAiMover::contact_mover).",
   "Six FUN_10014b90 order tables (0x1017fe28..) are identical; the FUN_1001f100 maneuver tables at 0x10181170/0x101812a8 match the port's rows.",
   "Input FUN_10038c60/FUN_10038aa0/FUN_100382a0/FUN_10036fc0/FUN_10037120 and the FUN_10036440 record writes match; sound FUN_10030df0/FUN_10031500/FUN_10031ac0/FUN_10031d00 match; MW2SHELL career FUN_10020060/FUN_1000dcf6/FUN_1000e8de and mech lab FUN_1001446c/FUN_10010bd6/FUN_10010ca7/FUN_100106ef/FUN_100103e0/FUN_10010224 match.",
   "Second pass, all matching: FUN_1000b1e0/FUN_1000aa00/FUN_1000a940/FUN_1000a8b0 order evaluation and current-order selection, FUN_1000a280/FUN_1000a2e0/FUN_1000a3b0 target queries, FUN_1000a590/FUN_1000a780 reports, FUN_1000b3d0 results file, FUN_1003d450 census (the {friendly, enemy, neutral} offsets), FUN_10035940 cheat list and FUN_10035900 suffix match, FUN_100156f0 debris launch, FUN_1003b660/FUN_1003b6f0/FUN_1003b720 RNG tables (period 127), FUN_1000ecf0 gait scale, FUN_1002ea50 near-plane projection test."

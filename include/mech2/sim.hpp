@@ -494,6 +494,7 @@ private:
     // FUN_10016690's statistics for a new destruction (movers, native AI bound only).
     void record_mover_destroyed(std::int32_t victim, std::int32_t killer, bool aborted);
     bool player_blocked_{}; // Mover +0xa4 for the AI pilot.
+    std::int32_t player_contact_mover_{-1}; // Object +0x7c: the mover hit this update, else -1.
     bool ai_pilot_pulse_{};
     std::uint32_t ai_pilot_detour_until_{}; // Pilot walk: turn away from an obstacle until this tick.
     AnalogControlState ai_pilot_controls(const AnalogControlState& manual);

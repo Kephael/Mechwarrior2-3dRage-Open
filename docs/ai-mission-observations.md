@@ -380,9 +380,10 @@ Left as the original has it: `FUN_10012280` indexes `0x1017fff0` with the condit
 whose entry 0 is null (the port treats type 0 as "no condition"); `FUN_100149b0` reads
 the aggression byte from the order slot before the table when a team has no current
 order (the port uses 0); `FUN_100140d0` leaves its mask uninitialised for order types
-other than 1, 2, 4, 8, 0x100 and 0x1000 (the port uses 0). Mover `+0x7c` is written only
-by the record init and `FUN_10019460` (`0x10019d6b`, -1), so `FUN_100121b0`'s
-collision-attack branch never runs and `FUN_1001f560`'s mode-10 test reduces to
-"blocked and the last maneuver was 10". `FUN_1001cfd0` sets control byte `+0x42` when the
+other than 1, 2, 4, 8, 0x100 and 0x1000 (the port uses 0). Object `+0x7c` is -1 except on
+an update in which `FUN_1000bd50` met another mover (`0x1000be38`, the peer's index), so
+`FUN_1001f560`'s mode-10 test ("blocked, the last maneuver was 10 and no mover is in the
+way") takes the short 0x2d4-tick retry only for terrain and objects; the port carries the
+peer as `contact_mover`. `FUN_1001cfd0` sets control byte `+0x42` when the
 player cycles to a non-navpoint target on autopilot; the port's autopilot reselects a
 navpoint directly (`FUN_10016010`), so the byte has no separate reader.

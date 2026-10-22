@@ -282,3 +282,32 @@ Four runs of the canned minute (three with the probe) gave:
   fire.
 
 Nothing in these runs showed a port rule that differs from the original.
+
+## Final validation of the canned minute (2026-10-22, after the AI and shim changes)
+
+Both scripts (`amy_60s.script` and the invulnerable `amy_60s_blorb.script`) were run again on
+the final builds, with the state probe on both sides:
+
+- **Through the right turn (to 33 s) the two 'Mechs are within 50 units**, with the same
+  heading, power-up timing, weapon selection and lance states as in the earlier runs.
+- **At the `S_1WCRNA` corner wall the outcome depends on the original's frame rate.** In
+  the plain run (the original drew about 64 frames a second) the original slid along the
+  wall and walked off the deck at 38.5 s, landing at y 830; in two invulnerable runs at 77
+  and 78 frames a second it stayed against the wall, like the port, and was still on the
+  deck (y 3214) at 55 s. A per-frame probe of the original's contact counter (`+0xa4`) and
+  velocities shows the same mechanism the port's per-tick contact trace
+  (`MW2_COLLISION_TRACE=1`, `contact tick=... obj= n= v=` on stderr) shows: alternating
+  hits on the two faces with normals (0.70, -0.08, 0.71) and (-0.71, 0.03, 0.71), each
+  setting the velocity to minus a quarter of the reflected speed, a 10 to 40 unit sawtooth
+  and no net drift. With fewer, larger frames the same response lands the 'Mech 95 units
+  back and lets it walk 200 units before the next hit, which carries it past the wall's
+  end. The contact routines (`FUN_1000bd50`, `FUN_10010a90`, `FUN_10010bb0`, `FUN_10010d90`,
+  the recheck in `FUN_100196a0`) were re-read against `native_static_collision` and the
+  step's second pass and match, so this is the original's own frame-rate sensitivity, not
+  a port rule.
+- **Hits taken** reached 53 and 48 in the two original runs against 79 and 59 in the
+  port's; the original varies between 48 and 92 across the day's runs.
+- **Correction.** Object `+0x7c` is not constant: `FUN_1000bd50` writes the peer's index
+  there on a mover contact (`0x1000be38`). The AI's mode-10 start (`FUN_1001f560`) takes
+  its short retry only when `+0x7c` is -1 (blocked by terrain or an object, not by a
+  'Mech); the port now carries the peer as `NativeAiMover::contact_mover`.

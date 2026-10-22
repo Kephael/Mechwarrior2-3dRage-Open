@@ -7,6 +7,8 @@
 #include "mech2/native_metric.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <bit>
 #include <cctype>
 #include <cmath>
@@ -1622,6 +1624,7 @@ AnalogControlState Simulation::autopilot_controls(const AnalogControlState& manu
     m.heading_deg = state_.heading_deg;
     m.movable = native_power_is_active(thermal_power_);
     m.blocked = player_blocked_;
+    m.contact_mover = player_contact_mover_;
     m.collision_radius = static_cast<float>(physics_.collision_radius);
     native_ai_.now = simulation_ticks_;
     const auto nav_index = [&] { return static_cast<std::size_t>(m.current & 0xff); };
@@ -1690,6 +1693,7 @@ AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manua
     m.heat = state_.current_heat;
     m.grounded = state_.grounded;
     m.blocked = player_blocked_;
+    m.contact_mover = player_contact_mover_;
     m.movable = native_power_is_active(thermal_power_);
     m.jump_fuel = state_.jump.fuel_ticks;
     m.jet_thrust = state_.jump.vertical_acceleration;
@@ -1924,6 +1928,13 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             if (second.object_id!=collision.object_id) collision.position=previous_position;
             collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
         }
+        static const bool trace_contacts = std::getenv("MW2_COLLISION_TRACE") != nullptr;
+        if (trace_contacts)
+            std::fprintf(stderr, "contact tick=%lld prev=(%.1f,%.1f,%.1f) proposed=(%.1f,%.1f,%.1f) pos=(%.1f,%.1f,%.1f) obj=%d n=(%.2f,%.2f,%.2f) v=(%.2f,%.2f,%.2f) second=%d/%d\n",
+                static_cast<long long>(simulation_ticks_), previous_position.x, previous_position.y, previous_position.z,
+                state_.pos_x, state_.pos_y, state_.pos_z, collision.position.x, collision.position.y, collision.position.z,
+                collision.object_id, collision.normal.x, collision.normal.y, collision.normal.z, collision.velocity.x,
+                collision.velocity.y, collision.velocity.z, second.collided ? 1 : 0, second.object_id);
         state_.pos_x=collision.position.x; state_.pos_y=collision.position.y;
         state_.pos_z=collision.position.z;
         state_.ground_velocity={collision.velocity.x*kMovementTicksPerSecond, 0,
@@ -1931,6 +1942,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
     }
     player_blocked_=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
+    player_contact_mover_=collision.collided && first_contact_mover ? collision.object_id : -1; // Object +0x7c.
     // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
     // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
     // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
@@ -3243,6 +3255,7 @@ void Simulation::sync_native_ai() {
         m.heat = npc_combat_states_[i].heat;
         m.grounded = unit.grounded;
         m.blocked = unit.blocked;
+        m.contact_mover = unit.previous_contact_id;
         m.movable = unit.damage.power_state == 2;
         // FUN_1001a530: power state 3 sets +0x14 & 0x10 (power state 2 clears it after the think).
         if (unit.damage.power_state == 3) m.flag10 = true;

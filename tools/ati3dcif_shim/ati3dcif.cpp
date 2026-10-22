@@ -184,6 +184,19 @@ void probe_frame() {
         ? reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(player) * 4))) : nullptr;
     const u8* prec = pmover ? reinterpret_cast<const u8*>(rd32(pmover + 0x20)) : nullptr;
     if (prec) {
+        // Contact counter +0xa4, velocity +0xf4.. and proposed velocity +0x100.. (x1000).
+        append(line, n, sizeof line, " phys a4=");
+        append_i(line, n, sizeof line, rd32(prec + 0xa4));
+        append(line, n, sizeof line, " v=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(prec + 0xf4 + k * 4) * 1000.0f));
+        }
+        append(line, n, sizeof line, " pv=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(prec + 0x100 + k * 4) * 1000.0f));
+        }
         const u8* records = reinterpret_cast<const u8*>(rd32(prec + 0x54));
         const i32 slots = rd32(prec + 0xa8);
         append(line, n, sizeof line, " wp sel=");

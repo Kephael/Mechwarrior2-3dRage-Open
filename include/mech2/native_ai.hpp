@@ -89,6 +89,7 @@ struct NativeAiMover {
     // Mover physics fields read by the maneuver machine.
     bool grounded{true};             // Object +0x78 ground contact.
     bool blocked{};                  // Mover +0xa4 collision contact.
+    std::int32_t contact_mover{-1};  // Object +0x7c: the mover hit this update (FUN_1000bd50), else -1.
     bool movable{true};              // Mover +0x88 nonzero.
     std::int32_t jump_fuel{-2};      // Mover +0xc0
     float jet_thrust{};              // Mover +0xec
