@@ -384,6 +384,8 @@ private:
     // alliances are known (bind_native_ai) and again when a record is rebuilt.
     void scale_player_armor();
     void scale_unit_armor(std::size_t unit_index);
+    void nuke_mover(std::int32_t mover);                        // FUN_10044750
+    void request_unit_power(std::int32_t mover, bool shutdown); // FUN_10013c20's +0xa0 writes.
     std::vector<CommandId> pending_target_commands_; // Target bytes for FUN_1001a530.
     std::int8_t pending_add_to_group_{-1}; // FUN_10041ba0 from ADD_WEAPON_TO_GROUP_n with a record bound.
     // FUN_10042060 aim state: object +0x98/+0xa8 per mover and the player's DAT_1018e95c pick.

@@ -327,3 +327,62 @@ within 40000 ticks, with the player alive:
 
 These runs are deterministic. Some fights are lost. A Mad Dog against the
 `mdg00std,nva00std` lance is destroyed in wave 3, as a human pilot might be.
+
+## Decompile review of the AI module (2026-10-22)
+
+Every routine `native_ai.cpp` cites was decompiled again over the shipped `MW2.DLL`
+(`evidence/ai-ledger.json`) and compared line by line with the port. The state machine
+(`FUN_100121b0`, `FUN_10012280`, `FUN_10014290`, `FUN_10013c20`, `FUN_10013b10`, the
+`0x1017ffb8` state table and the `0x1017fff0` / `PTR_LAB_10180010` condition and action
+tables), the lance code (`FUN_10014ff0`, `FUN_10014d70`, `FUN_100149b0`, `FUN_10014d10`,
+`FUN_10014b90`), the target searches (`FUN_100130a0`, `FUN_10013150`, `FUN_10013290`,
+`FUN_10013ee0`, `FUN_100140d0`), the sensor validation (`FUN_1001d840`, `FUN_1001cfd0`,
+`FUN_1001d1d0`, `FUN_1001d380`, `FUN_1001d600`), the maneuver machine (`FUN_1001ed10`,
+`FUN_1001f300`, `FUN_1001f560`, `FUN_1001f7d0` and the thirteen mode handlers) and the
+obstacle walk (`FUN_10020490`, `FUN_100207b0`, `FUN_10020940`) match the port except for
+the items below, which are now ported:
+
+- **Jets in every state.** `FUN_10013580` (states 2, 4..8 and 10) calls `FUN_100203c0`
+  between the validation and the engagement range: a mover falling faster than 13.73
+  units per tick below 20000 fires its jets, and one descending slower than 12.12
+  releases them. The port only did this inside the state-3 maneuvers.
+- **Jump-in and DFA selection.** `FUN_1001f300` cancels mode 4 when the *signed*
+  relative bearing exceeds the torso limit (`0x1001f44d`, `fcomp` with no `fabs`), and
+  cancels mode 5 (death from above) when object `+0x78` (ground contact) is set
+  (`0x1001f47a`). The port used the absolute bearing and the inverted ground test, so a
+  mech on the ground could pick DFA and one in the air after a jump-in could not.
+- **Peek (mode 9).** Phase 0 of `FUN_1001ff90` keeps the jets on (and stays in phase 0)
+  while `FUN_10020d00(0x28)` and `FUN_10020360` (target mech above and hidden) hold.
+- **Reactor shutdown states.** `FUN_10013c20` writes mover `+0xa0 |= 3` on entering
+  state 10 or 11, and `+0xa0 = 0` on the next state entry made with `+0x14 & 0x10` set
+  (the flag states 10/11 and power state 3 set). `NativeAiWorld::power` carries both
+  writes; the sim applies them to the unit's power state (`request_unit_power`). Doors are
+  exempt because `FUN_100221f0`'s switch (`0x100223c7`) returns every state to 2 in the
+  same frame. Lance activation with a navigate/hold order (`0x400`, `0x800`) or the drop
+  order (`0x10`) therefore shuts the team down until the order changes, as the original
+  does.
+- **Order type 0x1000.** `FUN_10014ff0` calls `FUN_10044750` (the Enolagay effect) on the
+  member it assigns, then orders state 0. `NativeAiWorld::nuke` reaches the sim's
+  `nuke_mover`, shared with the cheat. No shipped MTBL uses the type.
+- **Condition 6.** `FUN_10013520` reports radio message 5 through `FUN_10030600` when the
+  team's leader is the player.
+- **The player's walk.** `FUN_10020490` arms the player's recheck at `now + 10` (not 90 or
+  181) and, when only the edge probe hit, keeps `+0x180`, which `FUN_10016010` keeps equal
+  to the pilot's throttle.
+
+Verified constants and tables: `DAT_1017ffa8` = 1 (`FUN_10012f60` in state 2 returns only
+an unengaged target), the six `FUN_10014b90` order tables at `0x1017fe28..0x1017ffa8` are
+byte-identical, and the `FUN_1001f100` maneuver tables (`0x10181170` mech, `0x101812a8`
+jump-capable, `0x10181260` / `0x10181278` / `0x10181290` for the other kinds) match the
+port's rows, including the 13 - 7 = 6 rows the first draw may pick.
+
+Left as the original has it: `FUN_10012280` indexes `0x1017fff0` with the condition type,
+whose entry 0 is null (the port treats type 0 as "no condition"); `FUN_100149b0` reads
+the aggression byte from the order slot before the table when a team has no current
+order (the port uses 0); `FUN_100140d0` leaves its mask uninitialised for order types
+other than 1, 2, 4, 8, 0x100 and 0x1000 (the port uses 0). Mover `+0x7c` is written only
+by the record init and `FUN_10019460` (`0x10019d6b`, -1), so `FUN_100121b0`'s
+collision-attack branch never runs and `FUN_1001f560`'s mode-10 test reduces to
+"blocked and the last maneuver was 10". `FUN_1001cfd0` sets control byte `+0x42` when the
+player cycles to a non-navpoint target on autopilot; the port's autopilot reselects a
+navpoint directly (`FUN_10016010`), so the byte has no separate reader.

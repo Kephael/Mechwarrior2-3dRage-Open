@@ -2614,17 +2614,7 @@ void Simulation::apply_cheat(NativeCheat cheat) {
     case NativeCheat::Enolagay: { // FUN_10044750 on the target mover.
         const auto mover = target();
         if (mover < 0) return;
-        const auto& m = native_ai_.movers[static_cast<std::size_t>(mover)];
-        nuke_.max_radius = 400000.0f;
-        for (std::size_t s = native_effects_.slots.size(); s-- > 0;) {
-            const auto& slot = native_effects_.slots[s];
-            if (slot.type == 0x16 && slot.model_available) { nuke_.max_radius = slot.model_radius * 100.0f; break; }
-        }
-        nuke_.remaining = native_effect_types()[0x16].lifetime_ticks * 2;
-        nuke_.center = m.position;
-        nuke_.radius = 0.0f;
-        palette_flash_ = PaletteFlash{0x12, nuke_.remaining}; // FUN_1002a970(0x12, ticks, 2)
-        spawn_native_hit_effects(0x16, m.position, m.position, -2);
+        nuke_mover(mover);
         return;
     }
     case NativeCheat::Flygirl: say("Jumpjets"); return; // DAT_1008de94 has no reader.
@@ -3161,6 +3151,8 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     native_ai_.radio = [this](std::int32_t message, std::int32_t speaker) {
         (void)messages_.push_radio(message, speaker, simulation_ticks_);
     };
+    native_ai_.power = [this](std::int32_t mover, bool shutdown) { request_unit_power(mover, shutdown); };
+    native_ai_.nuke = [this](std::int32_t mover) { nuke_mover(mover); };
     native_orders_.start(static_cast<std::int32_t>(simulation_ticks_ / 181));
     reported_order_events_ = 0;
     native_ai_start_mission(native_ai_);
@@ -3172,6 +3164,41 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     native_stats_start(mission_stats_, native_ai_); // FUN_10042490, 0x10009767, FUN_1003d450.
     native_hud_.camera.tracked = native_hud_.camera.subject = native_ai_.player; // FUN_1002ccc0: DAT_1017f0a8.
     for (auto& unit : ai_.units()) unit.native_controlled = true;
+}
+
+// FUN_10044750: the type-0x16 effect, its palette flash and the burn sphere centred on a
+// mover (the Enolagay cheat, and FUN_10014ff0 for a type-0x1000 lance order).
+void Simulation::nuke_mover(std::int32_t mover) {
+    if (mover < 0 || static_cast<std::size_t>(mover) >= native_ai_.movers.size()) return;
+    const auto& m = native_ai_.movers[static_cast<std::size_t>(mover)];
+    nuke_.max_radius = 400000.0f;
+    for (std::size_t s = native_effects_.slots.size(); s-- > 0;) {
+        const auto& slot = native_effects_.slots[s];
+        if (slot.type == 0x16 && slot.model_available) { nuke_.max_radius = slot.model_radius * 100.0f; break; }
+    }
+    nuke_.remaining = native_effect_types()[0x16].lifetime_ticks * 2;
+    nuke_.center = m.position;
+    nuke_.radius = 0.0f;
+    palette_flash_ = PaletteFlash{0x12, nuke_.remaining}; // FUN_1002a970(0x12, ticks, 2)
+    spawn_native_hit_effects(0x16, m.position, m.position, -2);
+}
+
+// FUN_10013c20: AI states 10/11 write mover +0xa0 |= 3 (reactor shutdown); the next state
+// entry with +0x14 & 0x10 set writes +0xa0 = 0 (startup requested). The player's own mover
+// is left to the cockpit's power controls.
+void Simulation::request_unit_power(std::int32_t mover, bool shutdown) {
+    if (mover < 0 || static_cast<std::size_t>(mover) >= mover_unit_.size()) return;
+    const auto unit_index = mover_unit_[static_cast<std::size_t>(mover)];
+    if (unit_index < 0 || static_cast<std::size_t>(unit_index) >= ai_.units().size()) return;
+    auto& unit = ai_.units()[static_cast<std::size_t>(unit_index)];
+    // 0x100223c7: the door controller's switch returns every state to 2 in the same frame.
+    if (unit.mover_class == 7) return;
+    auto& power = unit.damage.power_state;
+    if (shutdown) {
+        if (power <= 3) power |= 3; // 4..7 (destroyed, self-destructing) are not touched.
+    } else {
+        power = 0;
+    }
 }
 
 void Simulation::scale_player_armor() {

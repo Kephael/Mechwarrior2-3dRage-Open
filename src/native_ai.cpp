@@ -444,10 +444,13 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
     }
     if (bias != 0.0f) {
         m.controls.rudder = std::clamp(bias, -819.2f, 819.2f);
-        m.controls.throttle = k != 0 ? 0.00390625f : 0.015625f;
+        // The player keeps the pilot's throttle (+0x180, FUN_10016010) when only the edge probe hit.
+        if (k != 0) m.controls.throttle = 0.00390625f;
+        else if (m.id != world.player) m.controls.throttle = 0.015625f;
         if (m.kind == 6) m.controls.throttle = m.controls.rudder = 0.0f;
     }
-    m.obstacle_tick = world.now + (m.obstacle_target == 0 ? 0x5a + 0x5b : 0x5a);
+    if (m.id == world.player) m.obstacle_tick = world.now + 10;
+    else m.obstacle_tick = world.now + (m.obstacle_target == 0 ? 0x5a + 0x5b : 0x5a);
     return bias != 0.0f;
 }
 
@@ -555,6 +558,13 @@ void orbit(NativeAiWorld& world, NativeAiMover& m, std::uint16_t around, int sid
     advance_nav(world, m, 0x100);
 }
 
+// FUN_10020360: the current target is a mech above this mover and hidden from its own height.
+bool target_above_hidden(NativeAiWorld& world, const NativeAiMover& m) {
+    const auto* target = mover_at(world, m.current & 0xff);
+    return (m.current & 0xf00) == 0x200 && target && !native_ai_line_clear(world, m, m.position.y) &&
+        m.position.y < target->position.y - 800.0f && m.jump_fuel >= 0;
+}
+
 // FUN_1001f300.
 std::int16_t select_maneuver(NativeAiWorld& world, NativeAiMover& m) {
     struct Row { std::int16_t mode; std::vector<std::int16_t> next; };
@@ -587,12 +597,9 @@ std::int16_t select_maneuver(NativeAiWorld& world, NativeAiMover& m) {
             if (m.blocked && !m.controls.hold && !m.jets_locked && m.maneuver != 10) return 10;
             if (((m.target >> 8) & 2) == 0) return 0;
             if (jump_ok(m, 0x14) && (m.behaviour & 2)) {
-                // FUN_10020360: target mech above and hidden from here; FUN_10020a80 clear from its height.
-                const auto* target = mover_at(world, m.current & 0xff);
-                const bool climb = (m.current & 0xf00) == 0x200 && target &&
-                    !native_ai_line_clear(world, m, m.position.y) &&
-                    m.position.y < target->position.y - 800.0f && m.jump_fuel >= 0 &&
-                    native_ai_line_clear(world, m, target->position.y);
+                // FUN_10020360, then FUN_10020a80 clear from the target's height.
+                const bool climb = target_above_hidden(world, m) &&
+                    native_ai_line_clear(world, m, world.movers[m.current & 0xff].position.y);
                 if (climb) {
                     if (m.last_maneuver == 0) return 9;
                     if (draw(2) != 0) return 8;
@@ -613,10 +620,10 @@ std::int16_t select_maneuver(NativeAiWorld& world, NativeAiMover& m) {
         if (m.last_maneuver == 4 && m.value_184 == 1) return 5;
         if (mode == 4) {
             if (!jump_ok(m, 0x14) || !(m.behaviour & 2)) mode = -1;
-            else if (std::fabs(relative_bearing(m)) > m.torso_limit) mode = 0;
+            else if (relative_bearing(m) > m.torso_limit) mode = 0; // 0x1001f44d: signed, no fabs.
         }
         if (mode == 3 && m.torso_limit < 10.0f) mode = 2;
-        if (mode == 5 && !m.grounded) mode = 0;
+        if (mode == 5 && m.grounded) mode = 0; // 0x1001f47a: ground contact (+0x78) cancels the DFA.
         if (mode != -1) return mode;
     }
 }
@@ -848,6 +855,10 @@ void run_maneuver(NativeAiWorld& world, NativeAiMover& m, std::uint16_t target, 
         (void)native_ai_validate(world, m, target);
         fire(world, m, relative_bearing(m));
         if (m.value_180 == 0) {
+            if (jump_ok(m, 0x28) && target_above_hidden(world, m)) { // Keep climbing.
+                m.controls.jump = true;
+                break;
+            }
             m.controls.jump = false;
             m.value_180 = 1;
             if (jump_ok(m, 0x14) && draw(4) == 0) m.maneuver_request = 5;
@@ -1020,8 +1031,11 @@ std::uint16_t condition(NativeAiWorld& world, NativeAiMover& m, std::uint16_t ty
     }
     case 4: return set;
     case 5: return 0;
-    case 6: // FUN_10013520; the player-lance radio message is presentation.
-        return target_dead(world, set, 2) ? set : 0;
+    case 6: { // FUN_10013520
+        if (!target_dead(world, set, 2)) return 0;
+        if (leader_of(world, m.team) == world.player && world.radio) world.radio(5, m.formation_slot);
+        return set;
+    }
     case 7: { // FUN_10013480
         if (m.flags152 & 3) return 0;
         std::int16_t range = param;
@@ -1148,8 +1162,9 @@ void handle_state(NativeAiWorld& world, NativeAiMover& m, std::uint16_t target) 
     default:
         break;
     }
-    // FUN_10013580.
+    // FUN_10013580: validate, FUN_100203c0, then the engagement range.
     (void)native_ai_validate(world, m, target);
+    (void)regulate_jets(m);
     const float range = native_ai_engagement_range(world, target);
     switch (m.state) {
     case 2: {
@@ -1228,7 +1243,10 @@ void exit_state(NativeAiWorld& world, NativeAiMover& m) {
 }
 
 void enter_state(NativeAiWorld& world, NativeAiMover& m, std::uint16_t state) {
-    if (m.flag10) m.flag10 = false;
+    if (m.flag10) { // +0x14 & 0x10: mover +0xa0 = 0 (startup requested).
+        m.flag10 = false;
+        if (world.power) world.power(m.id, false);
+    }
     if (state != 3) {
         const auto* player = mover_at(world, world.player);
         if (player && player->team == m.team) m.flags152 &= 3;
@@ -1263,6 +1281,7 @@ void enter_state(NativeAiWorld& world, NativeAiMover& m, std::uint16_t state) {
         [[fallthrough]];
     case 10:
         m.flag10 = true;
+        if (world.power) world.power(m.id, true); // Mover +0xa0 |= 3: reactor shutdown.
         [[fallthrough]];
     case 0:
         m.horizontal = 0.0f;
@@ -1405,8 +1424,10 @@ void lance_orders(NativeAiWorld& world, std::int32_t team) {
     if (flags == 4) state = 7;
     else if (flags == 1 || flags == 2 || flags == 8) state = 2;
     else if (flags == 0x20 || flags == 0x100 || flags == 0x200 || flags == 0x400) state = 8;
-    else if (flags == 0x1000) state = 0;
-    else if (flags == 0x2000) state = 4;
+    else if (flags == 0x1000) {
+        state = 0;
+        if (world.nuke) world.nuke(chosen->id); // FUN_10044750
+    } else if (flags == 0x2000) state = 4;
     if (state == -1) return;
     order_state(world, *chosen, state, target);
     chosen->flags152 = static_cast<std::uint16_t>(chosen->flags152 | aggression_flags(data.aggression) | 0x40);

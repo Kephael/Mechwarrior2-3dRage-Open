@@ -1,0 +1,506 @@
+{
+ "schema": 1,
+ "targets": [
+  {
+   "path": "extracted/MW2.DLL",
+   "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739"
+  },
+  {
+   "path": "extracted/MW2SHELL.DLL",
+   "sha256": "e2ef8627520c6429f3a221982a1137e20892ff54e27c0a434a7ebb58e35279e2"
+  }
+ ],
+ "retained_export": {
+  "path": "scratch/rea-ai-review-2026-10-22.json",
+  "sha256": "a96d01945ca621bb74c4ad08cc1ec45c2437e47d1e47534d43f66d246b4753eb",
+  "records": 23,
+  "committed": false
+ },
+ "authority": "shipped-artifact-static-analysis",
+ "scope": "AI state machine, maneuvers, lance orders, sensor validation, input polling, sound allocation and emitters, HUD drivers, shell career and mech lab (2026-10-22)",
+ "records": [
+  {
+   "evidence_id": "ev_8dba8c7538996e4f4d730f165fba8f25010057e1bd88671ed32b0769589f01a5",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10013800",
+     "0x10014290",
+     "0x100138c0",
+     "0x10013950",
+     "0x10013a90",
+     "0x10014070",
+     "0x10013720",
+     "0x10013570",
+     "0x10065f1a",
+     "0x100203c0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_c4cb3fe842eabde918753a2f48f2c23f55a7bf0d20446d9c826bdea79553ce88",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001d840",
+     "0x10014ff0",
+     "0x10014d70",
+     "0x100149b0",
+     "0x1001f300",
+     "0x1001ed10",
+     "0x1001f560",
+     "0x1001f7d0",
+     "0x10020490",
+     "0x10013480",
+     "0x10013520",
+     "0x10012fe0",
+     "0x100130a0",
+     "0x10013150",
+     "0x10013290",
+     "0x10013ee0",
+     "0x100140d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_8b9052d012b4ed62580ec2ed305512d2007e47ea30b466d18cb93dbf773ce6fd",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10014d10",
+     "0x10014b90",
+     "0x10044750",
+     "0x10020b50",
+     "0x10014670",
+     "0x100137b0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_24d6d618738837ff1fab189ef6ebac4aeab562e58a49d528eb732e139aea3e4d",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10036440",
+     "0x10036f90",
+     "0x10036fc0",
+     "0x10037120",
+     "0x100377c0",
+     "0x100379a0",
+     "0x10037a30",
+     "0x10037b20",
+     "0x10037c50",
+     "0x10037d00",
+     "0x10038000",
+     "0x10038150",
+     "0x100382a0",
+     "0x100382f0",
+     "0x10038680",
+     "0x10038aa0",
+     "0x10038c60",
+     "0x10038850",
+     "0x1003ac80",
+     "0x10041ba0",
+     "0x10034cd0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_4221c1a328de7e3d83becd6a034716ca38ce3e8b534202ac86261b8687fba642",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10031960",
+     "0x10031500",
+     "0x10031210",
+     "0x10030df0",
+     "0x10030a20",
+     "0x1002fc30",
+     "0x1002fbb0",
+     "0x1001bfc0",
+     "0x100319a0",
+     "0x10031a50",
+     "0x10031ac0",
+     "0x10031d00",
+     "0x100323ef",
+     "0x10032447",
+     "0x100321b0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_0e4ef10b8583af46ed691dd3ad358f1ca2ff99bd8410e6816dd5cc1b654eff0f",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10012280",
+     "0x10013580",
+     "0x10013c20",
+     "0x10013b10",
+     "0x100141d0",
+     "0x10013750",
+     "0x10014220",
+     "0x10012a80",
+     "0x10013890",
+     "0x10012f60"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_47937a3b9f61fa9001d1d3f4c8b42c993f7896117baf1ece7e40d706eb9a1c7b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001fc20",
+     "0x1001fca0",
+     "0x1001fdc0",
+     "0x100200a0",
+     "0x10020100",
+     "0x1001fe60",
+     "0x1001ff10",
+     "0x1001fed0",
+     "0x1001ff90",
+     "0x10020240",
+     "0x100200e0",
+     "0x100202a0",
+     "0x100210d0",
+     "0x10020360",
+     "0x10020a80",
+     "0x10020480",
+     "0x10020bc0",
+     "0x10020c20",
+     "0x1001fbe0",
+     "0x10020fd0",
+     "0x1001f900",
+     "0x1001f980"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_c087fcdb50f0fa88a9c3b0d0e7e4ebe3c95c76ee462111c987f5009b136fce9f",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10020bb0",
+     "0x10020d40",
+     "0x10020780",
+     "0x100209e0",
+     "0x10014390",
+     "0x10014530",
+     "0x10015400",
+     "0x100144e0",
+     "0x1001cde0",
+     "0x10014320",
+     "0x100153b0",
+     "0x100123a0",
+     "0x1001f100",
+     "0x1001dd90",
+     "0x1001cfd0",
+     "0x1001d1d0",
+     "0x1001d380",
+     "0x1001d600",
+     "0x10012b30",
+     "0x10019370",
+     "0x100145a0",
+     "0x10013230",
+     "0x10020d00",
+     "0x100138e0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_6fa79f650450e7835569d6f6ee1e0eff1dd566fe93326cad0dd6f8512415ece2",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100121b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_bfa927da9edac3b8e2fc67edf27d861705be8c357cc291c21e36e77eb73e69db",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014700"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_841b62fdfd9e9629044b74976f03d65bea00a6124c9d6c3941d27745b4547327",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10016010"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4c6b9afc3ff2a3619be73a63428e937477c1725b4f599dcfe474a9b1cea98eca",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017ffa8",
+    "length": 4
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_efa614def7427583b39ad83c95f80bb8ff7f01f40a359bf3d87199a051b7bb91",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017fff0",
+    "length": 52
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_bee9cb8ca6ead7d34b4c0532c2e415c2862607241748eff3f22f252a14b1dda1",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017ffb0",
+    "length": 64
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1c597146cf2be4c751b483f7a8539d6507352a318dd90124dfb7c2d9807d73d7",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017fe28",
+    "length": 384
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f2c89c94bf21f7b22dc1879b5ec6a6b3bf8081ed932ed489cb76cb50f17abbbe",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x10181170",
+    "length": 548
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_610ed3fffd79d3b9c2cb74f9423767c2d09212a6c1b76938266bec058c81590c",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10013580"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_12029316263f0ee8be849c0fce14029083239ba4e1e3700fbb71741c1c476de9",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10013580"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4cb39fa85efaf96b231ca789f96f36e3de4bb950b19ac86673c426468732278e",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10012280"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ee914ec6f2fae07a692fb2c750990a8f2aeb119be798f4a2fdeb60b31793f81c",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10004140",
+     "0x10003290",
+     "0x1002d070",
+     "0x1001e610",
+     "0x10011c80",
+     "0x10006dd0",
+     "0x10004280",
+     "0x100032b0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_c9b48ff1860aa9ba2bed0aceab322934374a374892766c65d2493998d7795958",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10020060",
+     "0x10016ea1",
+     "0x1000e8de",
+     "0x1000dcf6",
+     "0x10049290",
+     "0x10005687",
+     "0x10005a15",
+     "0x10019737"
+    ]
+   },
+   "subject": "MW2SHELL.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_955e8bce16cf55a7523ee887308906d0ad1c1cf47456c30952af764a95e4f798",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001446c",
+     "0x10013c62",
+     "0x10013be7",
+     "0x10010ca7",
+     "0x10010bd6",
+     "0x100109c0",
+     "0x10010926",
+     "0x1001082e",
+     "0x100106ef",
+     "0x100103e0",
+     "0x10010224",
+     "0x1000fdfe",
+     "0x1000fda0",
+     "0x10001656"
+    ]
+   },
+   "subject": "MW2SHELL.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_561e0db7f80c36afe76358fc9e05effc45dcdaa7cc4a1a37c210d1dde31c79e2",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x10089344",
+    "length": 32
+   },
+   "subject": "MW2SHELL.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  }
+ ],
+ "findings": [
+  "FUN_10013580 calls FUN_100203c0 before the engagement range for every state it serves (2, 4..8, 10); the port's handle_state lacked it.",
+  "FUN_1001f300: mode 4 compares the signed relative bearing with +0xe0 (0x1001f44d, no fabs); mode 5 is cancelled when +0x78 (ground contact) is set (0x1001f47a). The port had fabs and the inverted test.",
+  "FUN_1001ff90 phase 0 keeps the jets on while FUN_10020d00(0x28) and FUN_10020360 hold; the port released them at once.",
+  "FUN_10013c20: states 10/11 write mover +0xa0 |= 3; the next entry with +0x14 & 0x10 writes +0xa0 = 0. Ported through NativeAiWorld::power (doors exempt: 0x100223c7 returns to 2 in the same frame).",
+  "FUN_10014ff0 type 0x1000 calls FUN_10044750 on the chosen member (NativeAiWorld::nuke).",
+  "FUN_10013520 reports radio message 5 when the team's leader is the player.",
+  "FUN_10020490: the player's walk rechecks after 10 ticks and keeps +0x180 (the pilot's throttle, FUN_10016010) when only the edge probe hit.",
+  "Mover +0x7c is written only by the record init and FUN_10019460 (-1); FUN_100121b0's collision-attack branch and FUN_1001f560's +0x7c test are therefore constant.",
+  "Six FUN_10014b90 order tables (0x1017fe28..) are identical; the FUN_1001f100 maneuver tables at 0x10181170/0x101812a8 match the port's rows.",
+  "Input FUN_10038c60/FUN_10038aa0/FUN_100382a0/FUN_10036fc0/FUN_10037120 and the FUN_10036440 record writes match; sound FUN_10030df0/FUN_10031500/FUN_10031ac0/FUN_10031d00 match; MW2SHELL career FUN_10020060/FUN_1000dcf6/FUN_1000e8de and mech lab FUN_1001446c/FUN_10010bd6/FUN_10010ca7/FUN_100106ef/FUN_100103e0/FUN_10010224 match."
+ ]
+}

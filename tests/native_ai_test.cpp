@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 using namespace mech2;
@@ -228,7 +229,71 @@ void maneuvers() {
     check(npc.obstacle_side != 0 && std::fabs(npc.controls.rudder) == 819.2f &&
         npc.controls.throttle == 0.00390625f, "blocked probes bias the rudder and creep at 1/256");
     check(npc.obstacle_tick == world.now + 0x5a, "an obstacle rechecks after 90 ticks");
+
+    // The player's autopilot walk (FUN_10016010) rechecks every 10 ticks.
+    auto& player = world.movers[0];
+    player.controls.throttle = 0.01f;
+    world.now += 200;
+    check(native_ai_autopilot_steer(world, player), "the autopilot walk takes the controls when every probe hits");
+    check(player.obstacle_tick == world.now + 10 && player.controls.throttle == 0.00390625f,
+        "the player's walk rechecks after 10 ticks and creeps at 1/256");
     std::cout << "[PASS] FUN_1001ed10 maneuver selection, limits, mode 10 and FUN_10020490 avoidance\n";
+}
+
+void jets_and_power() {
+    auto ait = tables();
+    AitStateBlock shutdown;
+    shutdown.state_id = 11;
+    ait[0].states.push_back(shutdown);
+    auto world = world_with(ait);
+    NativeRandomSequence random(5);
+    world.random = &random;
+    world.fire_attempt = [](NativeAiMover&, float) {};
+    std::vector<std::pair<std::int32_t, bool>> power;
+    world.power = [&](std::int32_t id, bool off) { power.emplace_back(id, off); };
+    std::array<std::uint16_t, 8> words{};
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    auto& npc = world.movers[2];
+    world.movers[0].position = {0, 0, 0};
+    npc.position = {0, 5000, 80000};
+    npc.heading_deg = 180.0f;
+    npc.jump_fuel = 100;
+    npc.jet_thrust = 1.0f;
+    npc.vertical_velocity = -20.0f; // Below FUN_100203c0's -13.73 units per tick.
+    native_ai_transition(world, npc, 2, 0x200, false);
+    native_ai_think(world, npc);
+    check(npc.state == 2 && npc.controls.jump, "FUN_10013580 runs FUN_100203c0: a fast fall fires the jets");
+    npc.vertical_velocity = -1.0f;
+    native_ai_think(world, npc);
+    check(!npc.controls.jump, "a slow descent releases them");
+
+    // FUN_1001f300: after a jump-in (4) the table offers DFA (5); ground contact cancels it (0x1001f47a).
+    npc.vertical_velocity = 0.0f;
+    npc.torso_limit = 90.0f;
+    npc.position = {0, 0, 30000};
+    native_ai_transition(world, npc, 3, 0x200, false);
+    world.now = 100;
+    bool dfa_on_ground = false, dfa_airborne = false;
+    for (int attempt = 0; attempt < 24; ++attempt) {
+        npc.grounded = attempt < 12;
+        npc.maneuver = -1;
+        npc.last_maneuver = 4;
+        npc.value_184 = 0;
+        npc.maneuver_request = 0;
+        native_ai_think(world, npc);
+        check(npc.state == 3, "the attack state holds through the selection");
+        if (npc.maneuver == 5) (npc.grounded ? dfa_on_ground : dfa_airborne) = true;
+    }
+    check(!dfa_on_ground && dfa_airborne, "DFA follows a jump-in only while airborne");
+
+    // FUN_10013c20: state 11 shuts the reactor down; the next state entry restarts it.
+    native_ai_transition(world, npc, 11, 0, false);
+    check(npc.state == 11 && npc.flag10 && !power.empty() && power.back() == std::pair<std::int32_t, bool>{2, true},
+        "state 11 requests mover +0xa0 |= 3");
+    native_ai_transition(world, npc, 5, 2, false);
+    check(npc.state == 5 && !npc.flag10 && power.back() == std::pair<std::int32_t, bool>{2, false},
+        "leaving the shutdown state requests +0xa0 = 0");
+    std::cout << "[PASS] FUN_100203c0 in FUN_10013580, DFA ground test and FUN_10013c20 power requests\n";
 }
 
 void evasion() {
@@ -1078,6 +1143,7 @@ int main(int argc, char** argv) {
     radio_completion();
     lance_and_navs();
     maneuvers();
+    jets_and_power();
     evasion();
     mek_rating();
     designation();

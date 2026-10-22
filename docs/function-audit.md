@@ -79,3 +79,19 @@ the check, not a port error). Routines compared this pass, matching the port:
 (guidance from the previous velocity, 100-unit terminal flag), `FUN_100371d0`,
 `FUN_10043e30` (area burn, head half, wrecks double), `FUN_10016690` / `FUN_10016a50` and
 `FUN_100178f0`.
+
+## AI, input, sound, HUD and shell routines compared (2026-10-22)
+
+The AI module was re-read in full against `MW2.DLL`; the divergences and fixes are in
+`docs/ai-mission-observations.md` ("Decompile review of the AI module") and the evidence in
+`evidence/ai-ledger.json`. Also compared and matching the port: the input runtime
+(`FUN_10038c60` poll order, `FUN_10038aa0` integration, `FUN_100382a0` conditions,
+`FUN_10036fc0` / `FUN_10037120` key queue, the `FUN_10036440` control-record writes), the
+sound runtime (`FUN_10030df0` channel allocation and priority flags, `FUN_10031500`
+streaming service, `FUN_10031ac0` looping emitters with their per-update random rate,
+`FUN_10031d00`), the HUD drivers `FUN_1001e610`, `FUN_10011c80`, `FUN_100032b0`,
+`FUN_10004140`, `FUN_10004280`, `FUN_10003290`, `FUN_10006dd0` and `FUN_1002d070`, and in
+`MW2SHELL.DLL` the career records (`FUN_10020060`, whose default name is the empty string
+at `0x10089354`, `FUN_1000dcf6`, `FUN_1000e8de`) and the mech lab (`FUN_1001446c` with its
+engine, armor, structure and MASC derivations, `FUN_10010bd6`, `FUN_10010ca7`,
+`FUN_100106ef`, `FUN_100103e0`, `FUN_10010224`, `FUN_10013c62` / `FUN_10013be7`).

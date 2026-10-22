@@ -166,6 +166,11 @@ struct NativeAiWorld {
     std::function<NativeAiRayHit(const math::Vec3&, const math::Vec3&, std::int32_t)> ray;
     // FUN_10030600(radio message, speaker formation slot).
     std::function<void(std::int32_t, std::int32_t)> radio;
+    // FUN_10013c20's mover +0xa0 writes: true for |= 3 (states 10/11 shut the reactor
+    // down), false for = 0 (the next state entry with +0x14 & 0x10 set restarts it).
+    std::function<void(std::int32_t, bool)> power;
+    // FUN_10044750 on the member given a type-0x1000 order (FUN_10014ff0).
+    std::function<void(std::int32_t)> nuke;
 };
 
 // FUN_10014b90 selection tables (identical for mover kinds 1..8).
