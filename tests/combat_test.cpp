@@ -740,8 +740,27 @@ void test_original_weapon_table(const std::filesystem::path& dll) {
         assert(w.recycle_time==static_cast<float>(word(o+0x44))/181.0f);
         assert(w.burst_interval_ticks==static_cast<int>(word(o+0x48)));
         assert(w.projectile_lifetime_ticks==static_cast<int>(word(o+0x4c)));
+        // +0x20 rounds per ton (-1 for energy weapons and Narc; the port keeps 0) and +0x24 shot sound.
+        assert(w.ammo_per_ton==std::max(0,static_cast<int>(word(o+0x20))));
+        assert(w.fire_sound==static_cast<std::int32_t>(word(o+0x24)));
     }
     std::cout << "[PASS] All 31 catalog flight, gravity, damage, heat and scheduling fields compared to supplied DLL bytes\n";
+    // DAT_1018e258 (file offset 0x81658): FUN_1003f830's per-catalog rating value. A MEK with no
+    // tonnage, no slots and one weapon rates exactly that entry.
+    file.clear();
+    file.seekg(0x81658);
+    std::vector<std::uint8_t> values(31*2);
+    file.read(reinterpret_cast<char*>(values.data()),static_cast<std::streamsize>(values.size()));
+    assert(file.gcount()==static_cast<std::streamsize>(values.size()));
+    for (std::size_t id=0;id<31;++id) {
+        std::vector<std::uint8_t> mek(352,0);
+        mek[16]=1;
+        const std::int32_t item=id==0?1:static_cast<std::int32_t>(id*100+1);
+        for (unsigned k=0;k<4;++k) { mek[344+k]=static_cast<std::uint8_t>(static_cast<std::uint32_t>(item)>>(8*k)); mek[348+k]=0xff; }
+        const auto expected=static_cast<std::int16_t>(values[id*2]|values[id*2+1]<<8);
+        assert(mech2::native_mek_rating(mek)==expected);
+    }
+    std::cout << "[PASS] DAT_1018e258 weapon rating values compared to supplied DLL bytes\n";
     // DAT_1018f460 effect rows (file offset = VA - 0x1010cc00).
     file.clear();
     file.seekg(0x1018f460 - 0x1010cc00);

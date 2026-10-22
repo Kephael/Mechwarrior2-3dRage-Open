@@ -204,7 +204,7 @@ const WeaponDef* find_weapon_by_name(std::string_view name) {
 std::int16_t native_mek_rating(std::span<const std::uint8_t> data) {
     // DAT_1018e258: rating per catalog index (weapon record ID / 100).
     static constexpr std::array<std::int16_t, 31> kWeaponValue{183, 137, 91, 46, 51, 34, 17, 74, 49, 25, 2, 228,
-        42, 82, 123, 157, 74, 144, 247, 329, 260, 228, 166, 51, 21, 177, 74, 16, 50, 40, 0};
+        42, 82, 123, 157, 74, 144, 247, 329, 4, 228, 166, 51, 21, 177, 74, 16, 50, 40, 0};
     // Stack table: critical item IDs above each threshold, with a multiplier.
     struct Band { std::int16_t threshold, multiplier, count; };
     std::array<Band, 23> bands{{{5000, 1, 0}, {5050, 1, 0}, {5100, -60, 0}, {5150, -60, 0}, {5200, -50, 0},

@@ -54,3 +54,28 @@ Dead in the shipped game (no work needed): the brightness slider (its menu recor
 (`DAT_10183a80` is never allocated), mission MIDI music (`FUN_10030a20` always clears the
 sequence index), the FPRJ table (`0x10179210`, never read) and the class-0xa0 render pass
 (no shipped objects).
+
+## Data tables checked against the binaries (2026-10-22)
+
+Every transcribed table with a known address was compared with the shipped bytes
+(`tools`-free: a Python reader of the PE section headers, and REA `read_bytes` for the two
+corrections). MW2.DLL: the 31-record weapon catalog (`0x1018e9b8`, every field the port
+reads, in `combat_test`), the rating values `DAT_1018e258` (now also in `combat_test`), the
+effect rows `DAT_1018f460`, the instrument start ticks `DAT_10181068` and text origins
+`DAT_10180e40`, the gait transition sounds `0x1017f638`, the side table `0x101810f0`, the
+map colours `0x1017e1f0`, the radar shape tables `0x1017e0e8` / `0x1017e198`, the slider
+shapes `0x10198980`, the AI state codes `0x1017f9f0`, the INPUT.MAP action table
+`0x1018a850` (87 records), the keyboard names `0x10184cb8`, the extended scancode remap
+`0x10185288`, the key words `0x10185088` (the port omits the digit and letter rows and
+derives them, as the original does for every other key) and the message tables already
+in `cockpit_messages_test`. MW2SHELL.DLL: the engines `0x10081930`, structure `0x100806c8`,
+weapons `0x10081e90`, items `0x10080590`, chassis models `0x10086480`, skill words
+`0x10076130`, music lists `0x10087b70..` and ranks `0x10087ae8`.
+
+Two entries were wrong and are fixed: the Flamer's rating (index 20) is 4, not 260; the
+gait table's entries 4 and 7 were already 0x14f in the source (a reading error during
+the check, not a port error). Routines compared this pass, matching the port:
+`FUN_10042130`, `FUN_10042310` (correlated spread, 2r step, orientation), `FUN_10043090`
+(guidance from the previous velocity, 100-unit terminal flag), `FUN_100371d0`,
+`FUN_10043e30` (area burn, head half, wrecks double), `FUN_10016690` / `FUN_10016a50` and
+`FUN_100178f0`.

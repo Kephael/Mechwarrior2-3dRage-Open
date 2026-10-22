@@ -4319,6 +4319,116 @@
     "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
    ],
    "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_c72819654cd4767a30fd2411f37bc5a1ff0e08c851104ba582ab53aeb606d97e",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1018e258",
+    "length": 62
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_9d519ad7923547acc4db2dd6c6a0a1e5d607ab9058f68b16e3562f772f7e48e3",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017f638",
+    "length": 64
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_259efe0c89bd4ee1b8285e12f7943e0a75b91af96881fae85bfc562cf91f34c1",
+   "operation": "find_xrefs_to_name",
+   "parameters": {
+    "name": "DAT_10185288"
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_b323c3fb04a1ef7b225389208db82483b08a7595f360391a7b4e0f2466ab5441",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100371d0"
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1b322509b46e85937472c63d2ad70d2f159572f9c7b51836c9133291df39fef1",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10042130",
+     "0x10042310",
+     "0x10043090"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_920652f45b9806e2a35ba875a87a4f25ffecbbcaf48332196f0be4051cffda84",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100178f0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_d21b310e041a769fcd9a3dd410eac13eb764e2d451a5fc664af9d8cb25226642",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10016690",
+     "0x10016a50"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_4c935375b3cf3b92789ffb3e1bc062ceadd7a3ccda59974ba5c4a35277de52f8",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10043e30",
+     "0x1001c1d0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
   }
  ],
  "validation": {
@@ -4483,8 +4593,8 @@
   },
   {
    "path": "scratch/rea-divergence-review-2026-10-22.json",
-   "sha256": "a384fd85e962822bb0a73f5a8dfe89e16af9b9771677e4859e426e80378f4953",
-   "records": 24,
+   "sha256": "465f6a7e71ff40bf6f0528bf714c68ffae8f239c3b567cd6342ca09a5aa786a1",
+   "records": 32,
    "committed": false,
    "note": "2026-10-22 divergence review: NPC fire attempt, trigger tree, consumption, lock, thermal, damage, hit dispatch, FUN_1003efc0 record build (capacity nibbles, armor multipliers, MEK table). Turret controller 0x10021d20 and FUN_1003efc0 zone loop were also read with objdump (not REA records)."
   }

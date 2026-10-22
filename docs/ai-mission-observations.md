@@ -183,7 +183,9 @@ zones it re-adds every cumulative band count: negative multipliers add
 `|m|*count`, positive ones `m*count*tonnage`. It also adds the classified total,
 doubled when band 8000 is non-empty. The armor and structure words are integers read
 with `FLD float`, so they truncate to zero. Then it adds `DAT_1018e258[weapon ID / 100]`
-for up to ten weapon records; that table holds 31 shorts. All arithmetic is 16-bit.
+for up to ten weapon records; that table holds 31 shorts (the Flamer's, index 20, is 4; an
+earlier transcription had 260). All arithmetic is 16-bit; `combat_test` compares the port's
+values with the DLL bytes.
 
 `FUN_1001d840` (called from target validation `FUN_100138c0` and the control consumer
 `FUN_1001a530`) handles navpoint arrival. A player whose navpoint target is within its
