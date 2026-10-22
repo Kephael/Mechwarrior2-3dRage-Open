@@ -1696,8 +1696,8 @@
     "document": "docs/ai-mission-observations.md",
     "latest_export": {
       "path": "scratch/rea-ai-review-2026-10-22.json",
-      "sha256": "a96d01945ca621bb74c4ad08cc1ec45c2437e47d1e47534d43f66d246b4753eb",
-      "records": 23,
+      "sha256": "fb927530f2c59757cc4a8b23e14ec5e8486df2f1ba9c4c8264027886b5640507",
+      "records": 30,
       "committed": false,
       "topic": "AI state machine, maneuvers, lance orders, sensors; input, sound, HUD drivers; MW2SHELL career and mech lab"
     },

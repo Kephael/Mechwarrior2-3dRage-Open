@@ -12,12 +12,12 @@
  ],
  "retained_export": {
   "path": "scratch/rea-ai-review-2026-10-22.json",
-  "sha256": "a96d01945ca621bb74c4ad08cc1ec45c2437e47d1e47534d43f66d246b4753eb",
-  "records": 23,
+  "sha256": "fb927530f2c59757cc4a8b23e14ec5e8486df2f1ba9c4c8264027886b5640507",
+  "records": 30,
   "committed": false
  },
  "authority": "shipped-artifact-static-analysis",
- "scope": "AI state machine, maneuvers, lance orders, sensor validation, input polling, sound allocation and emitters, HUD drivers, shell career and mech lab (2026-10-22)",
+ "scope": "AI state machine, maneuvers, lance orders, sensor validation, input polling, sound allocation and emitters, HUD drivers, shell career and mech lab (2026-10-22); second pass: mission order evaluation, stats census, cheats, effects, RNG, gait timers, camera modes and the reticle projection",
  "records": [
   {
    "evidence_id": "ev_8dba8c7538996e4f4d730f165fba8f25010057e1bd88671ed32b0769589f01a5",
@@ -489,6 +489,159 @@
     "Ghidra output over the shipped binary; full records in the retained scratch export."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_149de14e35e252a0cc2ee47711785ce0b468d809555bfdfa7b6035dbc12c05ac",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002ea50",
+     "0x1002e9f0",
+     "0x1002ad40",
+     "0x1002b370",
+     "0x10026160",
+     "0x1002c740",
+     "0x1002c630",
+     "0x1002bd20",
+     "0x1002ac80",
+     "0x1002a530",
+     "0x10029da0",
+     "0x10029cb0",
+     "0x10029b30",
+     "0x10029840",
+     "0x10028d20",
+     "0x10027860",
+     "0x10027760",
+     "0x10027560"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_da6dd772ea513e3833fe0479ac6d4c604b67eb47bab18b76ea56a28958832244",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1000b1e0",
+     "0x1000aa00",
+     "0x1000a940",
+     "0x1000a8b0",
+     "0x1000a780",
+     "0x1000a590",
+     "0x1000a120",
+     "0x1000a280",
+     "0x1000a2e0",
+     "0x1000a3b0",
+     "0x1003dbd0",
+     "0x1003dcc0",
+     "0x1000b3d0",
+     "0x100149a0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_68016da6633b47972e690bbbf44ef58ac4bfe12b5467eb0fbc1f4fcc41a74dc1",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10035940",
+     "0x10035900",
+     "0x100358d0",
+     "0x100156f0",
+     "0x10015640",
+     "0x10008ac0",
+     "0x10008c10",
+     "0x1000ecf0",
+     "0x1002f010",
+     "0x1003b660",
+     "0x1003b6f0",
+     "0x1002d3d0",
+     "0x1002d790",
+     "0x1002d8a0",
+     "0x1002d920",
+     "0x1002d9f0",
+     "0x1002dbd0",
+     "0x1002d170",
+     "0x1002c910"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_25f342d953687f14f71a84c469f95a03c1c92168eb5ca5397bd5422dfc68dd4b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1003b720",
+     "0x10042490",
+     "0x1003d450",
+     "0x10006c30",
+     "0x10006790",
+     "0x10006980",
+     "0x10006d30"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_7a00cfaf43e0ee3ee3dfa104387463fc11224fd921a1f266ebd1d47cc1263c4f",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10177ebc"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_621eb77cf90e3213148c5045acb52374d2d6cef237e439066a6553f08d80241d",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10177ec4"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_0ad8c42a871a042d8ac9561bf03a68403b389f132b1115021887ada4298381ec",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10177ea0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; full records in the retained scratch export."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -501,6 +654,7 @@
   "FUN_10020490: the player's walk rechecks after 10 ticks and keeps +0x180 (the pilot's throttle, FUN_10016010) when only the edge probe hit.",
   "Mover +0x7c is written only by the record init and FUN_10019460 (-1); FUN_100121b0's collision-attack branch and FUN_1001f560's +0x7c test are therefore constant.",
   "Six FUN_10014b90 order tables (0x1017fe28..) are identical; the FUN_1001f100 maneuver tables at 0x10181170/0x101812a8 match the port's rows.",
-  "Input FUN_10038c60/FUN_10038aa0/FUN_100382a0/FUN_10036fc0/FUN_10037120 and the FUN_10036440 record writes match; sound FUN_10030df0/FUN_10031500/FUN_10031ac0/FUN_10031d00 match; MW2SHELL career FUN_10020060/FUN_1000dcf6/FUN_1000e8de and mech lab FUN_1001446c/FUN_10010bd6/FUN_10010ca7/FUN_100106ef/FUN_100103e0/FUN_10010224 match."
+  "Input FUN_10038c60/FUN_10038aa0/FUN_100382a0/FUN_10036fc0/FUN_10037120 and the FUN_10036440 record writes match; sound FUN_10030df0/FUN_10031500/FUN_10031ac0/FUN_10031d00 match; MW2SHELL career FUN_10020060/FUN_1000dcf6/FUN_1000e8de and mech lab FUN_1001446c/FUN_10010bd6/FUN_10010ca7/FUN_100106ef/FUN_100103e0/FUN_10010224 match.",
+  "Second pass, all matching: FUN_1000b1e0/FUN_1000aa00/FUN_1000a940/FUN_1000a8b0 order evaluation and current-order selection, FUN_1000a280/FUN_1000a2e0/FUN_1000a3b0 target queries, FUN_1000a590/FUN_1000a780 reports, FUN_1000b3d0 results file, FUN_1003d450 census (the {friendly, enemy, neutral} offsets), FUN_10035940 cheat list and FUN_10035900 suffix match, FUN_100156f0 debris launch, FUN_1003b660/FUN_1003b6f0/FUN_1003b720 RNG tables (period 127), FUN_1000ecf0 gait scale, FUN_1002ea50 near-plane projection test."
  ]
 }

@@ -95,3 +95,13 @@ streaming service, `FUN_10031ac0` looping emitters with their per-update random 
 at `0x10089354`, `FUN_1000dcf6`, `FUN_1000e8de`) and the mech lab (`FUN_1001446c` with its
 engine, armor, structure and MASC derivations, `FUN_10010bd6`, `FUN_10010ca7`,
 `FUN_100106ef`, `FUN_100103e0`, `FUN_10010224`, `FUN_10013c62` / `FUN_10013be7`).
+
+A second pass the same day compared the mission order evaluation (`FUN_1000b1e0`,
+`FUN_1000aa00`, `FUN_1000a940`, `FUN_1000a8b0`, the `FUN_1000a280` / `FUN_1000a2e0` /
+`FUN_1000a3b0` target queries, the `FUN_1000a590` / `FUN_1000a780` reports and the
+`FUN_1000b3d0` results file), the mission statistics census `FUN_1003d450`, the cheat
+list `FUN_10035940` with its `FUN_10035900` suffix match, the debris launch
+`FUN_100156f0`, the RNG tables (`FUN_1003b660`, `FUN_1003b6f0`, `FUN_1003b720`: 127
+values each, period 127), the gait scale `FUN_1000ecf0`, the camera modes
+`FUN_1002d3d0` / `FUN_1002d790` / `FUN_1002d920` / `FUN_1002d9f0` / `FUN_1002c910` and the
+reticle projection test `FUN_1002ea50`. All match the port; no code changed.
