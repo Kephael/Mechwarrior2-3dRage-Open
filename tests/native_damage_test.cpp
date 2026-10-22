@@ -43,6 +43,7 @@ void test_mek_metadata_and_initialization() {
         for (int i = 0; i < 4; ++i) data[at + i] = static_cast<std::uint8_t>(static_cast<unsigned>(value) >> (i * 8));
     };
     put32(0, 50); put32(4, 4); put32(8, 2);
+    put32(16, 1); put32(20, 1); // FUN_1003efc0: one weapon pair, one ammo pair.
     put32(24, 9); put32(32, 3);
     put16(36, 5001); put16(38, 1001); put16(40, 11001);
     put16(60, 3); put16(62, 0x8000);
@@ -309,8 +310,42 @@ void test_damage_level_and_flash() {
     check(!mech2::native_apply_damage(torso, 2, 50.0f, random, player).flash, "the left torso does not");
 }
 
+void test_armor_scales_and_capacity() {
+    // FUN_1003efc0 0x1003f2ec..0x1003f36b on MDG00STD's centre torso (front 23, rear 7,
+    // structure 20): trunc(43 * 0.2) = 8 front, trunc(27 * 0.2) = 5 rear, MEK high byte kept.
+    mech2::MechLoadout loadout;
+    loadout.armor[1] = 23; loadout.armor[2] = 7; loadout.internal_structure[1] = 20;
+    loadout.critical_zone_flags[2] = 0x8001;
+    loadout.armor[0] = 2; loadout.internal_structure[0] = 2;       // head: 0.8 truncates to 0
+    loadout.armor[9] = 200; loadout.internal_structure[6] = 100;   // left leg: 60 clamps to 15
+    auto state = mech2::initialize_native_damage(loadout);
+    check(state.zones[2].flags == 0x8058, "capacity nibbles from the unscaled armor and structure");
+    check((state.zones[0].flags & 0x0f) == 0 && (state.zones[6].flags & 0x0f) == 15, "capacity clamps to 0 and 15");
+    // 0x1003eff4: MW2DIF +5 selects player / friendly / other multipliers.
+    const auto easy = mech2::native_armor_scales(0), normal = mech2::native_armor_scales(1), hard = mech2::native_armor_scales(2);
+    check(easy.player == 4.0f && easy.friendly == 3.0f && easy.other == 1.0f, "easy: 4 / 3 / 1");
+    check(normal.player == 4.0f && normal.friendly == 3.0f && normal.other == 3.0f, "normal: 4 / 3 / 3");
+    check(hard.player == 4.0f && hard.friendly == 4.0f && hard.other == 4.0f, "hard: 4 / 4 / 4");
+    // 0x1003f374: front and rear armor are multiplied, structure is not.
+    mech2::native_scale_armor(state, 4.0f, 4.0f);
+    check(state.zones[2].front_armor == 92.0f && state.zones[2].rear_armor == 28.0f &&
+          state.zones[2].internal_structure == 20.0f && state.armor_scale == 4.0f, "player armor x4");
+    mech2::native_scale_armor(state, 3.0f, 3.0f);
+    check(state.zones[2].front_armor == 69.0f && state.armor_scale == 3.0f, "a repeated call settles on the new scale");
+    // 0x10017810: the damage level divides the armor by the scale first.
+    mech2::native_scale_armor(state, 4.0f, 4.0f);
+    state.zones[1].front_armor = 44.0f;
+    state.zones[1].internal_structure = 20.0f;
+    state.zones[1].flags = 0x08;
+    mech2::NativeRandomSequence random;
+    mech2::NativeDamageContext player;
+    const auto result = mech2::native_apply_damage(state, 2, 4.0f, random, player);
+    check(result.level == 15 - static_cast<int>(3.0f * (40.0f / 4.0f + 20.0f) / 8.0f), "level uses armor / DAT_10180344");
+}
+
 int main() {
     try {
+        test_armor_scales_and_capacity();
         test_mek_metadata_and_initialization();
         test_component_effects();
         test_ammo_selection_and_explosion();

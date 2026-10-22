@@ -4020,6 +4020,305 @@
     "This session uses Ghidra 12.1.2. The bridge is verified against 12.1.4; other 12.1.x builds are accepted and the observed version is reported."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_69712ad111840c9c92226f7e8aa569cfb49862bcfc8d736a4b6523ebab95b241",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10023460",
+     "0x10041510",
+     "0x10016360"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_874ed56320f9fa0f70be5700bd1ba3ff5853fd44b03c8fdccabdde2267364caf",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10016360"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a69d7f2d118d7184de5bb1a16094fdaa8538a2342739e6462149e7f1cca42e40",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10013a30",
+     "0x10013a60",
+     "0x10023570",
+     "0x1003b6f0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_9017d197dd5290cdc503758dfb4251ea77e0852bd02602e4a1221eb28c586b5a",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10014920",
+     "0x10041a40",
+     "0x100155b0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_0fec25e37df22b6622728865a7375a0a7abb75796b90c26f6b2fb8b3ffdd4600",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10041db0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_7b02437c4c3fd09f85240c7a3e6e26b76ad5c311c681b8eb509b42fde23e9610",
+   "operation": "find_xrefs_to_name",
+   "parameters": {
+    "name": "FUN_10041db0"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_7aa7e286879e85982cc8de29d3ab871317e3402ec1d605e81947abea8c31ee8e",
+   "operation": "procedure_callees",
+   "parameters": {
+    "procedure": "0x1001a530"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_67b0200acfec051be1dac39e7372d4f904169cec5c986bd43a2c5d8e075eee38",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10020d90",
+     "0x10013720"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_76aa1f704455a0166484bd93e84c463c2e064a6497bd787e8739dde856c5ca4d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10021cb0"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a80a03f691f7a29c8d33651d26ea5175bab5275e7fe6ce4d840239918bff6572",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100417d0",
+     "0x10041880",
+     "0x100419b0",
+     "0x10041c90"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_3dd527c48f3b93bbd892674c58c2f37cd2ea97ca5b26c9d8aa20f9eca4273026",
+   "operation": "find_xrefs_to_name",
+   "parameters": {
+    "name": "DAT_101808dc"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_a933dd6863df432fb9ec14d917b83215cf1ca92526f7157ec934966dbdbac440",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001b1a0"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_80d4b7938e4070fc5cb3f4b772ba6fe415e3c6944973eac5a41fb873f731045b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100427b0",
+     "0x100175d0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_9da419d08934d8414cd9f4bb6a288f5ef981eed419ace19956ee6255ad75a062",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x100175d0"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2d9d754ac6601b16015c324eb0d8e5a7ef577fcdaa24eb9a77b32384897dee61",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017b2ec",
+    "length": 4
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_02075356639bc2ed61bad05ebbbcf591108653ba6bdea888c83e103b0ac988d9",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100145a0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_53f2de0e8b3c5648e0f94e7813031bb829e71b7ad79de4bfd350548c5a663266",
+   "operation": "find_xrefs_to_name",
+   "parameters": {
+    "name": "DAT_10180344"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_baf07590a112f2383cb0ebeacc0d0a33f4bb36be57bfb351069bd52cdaf02ceb",
+   "operation": "find_xrefs_to_name",
+   "parameters": {
+    "name": "DAT_10180340"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_3f9a04c894cfdea20273a2707c481c83d70b38ac412b797d3ecfa53e202d778b",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017c4c0",
+    "length": 4
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_fd6b22f97679d9e0b9bcddec07d3d0733030f6ab925de89cf8982fef8843f170",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1003e3c0"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_6fa37335f0ca913766c384aa81c31013229c7f006e97cdb2a9ed374f9c3d7703",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003efc0"
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d782ce1558809168d78621ff8c71954b1837b41d2c415a9f9516544df1e93b8b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10019400",
+     "0x10019420"
+    ]
+   },
+   "locations": [],
+   "limitations": [
+    "Pseudocode and assembly are Ghidra output over the shipped MW2.DLL; full records are in the retained scratch export."
+   ],
+   "confidence": "derived"
   }
  ],
  "validation": {
@@ -4181,6 +4480,13 @@
    "records": 15,
    "committed": false,
    "topic": "Player targeting FUN_1001a530 target bytes, FUN_1001cfd0/1001d1d0/1001d380/1001d600 sensor and affiliation gates, FUN_1001de30/1001db40/1001ddf0, FUN_10019400/10019420; firing geometry FUN_10042060/100421a0/10042130/10042310/1003a1e0/1003a1a0; FUN_10044470 debris; AFFL/GPS/GT flag fields"
+  },
+  {
+   "path": "scratch/rea-divergence-review-2026-10-22.json",
+   "sha256": "a384fd85e962822bb0a73f5a8dfe89e16af9b9771677e4859e426e80378f4953",
+   "records": 24,
+   "committed": false,
+   "note": "2026-10-22 divergence review: NPC fire attempt, trigger tree, consumption, lock, thermal, damage, hit dispatch, FUN_1003efc0 record build (capacity nibbles, armor multipliers, MEK table). Turret controller 0x10021d20 and FUN_1003efc0 zone loop were also read with objdump (not REA records)."
   }
  ]
 }

@@ -127,8 +127,8 @@ bool native_npc_choose_weapon(NativeNpcCombatState& state,
     // FUN_10023460's elevation command before the control record is consumed.
     const auto& weapon = *slots[state.selected].weapon;
     if (weapon.is_guided) {
-        if (state.skill < 5)
-            (void)random.next(static_cast<std::uint32_t>(state.skill + 1));
+        if (state.skill < 5 && random.next(static_cast<std::uint32_t>(state.skill + 1)) == 0)
+            state.think_lock = true; // +0x10c |= 0x80
         if (target_is_player) state.lock_warning = true;
     }
     return true;

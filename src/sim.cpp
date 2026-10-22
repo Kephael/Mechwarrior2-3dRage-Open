@@ -562,9 +562,11 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
         state_.current_heat += def->heat;
         frame_shot_heat_ += def->heat;
     }
-    else { // FUN_10041510 failing ends the burst without the held-fire repeat.
+    else { // FUN_10041510 failing ends the burst without the held-fire repeat and clears
+           // the trigger latch (+0x10c bit 0), so a still-held trigger presses again.
         weapon_cycles_[index].remaining_shots = 0;
         weapon_cycles_[index].phase = NativeWeaponCycle::Phase::Streaming;
+        player_weapons_.latched = false;
     }
     const float yaw = state_.heading_deg + state_.torso_twist_deg;
     const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
@@ -732,6 +734,7 @@ void Simulation::respawn_player() {
     player_health_.init_from_loadout(loadout_);
     native_damage_ = initialize_native_damage(loadout_);
     player_health_.write_native_health(native_damage_);
+    scale_player_armor();
     native_hud_restart_player(native_hud_);
     // FUN_1000bd10's mover reset (+0x80 |= 0x10, targets -1, +0x8c timer 0) is the fresh MechSimState.
     // FUN_100238a0 rebuilds the mover from its variant-0 model; undo the wreck parts.
@@ -812,6 +815,7 @@ bool Simulation::apply_remote_state(std::int32_t slot, const NativeNetMechState&
     unit.jet_forward = (flags & 0x100) != 0;
     unit.jet_backward = (flags & 0x200) != 0;
     // Zones: armor and structure, the damage level (FUN_10010460) and zone destruction.
+    const float armor_divisor = native_armor_scales(difficulty_config_[5]).player; // DAT_10180344
     for (std::size_t z = 0; z < 8 && z < unit.damage.zones.size(); ++z) {
         auto& zone = unit.damage.zones[z];
         zone.front_armor = unfixed(s.front[z]);
@@ -820,11 +824,11 @@ bool Simulation::apply_remote_state(std::int32_t slot, const NativeNetMechState&
         if (z >= 1 && z <= 3) {
             zone.rear_armor = unfixed(s.rear[z - 1]);
             if (const auto capacity = (zone.flags >> 4) & 0xfu)
-                rear_level = 15 - static_cast<std::int32_t>(3.0f * (zone.rear_armor + zone.internal_structure) /
+                rear_level = 15 - static_cast<std::int32_t>(3.0f * (zone.rear_armor / armor_divisor + zone.internal_structure) /
                     static_cast<float>(capacity));
         }
         if (const auto capacity = zone.flags & 0xfu)
-            front_level = 15 - static_cast<std::int32_t>(3.0f * (zone.front_armor + zone.internal_structure) /
+            front_level = 15 - static_cast<std::int32_t>(3.0f * (zone.front_armor / armor_divisor + zone.internal_structure) /
                 static_cast<float>(capacity));
         detach_zones(index, {}, static_cast<std::int16_t>(z + 1), std::max(rear_level, front_level));
         if (zone.internal_structure < 1e-7f && !(zone.flags & 0x2000u)) {
@@ -878,6 +882,7 @@ void Simulation::respawn_remote(std::int32_t slot) {
     unit.damage.power_state = 0;
     unit.health.init_from_loadout(unit.loadout);
     unit.health.write_native_health(unit.damage);
+    scale_unit_armor(static_cast<std::size_t>(index));
     unit.behavior = AiBehaviorState::Attack;
     unit.remote_destroyed = false;
     if (native_ai_bound_ && static_cast<std::size_t>(index) < unit_mover_.size())
@@ -2705,6 +2710,11 @@ void Simulation::set_difficulty_config(std::span<const std::uint8_t> bytes) {
     falling_damage_enabled_ = difficulty_config_[3] != 0;
     thermal_difficulty_ = difficulty_config_[5] == 0 ? ThermalDifficulty::Easy
         : difficulty_config_[5] == 1 ? ThermalDifficulty::Normal : ThermalDifficulty::Hard;
+    // A config set after the mission bound moves the armor to its multipliers.
+    if (native_ai_bound_) {
+        scale_player_armor();
+        for (std::size_t i = 0; i < ai_.units().size(); ++i) scale_unit_armor(i);
+    }
 }
 
 void Simulation::attach_sound(NativeSoundRuntime* runtime) {
@@ -3155,9 +3165,32 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     reported_order_events_ = 0;
     native_ai_start_mission(native_ai_);
     native_ai_bound_ = true;
+    // FUN_1003efc0 built every mover's record with the config loaded: the player's armor is
+    // multiplied by DAT_10180344, the others' by the friendly or DAT_10180340 factor.
+    scale_player_armor();
+    for (std::size_t i = 0; i < ai_.units().size(); ++i) scale_unit_armor(i);
     native_stats_start(mission_stats_, native_ai_); // FUN_10042490, 0x10009767, FUN_1003d450.
     native_hud_.camera.tracked = native_hud_.camera.subject = native_ai_.player; // FUN_1002ccc0: DAT_1017f0a8.
     for (auto& unit : ai_.units()) unit.native_controlled = true;
+}
+
+void Simulation::scale_player_armor() {
+    if (!native_ai_bound_) return;
+    const auto scales = native_armor_scales(difficulty_config_[5]);
+    native_scale_armor(native_damage_, scales.player, scales.player);
+    player_health_.read_native_health(native_damage_);
+    for (std::size_t z = 0; z < native_damage_.zones.size(); ++z)
+        hud_zone_initial_[z] = {native_damage_.zones[z].front_armor, native_damage_.zones[z].rear_armor};
+}
+
+void Simulation::scale_unit_armor(std::size_t unit_index) {
+    if (!native_ai_bound_ || unit_index >= ai_.units().size() || unit_index >= unit_mover_.size()) return;
+    const auto scales = native_armor_scales(difficulty_config_[5]);
+    auto& unit = ai_.units()[unit_index];
+    // 0x1003f38f: FUN_10019400 == 0 (friendly) takes the friendly factor, else DAT_10180340.
+    const auto alliance = native_ai_alliance(native_ai_, static_cast<std::uint16_t>(unit_mover_[unit_index] | 0x200));
+    native_scale_armor(unit.damage, alliance == 0 ? scales.friendly : scales.other, scales.other);
+    unit.health.read_native_health(unit.damage);
 }
 
 void Simulation::sync_native_ai() {
@@ -3916,7 +3949,7 @@ void Simulation::report_npc_destroyed(std::size_t index) {
 void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks) {
     auto& unit = ai_.units()[unit_index];
     auto& slot = npc_weapon_slots_[unit_index][slot_index];
-    const auto& state = npc_combat_states_[unit_index];
+    auto& state = npc_combat_states_[unit_index];
     if (!slot.weapon) return;
     bool depleted = false;
     if (slot_index < unit.damage.weapons.size()) {
@@ -3933,7 +3966,10 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
         request.position = unit.position;
         queue_sound(request);
     }
-    else slot.cycle.remaining_shots = 0;
+    else { // FUN_10041510 returned zero: the burst ends and +0x10c bit 0 clears.
+        slot.cycle.remaining_shots = 0;
+        state.trigger_latched = false;
+    }
     TargetLockState target;
     target.category = TargetCategory::Mech;
     target.target_id = -1; // The player.
@@ -4262,11 +4298,14 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         float incoming_heat = 0.0f;
         if (i < npc_victim_heat_.size()) std::swap(incoming_heat, npc_victim_heat_[i]);
         if (const auto armed = native_npc_trigger_update(state, slots)) {
-            npc_slot_locked_[i][*armed] = state.lock.locked && slots[*armed].weapon->is_guided;
+            // +0x18/+0x1c copy while +0x10c & 0x80: the lock routine's bit, or the think's own
+            // write (FUN_10023570) when the controller fires after thinking (turrets).
+            npc_slot_locked_[i][*armed] = (state.lock.locked || state.think_lock) && slots[*armed].weapon->is_guided;
             npc_shot_target_[i][*armed] = mover ? mover->current : 0x200u;
             if (mover) native_ai_evade(native_ai_, *mover, catalog_index(*slots[*armed].weapon),
                 slots[*armed].weapon->is_guided);
         }
+        state.think_lock = false;
         for (std::size_t w = 0; w < slots.size(); ++w) {
             if (!slots[w].weapon) continue;
             const auto clock = static_cast<std::int32_t>(slots[w].cycle.elapsed_ticks);
@@ -4304,6 +4343,11 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             // FUN_100121b0: AIT rules or the state handler, then validate +0x14e.
             mover->heat = state.heat;
             native_ai_think(native_ai_, *mover);
+            // FUN_1001a530 runs FUN_10041db0 after the think, which clears the think's
+            // +0x10c & 0x80 before the next FUN_10040ff0 reads it. The turret controller
+            // (0x10021d28 think, 0x10021d3e fire, 0x10021d7f lock) fires first, so there the
+            // bit reaches the next arming.
+            if (unit.mover_class != 3) state.think_lock = false;
             if(mover->controls.arrived) {
                 unit.damage.power_state=7;
                 unit.damage.transition_tick=simulation_ticks_+362;
@@ -4357,6 +4401,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 fire.target_elevation_deg = elevation;
                 fire.horizontal_distance = horizontal;
                 (void)native_npc_fire_attempt(state, slots, fire, random_);
+                state.think_lock = false; // 'Mech order: FUN_10041db0 clears it before the next trigger.
                 queue_lock_warning(state);
                 controls.azimuth = state.torso_azimuth_command;
                 controls.elevation = state.torso_elevation_command;
@@ -4497,6 +4542,7 @@ NativeHudInput Simulation::native_hud_input() const {
         }
     }
     in.zones = native_damage_.zones;
+    in.armor_scale = native_damage_.level_divisor; // DAT_10180344
     in.zone_initial = hud_zone_initial_;
     // Forward HUD arguments (FUN_1001e610).
     in.heading = state_.heading_deg;

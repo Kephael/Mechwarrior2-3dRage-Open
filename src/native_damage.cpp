@@ -70,6 +70,27 @@ int weapon_sound(unsigned catalog) {
 
 } // namespace
 
+NativeArmorScales native_armor_scales(std::uint8_t difficulty) noexcept {
+    switch (difficulty) {
+    case 0: return {4.0f, 3.0f, 1.0f};
+    case 1: return {4.0f, 3.0f, 3.0f};
+    default: return {4.0f, 4.0f, 4.0f};
+    }
+}
+
+void native_scale_armor(NativeDamageState& state, float scale, float level_divisor) {
+    if (!std::isfinite(scale) || scale <= 0.0f || !std::isfinite(level_divisor) || level_divisor <= 0.0f)
+        throw std::invalid_argument("invalid native armor scale");
+    // Relative to the scale already applied, so a repeated call settles on `scale`.
+    const float factor = scale / state.armor_scale;
+    for (auto& zone : state.zones) {
+        zone.front_armor *= factor;
+        zone.rear_armor *= factor;
+    }
+    state.armor_scale = scale;
+    state.level_divisor = level_divisor;
+}
+
 NativeDamageState initialize_native_damage(const MechLoadout& loadout, float cooling_per_tick) {
     if (!std::isfinite(cooling_per_tick) || cooling_per_tick < 0.0f)
         throw std::invalid_argument("invalid native damage cooling rate");
@@ -86,7 +107,14 @@ NativeDamageState initialize_native_damage(const MechLoadout& loadout, float coo
         if (z == 1) zone.rear_armor = static_cast<float>(loadout.armor[4]);
         if (z == 2) zone.rear_armor = static_cast<float>(loadout.armor[2]);
         if (z == 3) zone.rear_armor = static_cast<float>(loadout.armor[6]);
-        zone.flags = loadout.critical_zone_flags[z];
+        // 0x1003f2ec..0x1003f36b: capacity nibbles from the unscaled values, 0.2 at 0x1017c4c0.
+        const auto nibble = [](float armor, float structure) {
+            const auto value = static_cast<std::int32_t>((armor + structure) * 0.2f);
+            return static_cast<std::uint16_t>(value > 15 ? 15 : value < 1 ? 0 : value);
+        };
+        zone.flags = static_cast<std::uint16_t>((loadout.critical_zone_flags[z] & 0xff00u) |
+            nibble(zone.front_armor, zone.internal_structure) |
+            (nibble(zone.rear_armor, zone.internal_structure) << 4));
         zone.critical_slots.assign(loadout.critical_slots[z].begin(),
                                   loadout.critical_slots[z].begin() + count);
         for (const auto slot : loadout.critical_slots[z])
@@ -392,7 +420,14 @@ NativeDamageResult native_apply_damage(NativeDamageState& state,
     const unsigned capacity = rear_side ? (zone.flags >> 4) & 0x0fu : zone.flags & 0x0fu;
     if (capacity != 0) {
         out.level_zone = static_cast<std::int16_t>(hit_zone);
-        out.level = 15 - static_cast<std::int32_t>(3.0f * (armor + zone.internal_structure) / static_cast<float>(capacity));
+        // 0x10017810: the armor is divided by DAT_10180344 (player) or DAT_10180340 (others)
+        // before the structure is added; the player's branch multiplies by 3 before the
+        // division by the capacity, the other branch after it.
+        const float scaled = armor / state.level_divisor;
+        const float remaining = context.player
+            ? 3.0f * (scaled + zone.internal_structure) / static_cast<float>(capacity)
+            : (scaled + zone.internal_structure) / static_cast<float>(capacity) * 3.0f;
+        out.level = 15 - static_cast<std::int32_t>(remaining);
     }
     return out;
 }
@@ -456,6 +491,10 @@ bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_in
             }
         }
     }
+    // The round that empties the weapon writes record +0x08 = -1 (FUN_10041510), the value a
+    // destroyed component gets: cycling skips it, the HUD draws it destroyed and it is never
+    // ready again. The caller still emits this projectile and gets the zero return.
+    if (weapon.ammo_rounds == 0) weapon.enabled = false;
     return true;
 }
 

@@ -127,14 +127,23 @@ void weapon_choice_draws() {
     check(native_npc_choose_weapon(state, slots, 1000, true, a), "guided weapon chosen");
     check(state.lock_warning, "player target requests lock warning");
     (void)expected.next(1);
-    (void)expected.next(4);
+    const auto lock_draw = expected.next(4);
+    check(state.think_lock == (lock_draw == 0), "a zero lock draw writes +0x10c & 0x80 (think_lock)");
     check(a.next(1000) == expected.next(1000), "guided success consumes the lock draw");
+
+    // Skill 0 draws RNG(1), which is always zero: the think always sets the lock bit.
+    NativeRandomSequence c(3);
+    state.skill = 0;
+    state.think_lock = false;
+    check(native_npc_choose_weapon(state, slots, 1000, false, c) && state.think_lock, "skill 0 always sets think_lock");
 
     NativeRandomSequence b(11), expected_b(11);
     state.skill = 5;
+    state.think_lock = false;
     check(native_npc_choose_weapon(state, slots, 1000, false, b), "skill 5 chooses");
     (void)expected_b.next(1);
     check(b.next(1000) == expected_b.next(1000), "skill >= 5 skips the lock draw");
+    check(!state.think_lock, "skill >= 5 never sets think_lock");
     std::cout << "[PASS] FUN_10023570 gates and RNG draw order\n";
 }
 

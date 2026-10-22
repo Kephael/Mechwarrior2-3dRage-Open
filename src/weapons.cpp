@@ -269,10 +269,9 @@ MechLoadout decode_mek(std::span<const std::uint8_t> data) {
     loadout.jump_jets = s32_le(data, 8);
     loadout.heat_sinks = s32_le(data, 12);
 
-    // True engine rating is tonnage * walk_mp (or engine rating factor if walk_mp == 0)
+    // Header +16 and +20 are the weapon and ammo pair counts (FUN_1003efc0), not a rating.
     loadout.engine_rating = (loadout.walk_mp > 0 && loadout.tonnage > 0)
-                                ? (loadout.tonnage * loadout.walk_mp)
-                                : s32_le(data, 16);
+                                ? (loadout.tonnage * loadout.walk_mp) : 0;
 
     // If the 8 40-byte zone records are present (offsets 24..343 = 320 bytes)
     if (data.size() >= 344) {
@@ -331,49 +330,52 @@ MechLoadout decode_mek(std::span<const std::uint8_t> data) {
             }
         }
 
-        // Binding table at offset 344+
-        // Pairs of int32: [item_id, target_id]
-        // target_id == -1: equipped weapon instance
-        // target_id != -1: ammo bin linked to weapon instance target_id
-        std::vector<std::int32_t> equipped_weapons;
-        std::unordered_map<std::int32_t, std::int32_t> ammo_bins; // target weapon instance -> bin count
-
-        for (std::size_t pos = 344; pos + 8 <= data.size(); pos += 8) {
-            std::int32_t item_id = s32_le(data, pos);
-            std::int32_t target = s32_le(data, pos + 4);
-
-            bool is_weap = (item_id >= 0 && item_id <= 30) || (item_id >= 100 && item_id <= 4999);
-            bool is_ammo = (item_id >= 10000 && item_id <= 19999);
-            if (!is_weap && !is_ammo) {
-                break;
-            }
-
-            if (target == -1) {
-                if (!is_weap) break;
-                equipped_weapons.push_back(item_id);
-            } else {
-                bool is_valid_tgt = (target >= 0 && target <= 30) || (target >= 100 && target <= 4999);
-                if (!is_valid_tgt) break;
-                ammo_bins[target] += 1;
-                if (is_ammo)
-                    loadout.ammo_bindings.push_back({static_cast<std::uint16_t>(item_id), target});
-            }
-        }
-
-        for (std::int32_t item_id : equipped_weapons) {
+        // FUN_1003efc0 (0x1003f3ca..): header +16 counts the weapon pairs [item, location] at
+        // 344 (records beyond ten are dropped: 0x1003f197), and header +20 counts the ammo
+        // pairs [bin id, weapon item] that follow them. A weapon pair's location is stored as
+        // the record's +0x28 when it is not negative; -1 derives it from the zone whose
+        // critical slots hold the item (0x1003f5f0: the zone index, legs 6/7 to 1/3). A bin
+        // binds to every weapon whose item equals its second word, up to 25 bins in all
+        // (0x1003f4d8). Pairs past the end of the data are not read.
+        const auto header_weapons = s32_le(data, 16);
+        const auto weapon_count = static_cast<std::size_t>(std::clamp(header_weapons, 0, 10));
+        const auto ammo_count = static_cast<std::size_t>(std::max(s32_le(data, 20), 0));
+        const auto pair_at = [&](std::size_t index, std::int32_t& first, std::int32_t& second) {
+            const std::size_t pos = 344 + index * 8;
+            if (pos + 8 > data.size()) return false;
+            first = s32_le(data, pos);
+            second = s32_le(data, pos + 4);
+            return true;
+        };
+        // Native record +0x28 codes are 0 HD, 1 LT, 2 CT, 3 RT, 4 LA, 5 RA; WeaponHardpoint
+        // numbers the torsos the other way round, and native_weapon_location maps back.
+        constexpr std::int32_t kNativeToLocation[8] = {0, 2, 1, 3, 4, 5, 6, 7};
+        std::size_t bins = 0;
+        for (std::size_t w = 0; w < weapon_count; ++w) {
+            std::int32_t item_id = 0, native_location = -1;
+            if (!pair_at(w, item_id, native_location)) break;
             WeaponHardpoint hp;
             hp.instance_id = item_id;
-            hp.weapon_id = (item_id >= 100) ? (item_id / 100) : 0;
-            auto loc_it = item_location.find(item_id);
-            hp.location = (loc_it != item_location.end()) ? loc_it->second : 1;
-
-            const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
-            if (def && def->ammo_per_ton > 0) {
-                auto ammo_it = ammo_bins.find(item_id);
-                if (ammo_it != ammo_bins.end()) {
-                    hp.ammo_count = ammo_it->second * def->ammo_per_ton;
-                }
+            hp.weapon_id = item_id / 100; // 0x1003f3f7: items 1..99 are catalog 0.
+            if (hp.weapon_id < 0 || static_cast<std::size_t>(hp.weapon_id) >= get_standard_weapon_catalog().size())
+                continue; // Malformed data: no catalog record to index (a guard, not original behavior).
+            if (native_location >= 0 && native_location < 8) {
+                hp.location = kNativeToLocation[native_location];
+            } else {
+                auto loc_it = item_location.find(item_id);
+                hp.location = (loc_it != item_location.end()) ? loc_it->second : 1;
             }
+            std::int32_t bound = 0;
+            for (std::size_t a = 0; a < ammo_count && bins < 25; ++a) {
+                std::int32_t bin_id = 0, target = 0;
+                if (!pair_at(weapon_count + a, bin_id, target)) break;
+                if (target != item_id) continue;
+                ++bins;
+                ++bound;
+                loadout.ammo_bindings.push_back({static_cast<std::uint16_t>(bin_id), target});
+            }
+            const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
+            if (def && def->ammo_per_ton > 0) hp.ammo_count = bound * def->ammo_per_ton;
             // MEK has no group field: FUN_1003efc0 starts every record in native group 0
             // (Simulation tracks those). This legacy HUD/script grouping is an adapter.
             hp.weapon_group = 1;

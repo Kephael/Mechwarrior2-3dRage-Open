@@ -84,7 +84,7 @@ void test_synthetic_mek() {
         put32(4, 5);   // 5 walk MP
         put32(8, 0);   // 0 jump jets
         put32(12, 32); // 32 heat sinks
-        put32(16, 10); // engine rating factor
+        put32(16, 10); // Ten weapon pairs declared, none present.
 
         const auto loadout = mech2::decode_mek(data);
         assert(loadout.tonnage == 75);
@@ -111,7 +111,7 @@ void test_synthetic_mek() {
         put32(4, 5);   // 5 walk MP
         put32(8, 4);   // 4 jump jets
         put32(12, 32); // 32 heat sinks
-        put32(16, 10);
+        put32(16, 2);  // FUN_1003efc0: two weapon pairs, no ammo pairs.
 
         // Zone 0 (Head): front=9, rear=0, is=3
         put32(24 + 0 * 40, 9);
@@ -199,6 +199,33 @@ void test_synthetic_mek() {
         assert(loadout.weapons[1].weapon_id == 10); // MGun
         assert(loadout.weapons[1].location == 2);   // Left Torso (loc 2)
         assert(loadout.weapons[1].ammo_count == 0); // No ammo bins linked yet
+    }
+
+    // 3. FUN_1003efc0's table: header +16 weapon pairs with explicit +0x28 locations (BTM00STD's
+    //    SRM 6 is [401, 0]; TUR01DRP's lasers carry 4/5/1/3/2), then header +20 ammo pairs bound
+    //    by weapon item. Pairs beyond the counts are not read.
+    {
+        std::vector<std::uint8_t> data(344 + 8 * 6, 0);
+        auto put32 = [&](std::size_t offset, std::int32_t val) {
+            for (int i = 0; i < 4; ++i)
+                data[offset + i] = static_cast<std::uint8_t>((val >> (i * 8)) & 0xff);
+        };
+        put32(0, 85); put32(4, 4);
+        put32(16, 3); put32(20, 2);
+        put32(344, 401);  put32(348, 0);   // SRM 6 in the head
+        put32(352, 2201); put32(356, 1);   // ER Large Laser, native 1 = left torso
+        put32(360, 1001); put32(364, -1);  // Machine gun with no slot: location falls back
+        put32(368, 10401); put32(372, 401);  // SRM ammo bound to the SRM 6
+        put32(376, 11001); put32(380, 9999); // A bin whose weapon is not in the table binds nothing
+        put32(384, 2301); put32(388, -1);    // Past the counts: never read
+        const auto loadout = mech2::decode_mek(data);
+        assert(loadout.weapons.size() == 3);
+        assert(loadout.weapons[0].weapon_id == 4 && loadout.weapons[0].location == 0);
+        assert(loadout.weapons[1].weapon_id == 22 && loadout.weapons[1].location == 2); // LT in WeaponHardpoint numbering
+        assert(mech2::native_weapon_location(loadout.weapons[1].location) == 1);
+        assert(loadout.weapons[2].weapon_id == 10);
+        assert(loadout.ammo_bindings.size() == 1 && loadout.ammo_bindings[0].instance_id == 10401);
+        assert(loadout.weapons[0].ammo_count > 0 && loadout.weapons[2].ammo_count == 0);
     }
 }
 

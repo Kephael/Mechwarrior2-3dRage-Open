@@ -244,4 +244,7 @@ The canned minute:
     original frames at 26–32 s are just the hangar's inside wall after the torso twist.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
-  it counts.
+  it counts. One cause has since been found: the port never applied `FUN_1003efc0`'s armor
+  multipliers (player x4, enemies x3 at the shipped MW2DIF), so every 'Mech in the port
+  had a quarter or a third of the original's armor. See
+  [physics-damage-runtime-observations.md](physics-damage-runtime-observations.md).

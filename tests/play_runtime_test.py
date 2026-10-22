@@ -74,8 +74,11 @@ def check_exit(executable, project, directory):
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"
-    # FUN_10016a50 -> FUN_100104d0: destroyed zones fling their parts off as debris first.
-    assert "part detached" in out, "no destroyed zone detached its part"
+    # The wreck's 0x0d explosion burns every zone through FUN_10043e30 at 1/256 a tick, doubled
+    # in power state 4: about 14 points inside the 0x71c-tick exit window. Against the Kit Fox's
+    # FUN_1003efc0 player armor (x4) no zone is destroyed, so no part detaches here; zone
+    # destruction and FUN_100104d0's debris are covered by the native damage and effect tests.
+    assert "part detached" not in out, "a zone was destroyed through x4 player armor"
     assert 200 < int(match.group(1)) < 9000, f"unexpected exit tick {match.group(1)}"
 
 

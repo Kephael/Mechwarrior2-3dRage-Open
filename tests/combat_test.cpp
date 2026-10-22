@@ -335,6 +335,7 @@ void test_native_weapon_cycle() {
     assert(ammo.ammo[1].rounds==1);
     assert(mech2::native_consume_weapon_round(ammo,0));
     assert(ammo.weapons[0].ammo_rounds==0 && ammo.ammo[1].rounds==0);
+    assert(!ammo.weapons[0].enabled); // The emptying round writes record +0x08 = -1.
     assert(!mech2::native_consume_weapon_round(ammo,0));
 }
 
@@ -685,6 +686,25 @@ void test_simulation_combat_integration() {
     assert(last.damage_state().weapons[0].ammo_rounds==0);
     assert(last.combat_projectiles().size()==2);
     assert(last.state().current_heat<=heat);
+    // FUN_10041510 marks the emptied record destroyed; the HUD row and cycling treat it so.
+    assert(!last.damage_state().weapons[0].enabled);
+
+    // A held native trigger: the emptying round clears latch bit 0 of +0x10c, so the
+    // still-held trigger presses again on the next update and finds the record destroyed.
+    mech2::Simulation held;
+    held.init_mech(last_loadout,physics);
+    held.init_environment(planet,{});
+    mech2::AnalogControlState cycle; cycle.weapon_cycle=true; // Selection starts at slot 0 (empty).
+    held.step(1.01f/181.0f,cycle);
+    mech2::AnalogControlState fire; fire.fire_primary=true;
+    held.step(1.01f/181.0f,fire);
+    assert(held.player_weapon_state().latched);
+    for(int i=0;i<400 && held.damage_state().weapons[0].ammo_rounds>0;++i) held.step(1.01f/181.0f,fire);
+    assert(held.damage_state().weapons[0].ammo_rounds==0 && !held.damage_state().weapons[0].enabled);
+    assert(!held.player_weapon_state().latched);
+    held.step(1.01f/181.0f,fire);
+    assert(held.player_weapon_state().latched); // Pressed again; the selection is no longer ready.
+    std::cout << "[PASS] Emptied record is destroyed (+0x08 = -1) and the trigger latch clears\n";
 }
 
 void test_original_weapon_table(const std::filesystem::path& dll) {

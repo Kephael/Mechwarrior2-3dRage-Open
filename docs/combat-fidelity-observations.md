@@ -227,8 +227,14 @@ Angles use `std::atan2`, not the quantized `FUN_1002f180` table.
 NPCs run the same routine. `FUN_10023570` also sets `0x80` when
 `RNG(skill + 1) == 0` for skill `+0x158 < 5`, but `FUN_1001a530` runs the AI
 (`FUN_100121b0`) after firing and before `FUN_10041db0`, which clears and
-recomputes the bit. That write is therefore never read by a trigger; only its RNG
-draw survives. The `FUN_1001d840` designation request (`+0x4c+0x3a`, target
+recomputes the bit. That write is therefore never read by a 'Mech's trigger. The turret
+controller (`0x10021d20`) thinks first (`0x10021d28`), then fires (`0x10021d3e`) and runs
+`FUN_10041db0` (`0x10021d7f`), so a turret that chooses a guided weapon arms it in the
+same frame with the bit set and copies its target as if locked. The port carries the
+write in `NativeNpcCombatState::think_lock`: the simulation clears it after a 'Mech's
+think and lets a turret's next arming read it. The shipped turrets with guided weapons
+are the `TUR00DRP` loadout (two LRM 20s) in SABLEND1/2, CYANBOOM, TAN_BOOM, TEALENS3 and
+SIOUBOM1/2. The `FUN_1001d840` designation request (`+0x4c+0x3a`, target
 `+0x14 |= 0x20`, team bit in `+0x16`, horizontal range below target radius + 20000,
 result codes in `DAT_10180c2c`) is ported; see
 [AI and mission observations](ai-mission-observations.md). The key bindings for
@@ -327,7 +333,13 @@ AMS and NUKE. When such a burst's last round leaves `+0x25` or `+0x27..+0x2a` he
 the record enters state 3 with its count refilled and clock reset; after `+0x44`
 ticks it streams again if it is the selection or a group byte is held (the selected
 record therefore re-fires once after release), otherwise it becomes ready. A failed
-`FUN_10041510` (empty ammo) ends the burst without that repeat.
+`FUN_10041510` (empty ammo) ends the burst without that repeat and clears latch bit 0 of
+`+0x10c`, so a trigger still held on the next update counts as a new press
+(`FUN_10031960(0x149)` when the selection is no longer ready). The round that empties a
+weapon also writes record `+0x08 = -1`, the destroyed-component value: the record is
+skipped by cycling (`FUN_100417d0`, `FUN_100419b0`, `FUN_10041910`), drawn as destroyed by
+the weapon instruments and never becomes ready again. `native_consume_weapon_round`
+clears `enabled`; `emit_weapon_shot` / `emit_npc_shot` clear the latch.
 
 ### Weapon display order (`FUN_1001df90`)
 

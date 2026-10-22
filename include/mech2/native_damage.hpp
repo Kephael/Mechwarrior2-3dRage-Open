@@ -50,7 +50,23 @@ struct NativeDamageState {
     std::uint32_t transition_tick{}; // Mover +0x8c; also the power-state-4 wreck timer.
     std::int32_t last_attacker{-1};
     bool controller_stopped{}; // Mover +0x10d & 2: FUN_1001a530 returns at entry.
+    float armor_scale{1.0f};   // FUN_1003efc0 0x1003f374: the multiplier applied to front/rear armor.
+    float level_divisor{1.0f}; // FUN_100175d0's DAT_10180344 (player) / DAT_10180340 (others).
 };
+
+// FUN_1003efc0 0x1003eff4: the armor multipliers MW2DIF +5 selects. 0: player 4, friendly 3,
+// other 1. 1: player 4, friendly 3, other 3. 2: all 4. Any other byte leaves the previous
+// globals untouched in the original; this returns the hard set for it (an assumption, not
+// evidence). `other` is also FUN_100175d0's DAT_10180340 divisor for every non-player mover.
+struct NativeArmorScales { float player{1.0f}, friendly{1.0f}, other{1.0f}; };
+NativeArmorScales native_armor_scales(std::uint8_t difficulty) noexcept;
+
+// FUN_1003efc0 0x1003f374..0x1003f3ba: every zone's front and rear armor is multiplied once
+// after the record is built (structure is not). `level_divisor` is what FUN_100175d0 divides
+// the armor by for the damage level: DAT_10180344 for the player, DAT_10180340 otherwise.
+// The multiplier is applied relative to `armor_scale`, so calling it again only moves the
+// armor to the new scale.
+void native_scale_armor(NativeDamageState& state, float scale, float level_divisor);
 
 // This context contains actual native gates. It does not assign unverified
 // setting names to DAT_1017ee04 or DAT_1018033c.
@@ -106,6 +122,9 @@ struct NativeWreckEffect {
 std::vector<NativeWreckEffect> native_wreck_controller(NativeDamageState& state, std::uint32_t now,
     float x, float y, float z, NativeRandomSequence& random);
 
+// FUN_1003efc0 0x1003f2ec..0x1003f36b: each zone's flags keep the MEK's high byte; the low
+// byte becomes the capacity nibbles trunc((armor + structure) * 0.2) clamped to 0 (below 1)
+// and 15, front in bits 0..3 and rear in bits 4..7, from the unscaled MEK values.
 NativeDamageState initialize_native_damage(const MechLoadout& loadout,
                                            float cooling_per_tick = 0.0f);
 
@@ -150,7 +169,8 @@ std::int32_t native_weapon_ammo_triggers(const NativeDamageState& state,
                                         std::size_t weapon_index);
 // FUN_10041510 consumption for one streamed projectile, including empty-bin handoff. With
 // `unlimited` (MW2DIF +0 for the player's own shots) a loaded weapon fires without
-// spending; an empty one still fails.
+// spending; an empty one still fails. The round that empties the weapon also clears
+// `enabled` (record +0x08 = -1, as for a destroyed component).
 bool native_consume_weapon_round(NativeDamageState& state, std::size_t weapon_index, bool unlimited = false);
 
 } // namespace mech2

@@ -57,6 +57,7 @@ struct NativeNpcCombatState {
     std::size_t selected{0};             // +0xac
     bool trigger{};                      // Control +0x25.
     bool trigger_latched{};              // +0x10c bit 1.
+    bool think_lock{};                   // +0x10c bit 0x80 as FUN_10023570 writes it this think.
     bool lock_warning{};                 // FUN_10031960(0x6f) requested this attempt.
     float heat{};                        // +0x98
     NativeLockState lock;                // +0x10c / +0x8c
@@ -74,8 +75,10 @@ void native_cycle_weapon(std::span<const NativeNpcWeaponSlot> slots, std::size_t
 
 // FUN_10023570. Draws RNG(cooldown/90 + 1) only after the range, heat, ready and
 // ammo tests pass, and RNG(skill + 1) for guided weapons when skill < 5.
-// The direct lock-bit write is cleared by FUN_10041db0 before any trigger reads it,
-// so only the draw and the lock warning survive.
+// A zero draw sets think_lock (+0x10c |= 0x80). FUN_1001a530 runs FUN_10041db0 after the
+// think and before the next FUN_10040ff0, so for 'Mechs it is never read and the simulation
+// clears it; the turret controller (0x10021d20) thinks before it fires, so there the next
+// arming copies the target (+0x18/+0x1c) as if locked.
 bool native_npc_choose_weapon(NativeNpcCombatState& state,
     std::span<const NativeNpcWeaponSlot> slots, float horizontal_distance,
     bool target_is_player, NativeRandomSequence& random) noexcept;

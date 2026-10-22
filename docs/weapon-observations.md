@@ -17,7 +17,8 @@ original-game combat fidelity. The remaining loadout notes follow.
 ```
 +-------------------------------------------------------------+
 | Header (24 bytes, offsets 0x00..0x17)                       |
-|   tonnage, walk_mp, jump_jets, heat_sinks, engine_rating    |
+|   tonnage, walk_mp, jump_jets, heat_sinks,                  |
+|   weapon pair count (+16), ammo pair count (+20)            |
 +-------------------------------------------------------------+
 | 8 Zone Records (40 bytes each = 320 bytes, offsets 24..343) |
 |   Zone 0: Head        (HD)                                  |
@@ -37,9 +38,8 @@ original-game combat fidelity. The remaining loadout notes follow.
 |     +0x26: Zone Flag (int16)                                |
 +-------------------------------------------------------------+
 | Binding Table (offset 344 to end of table)                  |
-|   Pairs of int32: [item_id, target_id]                      |
-|     target == -1  -> Equipped weapon instance               |
-|     target != -1  -> Ammo bin linked to weapon instance     |
+|   +16 weapon pairs: [item_id, location or -1]               |
+|   then +20 ammo pairs: [bin_id, weapon item_id]             |
 +-------------------------------------------------------------+
 | Trailing Editor Metadata / Text Scripts (optional)          |
 +-------------------------------------------------------------+
@@ -104,10 +104,16 @@ Each zone has 12 16-bit critical slots (`+0x0c` to `+0x23`):
 - `10000..19999`: Ammunition Bins (`10000 + weapon_id * 100 + bin_instance`). For example, 10001 is LRM 20 ammo bin #1, 11001 is Machine Gun ammo bin #1.
 
 ### D. Hardpoint Location and Ammo Binding Table (Offset 344+)
-The binding table contains consecutive 8-byte pairs: `[item_id, target_id]`.
-- If `target_id == -1`: The entry declares an equipped weapon instance `item_id`.
-- If `target_id != -1`: The entry binds ammo bin `item_id` to weapon instance `target_id`.
-- **Hardpoint Location:** The physical mech location of each weapon is resolved by locating `item_id` in the 8 zone critical slot arrays:
+`FUN_1003efc0` (`0x1003f3ca..0x1003f5f0`) reads the table by the header's counts, not by
+id ranges. Header `+16` counts weapon pairs `[item_id, location]` (clamped to ten records at
+`0x1003f197`); header `+20` counts the ammo pairs `[bin_id, weapon item_id]` that follow
+them. A bin binds to the weapon whose item equals its second word (up to 25 bins,
+`0x1003f4d8`); a bin naming no weapon binds nothing (GRG03STD's third pair is text).
+- A weapon pair's second word is the record's `+0x28` location when it is not negative:
+  `BTM00STD` / `BTM00NET` carry `[401, 0]`, an SRM 6 in the head, and `TUR01DRP` gives its
+  ten lasers 4/5/1/3/2. The id-range reading used before dropped those weapons.
+- **Hardpoint Location when the word is -1:** resolved by locating `item_id` in the 8 zone
+  critical slot arrays (`0x1003f5f0`: the zone index, with legs 6/7 stored as 1/3):
   - Zone 0 -> Location 0 (Head)
   - Zone 1 -> Location 2 (Left Torso)
   - Zone 2 -> Location 1 (Center Torso)

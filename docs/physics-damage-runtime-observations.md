@@ -112,9 +112,33 @@ critical RNG. Native damage zone 3 first draws `RNG(3)` to distribute a torso
 hit among zones 2, 3 and 4. Structure exposure redraws `RNG(5)` for each loop
 condition; it is not a single sampled number of critical attempts. Each attempt
 draws `RNG(100)`, accepts values below 20, treats value 12 as zone destruction,
-and otherwise selects one current slot. Caller armor values must use the chosen
-difficulty scale; the loader multiplies original armor by difficulty and owner
-factors, which this pure adapter does not guess.
+and otherwise selects one current slot. Armor carries the loader's difficulty and
+ownership multiplier (below), and the damage level divides it out again
+(`0x10017810`: `15 - trunc(3 x (armor / divisor + structure) / capacity)`, the player's
+branch multiplying by 3 before the capacity division and the other branch after it;
+the divisor is `DAT_10180344` for the player and `DAT_10180340` for every other mover).
+
+### Record build: capacity nibbles and armor multipliers (`FUN_1003efc0`)
+
+`FUN_1003efc0` copies the MEK's eight 40-byte zone records to the mover (`+0x58`) and
+converts armor, rear armor and structure to floats (`0x1003f2ec`). Each zone's flags word
+`+0x26` keeps only the MEK's high byte; the low byte becomes two capacity nibbles,
+`trunc((armor + structure) x 0.2)` (`0x1017c4c0`), clamped to 0 below 1 and to 15, front
+in bits 0..3 and rear in bits 4..7 (`0x1003f305..0x1003f36b`). The shipped MEKs carry
+`0x0001` there, so the nibbles are never the file's. `initialize_native_damage` computes
+them.
+
+At `0x1003eff4` MW2DIF `+5` selects three multipliers: byte 0 sets `DAT_10180344`
+(player) 4, the friendly factor (`[esp+0x20]`) 3 and `DAT_10180340` (others) 1; byte 1
+sets 4 / 3 / 3; byte 2 sets 4 / 4 / 4. Any other byte leaves the globals as they were.
+After the nibbles (`0x1003f374..0x1003f3ba`) every zone's front and rear armor is
+multiplied: the player's by `DAT_10180344`, a mover whose `FUN_10019400` alliance is 0
+by the friendly factor, every other mover by `DAT_10180340`. Structure is not scaled.
+`native_armor_scales` / `native_scale_armor` port this; the simulation applies them when
+the mission binds (`bind_native_ai`), when a record is rebuilt (`restart_player`,
+`respawn`) and again if the difficulty config arrives afterwards. Unbound harness
+simulations keep MEK armor. The HUD paperdoll (`native_paperdoll_palette`) and the
+network DA levels divide by `DAT_10180344` as before.
 
 `native_destroy_mech` rechecks player immunity and object flags `0x6`, records
 attacker, zeros the shared timer and sets both inactive flags. It normally sets
@@ -155,7 +179,6 @@ torso hit distribution and repeated critical-loop draws. Project integration
 and real-asset corpus checks are reported separately by the parent validation.
 
 Remaining evidence gaps: original-game runtime recordings, every native RNG
-consumer's global ordering, complete difficulty-scaled armor initialization,
-projectile volley scheduling, visual/audio/UI delivery, scoring/group-leader
+consumer's global ordering, projectile volley scheduling, visual/audio/UI delivery, scoring/group-leader
 election, salvage/ejection and remote object/network lifecycle. Static coverage
 of these functions does not by itself close milestone 4.
