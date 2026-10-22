@@ -1331,6 +1331,14 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         slot.group, slot.ammo_rounds);
                     line += buf;
                 }
+                // The player's zones as the shim logs them: front/rear/structure per zone.
+                line += " zn";
+                for (const auto& zone : sim.damage_state().zones) {
+                    char buf[48];
+                    std::snprintf(buf, sizeof buf, " %d/%d/%d", static_cast<int>(zone.front_armor),
+                        static_cast<int>(zone.rear_armor), static_cast<int>(zone.internal_structure));
+                    line += buf;
+                }
                 std::printf("%s\n", line.c_str());
             }
             ++next_shot;

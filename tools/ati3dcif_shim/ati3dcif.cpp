@@ -197,6 +197,20 @@ void probe_frame() {
             if (k) append(line, n, sizeof line, ",");
             append_i(line, n, sizeof line, static_cast<i32>(rdf(prec + 0x100 + k * 4) * 1000.0f));
         }
+        // Zone records (object +0x58 -> eight 0x28-byte zones: front, rear and structure as floats).
+        const u8* zones = reinterpret_cast<const u8*>(rd32(prec + 0x58));
+        if (zones) {
+            append(line, n, sizeof line, " zn");
+            for (u32 z = 0; z < 8; ++z) {
+                const u8* zr = zones + z * 0x28;
+                append(line, n, sizeof line, " ");
+                append_i(line, n, sizeof line, static_cast<i32>(rdf(zr + 0)));
+                append(line, n, sizeof line, "/");
+                append_i(line, n, sizeof line, static_cast<i32>(rdf(zr + 4)));
+                append(line, n, sizeof line, "/");
+                append_i(line, n, sizeof line, static_cast<i32>(rdf(zr + 8)));
+            }
+        }
         const u8* records = reinterpret_cast<const u8*>(rd32(prec + 0x54));
         const i32 slots = rd32(prec + 0xa8);
         append(line, n, sizeof line, " wp sel=");
