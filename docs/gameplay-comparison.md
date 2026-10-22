@@ -171,17 +171,50 @@ The canned minute:
   original draws about 33 frames a second (5.4 ticks each), and comparison runs draw 20. At
   15 s the port's sky is (80, 49, 119), the original's at 9 s (86, 59, 121): the same
   scroll distance. The faceted look of the port's sky was a real difference, fixed above.
-- **Hit splashes on the player.** Hits match: a probe of the original's mission statistics
-  (`DAT_10177e80` + 0x1b) counted 38 hits taken by about 35 s, and the port 36 by 33 s.
-  - **Frequency.** The splashes the hits make (`FUN_10043310`; effect types 0 and 14..18,
-    72 ticks) are in 27 of the port's 0.25 s frames from 16 to 33 s, but in one of the
-    original's.
-  - **Placement.** The port's splashes sit 430–680 units from the eye, at or just above eye
-    height: the hit points on the Mad Dog's part spheres in front of the cockpit. The
-    original's one visible splash was small and low in the frame. That fits a hit point
-    lower or farther out, below the cockpit frame.
-  - **Not ruled out yet:** whether the original tests shots against the player's part
-    spheres or a body sphere, and where it puts `at`.
+- **Hit splashes on the player: fixed.** Shots struck a copy of each 'Mech a clearance
+  (550 units for the Mad Dog) above the drawn model.
+  - **Cause.** `rebuild_native_mover_parts`, `pofo_muzzle` and `aim_node` placed the model at
+    the mover position. The renderer draws it at `pos_y - clearance`. In the original all
+    three are world objects of the drawn pose (`FUN_10010940` parts, `FUN_100422a0` mount
+    `+0x48`, `FUN_100421a0` THNG `+0x44`, each read through `FUN_1000fe80`, object
+    `+0x60..+0x68`). They now use `Simulation::player_model_origin` / `npc_model_origin`.
+  - **Evidence.** A probe of the original's effect records (`DAT_1008ac60` + i x 0x28: type
+    `+0x20`, active `+0x14`, position `+0x04..+0x0c`) put player-hit splashes (types 14, 16,
+    17) at −61..+148 units from the mover's y and 265–490 below the eye. Before the fix the
+    port's were +550..+790 and at eye height, 430–680 units from the eye, which filled the
+    view. Now they are −112..+211 from the mover and 400–650 below the eye. In the 0.25 s
+    frames from 16 to 33 s they sit at the bottom edge or out of view, as in the original.
+  - **Lifetimes and pooling match.** The original's records live 270 ticks (type 0) and
+    70 ticks (type 14). Its detail level `DAT_101829b4` is 1, so up to two same-type
+    effects may sit within 500 units (`0x100437e6`). The port uses the same rule.
+  - **Hits taken are chaotic.** The original counted 38 (`DAT_10177e80` + 0x1b) by about
+    35 s. After the fix the port counted 23 at 35 s and 57 at 60 s; before it, 36 and 40.
+    The NPCs fire from 50000–65000 units, uphill. Their lower muzzles now clip the slope
+    more often for one shooter and less often for the other.
+  - **Open: about 120 units of height.** The original's eye sits 413 units above the mover
+    at rest (`DAT_101824dc` against mover `+0x54`), and the root object's world y equals the
+    mover's. 413 is exactly EYEO (1084) minus the Mad Dog's hip node (65537, local y 671). In
+    the port the eye sits 534 above, because the root is drawn 550 below the mover rather
+    than 671. That would lower the drawn 'Mech, the eye and the hit geometry by about 120
+    units. It is not changed yet.
+  - **Open: the hit spheres differ.** The original's frames do show large blue splashes,
+    low in the centre of the view (17, 20 and 21.75 s). The fixed port's sit at the bottom
+    edge or below it, because its hits land 100–530 units ahead of the mover against the
+    original's 535–675. A dump of the original's ray list (`DAT_1017f6a0`, linked through
+    `+0x10`; flags `+0x02 & 0x100`, owner `+0x14`, location `+0x16`, sphere centre
+    `+0x34..+0x3c`, radius `+0x40` as `FUN_100299e0` reads them) found seven spheres for the
+    player's Mad Dog. Relative to the mover at rest:
+
+    | Location | Original centre (fwd, side, up), radius | Port |
+    |---|---|---|
+    | 3 torso (flags 0x1a0) | (−270, −1, 361), 1023 | (−34, −16, 429), 469 and (36, −11, 149), 202 |
+    | 5, 6 arms | (−47, ±920, −128), 539 | (−34, ±350, 399), 260 |
+    | 7, 8 legs | four spheres, radii 176–239 | eight spheres, radii 117–349 |
+
+    The port also lists the head (location 1) and two location-0 objects. The original's
+    parts are `FUN_10026160`'s per-location part objects, not the visual mesh objects
+    that `native_mover_part_obstacles` uses. The original's torso sphere reaches about 750
+    units ahead, which is where its hits land.
   - **Not this:** both use the same per-face near rejection, focal x 0.5 + 1. The black
     original frames at 26–32 s are just the hangar's inside wall after the torso twist.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the

@@ -498,6 +498,42 @@ void chunk_hierarchy(const std::filesystem::path& prj) {
     std::cout << "[PASS] CYANSCN1 chunk hierarchy and flying rubble pieces\n";
 }
 
+// FUN_100421a0 reads the THNG node of the drawn pose (FUN_1000fe80, object +0x60), so the
+// aim origin is the drawn node plus the MGDF +4 height, not a clearance above it.
+void aim_follows_drawn_pose(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "MDG00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Amy and Mad Dog assets present");
+    const auto chassis = load_mech_chassis(project, *mek);
+    check(chassis.model != nullptr, "MDG00STD names its model");
+    Simulation sim;
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    BwdWalkOptions walk;
+    walk.player_model = chassis.model->name;
+    auto scene = load_world_scene(project, *world_entry, 0, walk);
+    sim.bind_world_scene(&scene, project);
+    sim.bind_player_model(project, *chassis.model);
+    for (int frame = 0; frame < 90; ++frame) sim.step(1.0f / 30.0f, {});
+    const auto model = load_scene(project, *chassis.model, 0);
+    check(!model.thng_object_ids.empty(), "the Mad Dog has a THNG aim node");
+    std::int16_t raw = -1;
+    for (const auto& object : model.objects)
+        if (object.id == model.thng_object_ids.front()) raw = object.raw_id;
+    const auto node = sim.player_node_position(raw);
+    const auto aim = sim.player_aim_origin();
+    check(node && aim, "drawn THNG node and aim origin exist");
+    if (node && aim)
+        check(std::abs(aim->x - node->x) < 1.0f && std::abs(aim->z - node->z) < 1.0f &&
+              std::abs(aim->y - node->y - static_cast<float>(chassis.physics.max_forward_speed)) < 1.0f,
+              "aim origin is the drawn THNG node plus the MGDF +4 height");
+}
+
 void original_amy(const std::filesystem::path& prj) {
     const auto project = Project::load(prj);
     const Entry* world_entry = nullptr;
@@ -696,7 +732,11 @@ void original_amy(const std::filesystem::path& prj) {
             const auto& target = units[victim].position;
             auto& state = sim.mutable_state();
             state.heading_deg = std::atan2(target.x - state.pos_x, target.z - state.pos_z) * 57.29578f;
-            state.torso_twist_deg = state.torso_pitch_deg = 0.0f;
+            state.torso_twist_deg = 0.0f;
+            // Pitch the aim ray (positive down) from the drawn THNG node onto the mover.
+            const auto from = sim.player_aim_origin().value_or(math::Vec3{state.pos_x, state.pos_y, state.pos_z});
+            state.torso_pitch_deg = -std::atan2(target.y - from.y,
+                std::hypot(target.x - from.x, target.z - from.z)) * 57.29578f;
             controls.fire_weapon_group = frame % 2 == 0;
             sim.step(1.0f / 30.0f, controls);
             hit = npc_armor() < before;
@@ -1001,6 +1041,7 @@ int main(int argc, char** argv) {
     designation();
     player_targeting();
     if (argc > 1) original_amy(argv[1]);
+    if (argc > 1) aim_follows_drawn_pose(argv[1]);
     if (argc > 1) fixed_movers(argv[1]);
     if (argc > 1) formation_overrides(argv[1]);
     if (argc > 1) chunk_hierarchy(argv[1]);

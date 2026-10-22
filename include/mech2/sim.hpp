@@ -257,6 +257,8 @@ public:
     // FUN_1002d240 reads the eye from the EYEO node's animated world matrix
     // (FUN_10010300/FUN_1002dca0): the player's subtree node with this raw OBJ ID.
     [[nodiscard]] std::optional<math::Vec3> player_node_position(std::int16_t raw_id) const;
+    // FUN_100421a0 aim-ray origin of the latest update (THNG node + DAT_1018299c height).
+    [[nodiscard]] std::optional<math::Vec3> player_aim_origin() const noexcept { return hud_aim_origin_; }
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
     // Service camera/menu sounds even while a single-player overlay pauses physics.
     void present_native_audio();
@@ -418,6 +420,14 @@ private:
     bool native_pool_free(std::size_t kind) const;
     // FUN_100421a0 adds *DAT_1018299c, which FUN_1001e3c0 points at the PLAYER's mover
     // +0xd0 (MGDF +4), to every mover's aim-ray origin.
+    // The drawn model root: the mover less the MGDF clearance (FUN_1000fef0 at 0x100195b9).
+    // Parts, POFO muzzles and the THNG aim node are world objects of that same pose.
+    math::Vec3 player_model_origin() const noexcept {
+        return {state_.pos_x, state_.pos_y - static_cast<float>(physics_.ground_clearance), state_.pos_z};
+    }
+    static math::Vec3 npc_model_origin(const NpcMechUnit& unit) noexcept {
+        return {unit.position.x, unit.position.y - static_cast<float>(unit.physics.ground_clearance), unit.position.z};
+    }
     float aim_height_offset() const noexcept {
         return player_model_.objects.empty() ? 0.0f : static_cast<float>(physics_.max_forward_speed);
     }

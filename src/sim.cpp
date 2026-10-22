@@ -55,10 +55,16 @@ void bind_model_gait(NativeGaitRuntime& gait, const Scene& scene, const std::opt
     }
 }
 
+// The posed model's root stands a clearance below the mover, as drawn (0x100195b9).
+math::Vec3 model_point(math::Vec3 mover, float clearance, float heading_deg, math::Vec3 local) {
+    return math::make_transform({0, heading_deg, 0}, {mover.x, mover.y - clearance, mover.z}).apply(local);
+}
+
 // FUN_100422a0: a weapon fires from its location's POFO joint in the posed model;
 // without one it uses the mover origin, with no invented offsets.
 math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, std::int32_t location,
-    math::Vec3 origin, float heading_deg, float twist_deg, float pitch_deg, const NativeGaitRuntime* gait = nullptr) {
+    math::Vec3 origin, float clearance, float heading_deg, float twist_deg, float pitch_deg,
+    const NativeGaitRuntime* gait = nullptr) {
     if (location < 0 || location >= 8) return origin;
     pose_model(model, animation, gait, twist_deg, pitch_deg);
     // FUN_100422a0: mover mount +0x68 + 4 * record +0x28, from POFO slot +0x28.
@@ -66,11 +72,11 @@ math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, 
     const auto found = std::find_if(model.objects.begin(), model.objects.end(),
         [joint](const auto& object) { return object.id == joint; });
     if (found == model.objects.end()) return origin;
-    return math::make_transform({0, heading_deg, 0}, origin).apply(found->world.translation);
+    return model_point(origin, clearance, heading_deg, found->world.translation);
 }
 
 // FUN_100421a0 origin: the aim node (object +0x44, the THNG torso joint) after posing.
-math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin,
+math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin, float clearance,
     float heading_deg, float twist_deg, float pitch_deg, const NativeGaitRuntime* gait = nullptr) {
     if (model.thng_object_ids.empty()) return origin;
     pose_model(model, animation, gait, twist_deg, pitch_deg);
@@ -78,7 +84,7 @@ math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, mat
     const auto found = std::find_if(model.objects.begin(), model.objects.end(),
         [joint](const auto& object) { return object.id == joint; });
     if (found == model.objects.end()) return origin;
-    return math::make_transform({0, heading_deg, 0}, origin).apply(found->world.translation);
+    return model_point(origin, clearance, heading_deg, found->world.translation);
 }
 
 // Index in the 0x1018e9b8 catalog; definitions outside it are never catalog entry 0x15.
@@ -559,10 +565,11 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
     }
     const float yaw = state_.heading_deg + state_.torso_twist_deg;
     const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
-        {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg,
-        &gait_);
+        {state_.pos_x, state_.pos_y, state_.pos_z}, static_cast<float>(physics_.ground_clearance), state_.heading_deg,
+        state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
     if (native_projectile_pool_) {
         auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+            static_cast<float>(physics_.ground_clearance),
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
         origin.y += aim_height_offset();
         emit_native_projectile(*def, hp, -1, muzzle, origin, native_aim_direction(yaw, state_.torso_pitch_deg),
@@ -2016,6 +2023,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
         // reticle pick DAT_1018e95c.
         auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
+            static_cast<float>(physics_.ground_clearance),
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
@@ -3314,13 +3322,13 @@ void Simulation::rebuild_native_mover_parts() {
         const bool dead = !units[i].is_alive();
         auto& model = dead ? npc_models_[i].wreck : npc_models_[i].scene;
         const float pitch = i < npc_combat_states_.size() ? npc_combat_states_[i].torso_elevation : 0.0f;
-        append(model, npc_models_[i].scene, npc_models_[i].animation, units[i].position, units[i].heading_deg,
+        append(model, npc_models_[i].scene, npc_models_[i].animation, npc_model_origin(units[i]), units[i].heading_deg,
             units[i].torso_twist_deg, pitch, part_owner_npc(i), dead, &npc_models_[i].gait);
     }
     const bool player_dead = player_health_.is_destroyed();
     append(player_dead ? player_wreck_ : player_model_, player_model_, player_animation_,
-        {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg,
-        state_.torso_pitch_deg, part_owner_player(), player_dead, &gait_);
+        player_model_origin(), state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg,
+        part_owner_player(), player_dead, &gait_);
     // Detached parts lie in the world list as class 0x50 objects (FUN_10010170).
     if (bound_scene_)
         for (const auto& chunk : chunks_) {
@@ -3929,7 +3937,7 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     target.locked = npc_slot_locked_[unit_index][slot_index];
     if (native_projectile_pool_ && unit_index < npc_models_.size()) {
         auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-            unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation, &npc_models_[unit_index].gait);
+            unit.position, static_cast<float>(unit.physics.ground_clearance), unit.heading_deg, unit.torso_twist_deg, state.torso_elevation, &npc_models_[unit_index].gait);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(unit.heading_deg + unit.torso_twist_deg, state.torso_elevation);
         // FUN_10041510 runs FUN_10042060 for a non-player shooter once a pool slot is free.
@@ -3999,7 +4007,8 @@ math::Vec3 Simulation::npc_weapon_muzzle(std::size_t unit_index, std::size_t slo
     if (unit_index >= npc_models_.size() || slot >= unit.loadout.weapons.size()) return unit.position;
     const float pitch = unit_index < npc_combat_states_.size() ? npc_combat_states_[unit_index].torso_elevation : 0.0f;
     return pofo_muzzle(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-        unit.loadout.weapons[slot].location, unit.position, unit.heading_deg, unit.torso_twist_deg, pitch,
+        unit.loadout.weapons[slot].location, unit.position, static_cast<float>(unit.physics.ground_clearance),
+        unit.heading_deg, unit.torso_twist_deg, pitch,
         &npc_models_[unit_index].gait);
 }
 
