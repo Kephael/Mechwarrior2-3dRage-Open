@@ -603,6 +603,10 @@ u32 __stdcall ATI3DCIF_TextureReg(const TexMap* map, u32* handle) {
                 append_u(line, n, sizeof line, map->mipmapped);
                 append(line, n, sizeof line, " key=0x");
                 append_u(line, n, sizeof line, map->chroma_key, 16);
+                // Which levels lie inside a converted (5:6:5) DirectDraw surface.
+                append(line, n, sizeof line, " in565=");
+                for (u32 l = 0; l < 11 && map->levels[l]; ++l)
+                    append(line, n, sizeof line, mw2_in_565_surface(map->levels[l]) ? "1" : "0");
                 log_line(line);
             }
             return 0;
