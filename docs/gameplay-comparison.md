@@ -171,6 +171,9 @@ The canned minute:
   original draws about 33 frames a second (5.4 ticks each), and comparison runs draw 20. At
   15 s the port's sky is (80, 49, 119), the original's at 9 s (86, 59, 121): the same
   scroll distance. The faceted look of the port's sky was a real difference, fixed above.
+- **Impact effect at the camera.** In the invulnerable run, at 30 s an impact effect sits
+  right in front of the camera. The original's frame is black, while the port draws a
+  large blocky blue sprite. Not examined yet.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
   it counts.
