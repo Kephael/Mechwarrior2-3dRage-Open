@@ -171,9 +171,19 @@ The canned minute:
   original draws about 33 frames a second (5.4 ticks each), and comparison runs draw 20. At
   15 s the port's sky is (80, 49, 119), the original's at 9 s (86, 59, 121): the same
   scroll distance. The faceted look of the port's sky was a real difference, fixed above.
-- **Impact effect at the camera.** In the invulnerable run, at 30 s an impact effect sits
-  right in front of the camera. The original's frame is black, while the port draws a
-  large blocky blue sprite. Not examined yet.
+- **Hit splashes on the player.** Hits match: a probe of the original's mission statistics
+  (`DAT_10177e80` + 0x1b) counted 38 hits taken by about 35 s, and the port 36 by 33 s.
+  - **Frequency.** The splashes the hits make (`FUN_10043310`; effect types 0 and 14..18,
+    72 ticks) are in 27 of the port's 0.25 s frames from 16 to 33 s, but in one of the
+    original's.
+  - **Placement.** The port's splashes sit 430–680 units from the eye, at or just above eye
+    height: the hit points on the Mad Dog's part spheres in front of the cockpit. The
+    original's one visible splash was small and low in the frame. That fits a hit point
+    lower or farther out, below the cockpit frame.
+  - **Not ruled out yet:** whether the original tests shots against the player's part
+    spheres or a body sphere, and where it puts `at`.
+  - **Not this:** both use the same per-face near rejection, focal x 0.5 + 1. The black
+    original frames at 26–32 s are just the hangar's inside wall after the torso twist.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the
   original is alive at 60 s. The random numbers differ, so this needs repeated runs before
   it counts.
