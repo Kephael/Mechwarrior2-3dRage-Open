@@ -430,6 +430,28 @@ void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer
     if (!native_ai_bound_ || victim < 0) return;
     native_stats_mover_destroyed(mission_stats_, native_ai_, killer, victim, aborted,
         damage_context_.cockpit_critical_is_fatal);
+    if (static_cast<std::size_t>(victim) >= native_ai_.movers.size()) return;
+    const auto& m = native_ai_.movers[static_cast<std::size_t>(victim)];
+    // FUN_10016690 (0x100168ab): an enemy victim (FUN_10019400 == 1) is voiced by its kind,
+    // whoever destroyed it: 1 'Mech 0x15 (BET75 "Enemy mech destroyed"), 2 and 4 vehicles
+    // 0x16, 3 0x19, 5 and 8 0x17.
+    if (native_ai_alliance(native_ai_, static_cast<std::uint16_t>(victim | 0x200)) == 1) {
+        std::int32_t message = -1;
+        switch (m.kind) {
+        case 1: message = 0x15; break;
+        case 2: case 4: message = 0x16; break;
+        case 3: message = 0x19; break;
+        case 5: case 8: message = 0x17; break;
+        default: break;
+        }
+        if (message >= 0) (void)messages_.push_message(message, -1, simulation_ticks_);
+    }
+    // 0x10016a3c: outside network play a teammate's death radios message 6 from its
+    // formation slot (+0x0c) when the player leads the team (FUN_10019350).
+    const bool player_leads = m.team >= 0 && static_cast<std::size_t>(m.team) < native_ai_.teams.size() &&
+        native_ai_.teams[static_cast<std::size_t>(m.team)].leader == native_ai_.player;
+    if (!network() && victim != native_ai_.player && player_leads)
+        (void)messages_.push_radio(6, m.formation_slot, simulation_ticks_);
 }
 
 void Simulation::apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer, bool aborted) {
@@ -1514,6 +1536,14 @@ void Simulation::update_native_player_target() {
     auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
     player.position = {state_.pos_x, state_.pos_y, state_.pos_z};
     player.heading_deg = state_.heading_deg;
+    // FUN_1001a530 reads the target bytes, validates (FUN_1001d840) and designates only in
+    // power state 2 (0x1001a5f7). The bytes are pulses: FUN_10038c60's poll clears them every
+    // frame, so a targeting key pressed while the reactor is still coming up is lost, as the
+    // original's first cheat round showed (docs/gameplay-comparison.md).
+    if (!native_power_is_active(thermal_power_)) {
+        pending_target_commands_.clear();
+        return;
+    }
     const auto has = [&](CommandId id) {
         return std::find(pending_target_commands_.begin(), pending_target_commands_.end(), id) !=
             pending_target_commands_.end();

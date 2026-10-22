@@ -394,6 +394,7 @@ void usage() {
               << "             [--enemy-star MEK[,MEK...]] (the shell's enemy lance: en01..05star.bwd)\n"
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
               << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
+              << "             [--keep-userstar] (the game directory's USERSTAR.BWD as a command-line launch sees it)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
@@ -918,8 +919,13 @@ int run(int argc, char** argv) {
             const auto enemies = members(shell_params->stars[1]);
             if (!enemies.empty()) write_enemy_stars(enemies);
         } else {
-            project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
-                {{mek_entry.name, "Player"}}, 0, 0));
+            // --keep-userstar: the game directory's USERSTAR.BWD stands, as when MECH2.EXE is
+            // launched with a mission on its command line and no shell has rewritten it.
+            bool keep_userstar = false;
+            for (int i = 5; i < argc; ++i) keep_userstar = keep_userstar || std::string_view(argv[i]) == "--keep-userstar";
+            if (!keep_userstar)
+                project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
+                    {{mek_entry.name, "Player"}}, 0, 0));
         }
         // --enemy-star: the enemy lance chosen in the shell.
         for (int i = 5; i + 1 < argc; ++i) {
@@ -954,6 +960,8 @@ int run(int argc, char** argv) {
                 ticks = static_cast<int>(number(argv[i]));
             } else if (opt == "--fire") {
                 fire = true;
+            } else if (opt == "--keep-userstar") {
+                // Handled above, before the loose documents were written.
             } else if (opt == "--jumpjets") {
                 options.jumpjets = true;
             } else if (opt == "--input-script" || opt == "--shot-dir") {

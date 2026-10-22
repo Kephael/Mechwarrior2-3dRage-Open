@@ -30,7 +30,9 @@ def check_audio(executable, project, directory):
     pcm = data[44:]
     assert sum(1 for b in pcm if b != 128) > len(pcm) // 20, "the play loop mix is silent"
     # Effects only: the order voices (Amy's TRIAWCBS at tick 0) go through the message queue.
-    names = re.findall(r"tick (\d+): channel \d+ sound 0x[0-9a-f]+ (\w+)$", out, re.M)
+    # Each start line carries the WAIL32 arguments ("vol= pan= rate= pri=") after the name;
+    # a voice is marked " voice" before them.
+    names = re.findall(r"tick (\d+): channel \d+ sound 0x[0-9a-f]+ (\w+)(?! voice) vol=", out, re.M)
     played = {name for _, name in names}
     # The mission power-up (MECTURX2 at once, MECBSYRX when online), the gait transition
     # and footsteps (TABL:11 names). The opening --fire pulse falls in the power-up, when

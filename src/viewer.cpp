@@ -868,6 +868,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     if (options.game_directory) sound.load_loose_voices(*options.game_directory); // FUN_10008dc0
     launch_tick();
     const auto music_track = native_music_track(project, native_mission_music(project, world_entry));
+    std::cout << "cd track " << music_track << '\n'; // FUN_10030a20's MCI play at mission start.
     Simulation sim;
     sim.attach_sound(&sound);
     sim.set_mission_power_up(true);
@@ -1266,8 +1267,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 const std::pair<int, std::int32_t> key{static_cast<int>(c), ch.start};
                 if (std::find(started.begin(), started.end(), key) != started.end()) continue;
                 started.push_back(key);
+                // The WAIL32 arguments the original's shim log records (MW2_CIF_SOUND): the
+                // Miles volume and pan, the playback rate and the priority word.
                 std::cout << "tick " << tick << ": channel " << c << " sound 0x" << std::hex << ch.sound
-                          << std::dec << ' ' << sound.sound_name(ch.sound) << (ch.voice ? " voice" : "") << '\n';
+                          << std::dec << ' ' << sound.sound_name(ch.sound) << (ch.voice ? " voice" : "")
+                          << " vol=" << ch.miles_volume << " pan=" << ch.miles_pan << " rate=" << ch.rate
+                          << " pri=0x" << std::hex << ch.priority << std::dec << '\n';
             }
         };
         std::size_t reported_events = 0;
@@ -1306,6 +1311,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 std::string line = "movers t=" + std::to_string(t * 0.05) + " hits_taken=" +
                     std::to_string(sim.mission_stats().player_hits_taken) + " player_shots=" +
                     std::to_string(sim.mission_stats().player_shots);
+                {   // Mission end as the shim's probe logs it: DAT_10184848 and the player team's +0x38.
+                    const auto* team = sim.native_orders().team(sim.native_orders().player_team());
+                    line += " over=" + std::to_string(sim.net_flow().mission_over ? 1 : 0) + " st=" +
+                        std::to_string(team ? static_cast<int>(team->mission_status) : -1);
+                }
                 for (const auto& m : world.movers) {
                     const auto unit = m.id >= 0 && static_cast<std::size_t>(m.id) < mover_unit.size() ? mover_unit[static_cast<std::size_t>(m.id)] : -1;
                     const int power = m.id == world.player ? static_cast<int>(st.power_phase)
@@ -1318,6 +1328,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         static_cast<int>(heat), static_cast<int>(m.position.x), static_cast<int>(m.position.y),
                         static_cast<int>(m.position.z), static_cast<int>(m.heading_deg));
                     line += buf;
+                }
+                // The player's target code as the shim logs it (mover +0xdc).
+                if (world.player >= 0 && static_cast<std::size_t>(world.player) < world.movers.size()) {
+                    char tgt[32];
+                    std::snprintf(tgt, sizeof tgt, " tgt=0x%x", world.movers[static_cast<std::size_t>(world.player)].current);
+                    line += tgt;
                 }
                 // The player's weapon records as the shim logs them: catalog/state/group/ammo.
                 line += " wp sel=" + std::to_string(sim.player_weapon_state().selected);
