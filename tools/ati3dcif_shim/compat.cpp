@@ -317,6 +317,12 @@ extern "C" int mw2_in_565_surface(const void* p) {
     return 0;
 }
 
+// Import-table redirection for the diagnostics in ati3dcif.cpp (the MW2_CIF_SOUND log).
+extern "C" int mw2_patch_module_import(const char* module, const char* dll, const char* function, void* replacement,
+                                       void** original) {
+    return patch_import(GetModuleHandleA(module), dll, function, replacement, original) ? 1 : 0;
+}
+
 extern "C" int mw2_apply_compat() {
     char flag[8];
     if (GetEnvironmentVariableA("MW2_CIF_NO_COMPAT", flag, sizeof flag) - 1 < sizeof flag - 1 && flag[0] == '1')

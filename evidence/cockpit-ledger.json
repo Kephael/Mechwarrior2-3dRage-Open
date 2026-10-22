@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "targets": [
+    {
+      "path": "extracted/MW2.DLL",
+      "sha256": "c0509cefd31887301bd86ef8cca748211af224d9cce1a40cf87d2da6e942a739"
+    },
+    {
+      "path": "extracted/MW2SHELL.DLL",
+      "sha256": "e2ef8627520c6429f3a221982a1137e20892ff54e27c0a434a7ebb58e35279e2"
+    }
+  ],
+  "retained_export": {
+    "path": "scratch/rea-cockpit-review-2026-10-22.json",
+    "sha256": "d9a06dabdb14fac56e4bc0e2c3989cd82bb8d114c46a1b716dbe98f775e5759b",
+    "records": 16,
+    "committed": false
+  },
+  "authority": "shipped-artifact-static-analysis",
+  "scope": "Cockpit instrument drivers re-read against src/native_hud.cpp (2026-10-22): the dispatcher FUN_1001e610, damage flicker FUN_1001e940, weapon rows FUN_1001eaf0, instrument 2 modes FUN_10011c80 / FUN_1001b9b0 / FUN_1001b5c0 / FUN_1001bc20, target camera FUN_100215d0, target text FUN_10021110, animation FUN_10002240, outline FUN_10006dd0, radar FUN_10003290 / FUN_100032b0 / FUN_10004280 / FUN_10004140, compass group FUN_10022500 / FUN_10022dd0, target box FUN_10022f80 / FUN_10023160, gauges FUN_10018830 / FUN_1001c8e0 / FUN_1001c580 / FUN_1001c680 / FUN_1001c7d0 / FUN_1001ca80, objectives FUN_10017a90, kills FUN_100186f0, network state FUN_100181d0; MW2SHELL debrief text and scoring FUN_1000e956 / FUN_1000dd8d against src/debrief.cpp; mission-end comparison follow-up: FUN_1001a530 / FUN_100360a0 targeting pulses and power state, FUN_10016690 destruction messages",
+  "records": [
+    {
+      "evidence_id": "ev_79f9822068b34413b0998e215fd3cef1e2370a3fc28b7c14078b027fd64e8c93",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001e3c0",
+          "0x1001e610",
+          "0x1001e940",
+          "0x1001eaf0",
+          "0x1001ec70",
+          "0x10011c80",
+          "0x1001b9b0",
+          "0x1001b5c0",
+          "0x100215d0",
+          "0x10021110",
+          "0x10002240",
+          "0x10006dd0",
+          "0x10003290",
+          "0x100032b0",
+          "0x10004280",
+          "0x10004140"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; full records in the retained scratch export."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_15b2447ff9c5ae7e63421cda4fbdad8388be4b87bb9cf78fa12dfa7b3bb0d510",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001bc20",
+          "0x10022500",
+          "0x10022dd0",
+          "0x10022f80",
+          "0x10023160",
+          "0x10018830",
+          "0x1001c8e0",
+          "0x1001c580",
+          "0x1001c680",
+          "0x1001c7d0",
+          "0x1001ca80",
+          "0x10017a90",
+          "0x100186f0",
+          "0x1002ea00",
+          "0x1002e640",
+          "0x100181d0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; full records in the retained scratch export."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_8f3ee457106cc557ac2f2347eebb0d72065bae2c2da5c94f6b9db5f91bf08ebe",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101813d0"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; full records in the retained scratch export."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_ff42a20d7def1404d816c87f1964bbadf174fbffc5855b510b076d6a6c375f1f",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101813d0",
+        "length": 16
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; full records in the retained scratch export."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_e548763abdff450731880de0e4ee4311cb3ba3d55af64e516e8f51d0543bf233",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000dd8d",
+          "0x1000e956"
+        ]
+      },
+      "subject": "MW2SHELL.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/shell-observations.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_7421c4315b4c10948961d4797341e685a3cdd8043ed3774452a9e46202b1ce47",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001a530",
+          "0x10016690"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_1bafcb543b997a5f65c6aaf253e88cdea9178773cb9b8f0f4532247e502e01e9",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100360a0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_0be35301c42c932e0bb54189cf672f001d402ddcf0c1abe9df2a30bea22716c1",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001d840"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_a7c3dd41ba55d2c19f1015772fd0532b3476bcbc63420797a4e2ec33d9aa7a95",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001d380"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_99d926eda457665bf68f13fc2006b7ca997d9744d359b356ce0f44da36eea259",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001de30",
+          "0x100358d0",
+          "0x10035900"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_efcfaf26cb914f4005c74ff38d4c84bdecf236c3bd08ec7188e7be9458e62e02",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10013c20"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_74852bf1d7099b3c1a1f37f33d8ec11e0535458825803a5166d5edaaa16e8261",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10040fb0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_51d09ab48dba8e0885d9c89fafdfcf5cb4b289a766a6f1cd56deeb7a637eb3b0",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101808f0"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_f427f199acee5b9e0389d150b088d65adaad2bbc3ffacac5b8aa42c01b100002",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x10036440"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_9b31191cd42681cc2b6964ad84d89fd1dff068218ee018ba81419ee28227d6a7",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1018548c"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_36a20f74199723ddf0defb0f9032c47cc6e039fa5556bd9657ac0f772b8d0b7d",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1003642d"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
+      ],
+      "confidence": "observed"
+    }
+  ],
+  "findings": [
+    "Every routine above matches the port's drawing order, colours, thresholds and text; no port change was needed.",
+    "FUN_100215d0 draws absolute SHP 0x5b (NULLOBJ) when the target's object record has no model (+0x6c null) and 0x5e (NULLSEG) when FUN_1001daf0 finds no record; the port draws NULLSEG for both and its target_has_model input is never cleared.",
+    "FUN_1001eaf0 leaves the row colour uninitialised for a ready weapon (state 1) in a group other than 0..2; the port uses 0x0e (group 0's colour).",
+    "DAT_101813d0 (FUN_10021110's target report voice 0xe/0xf/0x10) is zero-initialised and only read and cleared inside FUN_10021110, so that branch never runs; the port omits it.",
+    "FUN_1001e610's override message (DAT_10184824: sound 0xcd and message 2 when the player's +0x10c has bit 4 and not bit 8) is applied in the port by Simulation::request_shutdown_override.",
+    "FUN_10032060 / FUN_10032070 / FUN_10032130 (per power state after the instruments) drive the MIDI channel DAT_10183a80 that is never allocated (docs/original-bugs.md); the port omits them.",
+    "MW2SHELL FUN_1000dd8d matches native_debrief clause for clause: 5000 unless a primary order failed, 1500 per secondary and 500 per tertiary success, -4000 per team loss on a success, 250 per sensor-visible enemy mech and 125 per visible enemy vehicle (career kills take +0x1e and +0x44), 25 per spare ton, 750 for a hit ratio of 0.7..1.0, zero for heat tracking off, the difficulty multiplier on a success, zero for altered reality and for a failure.",
+    "FUN_100360a0 passes every key word to the cheat matcher and, outside a mission end, to FUN_10036440 with no power gate; FUN_1001a530 consumes the target bytes (+0x30..+0x41), validates (FUN_1001d840) and designates only in power state 2, and the poll clears the pulses every frame, so a targeting key pressed while the reactor comes up is lost. The port acted on queued target commands in every power state; it now drops them while offline.",
+    "FUN_10016690 voices an enemy victim by kind (1 -> 0x15 BET75, 2/4 -> 0x16, 3 -> 0x19, 5/8 -> 0x17) and, outside network play, radios message 6 from a dead teammate's slot when the player leads the team; the port queued neither."
+  ]
+}

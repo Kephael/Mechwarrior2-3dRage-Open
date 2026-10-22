@@ -36,10 +36,13 @@ def read_original(path):
     for line in open(path, errors="replace"):
         if not line.startswith("probe "):
             continue
+        hits_match = re.search(r"hits_taken=(\d+)", line)
+        if not hits_match:
+            continue  # "probe term ..." carries the statistics block only.
         tick = int(re.search(r"tick=(-?\d+)", line).group(1))
         if first_tick is None:
             first_tick = tick
-        hits = int(re.search(r"hits_taken=(\d+)", line).group(1))
+        hits = int(hits_match.group(1))
         records.append(((tick - first_tick) / 181.0, hits, parse_movers(line), weapons(line)))
     return records
 

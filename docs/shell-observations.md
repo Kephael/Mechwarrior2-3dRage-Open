@@ -540,6 +540,11 @@ for example `Embrace cowardice?#Yes|No`. See [Message box](#message-box-fun_1000
   Completed:\t\t%d\t(x%d)`, `\t\t\t\t\t\tdirect\ttotal\n`, …); the notes are centred
   (`\n\c...\n`).
 - Then `\nCareer Honor:` with the same column.
+- Re-read 2026-10-22 (`evidence/cockpit-ledger.json`): `FUN_1000dd8d`'s clauses (5000 unless a
+  primary failed, 1500 / 500 per secondary / tertiary, -4000 per team loss on a success, 250
+  per visible enemy 'Mech and 125 per visible vehicle, 25 per spare ton, 750 for a hit ratio
+  of 0.7..1.0, zero for heat tracking off, the difficulty multiplier on a success, zero for
+  altered reality or a failure) match `native_debrief`.
 
 **Resume (`FUN_10021640`).** `ShellRunner::resume` reads mw2prm.cfg from the save
 directory (mode, flag, stars, mission) and posts 0x410 with the stored message. With no

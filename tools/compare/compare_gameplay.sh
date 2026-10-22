@@ -7,6 +7,11 @@
 # orig/ and pairs/t<seconds>.png (original left, port right) plus port-telemetry.txt.
 # Needs build/mech2, the Wine prefix from tools/ati3dcif_shim/setup_prefix.sh (MW2_SCRATCH,
 # default scratch/original-runtime), Xvfb and ImageMagick. Nothing is written to extracted/.
+# Environment: MW2_WORLD / MW2_MEK / MW2_MISSION pick the mission (AMY_SCN1.BWD, MDG00STD.MEK,
+# amy_scn1); MW2_SOUND=1 runs the original with sound and its WAIL32 call log (the port
+# always writes its audio log); MW2_UNTIL_EXIT=1 lets both run past the script until the
+# mission ends (SECONDS is then the port's cap and the original's --max-seconds); the exit
+# files mw2msn.cfg / mw2car.cfg land in port/ and orig/; MW2_PORT_ARGS adds port options.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="${1:-$ROOT/tools/compare/amy_60s.script}"
@@ -19,11 +24,17 @@ MISSION="${MW2_MISSION:-amy_scn1}"
 rm -rf "$OUT/port" "$OUT/orig" "$OUT/pairs"
 mkdir -p "$OUT/pairs"
 ticks=$(python3 -c "print(int(round($SECONDS_TOTAL / 0.05)) + 1)")
+# shellcheck disable=SC2086
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$ROOT/build/mech2" play "$ROOT/extracted/MW2.PRJ" "$WORLD" "$MEK" \
     --ticks "$ticks" --input-script "$SCRIPT" --shot-dir "$OUT/port" --shot-interval "$INTERVAL" \
-    --screenshot "$OUT/port/final.bmp" > "$OUT/port-telemetry.txt" 2>&1
+    --screenshot "$OUT/port/final.bmp" --audio-wav "$OUT/port/audio.wav" \
+    --mission-results "$OUT/port/mw2msn.cfg" --mission-stats "$OUT/port/mw2car.cfg" ${MW2_PORT_ARGS:-} \
+    > "$OUT/port-telemetry.txt" 2>&1
+orig_args=()
+[[ "${MW2_SOUND:-0}" == 1 ]] && orig_args+=(--sound)
+[[ "${MW2_UNTIL_EXIT:-0}" == 1 ]] && orig_args+=(--until-exit --max-seconds "$SECONDS_TOTAL")
 python3 "$ROOT/tools/compare/run_original_script.py" "$SCRIPT" "$OUT/orig" --seconds "$SECONDS_TOTAL" \
-    --interval "$INTERVAL" --mission "$MISSION" > "$OUT/original-driver.txt" 2>&1
+    --interval "$INTERVAL" --mission "$MISSION" "${orig_args[@]}" > "$OUT/original-driver.txt" 2>&1
 n=0
 while [[ -f "$OUT/orig/$(printf 'orig%03d.png' $n)" ]]; do
     port="$OUT/port/$(printf 'port%03d.bmp' $n)"
@@ -32,5 +43,6 @@ while [[ -f "$OUT/orig/$(printf 'orig%03d.png' $n)" ]]; do
     magick "$OUT/orig/$(printf 'orig%03d.png' $n)" "$port" +append "$OUT/pairs/t$t.png"
     n=$((n + 1))
 done
-grep -E "^telemetry|destroyed" "$OUT/port-telemetry.txt" || true
+grep -E "^telemetry|destroyed|exit at tick|mission" "$OUT/port-telemetry.txt" || true
+grep -E "mission ended|exit file" "$OUT/original-driver.txt" || true
 echo "pairs: $OUT/pairs ($n)"

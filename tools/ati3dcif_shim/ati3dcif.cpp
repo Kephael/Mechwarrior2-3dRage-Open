@@ -184,6 +184,9 @@ void probe_frame() {
         ? reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(player) * 4))) : nullptr;
     const u8* prec = pmover ? reinterpret_cast<const u8*>(rd32(pmover + 0x20)) : nullptr;
     if (prec) {
+        // The player's target code (mover +0xdc: index | category << 8, 0x1000 = none).
+        append(line, n, sizeof line, " tgt=0x");
+        append_u(line, n, sizeof line, static_cast<u32>(rd32(pmover + 0xdc)), 16);
         // Contact counter +0xa4, velocity +0xf4.. and proposed velocity +0x100.. (x1000).
         append(line, n, sizeof line, " phys a4=");
         append_i(line, n, sizeof line, rd32(prec + 0xa4));
@@ -227,9 +230,283 @@ void probe_frame() {
             append_i(line, n, sizeof line, rd32(r + 0x00));
         }
     }
+    // Mission end: DAT_10184848 (0x1000b32e, the player team's result has been shown),
+    // DAT_1017f5ac (the icanthackit override), DAT_1017f098 (SimMain's exit, FUN_100360a0),
+    // DAT_101839cc (a cockpit message is playing) and the player team's +0x38 status in the
+    // team records at 0x1013bdd0 (0x3c0a each; team index DAT_101807f8).
+    append(line, n, sizeof line, " shots=");
+    append_u(line, n, sizeof line, rd16(at(0x10177e80 + 0x13)));
+    append(line, n, sizeof line, " over=");
+    append_i(line, n, sizeof line, rd32(at(0x10184848)));
+    append(line, n, sizeof line, " succ=");
+    append_i(line, n, sizeof line, rd32(at(0x1017f5ac)));
+    append(line, n, sizeof line, " exitf=");
+    append_i(line, n, sizeof line, rd32(at(0x1017f098)));
+    append(line, n, sizeof line, " msg=");
+    append_i(line, n, sizeof line, rd32(at(0x101839cc)) != 0);
+    const i32 team = rd32(at(0x101807f8));
+    append(line, n, sizeof line, " team=");
+    append_i(line, n, sizeof line, team);
+    append(line, n, sizeof line, " st=");
+    append_i(line, n, sizeof line, team >= 0 && team < 8 ? *at(0x1013bdd0 + static_cast<u32>(team) * 0x3c0a + 0x38) : -1);
     u32 written = 0;
     WriteFile(g_probe, line, n, &written, nullptr);
     WriteFile(g_probe, "\n", 1, &written, nullptr);
+}
+
+// The mission statistics block (DAT_10177e80, 0xd6 bytes, written to MW2CAR.CFG by
+// FUN_10044580 as SimMain exits), logged when the game tears the renderer down.
+void probe_term() {
+    if (!g_probe) return;
+    const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"));
+    if (!base) return;
+    char line[600]; u32 n = 0;
+    append(line, n, sizeof line, "probe term frame=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(base + 0x1017ef94 - 0x10000000u));
+    append(line, n, sizeof line, " over=");
+    append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(base + 0x10184848 - 0x10000000u));
+    append(line, n, sizeof line, " stats=");
+    for (u32 i = 0; i < 0xd6; ++i) append_u(line, n, sizeof line, base[0x10177e80 - 0x10000000u + i], 16, 2);
+    u32 written = 0;
+    WriteFile(g_probe, line, n, &written, nullptr);
+    WriteFile(g_probe, "\n", 1, &written, nullptr);
+}
+
+// ---- WAIL32 and MCI call log (MW2_CIF_SOUND) ----------------------------------
+// MW2.DLL's imports from wail32.dll and WINMM!mciSendCommandA are redirected (import table
+// entries in process memory; nothing on disk) to wrappers that call the real function and
+// append one line per event: the frame, the game tick (DAT_1017ef94) and the channel the
+// sample handle belongs to in the DAT_10183a70 block (FUN_100316e0 / FUN_10031ac0: handles
+// at +4, sound id +0x4a8, priority +0x4e8, volume +0x468, pan +0x428, start tick +0x3a8;
+// the count at +0x44). Diagnostics only.
+void* g_sound = nullptr;
+using Fn1 = u32(__stdcall*)(u32);
+using Fn2 = u32(__stdcall*)(u32, u32);
+using Fn3 = u32(__stdcall*)(u32, u32, u32);
+using Fn4 = u32(__stdcall*)(u32, u32, u32, u32);
+Fn1 g_real_start_sample, g_real_end_sample, g_real_stop_sample, g_real_resume_sample, g_real_init_sample;
+Fn2 g_real_set_volume, g_real_set_pan, g_real_set_rate, g_real_set_loop;
+Fn3 g_real_alloc_file;
+Fn4 g_real_load_buffer, g_real_mci;
+struct HandleState { u32 handle; i32 vol, pan, rate, loop; i32 vol_tick, pan_tick, rate_tick; };
+HandleState g_handles[32];
+u32 g_handle_count = 0;
+
+const u8* mw2_base() { return static_cast<const u8*>(GetModuleHandleA("MW2.DLL")); }
+i32 mw2_i32(const u8* base, u32 va) { return *reinterpret_cast<const i32*>(base + (va - 0x10000000u)); }
+
+HandleState& handle_state(u32 handle) {
+    for (u32 i = 0; i < g_handle_count; ++i)
+        if (g_handles[i].handle == handle) return g_handles[i];
+    HandleState& s = g_handles[g_handle_count < 32 ? g_handle_count++ : 31];
+    s = {handle, -1, -1, -1, -1, -100000, -100000, -100000};
+    return s;
+}
+
+void sound_write(const char* line, u32 n) {
+    u32 written = 0;
+    WriteFile(g_sound, line, n, &written, nullptr);
+    WriteFile(g_sound, "\n", 1, &written, nullptr);
+}
+
+// "snd frame=F tick=T <what> h=0x.. ch=i id=0x.. pri=0x.. vol=V pan=P st=S" plus `extra`.
+void sound_event(const char* what, u32 handle, const char* extra = nullptr, i32 extra_value = 0) {
+    const u8* base = mw2_base();
+    if (!g_sound || !base) return;
+    char line[256]; u32 n = 0;
+    append(line, n, sizeof line, "snd frame=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+    append(line, n, sizeof line, " ");
+    append(line, n, sizeof line, what);
+    append(line, n, sizeof line, " h=0x");
+    append_u(line, n, sizeof line, handle, 16);
+    const u8* block = reinterpret_cast<const u8*>(mw2_i32(base, 0x10183a70));
+    if (block) {
+        const i32 count = *reinterpret_cast<const i32*>(block + 0x44);
+        for (i32 i = 0; i < count && i < 32; ++i) {
+            if (*reinterpret_cast<const u32*>(block + 4 + static_cast<u32>(i) * 4) != handle) continue;
+            append(line, n, sizeof line, " ch=");
+            append_i(line, n, sizeof line, i);
+            append(line, n, sizeof line, " id=0x");
+            append_u(line, n, sizeof line, *reinterpret_cast<const u32*>(block + 0x4a8 + static_cast<u32>(i) * 4), 16);
+            append(line, n, sizeof line, " pri=0x");
+            append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(block + 0x4e8 + static_cast<u32>(i) * 2), 16);
+            append(line, n, sizeof line, " vol=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(block + 0x468 + static_cast<u32>(i) * 4));
+            append(line, n, sizeof line, " pan=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(block + 0x428 + static_cast<u32>(i) * 4));
+            append(line, n, sizeof line, " st=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(block + 0x3a8 + static_cast<u32>(i) * 4));
+            append(line, n, sizeof line, " active=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(block + 0x48 + static_cast<u32>(i) * 4));
+            break;
+        }
+    }
+    // The voice sample's user data 0 is &DAT_101839d0 (FUN_100316e0 param_4).
+    const HandleState& s = handle_state(handle);
+    append(line, n, sizeof line, " rate=");
+    append_i(line, n, sizeof line, s.rate);
+    append(line, n, sizeof line, " loop=");
+    append_i(line, n, sizeof line, s.loop);
+    if (extra) {
+        append(line, n, sizeof line, " ");
+        append(line, n, sizeof line, extra);
+        append_i(line, n, sizeof line, extra_value);
+    }
+    sound_write(line, n);
+}
+
+u32 __stdcall hook_start_sample(u32 s) { sound_event("start", s); return g_real_start_sample(s); }
+u32 __stdcall hook_end_sample(u32 s) { sound_event("end", s); return g_real_end_sample(s); }
+u32 __stdcall hook_stop_sample(u32 s) { sound_event("stop", s); return g_real_stop_sample(s); }
+u32 __stdcall hook_resume_sample(u32 s) { sound_event("resume", s); return g_real_resume_sample(s); }
+u32 __stdcall hook_init_sample(u32 s) {
+    HandleState& h = handle_state(s);
+    h = {s, -1, -1, -1, -1, -100000, -100000, -100000};
+    const u32 r = g_real_init_sample(s);
+    sound_event("init", s);
+    return r;
+}
+// Volume, pan and rate are re-set every service (FUN_10031500, FUN_10031ac0); a change is
+// logged at most every 0.2 s (36 ticks) per handle, the first one always.
+bool rate_limited(i32& last_tick, i32 now) {
+    if (now - last_tick < 36 && last_tick != -100000) return true;
+    last_tick = now;
+    return false;
+}
+u32 __stdcall hook_set_volume(u32 s, u32 v) {
+    HandleState& h = handle_state(s);
+    const u8* base = mw2_base();
+    if (static_cast<i32>(v) != h.vol && base && !rate_limited(h.vol_tick, mw2_i32(base, 0x1017ef94))) {
+        h.vol = static_cast<i32>(v);
+        sound_event("volume", s, "v=", h.vol);
+    }
+    return g_real_set_volume(s, v);
+}
+u32 __stdcall hook_set_pan(u32 s, u32 v) {
+    HandleState& h = handle_state(s);
+    const u8* base = mw2_base();
+    if (static_cast<i32>(v) != h.pan && base && !rate_limited(h.pan_tick, mw2_i32(base, 0x1017ef94))) {
+        h.pan = static_cast<i32>(v);
+        sound_event("pan", s, "v=", h.pan);
+    }
+    return g_real_set_pan(s, v);
+}
+u32 __stdcall hook_set_rate(u32 s, u32 v) {
+    HandleState& h = handle_state(s);
+    const u8* base = mw2_base();
+    if (static_cast<i32>(v) != h.rate && base && !rate_limited(h.rate_tick, mw2_i32(base, 0x1017ef94))) {
+        h.rate = static_cast<i32>(v);
+        sound_event("rate", s, "v=", h.rate);
+    }
+    return g_real_set_rate(s, v);
+}
+u32 __stdcall hook_set_loop(u32 s, u32 v) {
+    HandleState& h = handle_state(s);
+    if (static_cast<i32>(v) != h.loop) { h.loop = static_cast<i32>(v); sound_event("loop", s, "v=", h.loop); }
+    return g_real_set_loop(s, v);
+}
+u32 __stdcall hook_load_buffer(u32 s, u32 which, u32 buffer, u32 len) {
+    if (len == 0) sound_event("eos-mark", s, "buf=", static_cast<i32>(which));
+    return g_real_load_buffer(s, which, buffer, len);
+}
+u32 __stdcall hook_alloc_file(u32 driver, u32 file, u32 size) {
+    const u32 r = g_real_alloc_file(driver, file, size);
+    if (g_sound) {
+        char line[200]; u32 n = 0;
+        append(line, n, sizeof line, "snd frame=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " file h=0x");
+        append_u(line, n, sizeof line, r, 16);
+        append(line, n, sizeof line, " bytes=");
+        append_u(line, n, sizeof line, size);
+        const u8* p = reinterpret_cast<const u8*>(file);
+        append(line, n, sizeof line, " head=");
+        for (u32 i = 0; p && i < 16; ++i) append_u(line, n, sizeof line, p[i], 16, 2);
+        sound_write(line, n);
+    }
+    return r;
+}
+// mciSendCommandA: MCI_OPEN 0x803, MCI_CLOSE 0x804, MCI_PLAY 0x806, MCI_SEEK 0x807, MCI_STOP
+// 0x808, MCI_PAUSE 0x809, MCI_SET 0x80d, MCI_STATUS 0x814, MCI_RESUME 0x855. Status polls
+// are logged when their (item, return) pair changes.
+u32 g_last_status_item = 0xffffffffu, g_last_status_return = 0xffffffffu;
+u32 __stdcall hook_mci(u32 device, u32 message, u32 flags, u32 param) {
+    const u32 r = g_real_mci(device, message, flags, param);
+    if (!g_sound) return r;
+    const u32* p = reinterpret_cast<const u32*>(param);
+    if (message == 0x814 && p) {
+        if (p[2] == g_last_status_item && p[1] == g_last_status_return) return r;
+        g_last_status_item = p[2];
+        g_last_status_return = p[1];
+    }
+    const u8* base = mw2_base();
+    char line[200]; u32 n = 0;
+    append(line, n, sizeof line, "snd frame=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, base ? mw2_i32(base, 0x1017ef94) : 0);
+    append(line, n, sizeof line, " mci dev=");
+    append_u(line, n, sizeof line, device);
+    append(line, n, sizeof line, " msg=0x");
+    append_u(line, n, sizeof line, message, 16);
+    append(line, n, sizeof line, " flags=0x");
+    append_u(line, n, sizeof line, flags, 16);
+    if (p && (message == 0x806 || message == 0x807)) {
+        append(line, n, sizeof line, " from=");
+        append_u(line, n, sizeof line, p[1]);
+        append(line, n, sizeof line, " to=");
+        append_u(line, n, sizeof line, p[2]);
+    }
+    if (p && message == 0x814) {
+        append(line, n, sizeof line, " item=0x");
+        append_u(line, n, sizeof line, p[2], 16);
+        append(line, n, sizeof line, " track=");
+        append_u(line, n, sizeof line, p[3]);
+        append(line, n, sizeof line, " value=");
+        append_u(line, n, sizeof line, p[1]);
+    }
+    append(line, n, sizeof line, " ret=");
+    append_u(line, n, sizeof line, r);
+    sound_write(line, n);
+    return r;
+}
+
+extern "C" int mw2_patch_module_import(const char*, const char*, const char*, void*, void**);
+template <class F> void hook(const char* dll, const char* name, F replacement, F& real) {
+    void* original = nullptr;
+    if (mw2_patch_module_import("MW2.DLL", dll, name, reinterpret_cast<void*>(replacement), &original))
+        real = reinterpret_cast<F>(original);
+}
+void install_sound_log() {
+    char path[260];
+    if (!(GetEnvironmentVariableA("MW2_CIF_SOUND", path, sizeof path) - 1 < sizeof path - 1)) return;
+    g_sound = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
+    if (g_sound == reinterpret_cast<void*>(-1)) { g_sound = nullptr; return; }
+    hook("wail32.dll", "_AIL_start_sample@4", &hook_start_sample, g_real_start_sample);
+    hook("wail32.dll", "_AIL_end_sample@4", &hook_end_sample, g_real_end_sample);
+    hook("wail32.dll", "_AIL_stop_sample@4", &hook_stop_sample, g_real_stop_sample);
+    hook("wail32.dll", "_AIL_resume_sample@4", &hook_resume_sample, g_real_resume_sample);
+    hook("wail32.dll", "_AIL_init_sample@4", &hook_init_sample, g_real_init_sample);
+    hook("wail32.dll", "_AIL_set_sample_volume@8", &hook_set_volume, g_real_set_volume);
+    hook("wail32.dll", "_AIL_set_sample_pan@8", &hook_set_pan, g_real_set_pan);
+    hook("wail32.dll", "_AIL_set_sample_playback_rate@8", &hook_set_rate, g_real_set_rate);
+    hook("wail32.dll", "_AIL_set_sample_loop_count@8", &hook_set_loop, g_real_set_loop);
+    hook("wail32.dll", "_AIL_load_sample_buffer@16", &hook_load_buffer, g_real_load_buffer);
+    hook("wail32.dll", "_AIL_allocate_file_sample@12", &hook_alloc_file, g_real_alloc_file);
+    hook("WINMM.dll", "mciSendCommandA", &hook_mci, g_real_mci);
+    char line[120]; u32 n = 0;
+    append(line, n, sizeof line, "snd hooks start=");
+    append_u(line, n, sizeof line, g_real_start_sample != nullptr);
+    append(line, n, sizeof line, " volume=");
+    append_u(line, n, sizeof line, g_real_set_volume != nullptr);
+    append(line, n, sizeof line, " mci=");
+    append_u(line, n, sizeof line, g_real_mci != nullptr);
+    sound_write(line, n);
 }
 
 // ---- Pixel formats ----------------------------------------------------------
@@ -528,6 +805,7 @@ i32 __stdcall DllMain(void*, u32 reason, void*) {
 u32 __stdcall ATI3DCIF_Init() {
     if (!g_initialised) {
         read_environment();
+        install_sound_log();
         g_initialised = true;
         log_line("ATI3DCIF_Init (clean-room software shim)");
     }
@@ -541,6 +819,7 @@ u32 __stdcall ATI3DCIF_Term() {
     append(line, n, sizeof line, " triangles=");
     append_u(line, n, sizeof line, g_total_tris);
     log_line(line);
+    probe_term();
     if (g_log) { CloseHandle(g_log); g_log = nullptr; }
     g_initialised = false;
     return 0;
@@ -606,6 +885,13 @@ u32 __stdcall ATI3DCIF_RenderEnd() {
     }
     dump_frame();
     probe_frame();
+    if (g_sound && g_frame == 0) {
+        const u8* base = mw2_base();
+        char line[64]; u32 n = 0;
+        append(line, n, sizeof line, "snd frame0 tick=");
+        append_i(line, n, sizeof line, base ? mw2_i32(base, 0x1017ef94) : 0);
+        sound_write(line, n);
+    }
     ++g_frame;
     return 0;
 }

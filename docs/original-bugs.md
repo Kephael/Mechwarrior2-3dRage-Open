@@ -59,5 +59,9 @@ These aren't bugs, but they ship in the binary and do nothing:
   the ATI edition runs in 16-bit.
 - **MIDI engine:** the channel `DAT_10183a80` is never allocated. Mission MIDI music is cleared
   by `FUN_10030a20`, and `FUN_10032180` silences an absent channel.
+- **Weapon row colour** (`FUN_1001eaf0`): a ready weapon (state 1) in a group other than
+  0..2 takes an uninitialised stack word as its colour. The port draws group 0's 0x0e.
+- **Target report voice** (`FUN_10021110`): `DAT_101813d0` would voice the target's alliance
+  (messages 0xe/0xf/0x10) but nothing ever sets it.
 - **FPRJ table** (`0x10179210`): never read.
 - **Class-0xa0 render pass:** no shipped objects use it.

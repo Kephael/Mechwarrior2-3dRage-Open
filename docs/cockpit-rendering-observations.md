@@ -990,3 +990,35 @@ player's REPR-4 model. They are not 2D art.
 - **SCRG and terrain textmaps.** `FUN_10011c30` (from the terrain textmaps setter
   `FUN_100629b0`) hides the scrolling ground node (`FUN_10010080`) and stops it following
   (`DAT_1017f7b8`), or shows it again. Port: `set_scrolling_ground_visible`.
+
+## Decompile review of the instrument drivers (2026-10-22)
+
+The instrument routines `src/native_hud.cpp` cites were decompiled again over the shipped
+`MW2.DLL` (`evidence/cockpit-ledger.json`, export `scratch/rea-cockpit-review-2026-10-22.json`)
+and read against the port: the dispatcher `FUN_1001e610` (instrument 16 first outside power
+state 2; power 1 runs the `+0x78` callbacks after `FUN_100041f0`, power 2 the `+0x7c`
+callbacks after `FUN_10003070` and then `FUN_10022500`, the rest the `+0x80` callbacks after
+`FUN_10004460`), the flicker draws `FUN_1001e940`, the weapon rows `FUN_1001eaf0`, instrument
+2 (`FUN_10011c80`, `FUN_1001b9b0`, `FUN_1001b5c0`, `FUN_1001bc20`), the target camera
+`FUN_100215d0`, the target text `FUN_10021110`, the animation frames `FUN_10002240`, the
+outline `FUN_10006dd0`, the radar entry points `FUN_10003290` / `FUN_100032b0` /
+`FUN_10004280` / `FUN_10004140`, the compass group `FUN_10022500` / `FUN_10022dd0`, the
+target box `FUN_10022f80` / `FUN_10023160`, the gauges `FUN_10018830`, `FUN_1001c8e0`,
+`FUN_1001c580`, `FUN_1001c680`, `FUN_1001c7d0`, `FUN_1001ca80`, the objectives
+`FUN_10017a90`, the kill count `FUN_100186f0` and the network state `FUN_100181d0`. The
+drawing order, colours, thresholds, pane fractions and strings match the port; no port change
+came out of this pass. Noted:
+
+- `FUN_100215d0` draws the absolute SHP 0x5b (NULLOBJ) when the target's object record has no
+  model (`+0x6c` null) and 0x5e (NULLSEG) when `FUN_1001daf0` finds no record. The port draws
+  NULLSEG in both cases, and nothing clears its `target_has_model` input.
+- `FUN_1001eaf0` leaves the row colour uninitialised for a ready weapon (state 1) whose group
+  is not 0..2 (`local_40[0]`); the port uses group 0's 0x0e
+  ([original-bugs.md](original-bugs.md)).
+- `DAT_101813d0`, the flag that would make `FUN_10021110` voice the target's alliance
+  (messages 0xe/0xf/0x10), is zero-initialised and only read and cleared inside that routine,
+  so the branch never runs.
+- The dispatcher's override message (`DAT_10184824`: sound 0xcd and message 2 when the player's
+  `+0x10c` has bit 4 and not bit 8) is the port's `request_shutdown_override`; the per-state
+  `FUN_10032060` / `FUN_10032070` / `FUN_10032130` calls drive the MIDI channel that is never
+  allocated.

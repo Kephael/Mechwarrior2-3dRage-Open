@@ -143,3 +143,40 @@ team / kind / flags / AI state / target / maneuver / power state / heat / positi
 and the player's weapon records. `tools/compare/run_original_script.py` enables it and
 `tools/compare/compare_probe.py` lines the log up with the port's `movers` telemetry. The
 probe only reads memory; the game's bytes are never written.
+
+Since 2026-10-22 the line also carries the player's shots, `DAT_10184848` (mission over),
+`DAT_1017f5ac` (the icanthackit override), `DAT_1017f098` (SimMain's exit), whether a cockpit
+message is playing (`DAT_101839cc`), the player team index and that team's `+0x38` result,
+and `ATI3DCIF_Term` appends `probe term ... stats=` with the 0xd6-byte statistics block
+(`DAT_10177e80`) as the mission tears down.
+
+## WAIL32 call log
+
+Set `MW2_CIF_SOUND` to a Windows path and the shim redirects `MW2.DLL`'s import-table entries
+for the wail32 sample calls (`AIL_init_sample`, `AIL_start_sample`, the volume / pan / rate /
+loop setters, `AIL_end_sample`, `AIL_stop_sample`, `AIL_resume_sample`, zero-length
+`AIL_load_sample_buffer` end marks and `AIL_allocate_file_sample`) and `WINMM!mciSendCommandA`
+to wrappers that call the real function and append one line: the frame, the game tick,
+the handle and, from the `DAT_10183a70` channel block, the channel, sound id, priority word,
+volume, pan and start tick. A streamed sample (`FUN_100316e0`, serviced by `FUN_10031500`)
+starts with `AIL_init_sample` and its first buffer load, so the `init` line is the start
+event; `AIL_start_sample` is only used for file samples (`FUN_10031ac0`). Volume, pan and
+rate are re-set every service, so a change is logged at most every 36 ticks per handle. MCI
+status polls are logged when their item / return pair changes. `run_original_script.py
+--sound` enables it (and drops `-s`); `tools/compare/compare_sound.py` matches the starts with
+the port's `--audio-wav` log, which prints the same arguments per start. The Wine prefix
+reaches PulseAudio, so the samples play in real time and the voice messages end when they
+would on hardware, which the mission-end timing depends on.
+
+## Running to the mission end
+
+`run_original_script.py --until-exit [--max-seconds N]` keeps capturing after the last
+scripted key until `ATI3DCIF_Term` appears in `cif.log` or the process exits, then waits for
+SimMain to rewrite `MW2CAR.CFG` and `MW2MSN.CFG` and copies them to the output directory as
+`mw2car.cfg` / `mw2msn.cfg`. `compare_gameplay.sh` passes this with `MW2_UNTIL_EXIT=1`
+(and `MW2_SOUND=1`), gives the port `--mission-results` / `--mission-stats`, and
+`tools/compare/compare_results.py ORIG_DIR PORT_DIR [--mech2 build/mech2]` prints both files'
+headers, order records and counters side by side with the debrief each would earn.
+`tools/compare/win_gankem.script` ends a mission through the orders by targeting the
+nearest enemy and typing the GANKEM cheat four times; `amy_death.script` walks into the
+enemy star with the weapons silent.

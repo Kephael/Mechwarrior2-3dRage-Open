@@ -142,9 +142,11 @@ Detections over the whole recordings:
 - The port's enemies mostly fire lasers that ricochet (MECRICX2).
 - A few weak matches (correlation 0.6–0.75: FUCH001F, RUST002S, MECLIGHT, SPLAT)
   are probably false positives from overlapping sounds.
-- TRIAWCBS appears once, 0.5 s into the original. It is the shell's voice, not
-  mission audio: `MECH2.EX_` hosts `MW2SHELL.DLL` (its own Miles imports) before
-  `MW2.DLL`, and no `MW2.DLL` sound call or data table uses ID 0x141.
+- TRIAWCBS appears once, 0.5 s into the original. Corrected 2026-10-22: the shim's WAIL32
+  call log (`MW2_CIF_SOUND`, below) shows `MW2.DLL`'s own `AIL_init_sample` import taking
+  channel 1 with sound 0x141 and priority 0x150 (the voice flag) on the mission's first
+  frame, so it is the mission's opening voice (the first order's message); the port plays
+  it at tick 0 on its voice channel with the same priority.
   - The `TRIA`, `TEAL`, `WHIT`, `YELL`, `TAN_`, `TAUP`, `UMBE`, `RUST`, `FUCH`, `AQUA`
     families (`…001S`, `…00BS`, `…JFBS`/`…WCBS`) appear to be per-mission voice sets.
     The Trial set has Jade Falcon and Wolf Clan briefing variants.

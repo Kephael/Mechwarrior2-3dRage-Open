@@ -2,13 +2,18 @@
 """Replay a gameplay script against the original MW2 under Wine and capture the game area.
 
 usage: run_original_script.py SCRIPT OUT_DIR [--seconds 60] [--interval 5] [--mission amy_scn1]
+                              [--sound] [--until-exit] [--max-seconds 600]
 
-Launches the original through tools/ati3dcif_shim/run_original.sh (sound off, -s), waits for
+Launches the original through tools/ati3dcif_shim/run_original.sh (sound off with -s unless
+--sound, which also logs every WAIL32 sample call through the shim's MW2_CIF_SOUND), waits for
 the shim's "frame 0" line in cif.log (the mission loop's first frame) and treats that as
 t = 0. Script lines are "<seconds> <down|up|tap> <SDL key name>" (tools/compare/*.script); the
 keys go to the Wine desktop through XTest with the pointer parked at the centre of the
 640x480 game area, so the mouse device reads zero. The game area is captured as
-orig%03d.png every --interval seconds of mission time.
+orig%03d.png every --interval seconds of mission time. With --until-exit the capture goes
+on past the script until SimMain tears the renderer down (ATI3DCIF_Term in cif.log) or the
+process exits, at most --max-seconds, and the exit files MW2CAR.CFG / MW2MSN.CFG are copied
+to OUT_DIR when the game rewrote them.
 """
 import argparse
 import ctypes
@@ -92,6 +97,9 @@ def main():
     ap.add_argument("--interval", type=float, default=5.0)
     ap.add_argument("--mission", default="amy_scn1")
     ap.add_argument("--load-timeout", type=float, default=120.0)
+    ap.add_argument("--sound", action="store_true", help="sound on (no -s) and the shim's WAIL32 call log")
+    ap.add_argument("--until-exit", action="store_true", help="keep capturing until SimMain exits")
+    ap.add_argument("--max-seconds", type=float, default=600.0)
     args = ap.parse_args()
     events = read_script(args.script)
     out = Path(args.out).resolve()
@@ -99,16 +107,23 @@ def main():
     game = SCRATCH / "wineprefix" / "drive_c" / "MW2"
     cif = game / "cif.log"
     probe = game / "probe.log"
-    for stale in (cif, probe):
+    sound_log = game / "sound.log"
+    for stale in (cif, probe, sound_log):
         if stale.exists():
             stale.unlink()
-    budget = args.load_timeout + args.seconds + 15
+    exit_files = {name: ((game / name).stat().st_mtime if (game / name).exists() else None)
+                  for name in ("MW2CAR.CFG", "MW2MSN.CFG")}
+    end = args.max_seconds if args.until_exit else args.seconds
+    budget = args.load_timeout + end + 45
     # The shim's MW2_CIF_PROBE logs every mover's AI state, power state, position and
     # heading from the original's memory every few frames (compare_probe.py reads it).
     env = dict(os.environ, MW2_SCRATCH=str(SCRATCH), MW2_DISPLAY=DISPLAY,
                MW2_CIF_PROBE="C:\\MW2\\probe.log", MW2_CIF_PROBE_EVERY=os.environ.get("MW2_CIF_PROBE_EVERY", "5"))
+    if args.sound:
+        env["MW2_CIF_SOUND"] = "C:\\MW2\\sound.log"
+    game_args = [args.mission] + ([] if args.sound else ["-s"])
     runner = subprocess.Popen(["bash", str(ROOT / "tools/ati3dcif_shim/run_original.sh"), "--seconds", str(int(budget)),
-                               "--interval", "1", "--log", str(out / "original-run.log"), "--", args.mission, "-s"],
+                               "--interval", "1", "--log", str(out / "original-run.log"), "--"] + game_args,
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     # Wait for the mission loop's first frame.
     start = time.monotonic()
@@ -127,11 +142,21 @@ def main():
     x.move(320, 240)
     timeline = [(e[0], "event", e) for e in events]
     n = 0
-    while n * args.interval <= args.seconds + 1e-6:
+    while n * args.interval <= end + 1e-6:
         timeline.append((n * args.interval, "shot", n))
         n += 1
     timeline.sort(key=lambda item: (item[0], item[1] != "shot"))
     releases = []
+    last_check = 0.0
+    ended = None
+
+    def mission_ended():
+        if runner.poll() is not None:
+            return "process exit"
+        if cif.exists() and "ATI3DCIF_Term" in cif.read_text(errors="replace"):
+            return "ATI3DCIF_Term"
+        return None
+
     for at, kind, payload in timeline:
         while True:
             now = time.monotonic() - t0
@@ -139,9 +164,17 @@ def main():
             for r in due:
                 x.key(r[1], False)
                 releases.remove(r)
+            if args.until_exit and now - last_check >= 0.5:
+                last_check = now
+                ended = mission_ended()
+                if ended:
+                    break
             if now >= at:
                 break
             time.sleep(min(0.005, at - now))
+        if ended:
+            print(f"t={time.monotonic() - t0:.2f} mission ended ({ended})", flush=True)
+            break
         if kind == "shot":
             path = out / f"orig{payload:03d}.png"
             subprocess.run(["import", "-display", DISPLAY, "-window", "root", "-crop", "640x480+0+0", "+repage", str(path)],
@@ -159,13 +192,29 @@ def main():
     time.sleep(0.2)
     for r in releases:
         x.key(r[1], False)
+    if args.until_exit:
+        # SimMain writes MW2CAR.CFG and mw2msn.cfg as it returns; give the process time to
+        # finish after the renderer went away.
+        waited = time.monotonic()
+        while runner.poll() is None and time.monotonic() - waited < 40:
+            if all(exit_files[k] != ((game / k).stat().st_mtime if (game / k).exists() else None) for k in exit_files):
+                time.sleep(2)
+                break
+            time.sleep(0.5)
     env_kill = dict(os.environ, WINEPREFIX=str(SCRATCH / "wineprefix"))
     subprocess.run(["wineserver", "-k"], env=env_kill, check=False)
     runner.wait(timeout=60)
     print(runner.stdout.read().strip())
-    for name in ("cif.log", "probe.log"):
+    for name in ("cif.log", "probe.log", "sound.log"):
         if (game / name).exists():
             (out / name).write_bytes((game / name).read_bytes())
+    for name, before in exit_files.items():
+        after = (game / name).stat().st_mtime if (game / name).exists() else None
+        if after is not None and after != before:
+            (out / name.lower()).write_bytes((game / name).read_bytes())
+            print(f"exit file {name} rewritten by the game, copied to {out / name.lower()}", flush=True)
+        else:
+            print(f"exit file {name} not rewritten", flush=True)
 
 
 if __name__ == "__main__":

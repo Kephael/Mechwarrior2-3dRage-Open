@@ -1702,5 +1702,16 @@
       "topic": "AI state machine, maneuvers, lance orders, sensors; input, sound, HUD drivers; MW2SHELL career and mech lab"
     },
     "full_original_game_parity": false
+  },
+  "cockpit_audit": {
+    "ledger": "evidence/cockpit-ledger.json",
+    "document": "docs/cockpit-rendering-observations.md",
+    "latest_export": {
+      "path": "scratch/rea-cockpit-review-2026-10-22.json",
+      "sha256": "d9a06dabdb14fac56e4bc0e2c3989cd82bb8d114c46a1b716dbe98f775e5759b",
+      "records": 16,
+      "committed": false,
+      "topic": "Cockpit instrument drivers against src/native_hud.cpp; MW2SHELL debrief scoring; mission-end follow-up (targeting pulses, destruction messages)"
+    }
   }
 }

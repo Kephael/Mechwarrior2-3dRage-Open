@@ -1,0 +1,57 @@
+# Mission end through the GANKEM cheat (FUN_10035940: the current target is destroyed by
+# FUN_10016690 with the player as killer). E targets the nearest enemy, then the code is
+# typed with CTRL+ALT+SHIFT held. Four rounds cover a star of up to four; once the last
+# enemy falls the orders report the success (FUN_1000b1e0), the result message plays and
+# the mission ends 0x71c ticks later (FUN_100360a0). Both sides then write their exit files.
+4.0  tap  E
+5.0  down Left_Ctrl
+5.0  down Left_Alt
+5.0  down Left_Shift
+5.3  tap  G
+5.55 tap  A
+5.8  tap  N
+6.05 tap  K
+6.3  tap  E
+6.55 tap  M
+6.9  up   Left_Shift
+6.9  up   Left_Alt
+6.9  up   Left_Ctrl
+10.0 tap  E
+11.0 down Left_Ctrl
+11.0 down Left_Alt
+11.0 down Left_Shift
+11.3 tap  G
+11.55 tap A
+11.8 tap  N
+12.05 tap K
+12.3 tap  E
+12.55 tap M
+12.9 up   Left_Shift
+12.9 up   Left_Alt
+12.9 up   Left_Ctrl
+16.0 tap  E
+17.0 down Left_Ctrl
+17.0 down Left_Alt
+17.0 down Left_Shift
+17.3 tap  G
+17.55 tap A
+17.8 tap  N
+18.05 tap K
+18.3 tap  E
+18.55 tap M
+18.9 up   Left_Shift
+18.9 up   Left_Alt
+18.9 up   Left_Ctrl
+22.0 tap  E
+23.0 down Left_Ctrl
+23.0 down Left_Alt
+23.0 down Left_Shift
+23.3 tap  G
+23.55 tap A
+23.8 tap  N
+24.05 tap K
+24.3 tap  E
+24.55 tap M
+24.9 up   Left_Shift
+24.9 up   Left_Alt
+24.9 up   Left_Ctrl

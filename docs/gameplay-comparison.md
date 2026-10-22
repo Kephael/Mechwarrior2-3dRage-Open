@@ -311,3 +311,55 @@ the final builds, with the state probe on both sides:
   there on a mover contact (`0x1000be38`). The AI's mode-10 start (`FUN_1001f560`) takes
   its short retry only when `+0x7c` is -1 (blocked by terrain or an object, not by a
   'Mech); the port now carries the peer as `NativeAiMover::contact_mover`.
+
+## Whole missions and sound (2026-10-22, evening)
+
+Five runs were taken to the mission end on both sides with the original's sound on and the
+shim's WAIL32 call log (`docs/original-capture.md`: `MW2_CIF_SOUND`, `--until-exit`), each
+ending with SimMain's own exit files: `tools/compare/win_gankem.script` (E, then the GANKEM
+cheat, four rounds at 5, 11, 17 and 23 s) on AMY_SCN1 (Mad Dog), JENNSCN1 (Storm Crow
+`stm01std`) and KIM_SCN1 (Summoner `smn04std`), the same script on the campaign mission
+YELLSCN1 with the game directory's `USERSTAR.BWD` (`--keep-userstar`, Nova), and
+`amy_death.script` (full throttle into the star, weapons silent) on AMY_SCN1.
+`tools/compare/compare_results.py` decodes both `mw2msn.cfg` / `MW2CAR.CFG` pairs and runs the
+debrief on each; `compare_sound.py` matches the sample starts.
+
+- **The three trials end identically on both sides once the kills are the same.** The
+  original's first cheat round killed nothing: its `E` at 4.0 s came while the reactor was
+  still in power state 1 (online at 6.2 s), and `FUN_1001a530` consumes the target pulses
+  only in state 2 while `FUN_10038c60` clears them every poll, so the key was lost (the
+  per-frame probe of `+0xdc` shows no target until the 10 s round). The port acted on the
+  queued command at 4 s and killed a 'Mech 6 s early. From there both follow the mission
+  table alike: the original's three kills end "Destroy First Mech Star" at 18 s, the second
+  star's order stays hidden (its visibility is toggled by script order 12 when the defend
+  order 3 fails, which needs the second star dead), the 30 s defend order 7 succeeds and
+  script order 8 ends the mission at 49 s; the port's four kills end both stars' orders at
+  12 and 24 s and the mandatory zero-length hold 14 ends it at 25 s. Both write a 214-byte
+  MW2CAR.CFG with the same census (1 / 0 / 4 'Mechs, 26 objects), state 1 and matching kill
+  cells, and the debriefs differ only by the extra kill (5750 against 6000 honor). The port
+  now drops targeting pulses while offline (`Simulation::update_native_player_target`).
+- **Mission end timing.** The original sets `DAT_10184848` 1.5 s after the team result
+  (49.1 -> 50.6 s, once the result voice has finished) and tears the renderer down 10 s later
+  (`ATI3DCIF_Term` at 60.7 s, 0x71c ticks after the "Press CTRL-Q" prompt); the port's exit
+  follows the same 0x71c-tick countdown.
+- **Sound.** Every sample the port starts matches an original start of the same id within a
+  frame, with the same priority word, volume and pan (TRIAWCBS 0x141 at 0 s with priority
+  0x150, MECTURX2, MECMTNSF at 2.5 s, MISLTRCK every 5 s, MECBSYRX at 6.2 s with pan 47,
+  the order voices TRIA001S / TRIA002S / GENE001S at the order times). The original also voices
+  BET75 (0x46, message 0x15 "Enemy mech destroyed") after every enemy 'Mech kill, from
+  `FUN_10016690` itself, whoever the killer; the port never queued it and now does
+  (`Simulation::record_mover_destroyed`, with the lance radio 6 for a dead teammate).
+- **YELLSCN1** ran 300 s on both sides with identical start states (seven movers, the
+  campaign star from `USERSTAR.BWD`) and no mission end on either, as its objectives are
+  navigation-based and the cheat rounds found no enemy in range.
+- **The death run is the open item.** Neither 'Mech moves (full throttle at 3 s falls in the
+  power-up window on both sides). The original's star circles at ground level (y 575..1163,
+  maneuvers 0/1/3/7/8), fires throughout (40 PULSEBIG, 74 MECWIMP2 hits) and destroys the
+  player at 220 s (97 hits; MW2CAR.CFG: team losses 1, kill cell killer 2 / victim 0; status
+  0 with end -1 in `mw2msn.cfg` on both sides as the mission never resolved). The port's
+  enemies walk to the foot of the player's platform, jet 430 times against 131, end up
+  inside the platform volume (mover 1 at y 2600..3900 under the 3383 deck from 110 s on,
+  sinking 7.4 units a second) in maneuver 10 and never fire again: 36 hits by 60 s and none
+  afterwards. The NPC step uses `native_static_collision` for the horizontal move but the
+  landing and ground sample (`npc_physics.cpp`) can put a jetting mover inside a structure
+  the original keeps it out of; this is where the next comparison pass goes.

@@ -1,0 +1,7 @@
+# Mission end by the player's destruction: full throttle straight at the enemy star with
+# the weapons silent. FUN_10016690 then runs the player's death, the orders report the
+# failure and the mission ends 0x71c ticks after the result message.
+3.0  tap  0          # THROTTLE_FULL
+10.0 down Left       # turn toward the star for 4 s
+14.0 up   Left
+16.0 tap  E          # TARGET_NEAREST_ENEMY
