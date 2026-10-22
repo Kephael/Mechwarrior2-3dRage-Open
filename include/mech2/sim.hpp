@@ -420,14 +420,6 @@ private:
     bool native_pool_free(std::size_t kind) const;
     // FUN_100421a0 adds *DAT_1018299c, which FUN_1001e3c0 points at the PLAYER's mover
     // +0xd0 (MGDF +4), to every mover's aim-ray origin.
-    // The drawn model root: the mover less the MGDF clearance (FUN_1000fef0 at 0x100195b9).
-    // Parts, POFO muzzles and the THNG aim node are world objects of that same pose.
-    math::Vec3 player_model_origin() const noexcept {
-        return {state_.pos_x, state_.pos_y - static_cast<float>(physics_.ground_clearance), state_.pos_z};
-    }
-    static math::Vec3 npc_model_origin(const NpcMechUnit& unit) noexcept {
-        return {unit.position.x, unit.position.y - static_cast<float>(unit.physics.ground_clearance), unit.position.z};
-    }
     float aim_height_offset() const noexcept {
         return player_model_.objects.empty() ? 0.0f : static_cast<float>(physics_.max_forward_speed);
     }

@@ -899,19 +899,19 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 
     // The EYEO node supplies the eye in chassis coordinates and native world
     // units. Never normalize world geometry as the inspection viewer does.
-    const auto player_scene = load_scene(project, *chassis.model, 0);
+    auto player_scene = load_scene(project, *chassis.model, 0);
+    seat_mover_root_parts(player_scene);
     launch_tick();
     const auto eye_node = std::find_if(player_scene.objects.begin(), player_scene.objects.end(),
         [&](const auto& object) { return object.id == player_scene.eye_object_id; });
     if (eye_node == player_scene.objects.end()) throw std::runtime_error("Chassis has no EYEO camera node");
     const auto eye_offset = eye_node->world.translation;
-    // FUN_1002d240: the eye is the EYEO node's animated world position. The model origin
-    // stands at the mover's y (FUN_10019460 lifts it by the MGDF clearance, 0x100195b9),
-    // which the bound subtree draws at pos_y - clearance; the static offset is the fallback.
+    // FUN_1002d240: the eye is the EYEO node's animated world position. The model's root
+    // parts stand at the mover (seat_mover_root_parts); the static offset is the fallback.
     const auto player_eye = [&](const MechSimState& state) {
         if (const auto node = sim.player_node_position(eye_node->raw_id)) return *node;
         return math::make_transform({state.torso_pitch_deg, state.heading_deg + state.torso_twist_deg, 0},
-            {state.pos_x, state.pos_y - static_cast<float>(chassis.physics.ground_clearance), state.pos_z}).apply(eye_offset);
+            {state.pos_x, state.pos_y, state.pos_z}).apply(eye_offset);
     };
     BwdWalkOptions walk;
     walk.player_model = chassis.model->name;

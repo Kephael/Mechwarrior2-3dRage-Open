@@ -55,16 +55,15 @@ void bind_model_gait(NativeGaitRuntime& gait, const Scene& scene, const std::opt
     }
 }
 
-// The posed model's root stands a clearance below the mover, as drawn (0x100195b9).
-math::Vec3 model_point(math::Vec3 mover, float clearance, float heading_deg, math::Vec3 local) {
-    return math::make_transform({0, heading_deg, 0}, {mover.x, mover.y - clearance, mover.z}).apply(local);
+// The posed model hangs from the mover's own object (seat_mover_root_parts).
+math::Vec3 model_point(math::Vec3 mover, float heading_deg, math::Vec3 local) {
+    return math::make_transform({0, heading_deg, 0}, mover).apply(local);
 }
 
 // FUN_100422a0: a weapon fires from its location's POFO joint in the posed model;
 // without one it uses the mover origin, with no invented offsets.
 math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, std::int32_t location,
-    math::Vec3 origin, float clearance, float heading_deg, float twist_deg, float pitch_deg,
-    const NativeGaitRuntime* gait = nullptr) {
+    math::Vec3 origin, float heading_deg, float twist_deg, float pitch_deg, const NativeGaitRuntime* gait = nullptr) {
     if (location < 0 || location >= 8) return origin;
     pose_model(model, animation, gait, twist_deg, pitch_deg);
     // FUN_100422a0: mover mount +0x68 + 4 * record +0x28, from POFO slot +0x28.
@@ -72,11 +71,11 @@ math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, 
     const auto found = std::find_if(model.objects.begin(), model.objects.end(),
         [joint](const auto& object) { return object.id == joint; });
     if (found == model.objects.end()) return origin;
-    return model_point(origin, clearance, heading_deg, found->world.translation);
+    return model_point(origin, heading_deg, found->world.translation);
 }
 
 // FUN_100421a0 origin: the aim node (object +0x44, the THNG torso joint) after posing.
-math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin, float clearance,
+math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin,
     float heading_deg, float twist_deg, float pitch_deg, const NativeGaitRuntime* gait = nullptr) {
     if (model.thng_object_ids.empty()) return origin;
     pose_model(model, animation, gait, twist_deg, pitch_deg);
@@ -84,7 +83,7 @@ math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, mat
     const auto found = std::find_if(model.objects.begin(), model.objects.end(),
         [joint](const auto& object) { return object.id == joint; });
     if (found == model.objects.end()) return origin;
-    return model_point(origin, clearance, heading_deg, found->world.translation);
+    return model_point(origin, heading_deg, found->world.translation);
 }
 
 // Index in the 0x1018e9b8 catalog; definitions outside it are never catalog entry 0x15.
@@ -272,6 +271,7 @@ void Simulation::bind_world_scene(Scene* scene) {
 
 void Simulation::bind_player_model(const Project& project,const Entry& model) {
     player_model_=load_scene(project,model);
+    seat_mover_root_parts(player_model_);
     player_wreck_=native_wreck_scene(player_model_,
         player_model_.representation_count>1?load_scene(project,model,1):player_model_);
     player_wreck_shown_=false;
@@ -318,6 +318,7 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
                 state_.pos_y=gps.spawn_position.y+static_cast<float>(physics_.ground_clearance);
                 state_.heading_deg=gps.spawn_yaw_deg;
                 player_scene_root_=gps.root_object_id;
+                seat_mover_root_parts(*scene,gps.root_object_id);
                 bind_mover_representations(*scene,gps.root_object_id,project,
                     reference("BWD",gps.bwd_id,gps.bwd_name));
                 spawn_pose_={state_.pos_x,state_.pos_y,state_.pos_z,state_.heading_deg};
@@ -350,6 +351,8 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
         unit.native_skill=native_npc_skill(static_cast<std::uint8_t>(gps.ai_words[0]&0xffu));
         unit_mover_.push_back(static_cast<std::int32_t>(&gps-scene->gps_units.data()));
         NpcModel npc_model{load_scene(project,model),std::nullopt,{},{},false};
+        seat_mover_root_parts(npc_model.scene);
+        seat_mover_root_parts(*scene,gps.root_object_id);
         if(npc_model.scene.mover_class>0) unit.mover_class=npc_model.scene.mover_class;
         if(unit.mover_class==3 || unit.mover_class==7) {
             // FUN_10021b80 / FUN_10021ff0: no legs; the door ramps start after placement.
@@ -565,11 +568,10 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
     }
     const float yaw = state_.heading_deg + state_.torso_twist_deg;
     const auto muzzle = pofo_muzzle(player_model_, player_animation_, hp.location,
-        {state_.pos_x, state_.pos_y, state_.pos_z}, static_cast<float>(physics_.ground_clearance), state_.heading_deg,
+        {state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg,
         state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
     if (native_projectile_pool_) {
         auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
-            static_cast<float>(physics_.ground_clearance),
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
         origin.y += aim_height_offset();
         emit_native_projectile(*def, hp, -1, muzzle, origin, native_aim_direction(yaw, state_.torso_pitch_deg),
@@ -2023,7 +2025,6 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         // FUN_100196a0 runs FUN_10042060 for the player every update: convergence and the
         // reticle pick DAT_1018e95c.
         auto origin = aim_node(player_model_, player_animation_, {state_.pos_x, state_.pos_y, state_.pos_z},
-            static_cast<float>(physics_.ground_clearance),
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
@@ -3295,10 +3296,16 @@ void Simulation::rebuild_native_mover_parts() {
     native_mover_parts_.clear();
     const auto append = [this](Scene& model, const Scene& locations, const std::optional<Animation>& animation,
                                math::Vec3 origin, float heading, float twist, float pitch, std::int32_t owner, bool wreck,
-                               const NativeGaitRuntime* gait) {
+                               const NativeGaitRuntime* gait, std::int32_t root) {
         if (model.objects.empty()) return;
         pose_model(model, animation, gait, twist, pitch);
-        auto parts = native_mover_part_obstacles(model, math::make_transform({0, heading, 0}, origin), owner);
+        // FUN_10026160 swaps each part's node for the representation FUN_10026490 selected.
+        std::span<const SceneObject> variant;
+        if (bound_scene_ && !wreck)
+            for (const auto& mover : bound_scene_->mover_representations)
+                if (mover.root == root && root >= 0 && mover.current >= 0 && mover.current < 5)
+                    variant = mover.parts[static_cast<std::size_t>(mover.current)];
+        auto parts = native_mover_part_obstacles(model, math::make_transform({0, heading, 0}, origin), owner, variant);
         const std::int32_t mover = owner == part_owner_player() ? -1 : [&] {
             for (std::size_t u = 0; u < ai_.units().size(); ++u) if (part_owner_npc(u) == owner) return static_cast<std::int32_t>(u);
             return -2;
@@ -3312,8 +3319,9 @@ void Simulation::rebuild_native_mover_parts() {
                 continue;
             for (const auto& [id, location] : locations.object_locations)
                 if (id == part.object_id) part.location = static_cast<std::uint16_t>(location);
-            // FUN_100260a0: a destroyed mover keeps only its OBJL-located parts (variant 1).
-            if (!wreck || part.location != 0) native_mover_parts_.push_back(std::move(part));
+            // FUN_100260a0 takes every location-0 part off the ray list (FUN_1000e390), on any
+            // representation change, so a destroyed mover keeps only its OBJL-located parts.
+            if (part.location != 0) native_mover_parts_.push_back(std::move(part));
         }
     };
     auto& units = ai_.units();
@@ -3322,13 +3330,13 @@ void Simulation::rebuild_native_mover_parts() {
         const bool dead = !units[i].is_alive();
         auto& model = dead ? npc_models_[i].wreck : npc_models_[i].scene;
         const float pitch = i < npc_combat_states_.size() ? npc_combat_states_[i].torso_elevation : 0.0f;
-        append(model, npc_models_[i].scene, npc_models_[i].animation, npc_model_origin(units[i]), units[i].heading_deg,
-            units[i].torso_twist_deg, pitch, part_owner_npc(i), dead, &npc_models_[i].gait);
+        append(model, npc_models_[i].scene, npc_models_[i].animation, units[i].position, units[i].heading_deg,
+            units[i].torso_twist_deg, pitch, part_owner_npc(i), dead, &npc_models_[i].gait, units[i].scene_root_id);
     }
     const bool player_dead = player_health_.is_destroyed();
     append(player_dead ? player_wreck_ : player_model_, player_model_, player_animation_,
-        player_model_origin(), state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg,
-        part_owner_player(), player_dead, &gait_);
+        math::Vec3{state_.pos_x, state_.pos_y, state_.pos_z}, state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg,
+        part_owner_player(), player_dead, &gait_, player_scene_root_);
     // Detached parts lie in the world list as class 0x50 objects (FUN_10010170).
     if (bound_scene_)
         for (const auto& chunk : chunks_) {
@@ -3937,7 +3945,7 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     target.locked = npc_slot_locked_[unit_index][slot_index];
     if (native_projectile_pool_ && unit_index < npc_models_.size()) {
         auto origin = aim_node(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-            unit.position, static_cast<float>(unit.physics.ground_clearance), unit.heading_deg, unit.torso_twist_deg, state.torso_elevation, &npc_models_[unit_index].gait);
+            unit.position, unit.heading_deg, unit.torso_twist_deg, state.torso_elevation, &npc_models_[unit_index].gait);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(unit.heading_deg + unit.torso_twist_deg, state.torso_elevation);
         // FUN_10041510 runs FUN_10042060 for a non-player shooter once a pool slot is free.
@@ -4007,7 +4015,7 @@ math::Vec3 Simulation::npc_weapon_muzzle(std::size_t unit_index, std::size_t slo
     if (unit_index >= npc_models_.size() || slot >= unit.loadout.weapons.size()) return unit.position;
     const float pitch = unit_index < npc_combat_states_.size() ? npc_combat_states_[unit_index].torso_elevation : 0.0f;
     return pofo_muzzle(npc_models_[unit_index].scene, npc_models_[unit_index].animation,
-        unit.loadout.weapons[slot].location, unit.position, static_cast<float>(unit.physics.ground_clearance),
+        unit.loadout.weapons[slot].location, unit.position,
         unit.heading_deg, unit.torso_twist_deg, pitch,
         &npc_models_[unit_index].gait);
 }
@@ -4402,9 +4410,7 @@ void Simulation::sync_npc_scene_transforms() {
         if (!unit.physics_bound || unit.scene_root_id < 0) continue;
         for (auto& object : bound_scene_->objects) {
             if (object.id != unit.scene_root_id) continue;
-            const math::Vec3 origin{unit.position.x,
-                unit.position.y - static_cast<float>(unit.physics.ground_clearance), unit.position.z};
-            object.local = math::make_transform({0.0f, unit.heading_deg, 0.0f}, origin);
+            object.local = math::make_transform({0.0f, unit.heading_deg, 0.0f}, unit.position);
             moved = true;
             break;
         }
@@ -4424,7 +4430,7 @@ void Simulation::sync_npc_scene_transforms() {
         for (auto& object : bound_scene_->objects) {
             if (object.id != player_scene_root_) continue;
             object.local = math::make_transform({0.0f, state_.heading_deg, 0.0f},
-                {state_.pos_x, state_.pos_y - static_cast<float>(physics_.ground_clearance), state_.pos_z});
+                {state_.pos_x, state_.pos_y, state_.pos_z});
             moved = true;
             break;
         }

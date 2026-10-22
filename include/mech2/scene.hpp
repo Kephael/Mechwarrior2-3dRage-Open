@@ -85,6 +85,8 @@ struct SceneObject {
     // image enhancement colours mech parts by.
     std::uint8_t damage_level{};
     bool hidden{false}; // GT rubble object until its intact structure is destroyed
+    // An OBJ inside REPR..ENDR: a mover part in the registry DAT_10181e1c (FUN_10025ef0).
+    bool part{false};
     std::uint64_t render_relink{}; // A later FUN_1000e420/0x10026160 head insertion.
     std::uint16_t mesh_id{};
     std::string mesh_name;
@@ -305,6 +307,11 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
 
 // Recomputes world transforms from local transforms across the parent-child graph (0x10010290).
 void recompute_scene_world_transforms(Scene& scene);
+// FUN_10026160 creates a root part (its parent is not a part) under the mover's own
+// object and never places it (FUN_1000fec0 runs only for a parent part), so the part
+// stands at the mover position with an identity transform. Applies that to the parts
+// below `root_id`, or below the first unregistered root OBJ when `root_id` is -1.
+void seat_mover_root_parts(Scene& scene, std::int32_t root_id = -1);
 // FUN_10011ad0, once per camera update: moves the SCRG object to the camera's ground cell.
 // Returns true when it moved (world transforms then need recomputing).
 bool update_scrolling_ground(Scene& scene, math::Vec3 camera);

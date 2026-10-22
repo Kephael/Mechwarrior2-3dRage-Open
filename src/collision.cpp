@@ -459,33 +459,40 @@ std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& sce
 }
 
 std::vector<NativeStaticObstacle> native_mover_part_obstacles(const Scene& model,
-    const math::Transform& mover, std::int32_t owner) {
+    const math::Transform& mover, std::int32_t owner, std::span<const SceneObject> variant) {
     std::vector<NativeStaticObstacle> result;
     for(auto it=model.objects.rbegin();it!=model.objects.rend();++it) {
-        const auto& object=*it;
-        if(object.hidden || (object.flags&0xf0u)==0x70u || object.meshes.empty() ||
+        const auto& posed=*it;
+        const auto selected=std::find_if(variant.begin(),variant.end(),
+            [&](const auto& part){return part.raw_id==posed.raw_id;});
+        const auto& object=selected!=variant.end()?*selected:posed;
+        if(posed.hidden || (object.flags&0xf0u)==0x70u || object.meshes.empty() ||
            object.meshes.front().vertices.empty()) continue;
+        // The node's mesh list starts at its lowest threshold (FUN_10029120).
+        const auto level=native_mesh_levels(object).front();
         const float bound=std::numeric_limits<float>::max();
         Vec3 low{bound,bound,bound},high{-bound,-bound,-bound};
         std::vector<Vec3> vertices;
-        for(const auto& vertex:object.meshes.front().vertices) {
-            const Vec3 p{vertex.x*object.scale.x,vertex.y*object.scale.y,vertex.z*object.scale.z};
-            vertices.push_back(p);
-            low={std::min(low.x,p.x),std::min(low.y,p.y),std::min(low.z,p.z)};
-            high={std::max(high.x,p.x),std::max(high.y,p.y),std::max(high.z,p.z)};
-        }
+        for(auto m=level.begin;m<level.end;++m)
+            for(const auto& vertex:object.meshes[m].vertices) {
+                const Vec3 p{static_cast<float>(vertex.x),static_cast<float>(vertex.y),static_cast<float>(vertex.z)};
+                vertices.push_back(p);
+                low={std::min(low.x,p.x),std::min(low.y,p.y),std::min(low.z,p.z)};
+                high={std::max(high.x,p.x),std::max(high.y,p.y),std::max(high.z,p.z)};
+            }
+        if(vertices.empty()) continue;
         const auto center=scale(add(low,high),0.5f);
         float radius_squared=0;
         for(const auto p:vertices) radius_squared=std::max(radius_squared,dot(sub(p,center),sub(p,center)));
         NativeStaticObstacle part;
-        part.object_id=object.id;
+        part.object_id=posed.id;
         part.native_type=6;
         part.shape=NativeObstacleShape::Sphere;
         part.flags=(object.flags&0xf0u)|0x100u;
         part.owner=owner;
         for(const auto& [id,location]:model.object_locations)
-            if(id==object.id) part.location=static_cast<std::uint16_t>(location);
-        part.center=mover.apply(object.world.apply(center));
+            if(id==posed.id) part.location=static_cast<std::uint16_t>(location);
+        part.center=mover.apply(posed.world.apply(center));
         part.radius=std::sqrt(radius_squared);
         result.push_back(std::move(part));
     }

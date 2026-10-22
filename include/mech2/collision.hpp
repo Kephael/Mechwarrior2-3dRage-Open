@@ -58,10 +58,13 @@ struct NativeObjectSphere { math::Vec3 center{}; float radius{}; math::Vec3 loca
 [[nodiscard]] std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& object);
 
 // FUN_10026160 for a posed mech model placed by `mover`: each part with a mesh is a
-// kind-6 sphere from its first mesh (FUN_10028d20), flags (part & 0xf0) | 0x100,
-// owner and OBJL location. Flag-0x70 parts (joint dummies) are removed (FUN_1000e390).
+// kind-6 sphere (FUN_10028d20) over the unscaled vertices (FUN_1003fc50(1,1,1)) of its
+// lowest-threshold level, flags (part & 0xf0) | 0x100, owner and OBJL location.
+// Flag-0x70 parts (joint dummies) are removed (FUN_1000e390). `variant` holds the
+// selected representation's parts (FUN_10026490): a part with the same raw OBJ ID
+// supplies the POLY and subtype, while the posed object keeps its transform.
 std::vector<NativeStaticObstacle> native_mover_part_obstacles(const Scene& model,
-    const math::Transform& mover, std::int32_t owner);
+    const math::Transform& mover, std::int32_t owner, std::span<const SceneObject> variant = {});
 
 // FUN_10028ed0 / FUN_1002f470. The cross product has the opposite sign from
 // conventional (b-a)x(c-a). Longest-edge selection uses the approximate metric;

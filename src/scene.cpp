@@ -203,6 +203,7 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
         if(object.raw_parent_id==object.raw_id)object.raw_parent_id=-1;
         object.parent_id=object.raw_parent_id==-2?-2:mapped(base,object.raw_parent_id);
         object.type=i16(b,4);object.selector=i16(b,42);object.flags=u32(b,44);
+        object.part=in_representations;
         object.node_word=native_node_word(object.selector);
         // FUN_10025ef0 keys variants by the REPR counter, so an OBJ group that follows
         // another without a REPR marker (TURRETB.BWD's fourth) re-registers the same
@@ -406,6 +407,20 @@ void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
         apply_wreck_subtree(world,mover.root,variant);
         mover.current=static_cast<std::int32_t>(representation);
     }
+}
+
+void seat_mover_root_parts(Scene& scene,std::int32_t root_id) {
+    if(root_id==-1)
+        for(const auto& object:scene.objects)
+            if(!object.part&&(object.raw_parent_id==-1||object.raw_parent_id==-2)) {root_id=object.id;break;}
+    if(root_id==-1)return;
+    bool seated=false;
+    for(auto& object:scene.objects)
+        if(object.part&&object.parent_id==root_id) {
+            object.local=object.base_local=math::Transform{};
+            seated=true;
+        }
+    if(seated)recompute_scene_world_transforms(scene);
 }
 
 void recompute_scene_world_transforms(Scene& scene) {
@@ -984,6 +999,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             object.type=i16(b,4);
             object.selector=i16(b,42);
             object.flags=u32(b,44);
+            object.part=in_reps;
             object.node_word=native_node_word(object.selector);
 
             const auto signed_mesh_id=i16(b,48);

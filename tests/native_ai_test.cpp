@@ -520,6 +520,33 @@ void aim_follows_drawn_pose(const std::filesystem::path& prj) {
     sim.bind_world_scene(&scene, project);
     sim.bind_player_model(project, *chassis.model);
     for (int frame = 0; frame < 90; ++frame) sim.step(1.0f / 30.0f, {});
+    {
+        // FUN_10026160 hangs root parts from the mover object unplaced: the hip (raw 1)
+        // sits at the mover and the EYEO node 413 above it, as the original's probe shows.
+        auto seated = load_scene(project, *chassis.model, 0);
+        seat_mover_root_parts(seated);
+        for (const auto& object : seated.objects) {
+            if (object.raw_id == 1)
+                check(object.part && object.world.translation.x == 0 && object.world.translation.y == 0 &&
+                      object.world.translation.z == 0, "the Mad Dog hip is a root part at the mover");
+            if (object.id == seated.eye_object_id)
+                check(std::abs(object.world.translation.y - 413.0f) < 1.0f, "the Mad Dog eye sits 413 above the mover");
+        }
+        // The cockpit representation (variant 4) gives the original's seven ray spheres.
+        const auto cockpit = load_scene(project, *chassis.model, 4);
+        const auto spheres = native_mover_part_obstacles(seated, {}, 0, cockpit.objects);
+        check(spheres.size() == 7, "variant 4 leaves seven Mad Dog part spheres");
+        // Local centre (-0.5, 257.5, -262.5) through the variant-0 torso transform (raw 12).
+        math::Vec3 expected{};
+        for (const auto& object : seated.objects)
+            if (object.raw_id == 12) expected = object.world.apply({-0.5f, 257.5f, -262.5f});
+        bool torso = false;
+        for (const auto& sphere : spheres)
+            torso = torso || (sphere.flags == 0x1a0u && std::abs(sphere.radius - 1022.7f) < 0.5f &&
+                std::abs(sphere.center.x - expected.x) < 0.5f && std::abs(sphere.center.y - expected.y) < 0.5f &&
+                std::abs(sphere.center.z - expected.z) < 0.5f);
+        check(torso, "the cockpit torso sphere matches the original's node +0x34/+0x40");
+    }
     const auto model = load_scene(project, *chassis.model, 0);
     check(!model.thng_object_ids.empty(), "the Mad Dog has a THNG aim node");
     std::int16_t raw = -1;
@@ -750,8 +777,14 @@ void original_amy(const std::filesystem::path& prj) {
     std::cout << "[PASS] Original AMY_SCN1: MTBL orders, lance assignment and maneuvers drive native AI\n";
     for (std::size_t i=0;i<sim.ai_manager().units().size();++i) {
         const auto mover=sim.npc_mover_id(i);
-        if (mover>=0 && sim.native_ai().movers[static_cast<std::size_t>(mover)].team==1)
-            (void)sim.ai_manager().units()[i].health.apply_damage(ArmorZone::CenterTorso,1000000.0f);
+        // Self-destruct (power state 7 past its deadline) runs native_destroy_mech; health
+        // damage alone would be overwritten by the next native read.
+        if (mover>=0 && sim.native_ai().movers[static_cast<std::size_t>(mover)].team==1 &&
+            sim.ai_manager().units()[i].is_alive()) {
+            auto& damage=sim.ai_manager().units()[i].damage;
+            damage.power_state=7;
+            damage.transition_tick=0;
+        }
     }
     for (int frame=0;frame<16;++frame) sim.step(1.0f/30.0f,controls);
     const auto mission_reports=[&] {

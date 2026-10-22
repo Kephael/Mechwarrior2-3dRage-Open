@@ -191,30 +191,41 @@ The canned minute:
     35 s. After the fix the port counted 23 at 35 s and 57 at 60 s; before it, 36 and 40.
     The NPCs fire from 50000–65000 units, uphill. Their lower muzzles now clip the slope
     more often for one shooter and less often for the other.
-  - **Open: about 120 units of height.** The original's eye sits 413 units above the mover
-    at rest (`DAT_101824dc` against mover `+0x54`), and the root object's world y equals the
-    mover's. 413 is exactly EYEO (1084) minus the Mad Dog's hip node (65537, local y 671). In
-    the port the eye sits 534 above, because the root is drawn 550 below the mover rather
-    than 671. That would lower the drawn 'Mech, the eye and the hit geometry by about 120
-    units. It is not changed yet.
-  - **Open: the hit spheres differ.** The original's frames do show large blue splashes,
-    low in the centre of the view (17, 20 and 21.75 s). The fixed port's sit at the bottom
-    edge or below it, because its hits land 100–530 units ahead of the mover against the
-    original's 535–675. A dump of the original's ray list (`DAT_1017f6a0`, linked through
-    `+0x10`; flags `+0x02 & 0x100`, owner `+0x14`, location `+0x16`, sphere centre
-    `+0x34..+0x3c`, radius `+0x40` as `FUN_100299e0` reads them) found seven spheres for the
-    player's Mad Dog. Relative to the mover at rest:
+  - **Diagnosis.** The original's frames do show large blue splashes, low in the centre
+    of the view (17, 20 and 21.75 s). A dump of the original's ray list (`DAT_1017f6a0`,
+    linked through `+0x10`; flags `+0x02 & 0x100`, owner `+0x14`, location `+0x16`, local
+    centre `+0x28..+0x30`, world centre `+0x34..+0x3c`, radius `+0x40` as `FUN_100299e0`
+    reads them) found seven spheres for the player's Mad Dog. The port had built 15
+    smaller ones from the visual meshes:
 
-    | Location | Original centre (fwd, side, up), radius | Port |
+    | Location | Original centre (fwd, side, up), radius | Port before |
     |---|---|---|
     | 3 torso (flags 0x1a0) | (−270, −1, 361), 1023 | (−34, −16, 429), 469 and (36, −11, 149), 202 |
     | 5, 6 arms | (−47, ±920, −128), 539 | (−34, ±350, 399), 260 |
     | 7, 8 legs | four spheres, radii 176–239 | eight spheres, radii 117–349 |
 
-    The port also lists the head (location 1) and two location-0 objects. The original's
-    parts are `FUN_10026160`'s per-location part objects, not the visual mesh objects
-    that `native_mover_part_obstacles` uses. The original's torso sphere reaches about 750
-    units ahead, which is where its hits land.
+  - **Fixed: the hit spheres and the model's height.** Three causes, all now ported:
+    - **Representation.** `FUN_10026160` loads each part's POLY for the representation
+      `FUN_10026490` selects (`+0x08 + 4 x variant`), and `FUN_10028d20` bounds that node's
+      lowest-threshold vertices, unscaled (`FUN_1003fc50(1,1,1)`). In the cockpit the
+      player is variant 4, the coarse `MD5_*` meshes. Representation 4 of MADDOG.BWD gives
+      exactly the original's seven spheres (torso centre (−0.5, 257.5, −262.5) with
+      radius 1022.7; arms 538.9; legs 176.1–238.6). Every other variant-4 object is a 0x70
+      dummy. The port built spheres from representation 0's visual meshes.
+    - **Location 0.** `FUN_100260a0` takes every location-0 part off the ray list
+      (`FUN_1000e390`) on each representation change, so decals never take hits. The Jenner
+      (owners 1, 2 and 4 in the dump, JENNER.BWD representation 3) shows 13 spheres
+      without its two DECL parts.
+    - **Placement.** The OBJ before the first REPR (raw 0) is the mover's own object and is
+      not registered as a part. Its children are root parts, which `FUN_10026160` hangs from
+      the mover object without `FUN_1000fec0`, so they sit exactly at the mover position. The
+      port placed the model root at `pos − clearance`, which left the Mad Dog 121 units too
+      high (hip local y 671 against clearance 550) and the Jenner 23 too high (598 against
+      575). The probe shows the original's eye 413 above the mover at rest, EYEO 1084 minus
+      the hip's 671. The original's mover y equals its object's world y (object `+0x64`).
+    - **Result.** At tick 2500 the port's player spheres are within 9 units of the
+      original's. The eye is 517 above the mover, against the original's 513–527 during
+      power-up.
   - **Not this:** both use the same per-face near rejection, focal x 0.5 + 1. The black
     original frames at 26–32 s are just the hangar's inside wall after the torso twist.
 - **Survival.** The port's 'Mech loses weapons (shown red) and is destroyed at 55.8 s; the

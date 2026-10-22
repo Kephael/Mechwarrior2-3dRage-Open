@@ -946,10 +946,13 @@ player's REPR-4 model. They are not 2D art.
     `pos_y - clearance`, but it used to place the eye at `pos_y + EYEO`. That put the
     camera 550 units (the MADDOG clearance) too high, above the frames. The port now
     reads the node (`Simulation::player_node_position`).
-  - The original's mover y is its object's world y (object `+0x64`). At rest the eye sits
-    413 above it, which is EYEO minus the MADDOG hip node (1084 − 671), against the port's
-    534. Hit parts, POFO mounts and the THNG aim node now use the same drawn pose as the
-    renderer; the remaining 121-unit offset is open (`docs/gameplay-comparison.md`).
+  - Correction: the clearance lift is not the model's placement. The original's mover y is
+    its object's world y (object `+0x64`), and that object is the OBJ before the first
+    REPR, which is not a registered part. Its children are root parts that `FUN_10026160`
+    hangs from the mover object without `FUN_1000fec0`. The MADDOG hip therefore sits at
+    the mover, and the eye 413 above it at rest (EYEO 1084 − hip 671). The port draws the
+    root at the mover with its root parts seated (`seat_mover_root_parts`), where it used
+    to use `pos_y - clearance`, 121 units too high for the Mad Dog.
 - The world scene loads the chosen chassis model for the player's GPS unit
   (`BwdWalkOptions::player_model`), so `--mek` gets its own cockpit and eye.
 - Verified against `shot002` of the original AMY_SCN1 capture, with MDG00STD and
