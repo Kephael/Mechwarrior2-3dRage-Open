@@ -337,7 +337,9 @@ debrief on each; `compare_sound.py` matches the sample starts.
   12 and 24 s and the mandatory zero-length hold 14 ends it at 25 s. Both write a 214-byte
   MW2CAR.CFG with the same census (1 / 0 / 4 'Mechs, 26 objects), state 1 and matching kill
   cells, and the debriefs differ only by the extra kill (5750 against 6000 honor). The port
-  now drops targeting pulses while offline (`Simulation::update_native_player_target`).
+  now drops targeting pulses while offline (`Simulation::update_native_player_target`); with
+  that and the dead-state reset below, the port's AMY trial re-run targets at 10 s, kills
+  'Mechs 2, 1 and 3 in the original's order and succeeds at 49 s, as the original did.
 - **Mission end timing.** The original sets `DAT_10184848` 1.5 s after the team result
   (49.1 -> 50.6 s, once the result voice has finished) and tears the renderer down 10 s later
   (`ATI3DCIF_Term` at 60.7 s, 0x71c ticks after the "Press CTRL-Q" prompt); the port's exit
@@ -349,6 +351,12 @@ debrief on each; `compare_sound.py` matches the sample starts.
   BET75 (0x46, message 0x15 "Enemy mech destroyed") after every enemy 'Mech kill, from
   `FUN_10016690` itself, whoever the killer; the port never queued it and now does
   (`Simulation::record_mover_destroyed`, with the lance radio 6 for a dead teammate).
+- **Dead movers.** The original's `FUN_10016690` runs `FUN_10012a00` on the victim: AI
+  state 12, no target, cleared orders, nav and controls (the probe shows `s12` for every
+  destroyed 'Mech). The port's dead NPCs kept state 2 and their target, which kept
+  `FUN_10030c20`'s missile-track warning going every 0x389 ticks after the last enemy died
+  (MISLTRCK 8 against the original's 3 in the AMY trial); `native_ai_deactivate` now runs
+  from `record_mover_destroyed`.
 - **YELLSCN1** ran 300 s on both sides with identical start states (seven movers, the
   campaign star from `USERSTAR.BWD`) and no mission end on either, as its objectives are
   navigation-based and the cheat rounds found no enemy in range.
@@ -360,6 +368,9 @@ debrief on each; `compare_sound.py` matches the sample starts.
   enemies walk to the foot of the player's platform, jet 430 times against 131, end up
   inside the platform volume (mover 1 at y 2600..3900 under the 3383 deck from 110 s on,
   sinking 7.4 units a second) in maneuver 10 and never fire again: 36 hits by 60 s and none
-  afterwards. The NPC step uses `native_static_collision` for the horizontal move but the
-  landing and ground sample (`npc_physics.cpp`) can put a jetting mover inside a structure
-  the original keeps it out of; this is where the next comparison pass goes.
+  afterwards. Cause: the NPC airborne step left `NativeAirborneInput`'s rising-jet damping
+  denominator at its 100000 default while the player's uses the planet's `DAT_101808c0`
+  (PLNT +32, 3000 on AMY; `FUN_100196a0` reads the global for every mover, `FUN_1003bb70`
+  sets it), so an NPC's jump climbed about thirty times less damped than the original's
+  (the original's jumps top out 600..1100 units above the ground at 145 units a second;
+  the port's reached 5000). `advance_native_npc_physics` now takes the denominator.

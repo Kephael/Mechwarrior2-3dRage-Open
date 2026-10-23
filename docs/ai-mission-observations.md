@@ -309,7 +309,9 @@ The harness adds three things that are not in `FUN_100121b0`:
 - a retarget to the nearest live enemy mech once the target is destroyed or lost
   (`0x1000`);
 - a direct walk toward a lost target beyond sensor range;
-- a three-second right turn when the walk is blocked.
+- when the walk is blocked, a second and a half in reverse and then a three-second turn,
+  alternating left and right between detours (a fixed right turn spun the Dragon against a
+  Proving Grounds obstacle for the rest of its run once the NPCs' jet damping was corrected).
 
 `--enemy-star MEK[,MEK]` writes the shell's enemy lance (`en01..05star.bwd`, skill 6..2)
 the way `MW2SHELL.DLL` `FUN_10001d73` does. The disc's `EN0xSTAR.BWD` carry stale MEK
@@ -320,10 +322,10 @@ within 40000 ticks, with the player alive:
 
 | Mission | Player mech | Enemy lance | Result |
 | --- | --- | --- | --- |
-| AMY_SCN1 | MDG00STD | mission stars | success at tick ~1220 |
-| AMY_SCN1 | TBR00STD | mission stars | success at tick ~1160 |
-| PROVSCN1 | MDG00STD | `jnr00std` | five sequential waves; success at tick ~4450 |
-| PROVSCN1 | DRW00STD | `ktf00std` | five sequential waves; success at tick ~8660 |
+| AMY_SCN1 | MDG00STD | mission stars | success at tick ~1760 |
+| AMY_SCN1 | TBR00STD | mission stars | success at tick ~1380 |
+| PROVSCN1 | MDG00STD | `jnr00std` | five sequential waves; success at tick ~4300 |
+| PROVSCN1 | DRW00STD | `ktf00std` | five sequential waves; success at tick ~5450 |
 
 These runs are deterministic. Some fights are lost. A Mad Dog against the
 `mdg00std,nva00std` lance is destroyed in wave 3, as a human pilot might be.

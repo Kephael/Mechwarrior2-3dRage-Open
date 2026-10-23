@@ -12,8 +12,8 @@
   ],
   "retained_export": {
     "path": "scratch/rea-cockpit-review-2026-10-22.json",
-    "sha256": "d9a06dabdb14fac56e4bc0e2c3989cd82bb8d114c46a1b716dbe98f775e5759b",
-    "records": 16,
+    "sha256": "ff8da099a32260bfeaf39664421f359ccdbeecd1010728943da358e2a144f03e",
+    "records": 19,
     "committed": false
   },
   "authority": "shipped-artifact-static-analysis",
@@ -281,6 +281,49 @@
         "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md."
       ],
       "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_a11d9f70e5198d0e108d85d0684535e92f9bc89052bcbde8b1a0ecd66838d55a",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101808c0"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Readers 0x10019a40 / 0x10019a48 (FUN_100196a0) and the writer 0x1003bc86 (FUN_1003bb70)."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_3720e0948523d5deb1b3d961b6f7050395986cd1308b65a84eb2afc9bcd1036b",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10012a00"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "FUN_10012a00: the destroyed mover's AI reset. Returned inline."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_0bb35b1420fc0b92f1bb9fd684f53d60eb62ba1ff16dbf3ba2f2cb84aec01eac",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001c2c0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "FUN_1001c2c0: the jet sound and the fuel warning. Returned inline."
+      ],
+      "confidence": "derived"
     }
   ],
   "findings": [
@@ -292,6 +335,8 @@
     "FUN_10032060 / FUN_10032070 / FUN_10032130 (per power state after the instruments) drive the MIDI channel DAT_10183a80 that is never allocated (docs/original-bugs.md); the port omits them.",
     "MW2SHELL FUN_1000dd8d matches native_debrief clause for clause: 5000 unless a primary order failed, 1500 per secondary and 500 per tertiary success, -4000 per team loss on a success, 250 per sensor-visible enemy mech and 125 per visible enemy vehicle (career kills take +0x1e and +0x44), 25 per spare ton, 750 for a hit ratio of 0.7..1.0, zero for heat tracking off, the difficulty multiplier on a success, zero for altered reality and for a failure.",
     "FUN_100360a0 passes every key word to the cheat matcher and, outside a mission end, to FUN_10036440 with no power gate; FUN_1001a530 consumes the target bytes (+0x30..+0x41), validates (FUN_1001d840) and designates only in power state 2, and the poll clears the pulses every frame, so a targeting key pressed while the reactor comes up is lost. The port acted on queued target commands in every power state; it now drops them while offline.",
-    "FUN_10016690 voices an enemy victim by kind (1 -> 0x15 BET75, 2/4 -> 0x16, 3 -> 0x19, 5/8 -> 0x17) and, outside network play, radios message 6 from a dead teammate's slot when the player leads the team; the port queued neither."
+    "FUN_10016690 voices an enemy victim by kind (1 -> 0x15 BET75, 2/4 -> 0x16, 3 -> 0x19, 5/8 -> 0x17) and, outside network play, radios message 6 from a dead teammate's slot when the player leads the team; the port queued neither.",
+    "DAT_101808c0, the rising-jet damping denominator, is one global read by FUN_100196a0 for every mover; the port's NPC airborne step used the 100000 default instead of the planet's value (3000 on AMY), so NPC jumps climbed to 5000 units where the original's stop around 1100.",
+    "FUN_10016690 calls FUN_10012a00 outside network play: the victim leaves its AI state (FUN_10013b10), drops target / state target / flags, takes state 12 (an AI mover) or 0, clears its three order slots, event stack, fire cadence and controls, releases its nav and rebuilds its rules. The port's dead NPCs kept state 2 and their target, so FUN_10030c20's missile-track warning went on every 0x389 ticks after every enemy was dead (MISLTRCK 8 against 3 in the AMY trial); native_ai_deactivate now runs on destruction."
   ]
 }

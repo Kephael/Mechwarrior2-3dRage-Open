@@ -497,6 +497,8 @@ private:
     std::int32_t player_contact_mover_{-1}; // Object +0x7c: the mover hit this update, else -1.
     bool ai_pilot_pulse_{};
     std::uint32_t ai_pilot_detour_until_{}; // Pilot walk: turn away from an obstacle until this tick.
+    std::uint32_t ai_pilot_reverse_until_{}; // Pilot walk: back away before the detour turn.
+    int ai_pilot_detours_{};                 // Pilot walk: alternates the detour's turn direction.
     AnalogControlState ai_pilot_controls(const AnalogControlState& manual);
     // FUN_1001a530's autopilot (+0xbc) and FUN_10016010 for the player.
     AnalogControlState autopilot_controls(const AnalogControlState& manual);

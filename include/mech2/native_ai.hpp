@@ -182,6 +182,8 @@ struct NativeAiWorld {
 void native_ai_initialize(NativeAiWorld& world, NativeAiMover& mover, std::span<const std::uint16_t, 8> gps_words);
 // FUN_100123a0.
 void native_ai_rebuild_rules(const NativeAiWorld& world, NativeAiMover& mover);
+// FUN_10012a00: a destroyed mover's AI leaves its state and targets (state 12 for an AI mover).
+void native_ai_deactivate(NativeAiWorld& world, NativeAiMover& mover);
 // FUN_100138c0 / FUN_1001d840. Records metrics; returns true when valid.
 bool native_ai_validate(NativeAiWorld& world, NativeAiMover& mover, std::uint16_t target);
 // FUN_1001cfd0: cycle +0xdc by step (0 resets to the first valid mech) under the

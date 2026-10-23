@@ -34,7 +34,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     std::span<const NativeStaticObstacle> obstacles,std::int32_t elapsed_ticks,
     float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled,
     std::span<const NativeStaticObstacle> detached_parts,
-    std::vector<std::pair<std::int32_t,Vec3>>* kicks) {
+    std::vector<std::pair<std::int32_t,Vec3>>* kicks,
+    float vertical_damping_denominator) {
     if(elapsed_ticks<0) throw std::invalid_argument("negative NPC physics tick interval");
     const float gravity=native_vertical_gravity(gravity_multiplier);
     std::vector<NativeNpcPhysicsEvent> events;
@@ -84,6 +85,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             input.heading_sine=sine;input.heading_cosine=cosine;
             input.speed_coefficient=unit.max_speed/kMovementTicksPerSecond*64.0f;
             input.jet_thrust=unit.damage.jump.vertical_acceleration;
+            input.vertical_damping_denominator=vertical_damping_denominator;
             input.rudder=unit.rudder_raw;
             input.grounded=unit.grounded;input.jump_held=unit.jump_held;
             input.fuel_ticks=unit.damage.jump.fuel_ticks;

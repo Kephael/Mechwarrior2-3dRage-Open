@@ -71,7 +71,10 @@ The upward damping denominator is global `DAT_101808c0`, initialized to
 100000.0 (`0x47c35000`). `FUN_1003bb70` replaces it with the integer value at
 PLNT payload offset 32 (chunk offset 40) when that value is positive.
 `PlanetEnvironment::horizon_distance` already exposes this field. Its use for
-jet damping is observed regardless of the earlier horizon-oriented name.
+jet damping is observed regardless of the earlier horizon-oriented name. It is one global
+for every mover: the player's step and `advance_native_npc_physics` both take it (the NPC
+step had used the 100000 default until 2026-10-22, which let NPC jumps climb to 5000 units
+on AMY where the original's stop near 1100; see gameplay-comparison.md).
 
 The drag candidate is a fitted curve, with
 `s = max(abs(vx),abs(vz)) + min(abs(vx),abs(vz))*0.25`,

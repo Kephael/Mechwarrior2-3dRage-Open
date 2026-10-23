@@ -29,6 +29,9 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     // Detached parts (native_detached_part_contact); each contact appends the part and the
     // mover's velocity (+0xf4) to `kicks` for FUN_10015d30.
     std::span<const NativeStaticObstacle> detached_parts={},
-    std::vector<std::pair<std::int32_t,math::Vec3>>* kicks=nullptr);
+    std::vector<std::pair<std::int32_t,math::Vec3>>* kicks=nullptr,
+    // DAT_101808c0 (PLNT +32, the horizon distance): the rising-jet damping denominator of
+    // native_airborne_motion for every mover.
+    float vertical_damping_denominator=100000.0f);
 
 } // namespace mech2

@@ -452,6 +452,13 @@ void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer
         native_ai_.teams[static_cast<std::size_t>(m.team)].leader == native_ai_.player;
     if (!network() && victim != native_ai_.player && player_leads)
         (void)messages_.push_radio(6, m.formation_slot, simulation_ticks_);
+    // FUN_10012a00 outside network play: the victim's AI leaves its state and targets, so it
+    // no longer counts as tracking the player (FUN_10030c20) or as a lance member.
+    if (!network() && victim != native_ai_.player) {
+        auto& victim_mover = native_ai_.movers[static_cast<std::size_t>(victim)];
+        victim_mover.destroyed = true;
+        native_ai_deactivate(native_ai_, victim_mover);
+    }
 }
 
 void Simulation::apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer, bool aborted) {
@@ -1789,10 +1796,19 @@ AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manua
         out.rudder = std::clamp(bearing / 30.0f, -1.0f, 1.0f);
         out.throttle = std::fabs(bearing) < 45.0f ? 1.0f : 0.3f;
     }
-    // A blocked walk turns away for three seconds before resuming.
-    if (m.movable && player_blocked_ && out.throttle > 0.0f) ai_pilot_detour_until_ = simulation_ticks_ + 540;
-    if (simulation_ticks_ < ai_pilot_detour_until_) {
-        out.rudder = 1.0f;
+    // A blocked walk backs away for a second and a half, then turns for three seconds before
+    // resuming; successive detours alternate the turn so a concave obstacle is not circled
+    // forever. Harness behaviour, not the original's (its AI walks FUN_1001f560's retry).
+    if (m.movable && player_blocked_ && out.throttle > 0.0f && simulation_ticks_ >= ai_pilot_detour_until_) {
+        ai_pilot_reverse_until_ = static_cast<std::uint32_t>(simulation_ticks_ + 270);
+        ai_pilot_detour_until_ = ai_pilot_reverse_until_ + 540;
+        ++ai_pilot_detours_;
+    }
+    if (simulation_ticks_ < ai_pilot_reverse_until_) {
+        out.rudder = 0.0f;
+        out.throttle = -0.6f;
+    } else if (simulation_ticks_ < ai_pilot_detour_until_) {
+        out.rudder = (ai_pilot_detours_ & 1) ? 1.0f : -1.0f;
         out.throttle = 0.6f;
     }
     out.torso_pan_deg = m.controls.azimuth;
@@ -2523,7 +2539,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         std::vector<std::pair<std::int32_t, math::Vec3>> kicks;
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
-            falling_damage_enabled_, detached_part_spheres(), &kicks);
+            falling_damage_enabled_, detached_part_spheres(), &kicks,
+            planet_.horizon_distance > 0 ? planet_.horizon_distance : 100000.0f);
         for (const auto& [part, velocity] : kicks) kick_detached_part(part, velocity);
         // Each NPC's FUN_100196a0 contact branch, applied after the physics pass.
         for (std::size_t i = 0; i < ai_.units().size(); ++i)

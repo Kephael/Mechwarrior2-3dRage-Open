@@ -1708,8 +1708,8 @@
     "document": "docs/cockpit-rendering-observations.md",
     "latest_export": {
       "path": "scratch/rea-cockpit-review-2026-10-22.json",
-      "sha256": "d9a06dabdb14fac56e4bc0e2c3989cd82bb8d114c46a1b716dbe98f775e5759b",
-      "records": 16,
+      "sha256": "ff8da099a32260bfeaf39664421f359ccdbeecd1010728943da358e2a144f03e",
+      "records": 19,
       "committed": false,
       "topic": "Cockpit instrument drivers against src/native_hud.cpp; MW2SHELL debrief scoring; mission-end follow-up (targeting pulses, destruction messages)"
     }

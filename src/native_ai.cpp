@@ -1490,6 +1490,25 @@ void native_ai_initialize(NativeAiWorld& world, NativeAiMover& m, std::span<cons
     native_ai_rebuild_rules(world, m);
 }
 
+// FUN_10012a00 (from FUN_10016690 outside network play): the mover leaves its state
+// (FUN_10013b10), drops its state target, target, flags and state (12 for an AI mover, else
+// 0), clears the three order slots (FUN_10014b90 with -1), the event stack, the fire cadence
+// and its controls, releases its own nav (FUN_100153b0) and rebuilds the rules (FUN_100123a0).
+void native_ai_deactivate(NativeAiWorld& world, NativeAiMover& m) {
+    exit_state(world, m);
+    m.state_target = 0;
+    m.target = 0;
+    m.flags152 = 0;
+    m.state = m.ai ? kAiInactiveState : 0;
+    m.ait = {0, 0, 0};
+    m.stack_depth = 0;
+    m.next_attempt = 0;
+    m.event_code = 0;
+    m.controls = {};
+    reset_own_nav(world, m);
+    native_ai_rebuild_rules(world, m);
+}
+
 void native_ai_rebuild_rules(const NativeAiWorld& world, NativeAiMover& m) {
     m.rules.clear();
     for (int slot = 2; slot >= 0; --slot) {

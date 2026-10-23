@@ -20,10 +20,12 @@ RUNS = [
     # player picked (FUN_10001d73), which --enemy-star reproduces.
     ("PROVSCN1.BWD", "MDG00STD.MEK", "jnr00std"),
     # Detached parts draw on the shared native RNG (FUN_100156f0 / FUN_10015b00), so a
-    # pairing's course depends on them; against Kit Foxes the last enemy now wanders off.
-    # Since NPCs pull the trigger per attempt (FUN_10023460) they pick among all their
-    # weapons, missiles included, and a lance of Mad Dogs destroys the Dragon.
-    ("PROVSCN1.BWD", "DRW00STD.MEK", "jnr00std"),
+    # pairing's course depends on them. Since NPCs pull the trigger per attempt
+    # (FUN_10023460) they pick among all their weapons, missiles included, and a lance of
+    # Mad Dogs destroys the Dragon. With the NPC jet damping taken from the planet
+    # (2026-10-22) the Jenner course strands the Dragon on raised ground in wave 4; the
+    # Kit Fox lance completes.
+    ("PROVSCN1.BWD", "DRW00STD.MEK", "ktf00std"),
 ]
 
 
