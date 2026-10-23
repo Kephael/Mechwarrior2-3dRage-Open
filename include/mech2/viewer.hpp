@@ -34,6 +34,9 @@ struct ViewerOptions {
     bool debug{false};        // DAT_10184838 debug mode (FREEEYE_VIEW, TRACK_NEXT/PREV).
     // INPUT.MAP to load instead of the game directory's (the GIDDI .std files still apply).
     std::optional<std::filesystem::path> input_map;
+    // The player's model from the mission's player GPS record (+2, FUN_1003bb70); its MGDF
+    // gives the physics. Null: the MEK's chassis (MECH.MTB) as `play` names it.
+    const Entry* player_model{};
     // SimMain's mw2snd.cfg (0x3c bytes, 0x10009112) and mw2dif.cfg (0x17, 0x100092e8); empty
     // when absent (the shipped defaults then apply).
     std::vector<std::uint8_t> sound_config, difficulty_config;

@@ -1684,6 +1684,10 @@ AnalogControlState Simulation::autopilot_controls(const AnalogControlState& manu
     if (autopilot_ == 0) return out;
     m.position = {state_.pos_x, state_.pos_y, state_.pos_z};
     m.heading_deg = state_.heading_deg;
+    // FUN_10020490 sizes its probe from mover +0xf4 (the probe scale is |v| / 7.7, at least
+    // 0.3): at full throttle a walk-5 'Mech probes about 5350 units ahead, not the floor's 1500.
+    m.velocity = player_native_velocity();
+    m.vertical_velocity = m.velocity.y;
     m.movable = native_power_is_active(thermal_power_);
     m.blocked = player_blocked_;
     m.contact_mover = player_contact_mover_;
@@ -1759,6 +1763,8 @@ AnalogControlState Simulation::ai_pilot_controls(const AnalogControlState& manua
     m.movable = native_power_is_active(thermal_power_);
     m.jump_fuel = state_.jump.fuel_ticks;
     m.jet_thrust = state_.jump.vertical_acceleration;
+    m.velocity = player_native_velocity();
+    m.vertical_velocity = m.velocity.y;
     m.torso_limit = static_cast<float>(physics_.torso_twist_limit_deg);
     m.collision_radius = static_cast<float>(physics_.collision_radius);
     m.jump_table = state_.jump.fuel_ticks != -2;
@@ -3423,6 +3429,8 @@ void Simulation::sync_native_ai() {
     auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
     player.position = {state_.pos_x, state_.pos_y, state_.pos_z};
     player.heading_deg = state_.heading_deg;
+    player.velocity = player_native_velocity(); // Mover +0xf4..+0xfc.
+    player.vertical_velocity = player.velocity.y;
     player.destroyed = player_health_.is_destroyed();
     // +0xdc, its validation and designation are updated by update_native_player_target().
     for (std::size_t i = 0; i < unit_mover_.size(); ++i) {
@@ -3540,7 +3548,7 @@ NativeAiRayHit Simulation::native_ai_ray(const math::Vec3& from, const math::Vec
             if (bound_scene_->ground_targets[g].intact_object_id == obstacle.object_id)
                 target = static_cast<std::uint16_t>(g | 0x400);
     }
-    return {true, target, native_ray_passable(obstacle, hit.normal)};
+    return {true, target, native_ray_passable(obstacle, hit.normal), obstacle.center};
 }
 
 // Owners are mover IDs when the native AI is bound; otherwise private positive IDs.

@@ -513,6 +513,11 @@ private:
     // The FUN_10031a50 draw belongs to the request, not to playback: it is taken here, in
     // request order, whether or not a sound runtime is attached (native_sound_draws_rate).
     void queue_sound(const NativeSoundRequest& request);
+    // The player's mover +0xf4..+0xfc: this update's velocity in world units per tick.
+    [[nodiscard]] math::Vec3 player_native_velocity() const noexcept {
+        return {state_.ground_velocity.x / kMovementTicksPerSecond, state_.vertical_velocity / kMovementTicksPerSecond,
+                state_.ground_velocity.z / kMovementTicksPerSecond};
+    }
     void queue_lock_warning(const NativeNpcCombatState& state);
     void place_teams_at_drop_navs(const Scene& scene, std::int32_t player_gps);
     void queue_jet_sound(bool player, std::int32_t fuel, std::int32_t elapsed, math::Vec3 position);

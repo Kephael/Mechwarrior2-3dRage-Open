@@ -121,7 +121,7 @@ public:
     // Replays STAR/MTBL/GPS/NAVP load events. Unit IDs are their mover indices.
     void load(std::span<const SceneOrderEvent> events, std::span<const std::int32_t> unit_mover_ids,
         std::int32_t player_team);
-    // FUN_1000b500 for every team at mission start.
+    // Mission start: each team's start time and result; the orders keep their load status.
     void start(std::int32_t now_seconds);
     // DAT_1017f5ac (the icanthackit code): FUN_1000b1e0 ends each team's mission in success.
     void set_success_override(bool on) noexcept { success_override_ = on; }

@@ -4,7 +4,8 @@
 usage: compare_probe.py ORIG_PROBE_LOG PORT_TELEMETRY [--every SECONDS]
 
 Both traces carry one record per mover: team t, kind k, +0x14 flags f, AI state s, target tg,
-maneuver mv, power state pw, heat ht, position p and heading h. The original's time is its
+maneuver mv, power state pw, heat ht, position p and heading h, and the MTBL order runtime
+(`ord=`: each team's current order and its orders' status digits). The original's time is its
 tick / 181 from the probe's first frame; the port's is the shot time. For each port shot the
 nearest original record is shown beside it, with the distance between the two positions.
 """
@@ -26,7 +27,13 @@ def parse_movers(text):
 
 
 def weapons(line):
-    m = re.search(r" wp (sel=.*)$", line.rstrip())
+    m = re.search(r" wp (sel=.*)$", re.sub(r" ord=\S+", "", line.rstrip()))
+    return m.group(1) if m else ""
+
+
+def orders(line):
+    """FUN_1000b1e0's runtime: per team "current:statuses" (5 succeeded, 6 failed, 7 bound)."""
+    m = re.search(r" ord=(\S+)", line)
     return m.group(1) if m else ""
 
 
@@ -43,7 +50,7 @@ def read_original(path):
         if first_tick is None:
             first_tick = tick
         hits = int(hits_match.group(1))
-        records.append(((tick - first_tick) / 181.0, hits, parse_movers(line), weapons(line)))
+        records.append(((tick - first_tick) / 181.0, hits, parse_movers(line), weapons(line), orders(line)))
     return records
 
 
@@ -52,7 +59,8 @@ def read_port(path):
     for line in open(path, errors="replace"):
         if line.startswith("movers t="):
             hits = re.search(r"hits_taken=(\d+)", line)
-            records.append((float(line.split()[1][2:]), parse_movers(line), int(hits.group(1)) if hits else -1, weapons(line)))
+            records.append((float(line.split()[1][2:]), parse_movers(line), int(hits.group(1)) if hits else -1, weapons(line),
+                            orders(line)))
     return records
 
 
@@ -67,13 +75,16 @@ def main():
     if not orig or not port:
         sys.exit("no records: original %d, port %d" % (len(orig), len(port)))
     print("original probe: %d records over %.1f s; port: %d shots" % (len(orig), orig[-1][0], len(port)))
-    for t, movers, port_hits, port_wp in port:
+    for t, movers, port_hits, port_wp, port_ord in port:
         if args.every and abs(t / args.every - round(t / args.every)) > 1e-6:
             continue
-        ot, hits, om, orig_wp = min(orig, key=lambda r: abs(r[0] - t))
+        ot, hits, om, orig_wp, orig_ord = min(orig, key=lambda r: abs(r[0] - t))
         print("\n== t=%.2f (original %.2f, hits taken: original %d, port %d)" % (t, ot, hits, port_hits))
         if orig_wp or port_wp:
             print("  weapons (catalog/state/group/ammo): original %s | port %s" % (orig_wp or "-", port_wp or "-"))
+        if orig_ord or port_ord:
+            print("  orders (current:statuses per team): original %s | port %s%s" % (
+                orig_ord or "-", port_ord or "-", "" if orig_ord == port_ord else "  <-- differ"))
         print("  id | orig s/mv/pw ht f   pos            h | port s/mv/pw ht f   pos            h | dist")
         for i in sorted(set(movers) | set(om)):
             a, b = om.get(i), movers.get(i)

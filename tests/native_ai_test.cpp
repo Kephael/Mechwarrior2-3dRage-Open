@@ -230,6 +230,25 @@ void maneuvers() {
     check(npc.obstacle_side != 0 && std::fabs(npc.controls.rudder) == 819.2f &&
         npc.controls.throttle == 0.00390625f, "blocked probes bias the rudder and creep at 1/256");
     check(npc.obstacle_tick == world.now + 0x5a, "an obstacle rechecks after 90 ticks");
+    // FUN_10020940 sides by the hit node's sphere centre: an obstacle left of the heading turns
+    // the mech right (+1), one on the right turns it left, whatever kind of node it is.
+    for (const float offset : {-3000.0f, 3000.0f}) {
+        auto probe_npc = npc;
+        probe_npc.obstacle_side = 0;
+        probe_npc.obstacle_tick = 0;
+        probe_npc.controls.hold = false;
+        probe_npc.controls.throttle = 0.01f;
+        const auto ahead = math::make_transform({0.0f, probe_npc.heading_deg, 0.0f}, probe_npc.position).apply({offset, 0.0f, 2000.0f});
+        world.ray = [ahead](const math::Vec3&, const math::Vec3&, std::int32_t) {
+            return NativeAiRayHit{true, kAiNoTarget, false, ahead};
+        };
+        check(native_ai_autopilot_steer(world, probe_npc), "a building ahead takes the controls");
+        check(probe_npc.obstacle_side == (offset < 0 ? 1 : -1),
+              "the side comes from the hit node's centre, not the mover's own position");
+    }
+    world.ray = [](const math::Vec3&, const math::Vec3&, std::int32_t) {
+        return NativeAiRayHit{true, static_cast<std::uint16_t>(1 | 0x200), false};
+    };
 
     // The player's autopilot walk (FUN_10016010) rechecks every 10 ticks.
     auto& player = world.movers[0];
@@ -638,6 +657,25 @@ void wreck_flies_apart(const std::filesystem::path& prj) {
     sim.step(0.05f, walk);
     check(wreck.shattered && sim.active_chunks() > chunks, "the player's contact breaks the wreck up");
     std::cout << "[PASS] FUN_1000cc40 wreck break-up (hard landing and contact)\n";
+
+    // FUN_10016010's walk (FUN_10020490) sizes its probe from the player's mover +0xf4: at full
+    // throttle a walk-5 'Mech's scale is about 8.24 * 0.12987 = 1.07, not the 0.3 floor.
+    Simulation walker;
+    walker.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    walker.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto walker_scene = load_world_scene(project, *world_entry, 0);
+    walker.bind_world_scene(&walker_scene, project);
+    walker.bind_player_model(project, *chassis.model);
+    for (int i = 0; i < 12 && walker.state().power_phase != NativePowerPhase::Active; ++i) walker.step(1.0f, {});
+    walker.dispatch_command(CommandId::ToggleAutopilot);
+    AnalogControlState full;
+    full.throttle = 1.0f;
+    for (int i = 0; i < 60; ++i) walker.step(0.05f, full);
+    const auto& pilot = walker.native_ai().movers[static_cast<std::size_t>(walker.native_ai().player)];
+    check(walker.autopilot() == 1, "the autopilot engaged");
+    const float speed = std::hypot(pilot.velocity.x, pilot.velocity.z);
+    check(speed * 0.12987013f > 0.9f, "the player's mover record carries its velocity (the probe's scale)");
+    std::cout << "[PASS] FUN_10020490: the player's mover record carries its velocity\n";
 }
 
 // FUN_100421a0 reads the THNG node of the drawn pose (FUN_1000fe80, object +0x60), so the

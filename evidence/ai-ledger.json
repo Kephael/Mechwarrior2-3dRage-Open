@@ -1084,6 +1084,123 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_cd09573b9ffa881af358cea0e4ca6c6ac84d9089f343d354b46f8df3a5d91367",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000b1e0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ed9acb6dbb295e0886798dda5aa91663ebdb961179c8be7476df68034fe319c2",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000aa00"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_549a0cc4192d39d806b4b4d529ac6636d5a07608f075ce4756e8856b16ac60f8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000b500"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2fe3fa448448a48e0a6242bbb1c8952b80f6b620797f6e57ad83d85e1c3b21e4",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x1000b500"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_9ff7641060756d4ff3f492674b400abfed4b310acbe664c0acabb21191f03c95",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10020940"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5f3428b87cf49cfd3ae1e84e0bb854bb7ab101a32e91c27013b9e41eafb9b029",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025ce0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_484721ee6ae5331e4f9a6c6851c5bd9d982974110d33122242cabbf96c87ce3d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003e780"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_e13003a937ce773523404f4862bb807324831a38ee3309a9f25c8bbe09c1d6a9",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003e3c0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f1d6c0f9abfc2cb0bfd49e050d4350bee407655624f876adff047d5236568708",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10018bc0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1101,6 +1218,9 @@
   "FUN_10031a50 draws RNG(10) (MOV ECX,0xa; CALL 0x1003b6f0) and returns a DAT_10183a48 rate that FUN_100316e0 ignores. Its callers FUN_10031830, FUN_10031890, FUN_10034ff0 and FUN_10035010 draw before any sound-system check; FUN_10031890 is reached only through FUN_100319a0 (FUN_10032050 returns 0), from FUN_100318d0 when FUN_10031d60 of the distance is positive and from FUN_1001bfc0 for a positive id; FUN_10031ac0 draws only while DAT_10183a70 exists. The shim's MW2_CIF_RNG trace of the idle training course shows these draws at ring indices 2 and 4 (callers 0x10031a5a) between the two power-up jitters, which the port lacked; with them the Mad Dog takes jitter 242 and comes online at tick 1329 as in the original.",
   "GT object record +0x10 (DAT_10113f50, stride 0x40), the designation radius FUN_1001d840 adds to 20000 (0x1001da47), is written only by the start census FUN_1003d450 at 0x1003d526: __ftol of FUN_10025930(record +4) -> +0x6c -> +0x40, skipped when the chunk has no node or geometry. Ghidra's xrefs to 0x10113f50 are exactly these two sites. The GT handler (0x1003c8b8) reads payload +0x00, +0x02, +0x10, +0x12, +0x14, +0x18 and +0x2e only; the other bytes are six -1 words and a zero word in every named GT record of MW2.PRJ.",
   "FUN_1000cc40 (callers 0x1000c2ab and 0x1000c449 in FUN_1000c190 on the candidate mover, 0x10019ea4 and 0x1001a21c in FUN_100196a0 on the mover itself): unless DAT_10184320 is set and the object +4 is not DAT_1017f0a8, FUN_10015940(object +0x40, 0x10026660, 999) registers the whole model through FUN_10015820, OR byte [mover +0x10d],1 and FUN_100319f0(0xb5, DAT_10182988, object +0x50 - eye). Bit 0 of +0x10d is read only at 0x1000c1f5 (candidate skip) and 0x100196d1 (FUN_100196a0 returns). Both self calls return before the position is committed at 0x1001a350; the landing call needs a pre-contact vertical speed below 0xc0ac4ec0 (-5.38) in an unsigned compare.",
-  "SimMain's mw2snd.cfg reaches FUN_100628b0, which runs FUN_10062960 (+0x14), FUN_100629b0 (+0x18), FUN_10062a00 (+0x1c), FUN_10062a30 (+0x20) and FUN_10025ac0 (+0x24): the shell's Combat Variables detail switches. The port already read them in sim-main (commit 5435263); native_apply_sound_config now holds the parse."
+  "SimMain's mw2snd.cfg reaches FUN_100628b0, which runs FUN_10062960 (+0x14), FUN_100629b0 (+0x18), FUN_10062a00 (+0x1c), FUN_10062a30 (+0x20) and FUN_10025ac0 (+0x24): the shell's Combat Variables detail switches. The port already read them in sim-main (commit 5435263); native_apply_sound_config now holds the parse.",
+  "MTBL order runtime: FUN_1000aa00 writes status 3 only once an order's conditions pass (FUN_1000a940); before that an order keeps its load status (7 bound by FUN_1003dbd0, else 0). FUN_1000b500, which resets a team's orders to 3 with start/time -1, has one caller, the network respawn FUN_100238a0. The probe's order table on MAROSCN1 at the first frame shows the 7/0 statuses.",
+  "FUN_10020940 returns the avoidance side from the hit node's world sphere centre (node +0x34..+0x3c) minus the mover position, through FUN_1001dc40's heading less mover +0x60: +1 when the relative heading is negative, else -1. FUN_10020490 sizes its probes from mover +0xf4 (|v| * 0.12987, at least 0.3).",
+  "Loose BWD files (INCL id 0xfffe, e.g. userstar) open through FUN_1003e780: the bare name relative to the current directory, or prefixed by the MECHWARRIOR environment variable's path (SimMain copies getenv(\"MECHWARRIOR\") to DAT_1018df90 at 0x100090cb); a failure is logged to symlog.txt as \"Couldn't load ID=...\". The disc's USERSTAR.BWD player record holds MEK id 76 (TBR00STD) with model 31 (NOVA.BWD) under the names nova/nva00std, and the original's probe on MAROSCN1 shows TBR00STD's weapon records with the Nova's 675 clearance: GPS records load by number."
  ]
 }

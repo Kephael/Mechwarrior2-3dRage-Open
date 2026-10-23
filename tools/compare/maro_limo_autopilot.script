@@ -1,0 +1,5 @@
+# MAROSCN1 (Velvet Hammer): hands-off escort. After the reactor is online, full throttle and
+# TOGGLE_AUTOPILOT ('a'); the autopilot walks the player along the navs, which starts the
+# hover limousine's route (team 0 order 15), and the run goes on to the mission end.
+9.0 tap 0
+9.5 tap a

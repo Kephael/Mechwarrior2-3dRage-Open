@@ -338,7 +338,8 @@ shim's WAIL32 call log (`docs/original-capture.md`: `MW2_CIF_SOUND`, `--until-ex
 ending with SimMain's own exit files: `tools/compare/win_gankem.script` (E, then the GANKEM
 cheat, four rounds at 5, 11, 17 and 23 s) on AMY_SCN1 (Mad Dog), JENNSCN1 (Storm Crow
 `stm01std`) and KIM_SCN1 (Summoner `smn04std`), the same script on the campaign mission
-YELLSCN1 with the game directory's `USERSTAR.BWD` (`--keep-userstar`, Nova), and
+YELLSCN1 with the game directory's `USERSTAR.BWD` (`--keep-userstar`; the port then flew the
+named Nova loadout, the original the record's Timber Wolf loadout, see 2026-10-23), and
 `amy_death.script` (full throttle into the star, weapons silent) on AMY_SCN1.
 `tools/compare/compare_results.py` decodes both `mw2msn.cfg` / `MW2CAR.CFG` pairs and runs the
 debrief on each; `compare_sound.py` matches the sample starts.
@@ -640,4 +641,66 @@ collision runs in power state 4 as well as 2. A network respawn puts the player'
 back (`FUN_100238a0` builds a new one). Tests: `npc_physics` (hard and soft landings, contact,
 refused break-up) and `original_native_ai` (an AMY wreck landing hard, and the player walking
 into one).
+
+## Velvet Hammer: escorting the hover limousine (MAROSCN1, 2026-10-23)
+
+The campaign mission MAROSCN1 (Morges, "Velvet Hammer") has the player meet a hover limousine
+carrying Aide-de-Camp Josel Fetladral at the HQ bunker (nav XI) and escort it to the Opera-Plex.
+Two hands-off scripts run it on both sides (`run_original_script.py --mission maroscn1 --sound
+--until-exit`, the port with `--keep-userstar`):
+- `tools/compare/maro_limo_idle.script`: no input at all.
+- `tools/compare/maro_limo_autopilot.script`: full throttle and TOGGLE_AUTOPILOT once the reactor
+  is online; the autopilot does the walking.
+
+The MTBL orders explain the idle run. The limo (team 5) holds at its start (order 17) until the
+player's team completes order 15, reaching `marogou3`; then it holds 10 s (order 16) and drives
+its fifteen-nav route `marogl00`..`marogl14` backwards. The enemy teams likewise wait for the
+limo's progress or the player's arrival at `marogou1`/`marogou4`. The player's team has a 1500 s
+limit, and orders 1 (rendezvous), 6 (escort) and 10 (return to nav Pi) are mandatory.
+
+**Idle (600 s).** Nothing moves on either side: the limo stays at (-24500, -39500), the enemies
+stay shut down, and at 300 and 600 s all twelve movers have the same AI state, power state,
+position and heading in both games. The mission can only end at its 1500 s limit.
+
+**The player's 'Mech was wrong.** The original's weapon records were the Timber Wolf's
+(22, 22, 23, 23, 24, 10, 26, 0, 0, 10), not the Nova's. The disc's `USERSTAR.BWD` names
+"nova"/"nva00std" but its record holds MEK id 76 (TBR00STD) and model 31 (NOVA.BWD); its two
+lance mates likewise carry WHK00STD and WHM00STD on Summoner and Stormcrow bodies. SimMain loads
+the player as `FUN_1003bb70` loads every mover, by the numbers, so the original flies a Nova with
+the Timber Wolf's loadout and walk 5 (the Nova's 675 clearance, against the Timber Wolf model's
+550). `mech2 play` took the MEK named on its command line, which also skewed the earlier YELLSCN1
+comparisons. With `--keep-userstar` (and in `sim-main`) the port now takes the record's MEK id and
+model; the weapon records match in order.
+
+**Autopilot.** With that fixed, both sides complete order 15 at 42 s (port 41.9), the rendezvous
+at 44 s, and the limo sets off at 52 s; its route and the order table (new `ord=` probe and
+telemetry field: each team's current order and status digits) agree to the second through 210 s.
+Three port faults showed up on the way, each fixed:
+- **Order statuses at mission start.** The port reset every order to 3 (`FUN_1000b500`); that
+  function is the network respawn's (`FUN_100238a0`). An order keeps its load status (7 bound,
+  else 0) until `FUN_1000aa00` first finds its conditions met. Results were unaffected; the
+  tables now match digit for digit.
+- **The autopilot's probe length.** `FUN_10020490` sizes its obstacle probe from mover `+0xf4`
+  (`|v| * 0.12987`, at least 0.3). The player's AI record never received its velocity, so the
+  walk probed 1500 units ahead instead of about 5350 and met the first corner 2.5 s late.
+- **The avoidance side.** `FUN_10020940` picks the side from the hit node's world sphere centre
+  (`+0x34..+0x3c`); the port used the hit mover's or GT's record position, and for a building the
+  mover's own position, so the side followed the heading alone. At the 72 s corner the original
+  turned right and the port left.
+
+After these the player's track stays within about 1.7k units of the original's through 120 s and
+orders 8 and 16 complete within a second of the original's (89.8/91.1 s, 128.5/129.1 s). Both
+players end up stranded on a rooftop (y 11046 in the port at 185 s, y 13572 in the original at
+274 s). The outcome still differs: the port's team-7 'Mech (mover 11) opens fire on the limo at
+215 s and destroys it (order 6 fails, mission failed at 217 s), while the original's closes to
+4400 units at 228 s without firing, shoots first at 252 s and the limo finishes its route at
+309 s (order 6 succeeds; the mission stays open because order 10, the return to nav Pi, is never
+reached). An NPC's shot needs an `RNG(skill)` draw of 0 (and one in three for a non-player
+target), `native_npc_choose_weapon` and a clear line; by then the two RNG sequences have long
+parted through frame-rate-dependent draws, and the probe does not log the original's line-of-
+sight results, so this last difference is not yet attributed. Lance mate 1 also falls far behind
+the player in the port after 75 s, which the original's does not.
+
+Probe and telemetry additions for this comparison: `ord=` (order runtime), `tnav=` (the
+position of the player's nav target) and a one-time nav table line (`probe navs` / `navs`).
 

@@ -70,6 +70,7 @@ struct NativeAiRayHit {
     bool hit{};
     std::uint16_t target{kAiNoTarget}; // Hit mover | 0x200, object | 0x400, else none.
     bool passable{};                   // FUN_10020780: walkable normal or type 0x5x.
+    math::Vec3 center{};               // The hit node's world sphere centre (+0x34..+0x3c).
 };
 
 struct NativeAiMover {

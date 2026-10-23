@@ -125,8 +125,37 @@ void append_i(char* out, u32& n, u32 cap, i32 v) {
     if (v < 0) { append(out, n, cap, "-"); v = -v; }
     append_u(out, n, cap, static_cast<u32>(v));
 }
+bool g_probe_navs_written = false;
+void probe_navs(const u8* base) {
+    // The nav table once: DAT_10117ef0 (0x54 each, DAT_10180c28 of them), index:x,z/flags/radius.
+    const auto at = [&](u32 va) { return base + (va - 0x10000000u); };
+    char line[4096]; u32 n = 0;
+    append(line, n, sizeof line, "probe navs");
+    const i32 navs = *reinterpret_cast<const i32*>(at(0x10180c28));
+    for (i32 k = 0; k < navs && k < 128; ++k) {
+        const u8* nav = at(0x10117ef0 + static_cast<u32>(k) * 0x54);
+        append(line, n, sizeof line, " ");
+        append_i(line, n, sizeof line, k);
+        append(line, n, sizeof line, ":");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(nav + 0x18)));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(nav + 0x20)));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(nav + 0x24), 16);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(nav + 0x10)));
+    }
+    u32 written = 0;
+    WriteFile(g_probe, line, n, &written, nullptr);
+    WriteFile(g_probe, "\n", 1, &written, nullptr);
+}
+
 void probe_frame() {
     if (!g_probe || g_frame % g_probe_every != 0) return;
+    if (!g_probe_navs_written) {
+        if (const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"))) probe_navs(base);
+        g_probe_navs_written = true;
+    }
     const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"));
     if (!base) return;
     const auto at = [&](u32 va) { return base + (va - 0x10000000u); };
@@ -220,7 +249,15 @@ void probe_frame() {
     if (prec) {
         // The player's target code (mover +0xdc: index | category << 8, 0x1000 = none).
         append(line, n, sizeof line, " tgt=0x");
-        append_u(line, n, sizeof line, static_cast<u32>(rd32(pmover + 0xdc)), 16);
+        const u32 target = static_cast<u32>(rd32(pmover + 0xdc));
+        append_u(line, n, sizeof line, target, 16);
+        if ((target & 0xf00) == 0x100 && static_cast<i32>(target & 0xff) < rd32(at(0x10180c28))) {
+            const u8* nav = at(0x10117ef0 + (target & 0xff) * 0x54); // The nav it heads for.
+            append(line, n, sizeof line, " tnav=");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x18)));
+            append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x20)));
+        }
         // Contact counter +0xa4, velocity +0xf4.. and proposed velocity +0x100.. (x1000).
         append(line, n, sizeof line, " phys a4=");
         append_i(line, n, sizeof line, rd32(prec + 0xa4));
@@ -288,6 +325,23 @@ void probe_frame() {
     }
     append(line, n, sizeof line, " st=");
     append_i(line, n, sizeof line, team >= 0 && team < 8 ? *at(0x1013bdd0 + static_cast<u32>(team) * 0x3c0a + 0x38) : -1);
+    // FUN_1000b1e0's order runtime: per team (DAT_1013bdc0 of them, 0x3c0a from 0x1013bdd0)
+    // the current order DAT_1013bcc0[team], then each order's status byte (+0x3a, 0x13f apart)
+    // as one hex digit: 5 succeeded, 6 failed, 7 bound, 3 inactive.
+    append(line, n, sizeof line, " ord=");
+    const i32 teams = rd32(at(0x1013bdc0));
+    for (i32 t = 0; t < teams && t < 8; ++t) {
+        const u32 record = 0x1013bdd0 + static_cast<u32>(t) * 0x3c0a;
+        if (t) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, rd32(at(0x1013bcc0 + static_cast<u32>(t) * 4)));
+        append(line, n, sizeof line, ":");
+        const i32 orders = rd32(at(record));
+        for (i32 k = 0; k < orders && k < 48; ++k) {
+            const u8 status = *at(record + 0x3a + static_cast<u32>(k) * 0x13f);
+            const char digit[2] = {status < 16 ? "0123456789abcdef"[status] : 'x', 0};
+            append(line, n, sizeof line, digit);
+        }
+    }
     u32 written = 0;
     WriteFile(g_probe, line, n, &written, nullptr);
     WriteFile(g_probe, "\n", 1, &written, nullptr);

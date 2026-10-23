@@ -394,12 +394,9 @@ void probe(const NativeAiMover& m, int direction, int index, float length, bool 
     to.y = m.position.y;
 }
 
-// FUN_10020940: which side of the mover's heading the hit object lies on.
-int obstacle_side(const NativeAiWorld& world, const NativeAiMover& m, std::uint16_t hit) {
-    math::Vec3 at = m.position;
-    if ((hit & 0xf00) == 0x200 && mover_at(world, hit & 0xff)) at = world.movers[hit & 0xff].position;
-    else if ((hit & 0xf00) == 0x400 && static_cast<std::size_t>(hit & 0xff) < world.objects.size())
-        at = world.objects[hit & 0xff].position;
+// FUN_10020940: which side of the mover's heading the hit node lies on, from the node's world
+// sphere centre (+0x34..+0x3c) whatever it is: a building, a mech part or a GT piece.
+int obstacle_side(const NativeAiMover& m, math::Vec3 at) {
     float relative = native_heading_degrees(at.x - m.position.x, at.z - m.position.z) - m.heading_deg;
     if (relative > 180.0f) relative -= 360.0f;
     else if (relative < -180.0f) relative += 360.0f;
@@ -448,7 +445,7 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
         }
         if (hit.passable) break;
         if (m.obstacle_side == 0) {
-            m.obstacle_side = static_cast<std::int16_t>(obstacle_side(world, m, hit.target));
+            m.obstacle_side = static_cast<std::int16_t>(obstacle_side(m, hit.center));
             m.obstacle_target = hit.target == kAiNoTarget ? 0xffff : hit.target;
         }
         bias += static_cast<float>(m.obstacle_side) * 204.8f;

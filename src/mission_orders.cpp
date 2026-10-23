@@ -148,8 +148,10 @@ void NativeOrderSystem::bind(const std::string& name, std::uint16_t mask, std::u
 
 void NativeOrderSystem::start(std::int32_t now_seconds) {
     for (auto& team : teams_) {
+        // The orders keep their load status (7 bound by FUN_1003dbd0, else 0) until
+        // FUN_1000aa00 first finds their conditions met and writes 3. FUN_1000b500, which
+        // resets a team's orders to 3, runs only from the network respawn FUN_100238a0.
         for (auto& order : team.orders) {
-            order.status = 3;
             order.start = -1;
             order.status_time = -1;
         }

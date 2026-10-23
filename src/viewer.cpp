@@ -954,7 +954,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (options.sound_config_out)
             write(*options.sound_config_out, native_sound_config_after(options.sound_config, sim.native_overlays()));
     };
-    const auto chassis = load_mech_chassis(project, mek_entry);
+    const auto chassis = options.player_model ? load_chassis_physics(project, *options.player_model)
+                                              : load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
     sim.init_environment(planet, climate);
     sim.bind_player_model(project, *chassis.model);
@@ -1359,6 +1360,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         };
         std::size_t reported_events = 0;
         bool player_dead_reported = false;
+        bool navs_reported = false;
         std::size_t reported_chunks = 0;
         std::int32_t reported_autopilot = 0;
         std::size_t next_event = 0;
@@ -1392,6 +1394,18 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     const auto id = sim.npc_mover_id(u);
                     if (id >= 0 && static_cast<std::size_t>(id) < mover_unit.size()) mover_unit[static_cast<std::size_t>(id)] = static_cast<int>(u);
                 }
+                if (!navs_reported) { // The nav table once, as the probe's "probe navs" line.
+                    navs_reported = true;
+                    std::string navs = "navs";
+                    for (std::size_t k = 0; k < world.navs.size(); ++k) {
+                        const auto& nav = world.navs[k];
+                        char buf[64];
+                        std::snprintf(buf, sizeof buf, " %zu:%d,%d/%x/%d", k, static_cast<int>(nav.position.x),
+                            static_cast<int>(nav.position.z), nav.flags, static_cast<int>(nav.radius));
+                        navs += buf;
+                    }
+                    std::printf("%s\n", navs.c_str());
+                }
                 std::string line = "movers t=" + std::to_string(t * 0.05) + " hits_taken=" +
                     std::to_string(sim.mission_stats().player_hits_taken) + " rng=" + std::to_string(sim.random_cursor()) +
                     " player_shots=" + std::to_string(sim.mission_stats().player_shots);
@@ -1399,6 +1413,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     const auto* team = sim.native_orders().team(sim.native_orders().player_team());
                     line += " over=" + std::to_string(sim.net_flow().mission_over ? 1 : 0) + " st=" +
                         std::to_string(team ? static_cast<int>(team->mission_status) : -1);
+                    // FUN_1000b1e0's order runtime as the probe logs it: per team the current
+                    // order, then each order's status as one hex digit.
+                    line += " ord=";
+                    const auto& teams = sim.native_orders().teams();
+                    for (std::size_t k = 0; k < teams.size() && k < 8; ++k) {
+                        line += (k ? "," : "") + std::to_string(teams[k].current) + ":";
+                        for (const auto& order : teams[k].orders)
+                            line += order.status < 16 ? "0123456789abcdef"[order.status] : 'x';
+                    }
                 }
                 for (const auto& m : world.movers) {
                     const auto unit = m.id >= 0 && static_cast<std::size_t>(m.id) < mover_unit.size() ? mover_unit[static_cast<std::size_t>(m.id)] : -1;
@@ -1438,9 +1461,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 }
                 // The player's target code as the shim logs it (mover +0xdc).
                 if (world.player >= 0 && static_cast<std::size_t>(world.player) < world.movers.size()) {
-                    char tgt[32];
-                    std::snprintf(tgt, sizeof tgt, " tgt=0x%x", world.movers[static_cast<std::size_t>(world.player)].current);
+                    const auto target = world.movers[static_cast<std::size_t>(world.player)].current;
+                    char tgt[80];
+                    std::snprintf(tgt, sizeof tgt, " tgt=0x%x", target);
                     line += tgt;
+                    if ((target & 0xf00) == 0x100 && (target & 0xff) < world.navs.size()) { // The nav it heads for.
+                        const auto& nav = world.navs[target & 0xff];
+                        std::snprintf(tgt, sizeof tgt, " tnav=%d,%d", static_cast<int>(nav.position.x), static_cast<int>(nav.position.z));
+                        line += tgt;
+                    }
                 }
                 // The player's weapon records as the shim logs them: catalog/state/group/ammo.
                 line += " wp sel=" + std::to_string(sim.player_weapon_state().selected);

@@ -77,6 +77,21 @@ def check_choices(executable, project, directory):
         print(f"{name}: {got} ({why})")
 
 
+def check_kept_userstar(executable, project, directory):
+    # --keep-userstar: the disc's USERSTAR.BWD stands, as on a command-line launch. SimMain loads
+    # the player from its record as every mover (FUN_1003bb70): the MEK by the id at +0 (76,
+    # TBR00STD) and the model by +2 (NOVA.BWD), though the record's names say nova/nva00std.
+    # The original's probe on MAROSCN1 shows the Timber Wolf's ten weapon records and the Nova's
+    # 675 clearance.
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    out = subprocess.run([executable, "play", project, "MAROSCN1.BWD", "NVA00STD.MEK", "--keep-userstar",
+                          "--ticks", "1", "--screenshot", str(Path(directory) / "kept.bmp")],
+                         env=env, timeout=600, capture_output=True, text=True, check=True).stdout
+    assert re.search(r"^player mech: TBR00STD\.MEK$", out, re.M), f"the record's MEK 76 was not loaded\n{out}"
+    assert re.search(r"^play: player model NOVA\.BWD$", out, re.M), f"the record's model was not loaded\n{out}"
+    print("kept userstar: TBR00STD.MEK on NOVA.BWD (the record's MEK id and model)")
+
+
 def check_direct_play(executable, project, directory):
     # Without a shell parameter file `play` keeps the named chassis (the scripted harness relies
     # on it) and has no hand-over to report.
@@ -136,6 +151,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mech2-handover-") as directory:
         check_choices(executable, project, directory)
         check_direct_play(executable, project, directory)
+        check_kept_userstar(executable, project, directory)
         check_training_speed(executable, project, directory)
         check_training_instructor(executable, project, directory)
     print("sim-main hand-over test passed")

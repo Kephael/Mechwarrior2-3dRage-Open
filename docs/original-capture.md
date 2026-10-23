@@ -144,6 +144,13 @@ and the player's weapon records. `tools/compare/run_original_script.py` enables 
 `tools/compare/compare_probe.py` lines the log up with the port's `movers` telemetry. The
 probe only reads memory; the game's bytes are never written.
 
+Since 2026-10-23 the line also carries `ord=`, `FUN_1000b1e0`'s order runtime: for each team
+(`DAT_1013bdc0`, records 0x3c0a apart from `0x1013bdd0`) the current order `DAT_1013bcc0[team]`,
+then each order's status byte (`+0x3a`, 0x13f apart) as a hex digit (5 succeeded, 6 failed, 7
+bound, 3 active); `tnav=x,z`, the position of the player's nav target; and the first sampled
+frame writes a `probe navs` line with the whole nav table (`DAT_10117ef0`, index:x,z/flags/
+radius). The port's `movers` telemetry and its one-time `navs` line carry the same fields.
+
 Since 2026-10-22 the line also carries the player's shots, `DAT_10184848` (mission over),
 `DAT_1017f5ac` (the icanthackit override), `DAT_1017f098` (SimMain's exit), whether a cockpit
 message is playing (`DAT_101839cc`), the player team index and that team's `+0x38` result,

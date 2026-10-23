@@ -349,6 +349,11 @@ tables), the lance code (`FUN_10014ff0`, `FUN_10014d70`, `FUN_100149b0`, `FUN_10
 obstacle walk (`FUN_10020490`, `FUN_100207b0`, `FUN_10020940`) match the port except for
 the items below, which are now ported:
 
+- **The obstacle side (2026-10-23).** `FUN_10020940` takes the side from the hit node's world
+  sphere centre (`+0x34..+0x3c`) relative to the mover, whatever the node is; the port had used
+  the hit mover's or GT's record position, and a building's side followed the heading alone.
+  `NativeAiRayHit::center` now carries the node's centre. The player's AI record also takes
+  its velocity (`+0xf4`), from which `FUN_10020490` sizes the autopilot's probe.
 - **Jets in every state.** `FUN_10013580` (states 2, 4..8 and 10) calls `FUN_100203c0`
   between the validation and the engagement range: a mover falling faster than 13.73
   units per tick below 20000 fires its jets, and one descending slower than 12.12

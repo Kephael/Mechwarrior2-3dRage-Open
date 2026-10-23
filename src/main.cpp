@@ -921,41 +921,54 @@ int run(int argc, char** argv) {
             project.add_loose_document("userstar.bwd", mech2::native_shell_star(project, members(shell_params->stars[0]), 0, 0));
             const auto enemies = members(shell_params->stars[1]);
             if (!enemies.empty()) write_enemy_stars(enemies);
-        } else {
-            // --keep-userstar: the game directory's USERSTAR.BWD stands, as when MECH2.EXE is
-            // launched with a mission on its command line and no shell has rewritten it.
-            bool keep_userstar = false;
-            for (int i = 5; i < argc; ++i) keep_userstar = keep_userstar || std::string_view(argv[i]) == "--keep-userstar";
-            if (!keep_userstar)
-                project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
-                    {{mek_entry.name, "Player"}}, 0, 0));
         }
-        // SimMain loads the player from the mission's first non-AI GPS record (MEK id at +0,
-        // name at +0x25). A campaign or trial mission includes userstar.bwd, so that record is
-        // the shell's choice; a training course carries its own star instead (TNJ1SCN1 includes
-        // TNW1USS1.BWD: the 20-ton Firemoth trainer frm00trn, walk 10). The original's player
-        // there runs at 16.48 units a tick, which is walk 10; the hand-over used to load the
-        // shell's mech (a walk-5 Timber Wolf at half that speed). Numbered MEK records only:
-        // a user variant (-2) is the shell's own choice already.
-        if (shell_params) {
+        // --keep-userstar: the game directory's USERSTAR.BWD stands, as when MECH2.EXE is
+        // launched with a mission on its command line and no shell has rewritten it.
+        bool keep_userstar = false;
+        for (int i = 5; i < argc; ++i) keep_userstar = keep_userstar || std::string_view(argv[i]) == "--keep-userstar";
+        if (!shell_params && !keep_userstar)
+            project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
+                {{mek_entry.name, "Player"}}, 0, 0));
+        // SimMain loads the player from the mission's first non-AI GPS record as FUN_1003bb70
+        // loads every mover: the MEK by its id at +0, the model (and its MGDF physics) by the
+        // BWD id at +2; the names at +0x1c/+0x25 are not used for numbered records. A campaign
+        // or trial mission includes userstar.bwd, so that record is the shell's choice; a
+        // training course carries its own star instead (TNJ1SCN1 includes TNW1USS1.BWD: the
+        // 20-ton Firemoth trainer frm00trn, walk 10). The original's player there runs at 16.48
+        // units a tick, which is walk 10; the hand-over used to load the shell's mech (a walk-5
+        // Timber Wolf at half that speed). The disc's own USERSTAR.BWD pairs MEK 76 (TBR00STD)
+        // with the NOVA model: the original flies a Nova with the Timber Wolf's loadout (probe:
+        // its weapon records, and the Nova's 675 clearance). A user variant (-2) is the shell's
+        // own choice already.
+        const mech2::Entry* player_model = nullptr;
+        if (shell_params || keep_userstar) {
+            const char* who = shell_params ? "sim-main" : "play";
             try {
-                std::optional<std::int16_t> gps_mek;
+                std::optional<std::pair<std::int16_t, std::int16_t>> gps;
                 mech2::walk_bwd(project, world_entry, {}, [&](const mech2::BwdSource&, const mech2::Chunk& chunk, std::size_t) {
-                    if (gps_mek || chunk.tag != "GPS" || chunk.payload.size() < 8 || chunk.payload[6] != 0) return;
-                    gps_mek = static_cast<std::int16_t>(chunk.payload[0] | chunk.payload[1] << 8);
+                    if (gps || chunk.tag != "GPS" || chunk.payload.size() < 8 || chunk.payload[6] != 0) return;
+                    gps = std::pair{static_cast<std::int16_t>(chunk.payload[0] | chunk.payload[1] << 8),
+                                    static_cast<std::int16_t>(chunk.payload[2] | chunk.payload[3] << 8)};
                 });
-                if (gps_mek && *gps_mek >= 0)
+                if (gps && gps->first >= 0)
                     for (const auto& entry : project.entries())
-                        if (entry.category == "MEK" && entry.id == static_cast<std::uint16_t>(*gps_mek)) {
+                        if (entry.category == "MEK" && entry.id == static_cast<std::uint16_t>(gps->first)) {
                             if (&entry != player_mek)
-                                std::cout << "sim-main: the mission's player record names " << entry.filename << '\n';
+                                std::cout << who << ": the mission's player record names " << entry.filename << '\n';
                             player_mek = &entry;
                             break;
                         }
+                if (gps && gps->first >= 0 && gps->second >= 0)
+                    for (const auto& entry : project.entries())
+                        if (entry.category == "BWD" && entry.id == static_cast<std::uint16_t>(gps->second)) {
+                            player_model = &entry;
+                            break;
+                        }
             } catch (const std::exception& error) {
-                std::cerr << "sim-main: player record not read (" << error.what() << "); keeping the shell's mech\n";
+                std::cerr << who << ": player record not read (" << error.what() << "); keeping the named mech\n";
             }
-            std::cout << "sim-main: player " << player_mek->filename << '\n';
+            std::cout << who << ": player " << player_mek->filename << '\n';
+            if (player_model) std::cout << who << ": player model " << player_model->filename << '\n';
         }
         // --enemy-star: the enemy lance chosen in the shell.
         for (int i = 5; i + 1 < argc; ++i) {
@@ -972,6 +985,7 @@ int run(int argc, char** argv) {
             write_enemy_stars(enemies);
         }
         mech2::ViewerOptions options;
+        options.player_model = player_model;
         options.show_hud = true;
         // FUN_100023b0 only matches 320x200, 640x480 and 1024x768; other sizes keep
         // resolution index 0. Default to the native 640x480 mode.

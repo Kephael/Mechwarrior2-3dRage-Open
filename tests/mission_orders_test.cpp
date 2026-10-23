@@ -89,6 +89,8 @@ void synthetic_orders() {
     check(orders.team(0)->orders[1].status == 7, "bound order marked 7 before start");
 
     orders.start(0);
+    check(orders.team(0)->orders[1].status == 7 && orders.team(0)->orders[0].status != 3,
+          "mission start keeps the load statuses (FUN_1000b500 is the network respawn's)");
     std::set<std::uint16_t> dead;
     NativeOrderQueries queries;
     queries.target_inactive = [&](std::uint16_t t) { return dead.contains(t); };
