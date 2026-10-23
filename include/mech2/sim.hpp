@@ -588,7 +588,7 @@ private:
     float torso_pitch_target_{};
     void sync_native_damage_input();
     void advance_weapon_cycles(std::int32_t elapsed_ticks);
-    void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks = 0);
+    void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks = 0, bool volley_start = true);
     // `killer` is a mover index; -2 takes the unit-convention last attacker.
     void apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer = -2, bool aborted = false);
     std::vector<NativeMoverCollisionPeer> npc_collision_peers() const;
@@ -641,7 +641,8 @@ private:
     void pause_unloaded_chunk_tasks(); // FUN_10025260 skips the task lists of hidden chunks.
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
-    void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0);
+    void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0,
+        bool volley_start = true);
     void sync_npc_scene_transforms();
 };
 

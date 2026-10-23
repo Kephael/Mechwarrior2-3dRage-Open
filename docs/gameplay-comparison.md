@@ -454,6 +454,12 @@ debrief on each; `compare_sound.py` matches the sample starts.
   port's allocator scanned all sixteen records, so twice as many positional samples could
   sound at once (the death run's jets started 173 times against 74). `allocate` now scans
   the eight pool channels; the emitter channels stay reserved for `update_emitter`.
+- **One shot sample per volley.** The recycle probe (`amy_fire.script`, trigger held ten
+  seconds) gives the original one PULSEBIG per 0.92 s cycle with two rounds of heat per
+  cycle; the port played the sample for both rounds (pairs 0.35 s apart). `FUN_10040ff0`
+  arms its sound flag only while `+0x24` equals the catalog volley and clears it after the
+  first round. Fixed for the player and NPCs; the probe now matches (ten starts each, heat
+  16 / 35 at 10 / 20 s on both sides).
 - **Target camera placeholders.** `FUN_100215d0` shows NULLSEG (0x5e) when `FUN_1001daf0`
   finds no object record (a destroyed GT, whose record `+4` is -1 after `FUN_10025350`, or
   a removed piece) and NULLOBJ (0x5b) when the record's `+0x6c` geometry is unloaded; the

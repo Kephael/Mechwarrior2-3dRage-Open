@@ -569,7 +569,7 @@ std::int32_t Simulation::player_slot_of(std::size_t hardpoint) const noexcept {
     return -1;
 }
 
-void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
+void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks, bool volley_start) {
     auto& hp = loadout_.weapons[index];
     const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
     if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
@@ -609,8 +609,11 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks) {
         register_projectile(std::move(salvo.front()));
     }
     // 0x10041362: catalog +0x24 for the player (FUN_1001bfc0 in the cockpit view), skipped
-    // when FUN_10041510 depleted the ammunition.
-    if (!depleted) {
+    // when FUN_10041510 depleted the ammunition. FUN_10040ff0 arms its sound flag only while
+    // +0x24 still equals the catalog volley (0x100412ae) and clears it after the first round,
+    // so a two-round pulse laser volley sounds once (the original's player holding the
+    // trigger logs one PULSEBIG per 0.92 s cycle while its heat climbs by two rounds).
+    if (!depleted && volley_start) {
         NativeSoundRequest request;
         request.kind = NativeSoundRequest::Kind::Weapon;
         request.sound = def->fire_sound;
@@ -638,7 +641,8 @@ void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
                 static_cast<std::size_t>(player_slot_of(i))));
         if (shots > 0 && volley_start && network() && i < 10) net_fired_ = static_cast<std::uint16_t>(net_fired_ | (1u << i));
         for (int shot = 0; shot < shots; ++shot)
-            emit_weapon_shot(i, shot == 0 ? clock : clock + elapsed_ticks - shot * std::max(1, def->burst_interval_ticks));
+            emit_weapon_shot(i, shot == 0 ? clock : clock + elapsed_ticks - shot * std::max(1, def->burst_interval_ticks),
+                shot == 0 && volley_start);
         state_.weapon_cooldowns[i] = cycle.phase == NativeWeaponCycle::Phase::Cooling
             ? std::max(0.0f, def->recycle_time - static_cast<float>(cycle.elapsed_ticks)/181.0f)
             : cycle.phase == NativeWeaponCycle::Phase::Streaming
@@ -4088,7 +4092,8 @@ void Simulation::report_npc_destroyed(std::size_t index) {
     if(unit.spawn_record.group_id!=0) mission_.complete_objective(unit.spawn_record.group_id);
 }
 
-void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks) {
+void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks,
+    bool volley_start) {
     auto& unit = ai_.units()[unit_index];
     auto& slot = npc_weapon_slots_[unit_index][slot_index];
     auto& state = npc_combat_states_[unit_index];
@@ -4102,11 +4107,13 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     if (native_ai_bound_) native_stats_shot(mission_stats_, native_ai_, attacker_mover(static_cast<std::int32_t>(unit_index)));
     if (!depleted) {
         incoming_heat += slot.weapon->heat;
-        NativeSoundRequest request; // 0x100413a9: a non-player shooter is always positional.
-        request.kind = NativeSoundRequest::Kind::Weapon;
-        request.sound = slot.weapon->fire_sound;
-        request.position = unit.position;
-        queue_sound(request);
+        if (volley_start) { // One sound per volley (0x100412ae), as for the player.
+            NativeSoundRequest request; // 0x100413a9: a non-player shooter is always positional.
+            request.kind = NativeSoundRequest::Kind::Weapon;
+            request.sound = slot.weapon->fire_sound;
+            request.position = unit.position;
+            queue_sound(request);
+        }
     }
     else { // FUN_10041510 returned zero: the burst ends and +0x10c bit 0 clears.
         slot.cycle.remaining_shots = 0;
@@ -4471,11 +4478,14 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         for (std::size_t w = 0; w < slots.size(); ++w) {
             if (!slots[w].weapon) continue;
             const auto clock = static_cast<std::int32_t>(slots[w].cycle.elapsed_ticks);
+            const bool volley_start = slots[w].cycle.phase == NativeWeaponCycle::Phase::Streaming &&
+                slots[w].cycle.remaining_shots == std::max(1, slots[w].weapon->volley_count);
             const auto shots = advance_native_weapon_cycle(slots[w].cycle, *slots[w].weapon, elapsed_ticks,
                 {state.trigger, false, w == state.selected});
             for (int shot = 0; shot < shots; ++shot)
                 emit_npc_shot(i, w, incoming_heat, shot == 0 ? clock
-                    : clock + elapsed_ticks - shot * std::max(1, slots[w].weapon->burst_interval_ticks));
+                    : clock + elapsed_ticks - shot * std::max(1, slots[w].weapon->burst_interval_ticks),
+                    shot == 0 && volley_start);
         }
         // FUN_1003efc0 burns fuel and adds heat for the jets held by this update's physics.
         if (native_ai_bound_) {

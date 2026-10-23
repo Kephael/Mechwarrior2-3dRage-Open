@@ -169,6 +169,19 @@ death run its enemies' jets started MECJJRXX 173 times in 141 s against the orig
 spread over channels 0..15 where the original cycles 0..7. `allocate` now scans
 `kNativeSoundPoolChannels` = 8.
 
+## One shot sample per volley (2026-10-22, night)
+
+A recycle probe (`tools/compare/amy_fire.script`: the Mad Dog holds its trigger for ten
+seconds) logs one PULSEBIG every 0.92 s in the original (6.55, 7.47, 8.39 ... 14.91 s) while
+its heat climbs by two large pulse rounds per cycle (16 at 10 s, 38 at 15 s on both sides).
+`FUN_10040ff0` sets its sound flag only while the record's remaining count `+0x24` still
+equals the catalog volley (`0x100412ae`) and clears it after the first round it emits
+(`0x10041362`: `FUN_1001bfc0` in the player's cockpit view, else `FUN_100319f0` at the
+shooter), so a two-round pulse laser volley sounds once. The port played catalog `+0x24`
+for every projectile (pairs 0.35 s apart, 20 starts for the original's 10, and 79 enemy
+PULSEBIG starts against 30 in the death run); `emit_weapon_shot` and `emit_npc_shot` now
+take the volley-start flag their callers already compute.
+
 ## mw2snd.cfg write-back and the slider previews
 
 - **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte

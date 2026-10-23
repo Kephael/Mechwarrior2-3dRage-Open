@@ -1,0 +1,10 @@
+# Weapon recycle probe on AMY_SCN1 (Mad Dog, two LPL + two MPL): stand still and hold the
+# trigger for ten seconds, then fire single taps a second apart; the PULSEBIG starts give
+# the recycle of the selected weapon on both sides.
+5.0  down Space      # weapon_fire held for 10 s
+15.0 up   Space
+18.0 tap  Space
+19.0 tap  Space
+20.0 tap  Space
+21.0 tap  Space
+22.0 tap  Space

@@ -57,7 +57,10 @@ substituted.
 arms streaming state. The first shot waits +0x48 ticks. Each interval emits one
 projectile and adds +0x34 heat. Large updates can emit multiple shots. The update
 after the final shot starts cooldown, which uses +0x44. `NativeWeaponCycle`
-reconstructs this transition and the player simulation now uses it.
+reconstructs this transition and the player simulation now uses it. The catalog +0x24
+shot sample plays once per volley: the flag at `0x100412ae` is armed only while +0x24
+equals the catalog count and is cleared by the first round (`0x10041362`), so the second
+pulse-laser round is silent (verified against the original with the trigger held).
 
 `FUN_10041510`,
 `ev_2924e6802fecdfbdf7afbaf4b96b1092301855156e7cc861709e3f882bf63453`,

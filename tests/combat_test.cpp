@@ -3,6 +3,7 @@
 #include "mech2/collision.hpp"
 #include "mech2/combat.hpp"
 #include "mech2/native_effects.hpp"
+#include "mech2/native_sound.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/weapons.hpp"
 
@@ -705,6 +706,31 @@ void test_simulation_combat_integration() {
     held.step(1.01f/181.0f,fire);
     assert(held.player_weapon_state().latched); // Pressed again; the selection is no longer ready.
     std::cout << "[PASS] Emptied record is destroyed (+0x08 = -1) and the trigger latch clears\n";
+
+    // 0x100412ae / 0x10041362: the catalog +0x24 sample plays for the volley's first round
+    // only. A held large pulse laser (two rounds 60 ticks apart, 45-tick cooldown) heats by
+    // two rounds per cycle but sounds once per cycle, as the original's trigger-held probe
+    // logs (one PULSEBIG per 0.92 s while the heat climbs 3.5 per round).
+    mech2::Simulation pulse;
+    mech2::MechLoadout pulse_loadout;
+    pulse_loadout.tonnage=60; pulse_loadout.walk_mp=5; pulse_loadout.heat_sinks=0;
+    pulse_loadout.weapons.push_back({25,4,0,1}); // Large pulse laser, no ammo bins.
+    pulse.init_mech(pulse_loadout,physics);
+    pulse.init_environment(planet,{});
+    mech2::NativeSoundRuntime pulse_runtime; // Requests are recorded only with a runtime attached.
+    pulse.attach_sound(&pulse_runtime);
+    pulse.step(1.01f/181.0f,cycle);
+    int volley_sounds=0, pulse_rounds=0;
+    float last_heat=pulse.state().current_heat;
+    for(int i=0;i<60;++i) { // 60 steps of 9 ticks: three full cycles.
+        pulse.step(9.0f/181.0f,fire);
+        for(const auto& r:pulse.sound_requests()) if(r.sound==277) ++volley_sounds;
+        if(pulse.state().current_heat>last_heat+3.0f) ++pulse_rounds;
+        last_heat=pulse.state().current_heat;
+    }
+    assert(pulse_rounds>=5 && pulse_rounds<=7);
+    assert(volley_sounds*2==pulse_rounds || volley_sounds*2==pulse_rounds+1);
+    std::cout << "[PASS] One shot sample per volley (" << pulse_rounds << " rounds, " << volley_sounds << " PULSEBIG starts)\n";
 }
 
 void test_original_weapon_table(const std::filesystem::path& dll) {
