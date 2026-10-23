@@ -127,7 +127,9 @@ these branches. It does not use Euclidean light normalization or negate the dot.
 from `0x108`, through `FUN_1002c500`. That helper sums RGB555 channels and divides
 each sum by `(pixel_count >> 3)`, producing integer channels with a 248 maximum
 for uniform white textures. The compositor writes logical palette entries
-224 and 239 for sky and ground.
+224 and 239 for sky and ground. Without an image `FUN_1002c500` returns 0 and leaves
+its outputs (`DAT_100e4ed0..DAT_100e4eec`, uninitialised data) at zero, so a world with
+no 0x18c or 0x108 binding clears black; `PLNT` +4/+16 are not read.
 
 `FUN_10028ba0` classifies each viewport corner by the world Y component of its
 camera ray, producing a rotated horizon when the camera rolls. `HRZM` is loaded

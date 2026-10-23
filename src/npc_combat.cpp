@@ -139,6 +139,7 @@ bool native_npc_fire_attempt(NativeNpcCombatState& state,
     NativeRandomSequence& random) noexcept {
     bool triggered = false;
     state.lock_warning = false;
+    state.line_reached = false;
     if (state.next_attempt_tick <= input.now_tick) {
         const auto draw = random.next(static_cast<std::uint32_t>(std::max(state.skill, 1)));
         const float aim_error = input.relative_bearing_deg - input.torso_azimuth_deg;
@@ -147,9 +148,12 @@ bool native_npc_fire_attempt(NativeNpcCombatState& state,
         if (aim_error < 10.0f && aim_error > -10.0f &&
             (input.target_is_player || random.next(3) == 0) && draw == 0 &&
             native_npc_choose_weapon(state, slots, input.horizontal_distance,
-                input.target_is_player, random) && input.clear_line) {
-            triggered = true;
-            state.trigger = true;
+                input.target_is_player, random)) {
+            state.line_reached = true;
+            if (input.clear_line) {
+                triggered = true;
+                state.trigger = true;
+            }
         }
     }
     state.torso_azimuth_command = clamp_control(input.relative_bearing_deg * 8.680556e-05f) * 11520.0f;

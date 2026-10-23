@@ -75,8 +75,10 @@ struct CockpitResources {
     std::vector<NativeHudAnimationRecord> hud_animations;
     bool has_layout{}, has_damage_diagram{};
 };
+// `chassis` is a MEK (its MECH.MTB model) or the model BWD itself: the player's GPS model,
+// whose HUDF FUN_1003bb70 reads, when the mission names one.
 CockpitResources load_cockpit_resources(const Project& project,
-                                       const std::string& mek_filename = "TIMBRWLF.MEK");
+                                       const std::string& chassis = "TIMBRWLF.MEK");
 
 // FUN_10027460 SKYGND.PAR entry for the mission (first line whose 4-character
 // `mission=` prefix matches) and the per-frame sky scroll of FUN_10027760.

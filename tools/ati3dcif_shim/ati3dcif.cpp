@@ -70,6 +70,8 @@ bool g_initialised = false;
 // ---- Diagnostics ------------------------------------------------------------
 void* g_log = nullptr;
 char g_dump_dir[260];
+void* g_prims = nullptr;  // MW2_CIF_PRIMS, see log_primitives
+u32 g_prims_frame = 0;
 u32 g_dump_every = 0;
 u32 g_dump_first = 0;
 u32 g_frame = 0;
@@ -116,6 +118,12 @@ void read_environment() {
     if (GetEnvironmentVariableA("MW2_CIF_PROBE_EVERY", number, sizeof number) - 1 < sizeof number - 1)
         g_probe_every = parse(number);
     if (g_probe_every == 0) g_probe_every = 1;
+    if (GetEnvironmentVariableA("MW2_CIF_PRIMS", path, sizeof path) - 1 < sizeof path - 1) {
+        g_prims = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
+        if (g_prims == reinterpret_cast<void*>(-1)) g_prims = nullptr;
+    }
+    if (GetEnvironmentVariableA("MW2_CIF_PRIMS_FRAME", number, sizeof number) - 1 < sizeof number - 1)
+        g_prims_frame = parse(number);
 }
 
 // ---- Mover state probe --------------------------------------------------------
@@ -150,12 +158,61 @@ void probe_navs(const u8* base) {
     WriteFile(g_probe, "\n", 1, &written, nullptr);
 }
 
+// The palette state whenever it changes: the current slot DAT_10182764, the fade's flag
+// DAT_10182768, target slot DAT_10182770 and frames left DAT_10182780, the PALG ids
+// DAT_100e4d10[0..19], and FUN_10063d50's float table DAT_10086880 at a few indices (the
+// colours FUN_10026f90 gives flat faces).
+i32 g_probe_pal_last[8] = {-99, -99, -99, -99, -99, -99, -99, -99};
+void probe_palette(const u8* base) {
+    const auto at = [&](u32 va) { return base + (va - 0x10000000u); };
+    const auto rd32 = [&](u32 va) { return *reinterpret_cast<const i32*>(at(va)); };
+    const auto rdf = [&](u32 va) { return static_cast<i32>(*reinterpret_cast<const float*>(at(va))); };
+    static constexpr u32 kIndices[] = {0, 4, 32, 48, 0xe0, 0xef};
+    const i32 now[8] = {rd32(0x10182764), rd32(0x10182768), rd32(0x10182770), rd32(0x10182780) > 0,
+                        rdf(0x10086880 + 4 * 12), rdf(0x10086880 + 4 * 12 + 4), rdf(0x10086880 + 4 * 12 + 8), 0};
+    bool same = true;
+    for (u32 k = 0; k < 8; ++k) same = same && now[k] == g_probe_pal_last[k];
+    if (same) return;
+    for (u32 k = 0; k < 8; ++k) g_probe_pal_last[k] = now[k];
+    char line[1024]; u32 n = 0;
+    append(line, n, sizeof line, "probe pal frame=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, rd32(0x1017ef94));
+    append(line, n, sizeof line, " slot=");
+    append_i(line, n, sizeof line, now[0]);
+    append(line, n, sizeof line, " fade=");
+    append_i(line, n, sizeof line, now[1]);
+    append(line, n, sizeof line, " target=");
+    append_i(line, n, sizeof line, now[2]);
+    append(line, n, sizeof line, " left=");
+    append_i(line, n, sizeof line, rd32(0x10182780));
+    append(line, n, sizeof line, " ids=");
+    for (u32 k = 0; k < 20; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, rd32(0x100e4d10 + 4 * k));
+    }
+    for (const u32 i : kIndices) {
+        append(line, n, sizeof line, " f");
+        append_u(line, n, sizeof line, i);
+        append(line, n, sizeof line, "=");
+        for (u32 c = 0; c < 3; ++c) {
+            if (c) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, rdf(0x10086880 + i * 12 + c * 4));
+        }
+    }
+    u32 written = 0;
+    WriteFile(g_probe, line, n, &written, nullptr);
+    WriteFile(g_probe, "\n", 1, &written, nullptr);
+}
+
 void probe_frame() {
     if (!g_probe || g_frame % g_probe_every != 0) return;
     if (!g_probe_navs_written) {
         if (const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"))) probe_navs(base);
         g_probe_navs_written = true;
     }
+    if (const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"))) probe_palette(base);
     const u8* base = static_cast<const u8*>(GetModuleHandleA("MW2.DLL"));
     if (!base) return;
     const auto at = [&](u32 va) { return base + (va - 0x10000000u); };
@@ -621,9 +678,15 @@ void rng_flush() {
     g_rng_used = 0;
 }
 
-extern "C" void __cdecl rng_record(u32 caller, u32 bound) {
+extern "C" void __cdecl rng_record(u32 caller, u32 bound, u32 esi) {
     const u8* base = mw2_base();
     if (!base) return;
+    // The AI code keeps its mover in ESI (FUN_10023460 at 0x10023484 / 0x100234dd): the mover
+    // index when ESI is one of DAT_10113e50's records.
+    i32 mover = -1;
+    const i32 movers = mw2_i32(base, 0x101807f0);
+    for (i32 k = 0; k < movers && k < 64; ++k)
+        if (static_cast<u32>(mw2_i32(base, 0x10113e50 + static_cast<u32>(k) * 4)) == esi) mover = k;
     const i32 index = mw2_i32(base, 0x1018dc14) + 1;
     const i32 raw = mw2_i32(base, 0x1008da4c + 4u * static_cast<u32>(index));
     char line[160]; u32 n = 0;
@@ -639,9 +702,96 @@ extern "C" void __cdecl rng_record(u32 caller, u32 bound) {
     append_i(line, n, sizeof line, index);
     append(line, n, sizeof line, " v=");
     append_i(line, n, sizeof line, static_cast<i32>(bound) ? raw % static_cast<i32>(bound) : 0);
+    if (mover >= 0) {
+        append(line, n, sizeof line, " m=");
+        append_i(line, n, sizeof line, mover);
+    }
     append(line, n, sizeof line, "\n");
     if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
     for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+}
+
+// Call-site hooks for the same log: a CALL rel32 in MW2.DLL is pointed at a trampoline that
+// calls the original function with the same registers and stack arguments, then logs the
+// result with ECX, EDX and the arguments. Used for FUN_10020940 (the avoidance side) at
+// 0x100205bf and FUN_100154a0 (the fire line) at 0x10023514.
+enum CallTag : u32 { kCallSide = 1, kCallLine = 2 };
+u8 g_call_trampolines[2][96];
+
+i32 mover_of(const u8* base, u32 pointer) {
+    const i32 movers = mw2_i32(base, 0x101807f0);
+    for (i32 k = 0; k < movers && k < 64; ++k) {
+        const u32 record = static_cast<u32>(mw2_i32(base, 0x10113e50 + static_cast<u32>(k) * 4));
+        if (record == pointer || (record && *reinterpret_cast<const u32*>(record) == pointer)) return k;
+    }
+    return -1;
+}
+
+extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
+    const u8* base = mw2_base();
+    if (!base) return;
+    char line[200]; u32 n = 0;
+    const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+    append(line, n, sizeof line, tag == kCallSide ? "side f=" : "line f=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+    append(line, n, sizeof line, " m=");
+    append_i(line, n, sizeof line, mover_of(base, frame[0]));
+    if (tag == kCallSide) { // ECX the mover's object, EDX the hit node, args its position.
+        const u8* node = reinterpret_cast<const u8*>(frame[1]);
+        append(line, n, sizeof line, " node=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(node + 0x34 + k * 4)));
+        }
+        append(line, n, sizeof line, " r=");
+        append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(node + 0x40)));
+        append(line, n, sizeof line, " pos=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, f(frame[3 + k]));
+        }
+        append(line, n, sizeof line, " h=");
+        append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(frame[0] + 0x60)));
+    }
+    append(line, n, sizeof line, " -> ");
+    append_i(line, n, sizeof line, static_cast<i32>(result));
+    append(line, n, sizeof line, "\n");
+    if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+    for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+}
+
+bool install_call_hook(u8* base, u32 site_va, u32 args, CallTag tag, u8* t) {
+    u8* site = base + (site_va - 0x10000000u);
+    if (site[0] != 0xe8) return false;
+    i32 rel = 0;
+    for (int i = 0; i < 4; ++i) rel |= static_cast<i32>(site[1 + i]) << (8 * i);
+    const u32 target = reinterpret_cast<u32>(site + 5) + static_cast<u32>(rel);
+    u32 k = 0;
+    const auto put = [&](u8 b) { t[k++] = b; };
+    const auto put32 = [&](u32 v) { for (int i = 0; i < 4; ++i) put(static_cast<u8>(v >> (8 * i))); };
+    put(0x52); put(0x51);                                   // PUSH EDX; PUSH ECX
+    for (u32 i = 0; i < args; ++i) { put(0xff); put(0x74); put(0x24); put(static_cast<u8>(12 + 4 * (args - 1))); } // copy the args
+    put(0x8b); put(0x4c); put(0x24); put(static_cast<u8>(4 * args));     // MOV ECX, [ESP+4n]
+    put(0x8b); put(0x54); put(0x24); put(static_cast<u8>(4 * args + 4)); // MOV EDX, [ESP+4n+4]
+    put(0xb8); put32(target); put(0xff); put(0xd0);         // CALL the original (it pops the args)
+    put(0x60);                                              // PUSHAD
+    put(0x8d); put(0x5c); put(0x24); put(0x20);             // LEA EBX, [ESP+0x20]  (saved ECX, EDX, return, args)
+    put(0x53);                                              // PUSH EBX
+    put(0xff); put(0x74); put(0x24); put(0x20);             // PUSH [ESP+0x20]      (EAX: the result)
+    put(0x68); put32(tag);                                  // PUSH tag
+    put(0xb8); put32(reinterpret_cast<u32>(&call_record)); put(0xff); put(0xd0);
+    put(0x83); put(0xc4); put(0x0c);                        // ADD ESP, 12
+    put(0x61);                                              // POPAD
+    put(0x83); put(0xc4); put(0x08);                        // ADD ESP, 8
+    if (args) { put(0xc2); put(static_cast<u8>(4 * args)); put(0); } else put(0xc3);
+    u32 old = 0;
+    if (!VirtualProtect(t, 96, 0x40, &old) || !VirtualProtect(site, 5, 0x40, &old)) return false;
+    const u32 jump = reinterpret_cast<u32>(t) - reinterpret_cast<u32>(site + 5);
+    for (int i = 0; i < 4; ++i) site[1 + i] = static_cast<u8>(jump >> (8 * i));
+    VirtualProtect(site, 5, old, &old);
+    return true;
 }
 
 void install_rng_trace() {
@@ -662,11 +812,12 @@ void install_rng_trace() {
     const auto put = [&](u8 b) { t[k++] = b; };
     const auto put32 = [&](u32 v) { for (int i = 0; i < 4; ++i) put(static_cast<u8>(v >> (8 * i))); };
     put(0x60);                                  // PUSHAD
+    put(0xff); put(0x74); put(0x24); put(0x04); // PUSH [ESP+4]        (ESI as pushed)
     put(0x51);                                  // PUSH ECX            (bound)
-    put(0xff); put(0x74); put(0x24); put(0x24); // PUSH [ESP+0x24]     (return address)
+    put(0xff); put(0x74); put(0x24); put(0x28); // PUSH [ESP+0x28]     (return address)
     put(0xb8); put32(reinterpret_cast<u32>(&rng_record)); // MOV EAX, rng_record
     put(0xff); put(0xd0);                       // CALL EAX
-    put(0x83); put(0xc4); put(0x08);            // ADD ESP, 8
+    put(0x83); put(0xc4); put(0x0c);            // ADD ESP, 12
     put(0x61);                                  // POPAD
     for (u32 i = 0; i < 8; ++i) put(entry[i]);  // PUSH ESI; PUSH EDI; MOV EDI, [cursor]
     put(0x68); put32(reinterpret_cast<u32>(entry + 8)); // PUSH 0x1003b6f8
@@ -679,6 +830,8 @@ void install_rng_trace() {
     for (int i = 0; i < 4; ++i) entry[1 + i] = static_cast<u8>(jump >> (8 * i));
     entry[5] = entry[6] = entry[7] = 0x90;
     VirtualProtect(entry, 8, old, &old);
+    (void)install_call_hook(base, 0x100205bf, 3, kCallSide, g_call_trampolines[0]);
+    (void)install_call_hook(base, 0x10023514, 0, kCallLine, g_call_trampolines[1]);
 }
 
 // ---- Pixel formats ----------------------------------------------------------
@@ -892,8 +1045,46 @@ void draw_point(const Target& t, const Vertex& a) {
         t.base[y * t.pitch + x] = pack(unpack_color(g_context.state[kSolidColor]), t.format);
 }
 
+// MW2_CIF_PRIMS=<file> with MW2_CIF_PRIMS_FRAME=<n>: every primitive call of frame n, in
+// submission order: type, strip, count, texture enable / select, shade mode and up to eight
+// vertices as x,y:r,g,b.
+template<typename Fetch>
+void log_primitives(Fetch fetch, u32 count, bool strip) {
+    if (!g_prims || g_frame != g_prims_frame) return;
+    const auto& s = g_context.state;
+    char line[512]; u32 n = 0;
+    append(line, n, sizeof line, "prim type=");
+    append_u(line, n, sizeof line, s[kPrimType]);
+    append(line, n, sizeof line, strip ? " strip" : " list");
+    append(line, n, sizeof line, " n=");
+    append_u(line, n, sizeof line, count);
+    append(line, n, sizeof line, " tex=");
+    append_u(line, n, sizeof line, s[kTexEnable]);
+    append(line, n, sizeof line, "/");
+    append_u(line, n, sizeof line, s[kTexSelect]);
+    append(line, n, sizeof line, " shade=");
+    append_u(line, n, sizeof line, s[kShadeMode]);
+    for (u32 i = 0; i < count && i < 8; ++i) {
+        const Vertex& v = fetch(i);
+        append(line, n, sizeof line, " ");
+        append_i(line, n, sizeof line, static_cast<i32>(v.x));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(v.y));
+        append(line, n, sizeof line, ":");
+        append_i(line, n, sizeof line, static_cast<i32>(v.r));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(v.g));
+        append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(v.b));
+    }
+    u32 written = 0;
+    WriteFile(g_prims, line, n, &written, nullptr);
+    WriteFile(g_prims, "\n", 1, &written, nullptr);
+}
+
 template<typename Fetch>
 void draw_primitives(Fetch fetch, u32 count, bool strip) {
+    log_primitives(fetch, count, strip);
     Target t;
     if (!target(t)) return;
     const u32 prim = g_context.state[kPrimType];

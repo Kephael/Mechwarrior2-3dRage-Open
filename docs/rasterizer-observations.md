@@ -51,6 +51,31 @@ polygon by inspecting the high nibble `face_attr & 0xf000`:
 | `0xb000` | 11 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, -0x80000000, 0, 1, clip, 1)` — Perspective-correct unlit textured polygon (`r = g = b = 255.0f`) |
 | `0xf000` | 15 | `FUN_1002c5e0` (`0x1002c5e0`) | Extracts precomputed RGB color from texture slot `(attr & 0xff) + 256` (`DAT_10094d14..1c`) and renders via `FUN_10026ef0` |
 
+**The main view rewrites every queued polygon's word first.** `FUN_1002b370` stores
+`(*DAT_10182548)(face attr, depth)` in the queue entry (`psVar7[1]`), and the flush at
+`0x10029fa0` hands that word, not the face's, to `DAT_1018254c` with clip 0xf. `FUN_10004620`
+sets `DAT_10182548` to `LAB_1002a0c0`. With `DAT_1018251c` clear (it selects the image
+enhancement colouring at `0x1002a0eb`) and the colour bank `DAT_10182528` (read at
+`0x10003dae`, `0x1002a312`, `0x1002a3bf`, never written) zero, its normal path returns:
+
+| Mode | Returned word | Effect on the dispatcher above |
+|---|---|---|
+| 0 (`0x1002a310`) | `((attr & 0xf00) >> 4) \| ((attr & 0xf0) >> 4)` | palette row from the light nibble, column from the colour's high nibble; the low nibble is unused |
+| 1, 4 (`0x1002a3b7`) | `mode \| ((attr & 0xf00) >> 4)` | mode 1 draws palette `(light << 4) \| 0xf`; mode 4 ignores the byte |
+| 2 (`0x1002a347`) | `0x2000 \| ((attr & 0xff0) >> 4)` | line colour `(light << 4) \| (colour >> 4)` |
+| 3 (`0x1002a358`) | unchanged, or `0xf000 \| ((attr & 0xff0) >> 4)` when `DAT_10182538 & code` | texture category masked |
+| 5..11 (`0x1002a378`) | `mode \| (attr & 0xff)`, or `0xf000 \| (attr & 0xff)` when masked | the light nibble never reaches `FUN_1002bd20` (light 0) |
+| 12..15 | `mode` | the colour byte is dropped |
+
+The shim's one-frame primitive log (`MW2_CIF_PRIMS`) on MAROSCN1 confirms it: the hangar the
+player starts in (`TL1MKHGR.WTB`, mode-0 faces `0x0004`) is submitted with vertex colour
+(0, 0, 0), palette 0, although `DAT_10086880` index 4 is (0, 0, 60) by then (probe `pal` line),
+and its three `0x0030` faces with palette 3, (252, 204, 0). `native_texture_face_attr` now
+implements the whole normal path; before, it covered only the masked cases, so the port drew
+the hangar interior dark blue and MAROSCN1's mode-1 faces (`0x970`, `0xa50`, `0xf20`) with the
+wrong row. No shipped world has a mode-7 face with light 0xf, so dropping the textured light
+nibble changes no picture.
+
 **`FUN_1002bd20`'s last argument is texel alpha, not filtering.** `FUN_100649e0` turns it
 into flag 2, ATI3DCIF state 10 = 3 (texel alpha mask), and `FUN_1002a480` into its own
 bit 0. Filtering is state 9 alone. It is set once from the Filter option and never per draw

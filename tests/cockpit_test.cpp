@@ -60,7 +60,10 @@ void render_tests(){
     mech2::CockpitCamera camera;
     mech2::SoftwareFramebuffer fb(320,200);
     mech2::render_sky_and_horizon(fb,camera,planet,material);
-    check(fb.get_pixel(0,0).b==80&&fb.get_pixel(0,199).r==60,"PLNT sky and ground palette colors");
+    { // No 0x18c / 0x108 image: FUN_1002c500 leaves the zeroed averages, a black clear.
+        const auto sky=fb.get_pixel(0,0),ground=fb.get_pixel(0,199);
+        check(sky.r==0&&sky.g==0&&sky.b==0&&ground.r==0&&ground.g==0&&ground.b==0,"untextured sky and ground clear black");
+    }
     mech2::Scene scene;mech2::SceneObject object;object.id=7;object.parent_id=-1;
     mech2::Mesh mesh;mesh.vertices={{-30,-30,100},{30,-30,100},{0,30,100}};
     mech2::Face face;face.attr=5;face.normal_z=-1;face.indices={0,1,2};mesh.faces.push_back(face);object.meshes.push_back(mesh);scene.objects.push_back(object);
@@ -180,7 +183,17 @@ void native_render_runtime_tests(){
     }
     check(mech2::native_texture_face_attr(0x100,0x5a15,0x300)==0xf015,"object texture off selects average binding color");
     check(mech2::native_texture_face_attr(0x50,0x6f15,0x100)==0xf015,"object texture mask also covers debris subtype50");
-    check(mech2::native_texture_face_attr(0x800,0x9a15,0x300)==0x9a15,"object texture off leaves terrain textured");
+    check(mech2::native_texture_face_attr(0x800,0x9a15,0x300)==0x9015,"object texture off leaves terrain textured, without its light nibble");
+    // LAB_1002a0c0 on untextured faces: MAROSCN1's hangar (attr 0x0004) draws palette 0, its
+    // 0x0030 faces palette 3, and a mode-1 0xf20 face palette 0xf0 | 0xf.
+    check(mech2::native_texture_face_attr(0,0x0004,0)==0x0000,"mode 0 colour 4 at light 0 is palette 0");
+    check(mech2::native_texture_face_attr(0,0x0030,0)==0x0003,"mode 0 colour 0x30 is palette 3");
+    check(mech2::native_texture_face_attr(0,0x0b70,0)==0x00b7,"mode 0 row from the light nibble");
+    check(mech2::native_texture_face_attr(0,0x1f20,0)==0x10f0,"mode 1 keeps the light nibble as the colour");
+    check(mech2::native_texture_face_attr(0,0x4a35,0)==0x40a0,"mode 4 likewise");
+    check(mech2::native_texture_face_attr(0,0x2c35,0)==0x20c3,"mode 2 shifts the light and colour nibbles");
+    check(mech2::native_texture_face_attr(0,0x7f15,0)==0x7015,"mode 7 drops its light nibble");
+    check(mech2::native_texture_face_attr(0,0xf215,0)==0xf000,"raw mode 15 keeps only the mode");
     check(mech2::native_texture_face_attr(0x800,0x9a15,0x800)==0xf015,"terrain texture off uses same binding average");
     check(mech2::native_texture_face_attr(0x400,0x3120,0x400)==0xf012,"sprite fallback extracts packed binding");
 
@@ -206,9 +219,10 @@ void native_render_runtime_tests(){
     material.palette.colors[5]={255,0,0};material.palette.colors[6]={0,255,0};
     material.palette_floats=mech2::build_palette_float_table(material.palette);
     mech2::Mesh tri;tri.vertices={{-30,-30,100},{30,-30,100},{0,30,100}};
-    mech2::Face face;face.attr=5;face.normal_z=-1;face.indices={0,1,2};tri.faces={face};
+    // Mode-0 colours 0x50 / 0x60 draw palette 5 / 6 through LAB_1002a0c0.
+    mech2::Face face;face.attr=0x50;face.normal_z=-1;face.indices={0,1,2};tri.faces={face};
     mech2::SceneObject first;first.id=1;first.parent_id=-1;first.meshes={tri};
-    auto second=first;second.id=2;second.world.translation.z=100;second.meshes[0].faces[0].attr=6;
+    auto second=first;second.id=2;second.world.translation.z=100;second.meshes[0].faces[0].attr=0x60;
     // The +2^28 key deliberately submits the physically near polygon first.
     first.node_word=0x8001;scene.objects={first,second};
     mech2::SoftwareFramebuffer fb(320,200);mech2::CockpitCamera camera;
@@ -254,6 +268,11 @@ void asset_tests(const char* path){
     check(resources.hud_shapes.count(28)&&resources.hud_shapes.at(28).name=="COMPASS.SHP","SHP resource 28 is the 320x200 compass");
     check(resources.hud_fonts[0]&&resources.hud_fonts[0]->point_height==7&&resources.hud_fonts[2],"FONT 1..3 per resolution");
     check(resources.paperdoll.shape_id==250,"paperdoll SHP from HUD integer 0");
+    // The mission's player record can pair a MEK with another body (the disc's USERSTAR.BWD:
+    // TBR00STD on NOVA.BWD); the paperdoll follows the model (FUN_1003bb70, player-only HUDF).
+    const auto nova=mech2::load_cockpit_resources(project,"NOVA.BWD");
+    check(nova.has_damage_diagram&&nova.paperdoll_shapes&&nova.paperdoll_shapes->name!="TIMBDMG.SHP",
+          "a model BWD selects its own HDI paperdoll");
     const auto* model=static_cast<const mech2::Entry*>(nullptr);
     for(const auto& entry:project.entries())if(entry.category=="BWD"&&entry.filename=="TIMBRWLF.BWD")model=&entry;
     check(model,"actual Timbrwolf chassis exists");

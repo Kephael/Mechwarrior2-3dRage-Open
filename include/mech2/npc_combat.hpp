@@ -59,6 +59,7 @@ struct NativeNpcCombatState {
     bool trigger_latched{};              // +0x10c bit 1.
     bool think_lock{};                   // +0x10c bit 0x80 as FUN_10023570 writes it this think.
     bool lock_warning{};                 // FUN_10031960(0x6f) requested this attempt.
+    bool line_reached{};                 // This attempt got as far as the FUN_100154a0 test.
     float heat{};                        // +0x98
     NativeLockState lock;                // +0x10c / +0x8c
     float throttle_raw{};

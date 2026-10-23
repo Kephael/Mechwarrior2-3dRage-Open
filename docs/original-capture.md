@@ -157,6 +157,18 @@ message is playing (`DAT_101839cc`), the player team index and that team's `+0x3
 and `ATI3DCIF_Term` appends `probe term ... stats=` with the 0xd6-byte statistics block
 (`DAT_10177e80`) as the mission tears down.
 
+A `probe pal` line is written whenever the palette state changes: the current slot
+`DAT_10182764`, the fade flag `DAT_10182768`, its target slot `DAT_10182770` and frames left
+`DAT_10182780`, the twenty PALG ids `DAT_100e4d10`, and `FUN_10063d50`'s float table
+`DAT_10086880` at indices 0, 4, 32, 48, 0xe0 (sky) and 0xef (ground) as `f<index>=r,g,b`: the
+colours `FUN_10026f90` gives flat faces.
+
+`MW2_CIF_PRIMS=<path>` with `MW2_CIF_PRIMS_FRAME=<n>` logs every primitive call of frame n
+in submission order: the primitive type, list or strip, the vertex count, texture enable and
+select, shade mode, and up to eight vertices as `x,y:r,g,b`. It shows what the game submits
+(the colour a flat face was drawn with, whether a face was drawn at all) independently of the
+shim's rasteriser. Like the RNG log it stays in the prefix; run with `--no-cache`.
+
 ## WAIL32 call log
 
 Set `MW2_CIF_SOUND` to a Windows path and the shim redirects `MW2.DLL`'s import-table entries
@@ -184,7 +196,21 @@ and the result. Unlike the probe, this writes to `MW2.DLL`: at `DLL_PROCESS_ATTA
 eight prologue bytes (`PUSH ESI; PUSH EDI; MOV EDI,[0x1018dc14]`, with the relocated operand)
 check out, they become a jump to a trampoline that saves the registers, logs, runs those
 three instructions and returns to `0x1003b6f8`, so each draw takes the same value. Lines are
-buffered and written at the end of each frame and at `ATI3DCIF_Term`.
+buffered and written at the end of each frame and at `ATI3DCIF_Term`. A draw made while `ESI`
+holds one of `DAT_10113e50`'s mover records (the AI code keeps its mover there, e.g.
+`FUN_10023460` at `0x10023484` / `0x100234dd`) also carries ` m=<mover index>`.
+
+The same variable hooks two AI call sites into the log. Each `CALL rel32` is pointed at a
+trampoline that calls the original function with the same `ECX`, `EDX` and stack arguments and
+then logs its result:
+- `0x100205bf`, `FUN_10020940` (the obstacle side): `side f= tick= m= node=x,y,z r= pos= h= -> side`,
+  with the hit node's world sphere (`+0x34..+0x40`), the probing mover's position (the three
+  stack arguments) and heading (`+0x60`);
+- `0x10023514`, `FUN_100154a0` (the fire line in `FUN_10023460`): `line f= tick= m= -> clear`.
+
+The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
+from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the
+line test).
 
 The port prints the same draws with `MW2_RNG_TRACE=1` (`rng draw=<index> bound= value= ->`),
 with `rng step tick=` before each update's draws and `rng sound=` before each sound request's

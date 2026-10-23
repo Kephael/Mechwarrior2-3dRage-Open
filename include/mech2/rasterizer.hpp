@@ -119,7 +119,10 @@ struct SceneMaterialContext {
     // Resolves Mode 15 (0xf) average color from a texture binding (FUN_1002c5e0).
     RgbColor resolve_mode15_color(int binding) const noexcept;
 };
-// Normal material hook, LAB_1002a358/0x1002a378 (entry 0x1002a0c0).
+// The main view's material hook LAB_1002a0c0 (DAT_10182548, FUN_10004620), normal path:
+// the word a queued world polygon is drawn with. Mode 0 takes palette index (light << 4) |
+// (colour >> 4), modes 1 and 4 (light << 4), mode 2 (attr & 0xff0) >> 4; textured modes
+// lose the light nibble and, with their texture category masked, become mode 15.
 std::uint16_t native_texture_face_attr(std::uint16_t code, std::uint16_t attr,
                                      std::uint16_t disable_mask) noexcept;
 

@@ -11,14 +11,25 @@
 
 namespace mech2 {
 std::uint16_t native_texture_face_attr(std::uint16_t code,std::uint16_t attr,std::uint16_t mask) noexcept {
-    const auto mode=attr>>12;
-    if(mode==3) {
-        if((mask&code)!=0)return static_cast<std::uint16_t>(0xf000|((attr&0xff0)>>4));
-    } else if(mode>=5&&mode<=11) {
-        if(((mask&0x100)!=0&&((code&0x100)!=0||(code&0xf0)==0x50))||(mask&code)!=0)
-            return static_cast<std::uint16_t>(0xf000|(attr&0xff));
+    // LAB_1002a0c0's normal path (DAT_1018251c clear; the colour bank DAT_10182528 is never
+    // written, so 0). Every queued polygon is drawn with the word it returns (0x10029fa0).
+    const auto mode=static_cast<std::uint16_t>(attr&0xf000);
+    switch(mode>>12) {
+    case 0x0: // 0x1002a310: palette row from the light nibble, column from the colour's high nibble.
+        return static_cast<std::uint16_t>(((attr&0xf00)>>4)|((attr&0xf0)>>4));
+    case 0x2: // 0x1002a347
+        return static_cast<std::uint16_t>(0x2000|((attr&0xff0)>>4));
+    case 0x3: // 0x1002a358
+        return (mask&code)!=0?static_cast<std::uint16_t>(0xf000|((attr&0xff0)>>4)):attr;
+    case 0x5: case 0x6: case 0x7: case 0x8: case 0x9: case 0xa: case 0xb: { // 0x1002a378
+        const bool off=((mask&0x100)!=0&&((code&0x100)!=0||(code&0xf0)==0x50))||(mask&code)!=0;
+        return static_cast<std::uint16_t>((off?0xf000:mode)|(attr&0xff)); // The light nibble is dropped.
     }
-    return attr;
+    case 0x1: case 0x4: // 0x1002a3b7: the light nibble becomes the colour's high nibble.
+        return static_cast<std::uint16_t>(mode|((attr&0xf00)>>4));
+    default: // 0xc000..0xf000 keep only the mode.
+        return mode;
+    }
 }
 namespace {
 

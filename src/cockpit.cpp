@@ -91,13 +91,13 @@ bool CockpitCamera::is_aabb_visible(const Aabb3d& b) const noexcept {
     return is_sphere_visible(c,length({b.max.x-c.x,b.max.y-c.y,b.max.z-c.z}));
 }
 
-CockpitResources load_cockpit_resources(const Project& project,const std::string& mek_filename) {
+CockpitResources load_cockpit_resources(const Project& project,const std::string& chassis) {
     CockpitResources out;
     if(const auto* e=find(project,"CPIT","MW2MECH.CPI")){out.layout=decode_cpit(project.data(*e));out.has_layout=true;}
     // Follow the same MEK->MTAB->BWD chassis resolution as the simulation, rather
     // than guessing the chassis from substrings or falling back to another mech.
-    std::string model_name=mek_filename;
-    if(const auto* mek=find(project,"MEK",mek_filename)) model_name=load_mech_chassis(project,*mek).model->filename;
+    std::string model_name=chassis;
+    if(const auto* mek=find(project,"MEK",chassis)) model_name=load_mech_chassis(project,*mek).model->filename;
     const auto dot_pos=model_name.find_last_of('.');
     const std::string hud_name=model_name.substr(0,dot_pos)+".HDI";
     if(const auto* e=find(project,"HUD",hud_name)){out.damage_diagram=decode_hud(project.data(*e));out.has_damage_diagram=true;}
@@ -168,13 +168,12 @@ void sky_quad(SoftwareFramebuffer& fb,const CockpitCamera& camera,const SceneMat
 }
 } // namespace
 
-void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,const PlanetEnvironment& planet,const SceneMaterialContext& materials,NativeSkyGround* sky_ground) {
+void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,const PlanetEnvironment&,const SceneMaterialContext& materials,NativeSkyGround* sky_ground) {
     // 0x10027930 selects texture bindings 0x18c/0x108 and feeds their RGB555
-    // averages to sky/ground clear. Palette fallback is for minimal fixtures.
-    const auto sky=materials.resolve_binding_image(396)?materials.resolve_mode15_color(396):
-        materials.palette.colors[static_cast<std::uint8_t>(planet.sky_color_index)];
-    const auto ground=materials.resolve_binding_image(264)?materials.resolve_mode15_color(264):
-        materials.palette.colors[static_cast<std::uint8_t>(planet.ground_color_index)];
+    // averages to sky/ground clear. Without an image FUN_1002c500 returns 0 and leaves
+    // its outputs (DAT_100e4ed0.., zero-initialised) alone, so the clear is black.
+    const auto sky=materials.resolve_binding_image(396)?materials.resolve_mode15_color(396):RgbColor{0,0,0};
+    const auto ground=materials.resolve_binding_image(264)?materials.resolve_mode15_color(264):RgbColor{0,0,0};
     fb.clear(sky.r,sky.g,sky.b); // clear depth as well: framebuffer is reused across frames
     const float horizon=camera.horizon_screen_y(static_cast<float>(fb.height()));
     const int split=static_cast<int>(std::clamp(horizon,0.0f,static_cast<float>(fb.height())));

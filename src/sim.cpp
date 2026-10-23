@@ -3312,6 +3312,9 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
             input.clear_line = clear;
         }
         const bool triggered = native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
+        if (static const bool trace = std::getenv("MW2_AI_TRACE") != nullptr; trace && state.line_reached && (m.behaviour & 0x10))
+            std::fprintf(stderr, "line now=%lld m=%d -> %d\n", static_cast<long long>(simulation_ticks_), m.id,
+                         input.clear_line ? 1 : 0); // As the shim's "line" records (FUN_100154a0 at 0x10023514).
         if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && triggered) {
             const auto index = static_cast<std::size_t>(m.current & 0xff);
             const math::Vec3* target = nullptr;

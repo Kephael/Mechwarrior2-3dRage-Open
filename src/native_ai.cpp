@@ -446,6 +446,10 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
         if (hit.passable) break;
         if (m.obstacle_side == 0) {
             m.obstacle_side = static_cast<std::int16_t>(obstacle_side(m, hit.center));
+            if (trace) // The shim logs the original's as "side ... node= pos= h= -> side".
+                std::fprintf(stderr, "side now=%lld m=%d node=%.0f,%.0f,%.0f pos=%.0f,%.0f,%.0f h=%.0f -> %d\n",
+                    static_cast<long long>(world.now), m.id, hit.center.x, hit.center.y, hit.center.z,
+                    m.position.x, m.position.y, m.position.z, m.heading_deg, m.obstacle_side);
             m.obstacle_target = hit.target == kAiNoTarget ? 0xffff : hit.target;
         }
         bias += static_cast<float>(m.obstacle_side) * 204.8f;

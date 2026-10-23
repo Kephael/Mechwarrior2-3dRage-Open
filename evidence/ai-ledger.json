@@ -1201,6 +1201,97 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer, 2026-10-23)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ca14ffd07f7318786757e160822d8a07363c3cb4818a018699d4979376650b77",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10023460"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the NPC fire attempt: skill draw at 0x10023489, RNG(3) at 0x100234e2 for a non-player target, FUN_100138c0, FUN_10023570, then FUN_100154a0 when +0x19e & 0x10."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5206418c6fc3f85aa4b66ed8e9cf0322c73ae7defe55c17e5bb16554035e0922",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10023570"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the NPC weapon choice: range from FUN_100155b0, heat + weapon heat < 65, FUN_10041a40 state 1, record +0x20, cooldown RNG at 0x1002362e."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_97b28f045a5ba1215a368446700cdfb6a453fb3b6d13976d85ae7c96d642e978",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100155b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the range to mover +0xc0's target used by FUN_10023570."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_52e6bf6e45393c54c8a9df9a77c9c3193156eae7558ede41e3c7ae9e288927c1",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10041a40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the weapon record's state read by FUN_10023570 (ready == 1)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_27e2b95e8cf5215f971491134b01ceb6b472daba1b9c6d3cd19148dc39dcc3b8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100154a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the NPC line of sight: a ray from record +0x50 to the target position +0xc8..+0xd0 through FUN_10010940; clear with no hit or when the hit part's owner +0x14 is the +0xdc target."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4c032ac630dfb27e92a1a210c07fa1f4eafa37bfd0377c6d55c5e10c94ef94b7",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10020490"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the obstacle probe, compared line for line with native_ai.cpp obstacle(): early exits, the 181/90-tick timer, the probe scale, the side choice and the edge bias."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f614aa5b2762328d5efc5687f3c76f39ce1fd9ddc00cd7c807689d64546a4f63",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014070"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the relative bearing (+0xd4 - +0x60, wrapped) that resets the avoidance side within 1 degree."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [

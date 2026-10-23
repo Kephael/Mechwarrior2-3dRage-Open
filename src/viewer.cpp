@@ -1087,7 +1087,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         materials.palette = decode_pal(palette_fade.current);
         materials.palette_floats = build_palette_float_table(materials.palette);
     };
-    const auto cockpit = load_cockpit_resources(project, mek_entry.filename);
+    // FUN_1003bb70 reads CPTF/PITF/VPTF/HUDF only from the model of the mover with +0x10 == 0
+    // (0x1003c625..0x1003c790): the paperdoll follows the player's model, not its MEK.
+    const auto cockpit = load_cockpit_resources(project, options.player_model ? options.player_model->filename
+                                                                              : mek_entry.filename);
     launch_tick();
     CockpitRenderOptions render_options;
     render_options.hud_state = &sim.native_hud();
@@ -1285,6 +1288,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!renderer) sdl_error("Create screenshot renderer");
         Texture texture(nullptr, SDL_DestroyTexture);
         std::optional<NativeInput> input;
+        const float step = options.step_seconds; // Simulated seconds per update.
         struct ScriptEvent { float seconds{}; int action{}; SDL_Scancode key{}; std::string name; };
         std::vector<ScriptEvent> script;
         if (options.input_script) {
@@ -1330,13 +1334,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             render_sim_frame(renderer.get(), options.width, options.height, texture);
             (void)native_menu_key(sim.native_overlays(), key);
         }
-        // --audio-wav: 0.05 s of 11025 Hz stereo per tick, carrying the fractional frame.
+        // --audio-wav: one step of 11025 Hz stereo per tick, carrying the fractional frame.
         std::vector<std::uint8_t> recording;
         double frame_carry = 0.0;
         std::vector<std::pair<int, std::int32_t>> started; // {channel, start tick} seen
         auto record_audio = [&](int tick) {
             sim.present_native_audio();
-            frame_carry += 0.05 * kNativeSoundRate;
+            frame_carry += static_cast<double>(step) * kNativeSoundRate;
             const auto frames = static_cast<std::size_t>(frame_carry);
             frame_carry -= static_cast<double>(frames);
             std::vector<std::uint8_t> chunk(frames * 2, 128);
@@ -1380,7 +1384,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (sim.native_ai_bound() && sim.native_ai().player >= 0)
                 target = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)].current;
             std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu\n",
-                t * 0.05, st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
+                t * static_cast<double>(step), st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
                 kph, st.current_heat, static_cast<int>(st.power_phase), target,
                 sim.active_chunks());
             if (sim.native_ai_bound()) {
@@ -1406,7 +1410,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     }
                     std::printf("%s\n", navs.c_str());
                 }
-                std::string line = "movers t=" + std::to_string(t * 0.05) + " hits_taken=" +
+                std::string line = "movers t=" + std::to_string(t * static_cast<double>(step)) + " hits_taken=" +
                     std::to_string(sim.mission_stats().player_hits_taken) + " rng=" + std::to_string(sim.random_cursor()) +
                     " player_shots=" + std::to_string(sim.mission_stats().player_shots);
                 {   // Mission end as the shim's probe logs it: DAT_10184848 and the player team's +0x38.
@@ -1520,7 +1524,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
                     it = releases.erase(it);
                 }
-                for (; next_event < script.size() && script[next_event].seconds <= t * 0.05f + 1e-4f; ++next_event) {
+                for (; next_event < script.size() && script[next_event].seconds <= static_cast<float>(t) * step + 1e-4f; ++next_event) {
                     const auto& e = script[next_event];
                     const auto key = *pc_key(e.key);
                     if (e.action != 1) {
@@ -1537,7 +1541,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
             bool framed = false;
             if (input) { // FUN_10038c60 before the update, as in the interactive loop.
-                input->poll(sim.pending_elapsed_ticks(0.05f), sim.native_overlays().input_enabled);
+                input->poll(sim.pending_elapsed_ticks(step), sim.native_overlays().input_enabled);
                 // The polled key word goes to the menu, else through GAMEKEY.MAP to FUN_100360a0.
                 std::uint16_t word = input->key_word();
                 if (word != 0 && native_menu_key(sim.native_overlays(), word)) word = 0;
@@ -1548,7 +1552,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 for (const auto command : input->record_commands()) sim.dispatch_command(command);
                 controls = input->controls();
             }
-            sim.step(0.05f, controls);
+            sim.step(step, controls);
             if (loopback) loopback->frame(sim);
             else if (!framed) (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();
@@ -1597,7 +1601,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             sim.native_overlays().live_calls.clear(); // No music to pause headless.
             // Shot t is the frame drawn after update t, as the original's first frame follows
             // its first update (its HUD never sees the power state 0 of the first update).
-            if (options.shot_dir && t * 0.05f >= next_shot * options.shot_interval - 1e-4f) shoot(t);
+            if (options.shot_dir && static_cast<float>(t) * step >= next_shot * options.shot_interval - 1e-4f) shoot(t);
         }
         write_mission_results();
         // Headless native mix of whatever the steps requested (8-bit stereo, 11025 Hz).

@@ -395,6 +395,7 @@ void usage() {
               << "             [--input-map INPUT.MAP] [--hold CONTROL] [--audio-wav out.wav]\n"
               << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
               << "             [--keep-userstar] (the game directory's USERSTAR.BWD as a command-line launch sees it)\n"
+              << "             [--step S] (headless: S simulated seconds per update, default 0.05; --ticks counts updates)\n"
               << "             [--run-seconds S] [--frame-stall-ms N] (interactive loop: timed exit with a clock report; a slow renderer)\n"
               << "             [--renderer auto|software|replay|vulkan] (auto: Vulkan for the window, software for screenshots)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
@@ -1014,6 +1015,11 @@ int run(int argc, char** argv) {
             } else if (opt == "--shot-interval") {
                 if (++i == argc) throw std::runtime_error("missing interval");
                 options.shot_interval = std::stof(argv[i]);
+            } else if (opt == "--step") {
+                if (++i == argc) throw std::runtime_error("missing step");
+                options.step_seconds = std::stof(argv[i]);
+                if (!(options.step_seconds > 0.0f && options.step_seconds <= 0.5f))
+                    throw std::runtime_error("--step must be in (0, 0.5] seconds");
             } else if (opt == "--run-seconds") {
                 if (++i == argc) throw std::runtime_error("missing run time");
                 options.run_seconds = std::stod(argv[i]);

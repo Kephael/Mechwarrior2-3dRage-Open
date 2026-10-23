@@ -60,6 +60,9 @@ struct ViewerOptions {
     std::string renderer{"auto"};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
+    // Headless runs: simulated seconds per update (9.05 game ticks at 0.05). The original
+    // updates once per rendered frame, about 5 ticks at its 35 fps under Wine.
+    float step_seconds{0.05f};
     // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;
     // each tick presents the audio requests as SimMain does once per update.
     std::optional<std::filesystem::path> audio_wav;

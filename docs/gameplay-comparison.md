@@ -6,7 +6,9 @@ screens side by side:
 - **Port:** headless `mech2 play` with `--input-script` and `--shot-dir` / `--shot-interval`.
   Keys go through the native keyboard path (scancode down, then key up with its key word), so
   both INPUT.MAP controls and GAMEKEY.MAP commands work. Time is simulation time (0.05 s per
-  update), and each shot also prints a telemetry line.
+  update, 9.05 game ticks; `--step S` sets another, such as 1/35 s, the original's average
+  frame under Wine, where `--ticks` still counts updates), and each shot also prints a
+  telemetry line.
 - **Original:** `tools/compare/run_original_script.py` runs `MECH2.EXE amy_scn1 -s` under Wine
   through `tools/ati3dcif_shim/run_original.sh`. Time zero is the shim's `frame 0` (the
   mission loop's first frame). Keys go in through XTest, with the pointer parked at the
@@ -691,15 +693,96 @@ Three port faults showed up on the way, each fixed:
 After these the player's track stays within about 1.7k units of the original's through 120 s and
 orders 8 and 16 complete within a second of the original's (89.8/91.1 s, 128.5/129.1 s). Both
 players end up stranded on a rooftop (y 11046 in the port at 185 s, y 13572 in the original at
-274 s). The outcome still differs: the port's team-7 'Mech (mover 11) opens fire on the limo at
-215 s and destroys it (order 6 fails, mission failed at 217 s), while the original's closes to
-4400 units at 228 s without firing, shoots first at 252 s and the limo finishes its route at
-309 s (order 6 succeeds; the mission stays open because order 10, the return to nav Pi, is never
-reached). An NPC's shot needs an `RNG(skill)` draw of 0 (and one in three for a non-player
-target), `native_npc_choose_weapon` and a clear line; by then the two RNG sequences have long
-parted through frame-rate-dependent draws, and the probe does not log the original's line-of-
-sight results, so this last difference is not yet attributed. Lance mate 1 also falls far behind
-the player in the port after 75 s, which the original's does not.
+274 s). In that first original run the team-7 'Mech (mover 11) closes to 4400 units at 228 s
+without firing, shoots first at 252 s, and the limo finishes its route at 309 s (order 6 succeeds;
+the mission stays open because order 10, the return to nav Pi, is never reached). The port's mover
+11 instead destroyed the limo at 217 s (order 6 fails, mission failed).
+
+### The open items, closed (2026-10-23)
+
+**The limo's fate follows frame cadence, on both sides.** Two more original runs of the same
+script ended differently from the first: the player stays on the ground, is hit from 214.7 and
+212.6 s (19 and 17 hits) and destroyed at 233.1 and 240.5 s, and SimMain exits with the escort
+unsettled (`mw2msn.cfg` status 0, end -1; MW2CAR.CFG team losses 1). The port is
+deterministic at a given step, so `mech2 play --step S` (simulated seconds per update; 0.05 by
+default) was added to sample it. With the same script every step size gives the original's
+order times within a second (order 15 at 41.6..41.9 s, the rendezvous at 43.6..43.9 s, order 8
+at 89.6..90.0 s, order 16 at 127.9..128.6 s), and then:
+
+| Update step | Limo | Mission |
+|---|---|---|
+| 1/20 s (default) | destroyed at 217.4 s | failed |
+| 1/30 s | destroyed at 153.9 s | failed |
+| 1/35 s | completes its route at 307.3 s | open; player stranded on a rooftop (y 11046) |
+| 1/40 s | destroyed at 296.7 s | failed |
+
+At 1/35 s, the original's average frame under Wine (8800 frames in 248 s), the port ends as the
+first original run did (309 s, player on a rooftop). The mechanics agree where they can be
+checked: with `MW2_CIF_RNG` the shim now also hooks `FUN_100154a0`, the line of sight that
+`FUN_10023460` tests after the skill draw (`0x10023489`), `RNG(3)` (`0x100234e2`), the metrics
+(`FUN_100138c0`) and the weapon choice (`FUN_10023570`: range from `FUN_100155b0`, heat plus the
+weapon's under 65, `FUN_10041a40` state 1, the cooldown draw at `0x1002362e`). In the third
+original run mover 11 reached the line test 11 times and was blocked 9 times; in the port's
+default run it reached it 40 times, 38 blocked, and the two clear shots killed the limo. Where an NPC stands when its
+line clears decides the escort; no logic difference was found.
+
+**Lance mate 1 is cadence too.** The obstacle side `FUN_10020940` now logs as `side` lines on
+both sides (shim call hook at `0x100205bf`, `MW2_AI_TRACE` in the port), and the decisions
+match: the same hit nodes and sides for the player at ticks 2764/2769 and 8185/8181, mover 2 at
+3918/3891, mover 10 at 9893/9801 and mover 0 at 13031/13104. Mover 1 picks the same node
+(40966, 3802, -36507) and side +1 at tick 3128 in the original but 3294 in the port: its
+`FUN_10020490` probe runs every 181 ticks from a phase set at activation, 15 ticks later in the
+port, so it meets the building one probe later. `FUN_10020490` and its bearing test
+`FUN_10014070` match the port line for line. The original's own lance mate 1 differs by 40k
+units between runs by 90 s: in the first and third runs it lingers near its start (in the third,
+the one with the side hook, it holds avoidance side +1 from 47 s to 110 s); in the second it walks
+the port's track to within 0.8k units through 90 s. The
+port's default run has the same kind of episode later, side -1 held from 106 s to 217 s along a
+wall west of the player; at 1/35 s it follows the second original run within 1..3k units
+through 105 s.
+
+**YELLSCN1 with the corrected loadout.** Rerun on the port against the original's `win_gankem`
+probe: the player carries the record's Timber Wolf weapons in the original's order (22, 22, 23,
+23, 24, 10, 26, 0, 0, 10), and at every 30 s mark through 300 s all seven movers have the same AI
+state, power state, position and heading as the original's, with no hits taken and no mission
+end on either side.
+
+**The time-out.** `maro_limo_idle.script` run to the end on both sides (`--until-exit
+--max-seconds 1660`, the port for 33201 updates): the player team's 1500 s limit ends the mission
+on both. The original sets the team result to 4 at 1500.08 s, `DAT_10184848` at 1503.11 s once
+the cockpit message has finished, and `ATI3DCIF_Term` comes at game tick 273879 (1513.15 s; the
+launcher's 1505 s is wall clock). The port reports "mission time exceeded" at 1499.95 s and
+exits at 1513.1 s. Both `mw2msn.cfg` files read `(3, 0, 1500, 4)` with every objective unfinished,
+the two MW2CAR.CFG files agree field for field, and the debriefs are identical (0 honor).
+
+**The hangar interior.** In the first original frame the 'Mech hangar the player starts in
+(`TL1MKHGR.WTB`) is black, and the port drew it dark blue (0, 0, 60), MARO_NI's index 4. The
+original rewrites every queued polygon's word through `LAB_1002a0c0` before drawing it, and for a
+mode-0 face that word's palette index is `(light << 4) | (colour >> 4)`: attr `0x0004` is palette
+0 (rasterizer-observations.md has the whole table). A one-frame primitive log from the shim
+(`MW2_CIF_PRIMS`) shows the hangar faces submitted with colour (0, 0, 0) and its three `0x0030`
+faces with palette 3, while the new `probe pal` line shows index 4 of the float table at (0, 0,
+60). `native_texture_face_attr` now follows the hook for every mode, and the hangar interior in the
+port's 60 s frame is black like the original's (109618 black pixels against 138348; before the
+fix 101k pixels were (0, 0, 60)). Separately, `render_sky_and_horizon` clears to black when binding 0x18c or
+0x108 has no image: `FUN_1002c500` returns 0 and leaves its outputs, which start zeroed
+(`DAT_100e4ed0..`, uninitialised data), where the port used `palette[PLNT +4]`.
+
+**Still open.**
+- The original draws a fire sprite and a yellow strip beside the hangar door from the first
+  frame; the port draws neither.
+- Through the door, above and between the street's buildings, the original is black where the
+  port shows the green night sky (SPSKY014) and a dark facade. The backdrop dome `TL1MARDM`
+  (class 0x90, inward-facing sides) stands in that direction.
+- The original starts every mission on PALG slot 16 (BLACK.COL) and fades to slot 0 over 57
+  frames (`probe pal`: slot 16 at frame 0, the fade from frame 5, slot 0 and the full float table
+  at frame 65); the port starts on slot 0.
+
+**Cockpit art.** `FUN_1003bb70` reads CPTF / PITF / VPTF / HUDF only from the model of the mover
+whose `+0x10` is 0 (`0x1003c625..0x1003c790`), so the cockpit and paperdoll follow the record's
+model (NOVA.BWD), not its MEK (TBR00STD). The port took them from the MEK's chassis; it now
+passes the player's model to `load_cockpit_resources`, and the Nova paperdoll and struts match
+the original's frame.
 
 Probe and telemetry additions for this comparison: `ord=` (order runtime), `tnav=` (the
 position of the player's nav target) and a one-time nav table line (`probe navs` / `navs`).
