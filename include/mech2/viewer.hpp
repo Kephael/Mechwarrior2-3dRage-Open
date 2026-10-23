@@ -44,6 +44,12 @@ struct ViewerOptions {
     // simulation time through the native keyboard (key down, then key up with its key word), and
     // a screenshot plus a telemetry line every `shot_interval` seconds into `shot_dir`.
     std::optional<std::filesystem::path> input_script;
+    // Interactive loop test hooks: leave after this many wall-clock seconds and print
+    // "realtime: wall=... game_ticks=... passes=... clamped=... lost=..." (the game clock
+    // against the real one, and the time the 0.5 s pass clamp dropped), and sleep this long
+    // after each rendered frame to emulate a slow renderer.
+    std::optional<double> run_seconds;
+    int frame_stall_ms{};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;

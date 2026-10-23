@@ -223,6 +223,15 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/scripted_mission_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
                 set_tests_properties(original_scripted_missions PROPERTIES TIMEOUT 3600)
+                add_test(NAME original_sim_main_handover COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_main_handover_test.py" "$<TARGET_FILE:mech2>"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
+                set_tests_properties(original_sim_main_handover PROPERTIES TIMEOUT 1800)
+                # Wall-clock timing: kept out of parallel runs so other tests do not starve it.
+                add_test(NAME original_interactive_clock COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_clock_test.py" "$<TARGET_FILE:mech2>"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
+                set_tests_properties(original_interactive_clock PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
             endif()
         endif()
         add_test(NAME original_combat COMMAND combat_test "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")

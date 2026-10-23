@@ -497,8 +497,27 @@ debrief on each; `compare_sound.py` matches the sample starts.
 - **The interactive loop ran slower than real time.** Each pass stepped a fixed 1/30 s,
   rendered and then slept 33 ms, so rendering time was lost and the whole game ran in slow
   motion. SimMain's elapsed ticks (`DAT_1017ef9c`) come from the clock; the loop now steps
-  by the measured wall-clock time since the previous pass (clamped at 0.25 s) and sleeps only
-  what is left of a 1/60 s budget. Scripted runs keep their fixed 0.05 s steps.
+  by the measured wall-clock time since the previous pass (clamped at 0.5 s; the native code
+  faults at 542 ticks) and sleeps only what is left of a 1/60 s budget. Scripted runs keep
+  their fixed 0.05 s steps. A Debug build draws about 8 frames a second, so the old loop ran
+  the game at about a fifth of real time (150 game ticks in 4 s of wall time).
+- **Why the headless runs missed both.** Every comparison launched missions directly with a
+  matching chassis, never through the hand-over, and no training course had been compared.
+  The scripted loop steps a fixed 0.05 s per update with no wall clock, and the interactive
+  loop could not run headlessly. Two tests now cover these paths:
+  - `original_sim_main_handover` (`tests/sim_main_handover_test.py`) launches five missions
+    through `sim-main`: the training course and the AMY trial fly their own star, a campaign
+    mission flies the shell's choice (two stock 'Mechs and a `-2` variant record), and direct
+    `play` keeps its named chassis. It also drives the training Firemoth at full throttle and
+    holds its speed to the original's 16.4834 units a tick within 0.2%.
+  - `original_interactive_clock` (`tests/interactive_clock_test.py`) runs the interactive
+    loop with `--run-seconds`, free and with `--frame-stall-ms` 80 and 700, and requires the
+    game ticks to equal the unclamped wall time (`realtime: wall= game_ticks= passes=
+    clamped= lost=`). Clamping depends on the host, so it is bounded, not forbidden.
+  Each check was confirmed to fail against a reintroduced bug: the old fixed-step loop (150
+  ticks for 723), the shell star always winning (the course flew TBR00STD), and a player
+  half a percent slow (2968 units/s for 2983). The clock test also passes with all 32 cores
+  saturated.
 - **The instructor's opening shot is a draw-order difference.** With the right 'Mech the
   course's Mad Dog still fires once at about 8 s in the port and never in the original
   (four original runs, no weapon samples, no hits). The native RNG is a seed-0 ring of 127

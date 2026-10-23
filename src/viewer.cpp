@@ -775,6 +775,7 @@ struct LoopbackPlay {
 
 int run_playable_sim(const Project& project, const Entry& world_entry, const Entry& mek_entry,
                      const ViewerOptions& options, int max_ticks, bool fire) {
+    std::cout << "player mech: " << mek_entry.filename << '\n';
     // FUN_10007d10 (StartSupanim): the loading screen stays up while the mission loads.
     const auto launch = options.game_directory
         ? render_launch_screen(*options.game_directory, options.launch_picture, options.network_loopback,
@@ -1585,13 +1586,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     // SimMain's elapsed ticks (DAT_1017ef9c) come from the clock, not a fixed frame step: the
     // loop advances the simulation by the wall-clock time since the previous pass (the step
     // keeps the fractional 181 Hz remainder), so rendering time no longer slows the game.
-    // A pass longer than a quarter second (a dragged window, a debugger) is clamped.
+    // A pass longer than half a second (a dragged window, a debugger) is clamped; the native
+    // code itself faults on 542 or more elapsed ticks (FUN_10011c80's static).
     const double counter_rate = static_cast<double>(SDL_GetPerformanceFrequency());
     auto last_counter = SDL_GetPerformanceCounter();
+    const auto loop_counter = last_counter;
+    const auto loop_ticks = sim.simulation_ticks();
+    auto final_pass_counter = last_counter;
+    long passes = 0, clamped = 0;
+    double lost_seconds = 0.0;
+    constexpr double kMaxPassSeconds = 0.5;
     while (running) {
         const auto pass_counter = SDL_GetPerformanceCounter();
-        const float frame_seconds = static_cast<float>(std::min(0.25,
-            static_cast<double>(pass_counter - last_counter) / counter_rate));
+        final_pass_counter = pass_counter;
+        ++passes;
+        const double raw_seconds = static_cast<double>(pass_counter - last_counter) / counter_rate;
+        if (raw_seconds > kMaxPassSeconds) {
+            ++clamped;
+            lost_seconds += raw_seconds - kMaxPassSeconds;
+        }
+        const float frame_seconds = static_cast<float>(std::min(kMaxPassSeconds, raw_seconds));
         last_counter = pass_counter;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -1693,10 +1707,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         render_sim_frame(renderer.get(), width, height, texture);
+        if (options.frame_stall_ms > 0) SDL_Delay(static_cast<Uint32>(options.frame_stall_ms));
         // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
         // only the remainder of the budget is slept.
         const double spent = static_cast<double>(SDL_GetPerformanceCounter() - pass_counter) / counter_rate;
         if (spent < 1.0 / 60.0) SDL_Delay(static_cast<Uint32>((1.0 / 60.0 - spent) * 1000.0));
+        if (options.run_seconds &&
+            static_cast<double>(SDL_GetPerformanceCounter() - loop_counter) / counter_rate >= *options.run_seconds)
+            running = false;
+    }
+    if (options.run_seconds) {
+        // Game time stepped up to the last pass against the wall-clock time to that pass.
+        std::printf("realtime: wall=%.4f game_ticks=%u passes=%ld clamped=%ld lost=%.4f\n",
+            static_cast<double>(final_pass_counter - loop_counter) / counter_rate,
+            static_cast<unsigned>(sim.simulation_ticks() - loop_ticks), passes, clamped, lost_seconds);
+        std::fflush(stdout);
     }
     write_mission_results();
     return 0;
