@@ -50,6 +50,11 @@ struct ViewerOptions {
     // after each rendered frame to emulate a slow renderer.
     std::optional<double> run_seconds;
     int frame_stall_ms{};
+    // The cockpit renderer: "software" draws directly; "replay" defers the frame through the
+    // reference backend (bit-identical by construction, for testing the deferral); "vulkan"
+    // draws the triangles on the GPU. "auto": Vulkan for the interactive window when it
+    // initialises, software otherwise (screenshots and comparisons stay on the reference).
+    std::string renderer{"auto"};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless play harness: write the native mix (11025 Hz, 8-bit stereo) of every tick here;

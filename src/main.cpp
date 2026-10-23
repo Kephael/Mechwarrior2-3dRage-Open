@@ -396,6 +396,7 @@ void usage() {
               << "             [--mission-results mw2msn.cfg] [--mission-stats mw2car.cfg] (SimMain's exit files)\n"
               << "             [--keep-userstar] (the game directory's USERSTAR.BWD as a command-line launch sees it)\n"
               << "             [--run-seconds S] [--frame-stall-ms N] (interactive loop: timed exit with a clock report; a slow renderer)\n"
+              << "             [--renderer auto|software|replay|vulkan] (auto: Vulkan for the window, software for screenshots)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
@@ -1003,6 +1004,12 @@ int run(int argc, char** argv) {
                 if (++i == argc) throw std::runtime_error("missing run time");
                 options.run_seconds = std::stod(argv[i]);
                 if (!(*options.run_seconds > 0.0)) throw std::runtime_error("--run-seconds must be positive");
+            } else if (opt == "--renderer") {
+                if (++i == argc) throw std::runtime_error("missing renderer");
+                options.renderer = argv[i];
+                if (options.renderer != "auto" && options.renderer != "software" && options.renderer != "replay" &&
+                    options.renderer != "vulkan")
+                    throw std::runtime_error("--renderer must be auto, software, replay or vulkan");
             } else if (opt == "--frame-stall-ms") {
                 if (++i == argc) throw std::runtime_error("missing stall time");
                 options.frame_stall_ms = static_cast<int>(number(argv[i]));

@@ -6,10 +6,11 @@ time however long a frame takes to draw. The loop used to step a fixed 1/30 s pe
 sleep 33 ms, which lost every millisecond of rendering and ran the game in slow motion.
 
 `--run-seconds S` leaves the interactive loop after S seconds and prints
-  realtime: wall=W game_ticks=G passes=P clamped=C lost=L
+  realtime: wall=W game_ticks=G passes=P clamped=C lost=L busy=B
 where W is the wall-clock time from the loop's start to its last pass, G the 181 Hz ticks the
-simulation stepped by then, and L the time the 0.5 s per-pass clamp dropped. Real-time
-stepping means G == floor((W - L) * 181) up to the step's fractional carry.
+simulation stepped by then, L the time the 0.5 s per-pass clamp dropped and B the passes' own
+time without the pacing sleep. Real-time stepping means G == floor((W - L) * 181) up to the
+step's fractional carry.
 `--frame-stall-ms N` sleeps N ms after each frame, standing in for a slow renderer.
 """
 import os
@@ -32,11 +33,15 @@ def run(executable, project, seconds, stall_ms=0):
     result = subprocess.run(command, env=env, timeout=300, capture_output=True, text=True)
     elapsed = time.monotonic() - start
     assert result.returncode == 0, f"interactive run failed\n{result.stdout}\n{result.stderr}"
-    match = re.search(r"^realtime: wall=([0-9.]+) game_ticks=(\d+) passes=(\d+) clamped=(\d+) lost=([0-9.]+)$",
-                      result.stdout, re.M)
+    match = re.search(r"^realtime: wall=([0-9.]+) game_ticks=(\d+) passes=(\d+) clamped=(\d+) lost=([0-9.]+) "
+                      r"busy=([0-9.]+)$", result.stdout, re.M)
     assert match, f"no realtime report\n{result.stdout}"
-    wall, ticks, passes, clamped, lost = (float(match[1]), int(match[2]), int(match[3]),
-                                          int(match[4]), float(match[5]))
+    wall, ticks, passes, clamped, lost, busy = (float(match[1]), int(match[2]), int(match[3]),
+                                                int(match[4]), float(match[5]), float(match[6]))
+    # The passes' own time fits in the loop (wall ends where the last pass starts), and a stall
+    # is part of it.
+    assert busy <= wall + stall_ms / 1000.0 + MAX_PASS_SECONDS, f"busy {busy:.3f} s exceeds the loop's {wall:.3f} s"
+    assert busy >= (passes - 1) * stall_ms / 1000.0, f"busy {busy:.3f} s misses the {stall_ms} ms stalls"
     # The report's own clock against an outside one: the loop cannot have run longer than the
     # process, nor much shorter than asked (it leaves on the first pass past S).
     assert wall <= elapsed, f"loop wall {wall:.3f} s exceeds the process's {elapsed:.3f} s"

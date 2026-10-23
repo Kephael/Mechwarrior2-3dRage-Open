@@ -3,6 +3,7 @@ project(mech2_reconstruction VERSION 0.1.0 LANGUAGES CXX)
 
 option(MECH2_VIEWER "Build SDL2 mesh inspection frontend when available" ON)
 option(MECH2_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
+option(MECH2_VULKAN "Draw play's cockpit triangles with Vulkan when the SDK is available" ON)
 
 add_library(mech2_core src/core.cpp src/assets.cpp src/math.cpp src/scene.cpp src/textures.cpp src/bwd.cpp src/gameplay.cpp src/chassis.cpp src/weapons.cpp src/input.cpp src/terrain.cpp src/audio.cpp src/mission.cpp src/ai.cpp src/hud2d.cpp src/sim.cpp src/movement.cpp src/movement_modifiers.cpp src/thermal.cpp src/native_random.cpp src/native_effects.cpp src/native_metric.cpp src/mover_collision.cpp src/native_gait.cpp src/native_damage.cpp src/vertical.cpp src/jump_controls.cpp src/airborne.cpp src/collision.cpp src/rasterizer.cpp src/npc_physics.cpp src/physics_effects.cpp src/combat.cpp src/cockpit.cpp src/npc_combat.cpp src/mission_orders.cpp src/mission_stats.cpp src/debrief.cpp src/shell_career.cpp src/shell_params.cpp src/smacker.cpp src/mpack.cpp src/shell_ui.cpp src/winfont.cpp src/shell_mechlab.cpp src/shell_sound.cpp src/xmidi.cpp src/shell_controls.cpp src/shell_music.cpp src/native_ai.cpp src/cockpit_messages.cpp src/native_hud.cpp src/native_net.cpp src/native_sound.cpp src/native_camera.cpp src/native_menu.cpp src/native_input.cpp src/native_cheats.cpp)
 target_include_directories(mech2_core PUBLIC include)
@@ -42,8 +43,47 @@ if(MECH2_VIEWER)
     endif()
 endif()
 
+# The GPU renderer: the cockpit frame's triangles on Vulkan, shaders compiled with glslc and
+# embedded as SPIR-V words.
+if(MECH2_VULKAN)
+    find_package(Vulkan QUIET)
+    find_program(MECH2_GLSLC glslc)
+    if(Vulkan_FOUND AND MECH2_GLSLC)
+        set(MECH2_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+        set(MECH2_SHADER_OUTPUTS)
+        foreach(shader triangle.vert triangle.frag layer.vert layer.frag)
+            add_custom_command(
+                OUTPUT "${MECH2_SHADER_DIR}/${shader}.inc"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${MECH2_SHADER_DIR}"
+                COMMAND ${MECH2_GLSLC} --target-env=vulkan1.2 -O -mfmt=num
+                        -o "${MECH2_SHADER_DIR}/${shader}.inc" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}"
+                DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}"
+                COMMENT "glslc ${shader}")
+            list(APPEND MECH2_SHADER_OUTPUTS "${MECH2_SHADER_DIR}/${shader}.inc")
+        endforeach()
+        add_library(mech2_vulkan src/vulkan_renderer.cpp ${MECH2_SHADER_OUTPUTS})
+        target_include_directories(mech2_vulkan PRIVATE "${MECH2_SHADER_DIR}")
+        target_link_libraries(mech2_vulkan PUBLIC mech2_core Vulkan::Vulkan)
+        # Vulkan structs are written T info{sType}: the other members are zero-initialised.
+        target_compile_options(mech2_vulkan PRIVATE -Wno-missing-field-initializers)
+        if(TARGET PkgConfig::SDL2 AND MECH2_VIEWER)
+            target_link_libraries(mech2 PRIVATE mech2_vulkan)
+            target_compile_definitions(mech2 PRIVATE MECH2_HAS_VULKAN=1)
+        endif()
+    else()
+        message(STATUS "Vulkan SDK or glslc unavailable: play draws in software only")
+    endif()
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
+    if(TARGET mech2_vulkan)
+        # The GPU renderer against the software reference (skipped without a Vulkan device).
+        add_executable(vulkan_renderer_test tests/vulkan_renderer_test.cpp)
+        target_link_libraries(vulkan_renderer_test PRIVATE mech2_vulkan)
+        add_test(NAME vulkan_renderer COMMAND vulkan_renderer_test)
+        set_tests_properties(vulkan_renderer PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
     add_executable(native_sound_runtime_test tests/native_sound_runtime_test.cpp)
     target_link_libraries(native_sound_runtime_test PRIVATE mech2_core)
     add_test(NAME native_sound_runtime COMMAND native_sound_runtime_test)
@@ -232,6 +272,12 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_clock_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
                 set_tests_properties(original_interactive_clock PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+                if(TARGET mech2_vulkan)
+                    add_test(NAME original_gpu_frames COMMAND "${Python3_EXECUTABLE}"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu_frames_test.py" "$<TARGET_FILE:mech2>"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
+                    set_tests_properties(original_gpu_frames PROPERTIES TIMEOUT 3600 SKIP_RETURN_CODE 77)
+                endif()
             endif()
         endif()
         add_test(NAME original_combat COMMAND combat_test "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")

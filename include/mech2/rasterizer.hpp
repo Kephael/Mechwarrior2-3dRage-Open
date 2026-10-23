@@ -143,15 +143,48 @@ struct RasterVertex3D {
     RgbColor vertex_color{255, 255, 255}; // Used when Mode 4 has explicit vertex colors
 };
 
+// A renderer that takes the framebuffer's triangles (a GPU). It receives, in submission order:
+// triangles with their ATI3DCIF state, the CPU's 2D pixel writes as layers (drawn over what is
+// there, without depth), and depth clears; read_back executes everything so far and returns the
+// frame's colour (RGB) and depth (camera depth, infinity where cleared).
+struct FramebufferTriangleState {
+    const Image* texture{};
+    bool perspective_uv{true}, bilinear_filter{}, texel_alpha{}, alpha_blend{}, decal_bias{};
+    bool depth_test{true};
+};
+class FramebufferBackend {
+public:
+    virtual ~FramebufferBackend() = default;
+    virtual void triangle(const C3dVertex& v0, const C3dVertex& v1, const C3dVertex& v2,
+                          const FramebufferTriangleState& state) = 0;
+    // `rgb` is width * height * 3; pixels whose coverage byte is zero are left untouched.
+    // `bounds` is the covered rectangle {x0, y0, x1, y1} (inclusive).
+    virtual void layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
+                       const std::array<int, 4>& bounds) = 0;
+    virtual void clear_depth() = 0;
+    virtual void read_back(std::span<std::uint8_t> rgb, std::span<float> depth) = 0;
+};
+
 class SoftwareFramebuffer {
 public:
     SoftwareFramebuffer(int width, int height);
 
     int width() const noexcept { return width_; }
     int height() const noexcept { return height_; }
-    std::vector<std::uint8_t>& rgb() noexcept { return rgb_; }
-    const std::vector<std::uint8_t>& rgb() const noexcept { return rgb_; }
-    const std::vector<float>& zbuffer() const noexcept { return zbuffer_; }
+    // Reading the pixels or depth of a deferred frame first reads the backend's work back.
+    std::vector<std::uint8_t>& rgb() noexcept { materialize(); return rgb_; }
+    const std::vector<std::uint8_t>& rgb() const noexcept { const_cast<SoftwareFramebuffer*>(this)->materialize(); return rgb_; }
+    const std::vector<float>& zbuffer() const noexcept { const_cast<SoftwareFramebuffer*>(this)->materialize(); return zbuffer_; }
+
+    // Deferred frames: triangles go to `backend` in submission order, and pixel writes collect
+    // in a CPU layer that the backend composites before the next triangle (so 2D drawn between
+    // 3D passes keeps its place). Any pixel or depth read executes the backend's work and reads
+    // it back; the rest of that frame then rasterises here, and end_deferred hands the whole
+    // frame to the backend as one layer. The first operation of a deferred frame is expected to
+    // be clear(), as the backend starts each frame cleared.
+    void begin_deferred(FramebufferBackend* backend);
+    void end_deferred();
+    bool deferred() const noexcept { return backend_ != nullptr; }
 
     void clear(std::uint8_t r = 14, std::uint8_t g = 19, std::uint8_t b = 28) noexcept;
     void clear_depth() noexcept;
@@ -206,11 +239,39 @@ public:
         bool force_affine_textures = false);
 
 private:
+    void cover(std::size_t pixel, int x, int y) noexcept;
+    void flush_layer();
+    void materialize();
     int width_{0};
     int height_{0};
     std::vector<std::uint8_t> rgb_;
     std::vector<float> zbuffer_;
     bool depth_test_{true};
+    FramebufferBackend* backend_{};       // Recording a deferred frame.
+    FramebufferBackend* frame_backend_{}; // The deferred frame's backend, kept after a read-back.
+    std::vector<std::uint8_t> coverage_;  // The pending layer's written pixels.
+    std::array<int, 4> layer_bounds_{};
+    bool layer_dirty_{};
+    bool read_back_{};
+};
+
+// The reference backend: it replays a deferred frame into its own software framebuffer, so a
+// deferred frame must come out bit-identical to the same frame drawn directly (the GPU renderer's
+// ordering, layers and read-backs are checked against it).
+class SoftwareReplayBackend final : public FramebufferBackend {
+public:
+    // Starts a frame as a GPU would: black and cleared depth.
+    void begin_frame(int width, int height);
+    void triangle(const C3dVertex& v0, const C3dVertex& v1, const C3dVertex& v2,
+                  const FramebufferTriangleState& state) override;
+    void layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
+               const std::array<int, 4>& bounds) override;
+    void clear_depth() override;
+    void read_back(std::span<std::uint8_t> rgb, std::span<float> depth) override;
+    const SoftwareFramebuffer& frame() const noexcept { return *target_; }
+
+private:
+    std::optional<SoftwareFramebuffer> target_;
 };
 
 } // namespace mech2

@@ -3,8 +3,11 @@
 #include "mech2/native_ai.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
@@ -852,9 +855,36 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     draw_native_hud_text(sim.hud_text(),layout,canvas,sim.simulation_ticks(),canvas.text_color()); // FUN_10002cf0
     if(sim.pause_picture())draw_native_pause_picture(layout,canvas); // FUN_10034f70
 }
+namespace {
+// MW2_RENDER_PROFILE: mean milliseconds per phase of render_first_person_cockpit, every 120
+// frames. With the GPU renderer the triangle phases measure recording, not drawing.
+struct RenderProfile {
+    std::array<double,5> sum{};
+    int frames{};
+    std::chrono::steady_clock::time_point mark;
+    bool on=std::getenv("MW2_RENDER_PROFILE")!=nullptr;
+    void start(){if(on)mark=std::chrono::steady_clock::now();}
+    void lap(std::size_t phase){
+        if(!on)return;
+        const auto now=std::chrono::steady_clock::now();
+        sum[phase]+=std::chrono::duration<double,std::milli>(now-mark).count();
+        mark=now;
+    }
+    void frame(){
+        if(!on||++frames<120)return;
+        std::fprintf(stderr,"render ms/frame: sky %.2f world %.2f canopy %.2f hud %.2f total %.2f\n",
+            sum[0]/frames,sum[1]/frames,sum[2]/frames,sum[3]/frames,(sum[0]+sum[1]+sum[2]+sum[3])/frames);
+        sum={};frames=0;
+    }
+};
+RenderProfile render_profile;
+}
+
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
+    render_profile.start();
     CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());
     render_sky_and_horizon(fb,view,planet,materials,options.sky);
+    render_profile.lap(0);
     Scene combined;
     if(world&&(!sim.combat_projectiles().empty()||!sim.native_effects().empty())) {
         auto combat=native_combat_scene(*world,sim.combat_projectiles(),sim.native_effect_pool());
@@ -883,7 +913,11 @@ void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& ca
         }
         render_world_scene_geometry(fb,view,*world,materials,sun,planet,world_options);
     }
+    render_profile.lap(1);
     if(options.enable_cockpit_frame)render_cockpit_canopy_frame(fb,resources,materials,options.view_mode);
+    render_profile.lap(2);
     render_cockpit_hud_and_mfds(fb,view,resources,sim,options,&materials.palette,world,&materials,&sun,&planet);
+    render_profile.lap(3);
+    render_profile.frame();
 }
 } // namespace mech2

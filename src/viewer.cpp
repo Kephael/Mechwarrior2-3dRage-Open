@@ -11,7 +11,14 @@
 #include "mech2/native_net.hpp"
 #include "mech2/native_input.hpp"
 
+#ifdef MECH2_HAS_VULKAN
+#include "mech2/vulkan_renderer.hpp"
+#include <vulkan/vulkan.h>
+#endif
 #include <SDL.h>
+#ifdef MECH2_HAS_VULKAN
+#include <SDL_vulkan.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -793,16 +800,75 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     struct EarlyVideo { bool on{}; ~EarlyVideo() { if (on) SDL_QuitSubSystem(SDL_INIT_VIDEO); } } early_video;
     Window window(nullptr, SDL_DestroyWindow);
     Renderer renderer(nullptr, SDL_DestroyRenderer);
+#ifdef MECH2_HAS_VULKAN
+    // The GPU renderer (declared after the window, so it goes first): the interactive window's
+    // frames by default, or offscreen for screenshots with --renderer vulkan.
+    std::unique_ptr<VulkanRenderer> gpu;
+#else
+    if (options.renderer == "vulkan") throw std::runtime_error("this build has no Vulkan renderer");
+#endif
+    [[maybe_unused]] const bool gpu_presents = !options.screenshot; // Read only with MECH2_HAS_VULKAN.
     if (!options.screenshot) {
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
         early_video.on = true;
+#ifdef MECH2_HAS_VULKAN
+        if (options.renderer == "auto" || options.renderer == "vulkan") {
+            window.reset(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                          options.width, options.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN));
+            try {
+                if (!window) throw std::runtime_error(std::string("no Vulkan window: ") + SDL_GetError());
+                SDL_Window* vulkan_window = window.get();
+                VulkanPresentTarget target;
+                unsigned count = 0;
+                if (!SDL_Vulkan_GetInstanceExtensions(vulkan_window, &count, nullptr))
+                    throw std::runtime_error(SDL_GetError());
+                std::vector<const char*> names(count);
+                SDL_Vulkan_GetInstanceExtensions(vulkan_window, &count, names.data());
+                for (const auto* name : names) target.instance_extensions.emplace_back(name);
+                target.create_surface = [vulkan_window](void* instance) -> std::uint64_t {
+                    VkSurfaceKHR surface = VK_NULL_HANDLE;
+                    if (!SDL_Vulkan_CreateSurface(vulkan_window, static_cast<VkInstance>(instance), &surface)) return 0;
+                    return reinterpret_cast<std::uint64_t>(surface);
+                };
+                target.drawable_size = [vulkan_window] {
+                    int w = 0, h = 0;
+                    SDL_Vulkan_GetDrawableSize(vulkan_window, &w, &h);
+                    return std::pair<int, int>{w, h};
+                };
+                gpu = std::make_unique<VulkanRenderer>(&target);
+                std::cout << "renderer: Vulkan on " << gpu->device_name() << '\n';
+            } catch (const std::exception& error) {
+                if (options.renderer == "vulkan") throw;
+                std::cerr << "renderer: Vulkan unavailable (" << error.what() << "); drawing in software\n";
+                gpu.reset();
+                window.reset();
+            }
+        }
+        if (!gpu) {
+#endif
         window.reset(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                       options.width, options.height, SDL_WINDOW_RESIZABLE));
         if (!window) sdl_error("Create play window");
         renderer.reset(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE));
         if (!renderer) sdl_error("Create play renderer");
+#ifdef MECH2_HAS_VULKAN
+        }
+#endif
     }
+#ifdef MECH2_HAS_VULKAN
+    else if (options.renderer == "vulkan") {
+        gpu = std::make_unique<VulkanRenderer>(); // Offscreen: each frame is read back for the screenshots.
+        std::cout << "renderer: Vulkan offscreen on " << gpu->device_name() << '\n';
+    }
+#endif
     const auto present_launch = [&](const LaunchScreen& screen) {
+#ifdef MECH2_HAS_VULKAN
+        if (gpu && gpu_presents) {
+            gpu->present_picture(LaunchScreen::kWidth, LaunchScreen::kHeight, screen.rgb);
+            SDL_PumpEvents();
+            return;
+        }
+#endif
         if (!renderer) return;
         std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> picture(SDL_CreateTexture(renderer.get(),
             SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, LaunchScreen::kWidth, LaunchScreen::kHeight), SDL_DestroyTexture);
@@ -820,7 +886,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     launch_timer.next = 0.33;
     const auto launch_start = std::chrono::steady_clock::now();
     const auto launch_tick = [&] {
-        if (!launch || !renderer || !options.game_directory) return;
+        if (!launch || !window || !options.game_directory) return;
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - launch_start).count();
         for (const auto frame : launch_timer.advance(now))
             if (const auto screen = render_launch_screen(*options.game_directory, options.launch_picture,
@@ -1107,9 +1173,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     bool scrolling_ground_shown = true; // DAT_1017f7b8
     std::optional<SoftwareFramebuffer> framebuffer;
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
+    SoftwareReplayBackend replay_backend;
+    const bool replay_renderer = options.renderer == "replay";
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
-        if (!texture || !framebuffer || framebuffer->width() != width || framebuffer->height() != height) {
+        if (!framebuffer || framebuffer->width() != width || framebuffer->height() != height)
             framebuffer.emplace(width, height);
+        if (renderer && (!texture || [&] {
+                int w = 0, h = 0;
+                SDL_QueryTexture(texture.get(), nullptr, nullptr, &w, &h);
+                return w != width || h != height;
+            }())) {
             texture.reset(SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24,
                                             SDL_TEXTUREACCESS_STREAMING, width, height));
             if (!texture) sdl_error("Create cockpit framebuffer texture");
@@ -1155,8 +1228,28 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         sim.refresh_native_menu();
         sim.update_render_representations(view.camera.position,
             camera.focal_length(static_cast<float>(width))/(render_options.display_detail*160.0f),view.mode==0);
+        if (replay_renderer) {
+            replay_backend.begin_frame(width, height);
+            framebuffer->begin_deferred(&replay_backend);
+        }
+#ifdef MECH2_HAS_VULKAN
+        if (gpu) {
+            gpu->begin_frame(width, height);
+            framebuffer->begin_deferred(gpu.get());
+        }
+#endif
         render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
                                    materials, planet, climate, sun, nullptr, render_options);
+        if (replay_renderer) {
+            framebuffer->end_deferred();
+            std::copy(replay_backend.frame().rgb().begin(), replay_backend.frame().rgb().end(), framebuffer->rgb().begin());
+        }
+#ifdef MECH2_HAS_VULKAN
+        if (gpu) {
+            framebuffer->end_deferred();
+            if (!gpu_presents) gpu->finish(framebuffer->rgb()); // The screenshots read the GPU frame.
+        }
+#endif
         sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
         sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
         if (options.graphics_registry) { // The setters save each value as the page is accepted.
@@ -1186,6 +1279,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         settings.voice=engine[static_cast<std::size_t>(NativeMenuSetting::Voice)];
         sound.set_settings(settings);
         sim.present_native_audio();
+#ifdef MECH2_HAS_VULKAN
+        if (gpu && gpu_presents) {
+            gpu->present();
+            return;
+        }
+#endif
         sdl_check(SDL_UpdateTexture(texture.get(), nullptr, framebuffer->rgb().data(), width * 3), "Update cockpit framebuffer");
         sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr), "Present cockpit framebuffer");
         SDL_RenderPresent(renderer);
@@ -1595,6 +1694,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     auto final_pass_counter = last_counter;
     long passes = 0, clamped = 0;
     double lost_seconds = 0.0;
+    double busy_seconds = 0.0; // Pass time before the pacing sleep: what the frames cost.
     constexpr double kMaxPassSeconds = 0.5;
     while (running) {
         const auto pass_counter = SDL_GetPerformanceCounter();
@@ -1705,12 +1805,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // FUN_1002ff30: the music setting is the CD volume, live while the slider moves.
         cd.set_volume(std::min(0xffff,sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::Music)]));
         int width{}, height{};
+#ifdef MECH2_HAS_VULKAN
+        if (gpu) SDL_Vulkan_GetDrawableSize(window.get(), &width, &height);
+        else
+#endif
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
-        render_sim_frame(renderer.get(), width, height, texture);
+        if (width > 0 && height > 0) render_sim_frame(renderer.get(), width, height, texture);
         if (options.frame_stall_ms > 0) SDL_Delay(static_cast<Uint32>(options.frame_stall_ms));
         // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
         // only the remainder of the budget is slept.
         const double spent = static_cast<double>(SDL_GetPerformanceCounter() - pass_counter) / counter_rate;
+        busy_seconds += spent;
         if (spent < 1.0 / 60.0) SDL_Delay(static_cast<Uint32>((1.0 / 60.0 - spent) * 1000.0));
         if (options.run_seconds &&
             static_cast<double>(SDL_GetPerformanceCounter() - loop_counter) / counter_rate >= *options.run_seconds)
@@ -1718,9 +1823,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     }
     if (options.run_seconds) {
         // Game time stepped up to the last pass against the wall-clock time to that pass.
-        std::printf("realtime: wall=%.4f game_ticks=%u passes=%ld clamped=%ld lost=%.4f\n",
+        // busy: the passes' own time (simulation, frame, stall) without the pacing sleep, so
+        // passes / busy is the rate the loop could run at unpaced.
+        std::printf("realtime: wall=%.4f game_ticks=%u passes=%ld clamped=%ld lost=%.4f busy=%.4f\n",
             static_cast<double>(final_pass_counter - loop_counter) / counter_rate,
-            static_cast<unsigned>(sim.simulation_ticks() - loop_ticks), passes, clamped, lost_seconds);
+            static_cast<unsigned>(sim.simulation_ticks() - loop_ticks), passes, clamped, lost_seconds, busy_seconds);
         std::fflush(stdout);
     }
     write_mission_results();

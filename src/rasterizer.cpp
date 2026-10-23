@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstdio>
 #include <cctype>
 #include <limits>
 #include <stdexcept>
@@ -481,25 +483,92 @@ void SoftwareFramebuffer::clear(std::uint8_t r, std::uint8_t g, std::uint8_t b) 
         rgb_[i * 3 + 0] = r;
         rgb_[i * 3 + 1] = g;
         rgb_[i * 3 + 2] = b;
-        zbuffer_[i] = std::numeric_limits<float>::infinity();
     }
+    if (backend_) {
+        // The whole frame becomes the pending layer; the backend clears its depth.
+        std::fill(coverage_.begin(), coverage_.end(), std::uint8_t{1});
+        layer_bounds_ = {0, 0, width_ - 1, height_ - 1};
+        layer_dirty_ = true;
+        backend_->clear_depth();
+        return;
+    }
+    std::fill(zbuffer_.begin(), zbuffer_.end(), std::numeric_limits<float>::infinity());
 }
 
 void SoftwareFramebuffer::clear_depth() noexcept {
+    if (backend_) {
+        backend_->clear_depth();
+        return;
+    }
     std::fill(zbuffer_.begin(), zbuffer_.end(), std::numeric_limits<float>::infinity());
+}
+
+void SoftwareFramebuffer::cover(std::size_t pixel, int x, int y) noexcept {
+    coverage_[pixel] = 1;
+    if (!layer_dirty_) {
+        layer_bounds_ = {x, y, x, y};
+        layer_dirty_ = true;
+        return;
+    }
+    layer_bounds_[0] = std::min(layer_bounds_[0], x);
+    layer_bounds_[1] = std::min(layer_bounds_[1], y);
+    layer_bounds_[2] = std::max(layer_bounds_[2], x);
+    layer_bounds_[3] = std::max(layer_bounds_[3], y);
+}
+
+void SoftwareFramebuffer::begin_deferred(FramebufferBackend* backend) {
+    end_deferred();
+    if (!backend) return;
+    backend_ = frame_backend_ = backend;
+    coverage_.assign(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_), 0);
+    layer_dirty_ = false;
+    read_back_ = false;
+}
+
+void SoftwareFramebuffer::flush_layer() {
+    if (!backend_ || !layer_dirty_) return;
+    backend_->layer(rgb_, coverage_, layer_bounds_);
+    for (int y = layer_bounds_[1]; y <= layer_bounds_[3]; ++y)
+        std::fill_n(coverage_.begin() + static_cast<std::ptrdiff_t>(y) * width_ + layer_bounds_[0],
+                    layer_bounds_[2] - layer_bounds_[0] + 1, std::uint8_t{0});
+    layer_dirty_ = false;
+}
+
+void SoftwareFramebuffer::materialize() {
+    if (!backend_) return;
+    flush_layer();
+    backend_->read_back(rgb_, zbuffer_);
+    backend_ = nullptr; // The rest of the frame rasterises here.
+    read_back_ = true;
+}
+
+void SoftwareFramebuffer::end_deferred() {
+    if (backend_) {
+        flush_layer();
+    } else if (read_back_ && frame_backend_) {
+        // The frame finished in software: it all goes back as one layer.
+        coverage_.assign(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_), 1);
+        frame_backend_->layer(rgb_, coverage_, {0, 0, width_ - 1, height_ - 1});
+    }
+    backend_ = frame_backend_ = nullptr;
+    read_back_ = layer_dirty_ = false;
 }
 
 void SoftwareFramebuffer::set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
     if (x < 0 || x >= width_ || y < 0 || y >= height_) return;
-    const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
-                             static_cast<std::size_t>(x)) * 3u;
+    const std::size_t pixel = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x);
+    const std::size_t idx = pixel * 3u;
     rgb_[idx + 0] = r;
     rgb_[idx + 1] = g;
     rgb_[idx + 2] = b;
+    if (backend_) cover(pixel, x, y);
 }
 
 RgbColor SoftwareFramebuffer::get_pixel(int x, int y) const noexcept {
     if (x < 0 || x >= width_ || y < 0 || y >= height_) return {0, 0, 0};
+    // A pixel the pending layer holds is already final; only the backend's pixels need a read.
+    if (backend_ && !coverage_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)])
+        const_cast<SoftwareFramebuffer*>(this)->materialize();
     const std::size_t idx = (static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
                              static_cast<std::size_t>(x)) * 3u;
     return {rgb_[idx + 0], rgb_[idx + 1], rgb_[idx + 2]};
@@ -544,6 +613,13 @@ void SoftwareFramebuffer::rasterize_triangle(
     bool texel_alpha,
     bool alpha_blend,
     bool decal_bias) noexcept {
+    if (backend_) {
+        // Pixels written since the last triangle go first, then this triangle, in order.
+        flush_layer();
+        backend_->triangle(v0, v1, v2, {texture && !texture->pixels.empty() ? texture : nullptr,
+            perspective_uv, bilinear_filter, texel_alpha, alpha_blend, decal_bias, depth_test_});
+        return;
+    }
     // Compute signed 2x triangle area via 2D edge function
     const float area = (v1.x - v0.x) * (v2.y - v0.y) - (v1.y - v0.y) * (v2.x - v0.x);
     if (std::abs(area) < 1e-5f) return;
@@ -942,6 +1018,37 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
             is_canopy_mode7,
             color_key_black);
     }
+}
+
+
+void SoftwareReplayBackend::begin_frame(int width, int height) {
+    if (!target_ || target_->width() != width || target_->height() != height) target_.emplace(width, height);
+    target_->clear(0, 0, 0);
+}
+
+void SoftwareReplayBackend::triangle(const C3dVertex& v0, const C3dVertex& v1, const C3dVertex& v2,
+                                     const FramebufferTriangleState& state) {
+    target_->set_depth_test(state.depth_test);
+    target_->rasterize_triangle(v0, v1, v2, state.texture, state.perspective_uv, state.bilinear_filter,
+                                state.texel_alpha, state.alpha_blend, state.decal_bias);
+}
+
+void SoftwareReplayBackend::layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
+                                  const std::array<int, 4>& bounds) {
+    const int width = target_->width();
+    for (int y = bounds[1]; y <= bounds[3]; ++y)
+        for (int x = bounds[0]; x <= bounds[2]; ++x) {
+            const auto pixel = static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x);
+            if (coverage[pixel]) target_->set_pixel(x, y, rgb[pixel * 3], rgb[pixel * 3 + 1], rgb[pixel * 3 + 2]);
+        }
+}
+
+void SoftwareReplayBackend::clear_depth() { target_->clear_depth(); }
+
+void SoftwareReplayBackend::read_back(std::span<std::uint8_t> rgb, std::span<float> depth) {
+    if (std::getenv("MW2_RENDER_TRACE")) std::fprintf(stderr, "render: read-back\n");
+    std::copy(target_->rgb().begin(), target_->rgb().end(), rgb.begin());
+    std::copy(target_->zbuffer().begin(), target_->zbuffer().end(), depth.begin());
 }
 
 } // namespace mech2

@@ -74,3 +74,65 @@ The framebuffer and SDL streaming texture are reused between frames.
 Recovered camera, lighting and HUD details and remaining fidelity gaps are in
 [cockpit observations](cockpit-rendering-observations.md). A headless screenshot of
 the reconstruction is not an original-game reference capture.
+
+## GPU renderer
+
+Interactive `mech2 play` (and missions the shell starts) draw the play frame with Vulkan
+when a GPU offers Vulkan 1.2 with descriptor indexing (`src/vulkan_renderer.cpp`). The
+software rasteriser stays the reference: screenshots use it unless `--renderer vulkan` is
+given, and `--renderer software` forces it for the window as well.
+
+- **Deferred frames.** `SoftwareFramebuffer::begin_deferred` sends each triangle, with the
+  ATI3DCIF state the software path applies, to a `FramebufferBackend`. CPU 2D drawing (sky,
+  HUD, canopy, text) is collected as layers and composited in order before the next
+  triangle. A read of a pixel no layer wrote, or of the whole frame or z-buffer, reads the
+  GPU's work back once and the rest of that frame rasterises in software.
+- **Same pixels.** Conservative rasterisation brings every touched pixel to the fragment
+  shader, which re-evaluates the software rasteriser's edge functions, its inclusive -1e-5
+  coverage test, interpolation, depth, shading and `sample_texture` rules with `precise`
+  arithmetic and correctly rounded divisions. Frames match the software reference exactly;
+  alpha blending may differ by one level because the blend unit rounds where the software
+  truncates.
+- **Depth.** D32 stores camera depth scaled by 2^-32, so read-back depths equal the software
+  z-buffer bit for bit.
+- **Textures.** All textures sit in one descriptor array indexed per triangle. Fetches index
+  the `texture2D` array directly with `nonuniformEXT` (samplerless functions): wrapping the
+  element in a `sampler2D(...)` constructor leaves the image operand without the NonUniform
+  decoration, and drivers then use one lane's descriptor for a whole subgroup.
+- **Vertex buffer growth.** The fragment shader reads its triangle from the vertex buffer
+  bound as a storage buffer. When the buffer grows, the descriptor is rewritten because the
+  helper reports the reallocation: a new buffer can reuse the destroyed buffer's handle
+  value, and comparing handles missed it (VK_ERROR_DEVICE_LOST on the first AMY_SCN1 frame).
+
+Frame cost on the AMY_SCN1 opening view, from `--run-seconds 10` (the `busy` time of
+the report: simulation and frame without the 60 Hz pacing sleep, per pass):
+
+| Build | Renderer | ms per pass |
+|---|---|---|
+| Release | Vulkan, RTX 5080 | 3.2 |
+| Release | Vulkan, RTX 4080 | 4.0 |
+| Release | software | 29.4 |
+| Debug | Vulkan, RTX 4080 | 18.4 |
+| Debug | software | 132 |
+
+Settings:
+
+```sh
+MW2_VULKAN_DEVICE=1            # a GPU by index or by part of its name
+MW2_VULKAN_VALIDATION=1        # enable VK_LAYER_KHRONOS_validation when installed
+MW2_RENDER_TRACE=1             # with --renderer replay: report each read-back
+MW2_RENDER_PROFILE=1           # mean ms per cockpit render phase, every 120 frames
+./build-release/mech2 play extracted/MW2.PRJ AMY_SCN1.BWD MDG00STD.MEK --renderer vulkan \
+    --ticks 900 --shot-interval 3 --shot-dir scratch/gpu --screenshot scratch/gpu/final.bmp
+```
+
+`vulkan_renderer_test` draws synthetic scenes through the software rasteriser, the software
+replay backend and Vulkan, and requires identical frames (alpha blending within one level)
+and identical depths; its textured-cell scenes grow the vertex buffer three times within
+single draws. `original_gpu_frames` (`tests/gpu_frames_test.py`) plays the AMY_SCN1 combat
+and map runs and the TNJ1SCN1 training course both ways and allows a pixel to differ only
+by one level upwards, the blend unit's rounding over the canopy glass (mode 7, alpha 210).
+Both exit 77 (skipped) without a usable GPU.
+
+Building the renderer needs the Vulkan headers and loader and `glslc` (shaderc); without
+them, or with `-DMECH2_VULKAN=OFF`, CMake builds the software renderer only.

@@ -29,6 +29,7 @@ manifests, and architecture documentation.
 - **Weapons, Input, Terrain, Audio, Mission, & Simulation**:
   - Master 31-weapon catalog (`0x1018e9b8`), 97 `.MEK` loadouts, 161 input commands (`0x1018bed0`), `GAMEKEY.MAP` & `INPUT.MAP`, 55-world terrain environment (`PLNT`, `CLIM`, `LITE`, `HRZM`, `VIEW`, `LTBL`), 411 `SNDS` mixer & WAV exporter, BWD `OBJL` part damage locations, and integrated `Simulation` loop.
 - **Inspection & Playable Frontend**: SDL2 software renderer supporting Z-buffered perspective-correct `.555` `CEL` texture mapping, camera-space directional lighting, wireframe overlay, live 2D HUD overlay, and SDL2 audio callback (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`, `mech2 play`).
+  - Vulkan play renderer: interactive `mech2 play` draws on the GPU with shaders that reproduce the software rasteriser per pixel (`--renderer`, [GPU renderer](docs/viewer.md#gpu-renderer)).
 
 Milestone 4's reconstructed physics is integrated. The milestone 5/6 audit found
 incorrect field meanings and unsupported fidelity claims in the earlier handoffs.
@@ -49,8 +50,10 @@ cmake --build build
 # Run all test suites (asset checks are gated on user-supplied files)
 ctest --test-dir build --output-on-failure
 
-# Release build for playing: the software renderer draws 35-45 frames a second in a
-# Release build and 8-10 in a Debug one. Test programs keep assert() live in either.
+# Release build for playing. The play window draws through Vulkan when a GPU supports it:
+# a frame costs about 4 ms in Release (18 ms in Debug) and play paces itself to 60 frames a
+# second. --renderer software draws on the CPU at 30-45 frames a second in Release and 8-10
+# in Debug. Test programs keep assert() live in either build.
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
 ctest --test-dir build-release --output-on-failure
