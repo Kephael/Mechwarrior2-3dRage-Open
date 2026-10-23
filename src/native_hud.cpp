@@ -413,10 +413,11 @@ void draw_target_view(const Context& c) {
         c.outline(kInstrumentTargetView, 8);
         return;
     }
-    if (!c.in.target_has_model) {
-        // FUN_1001daf0 without a scene object: absolute SHP 0x5e (NULLSEG) at (1, 1).
+    if (!c.in.target_has_record || !c.in.target_has_model) {
+        // FUN_1001daf0 without an object record: absolute SHP 0x5e (NULLSEG) at (1, 1); a
+        // record whose +0x6c geometry is not loaded: 0x5b (NULLOBJ).
         c.canvas.fill(p, 0);
-        c.canvas.shape(0x5e, p.x0 + 1, p.y0 + 1, p);
+        c.canvas.shape(c.in.target_has_record ? 0x5b : 0x5e, p.x0 + 1, p.y0 + 1, p);
         c.outline(kInstrumentTargetView, 8);
         return;
     }

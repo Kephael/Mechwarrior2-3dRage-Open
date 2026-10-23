@@ -496,7 +496,8 @@ struct NativeHudInput {
     float camera_yaw{}, camera_roll{};
     math::Vec3 position{};
     float object_heading{};
-    bool target_has_model{true};          // FUN_1001daf0 / object +0x6c.
+    bool target_has_record{true};         // FUN_1001daf0 found the target's object record (else SHP 0x5e NULLSEG).
+    bool target_has_model{true};          // That record's +0x6c geometry is loaded (else SHP 0x5b NULLOBJ).
     // Radar: aim-node origin, torso twist (+0x0c) and the filtered contacts.
     math::Vec3 radar_origin{};
     std::vector<NativeHudRadarContact> radar_contacts;

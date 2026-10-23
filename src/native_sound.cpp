@@ -302,7 +302,9 @@ int NativeSoundRuntime::allocate(std::int32_t id, std::uint16_t priority, int fo
     } else {
         int victim = -1;
         const unsigned flags = priority >> 8;
-        for (std::size_t i = 0; i < channels_.size(); ++i) {
+        // FUN_10030df0 scans the pool count at DAT_10183a70 +0x44, the 8 of FUN_10030bf0;
+        // the file-sample channels above it belong to the TSK emitters.
+        for (std::size_t i = 0; i < kNativeSoundPoolChannels; ++i) {
             auto& c = channels_[i];
             if (const unsigned held = c.priority >> 8) {
                 if (held & 1) { // An exclusive (voice) sample is never reused while active.

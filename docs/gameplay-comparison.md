@@ -448,3 +448,14 @@ debrief on each; `compare_sound.py` matches the sample starts.
   | 80-100 s | 3 / 0 / 0 / 1 / 54 | 2 / 0 / 0 / 0 / 36 |
   | 100-120 s | 3 / 6 / 0 / 18 / 72 | 8 / 0 / 0 / 0 / 36 |
   | 120-140 s | 6 / 7 / 1 / 23 / 101 | 29 / 0 / 10 / 0 / 36 |
+- **Eight sample channels, not sixteen.** Every original log of the session uses `ch=0..7`:
+  `FUN_10030bf0` calls `FUN_10031330` with 8 and `FUN_10030df0` scans that count
+  (`DAT_10183a70 +0x44`); the TSK emitters hold records 8..15 for their file samples. The
+  port's allocator scanned all sixteen records, so twice as many positional samples could
+  sound at once (the death run's jets started 173 times against 74). `allocate` now scans
+  the eight pool channels; the emitter channels stay reserved for `update_emitter`.
+- **Target camera placeholders.** `FUN_100215d0` shows NULLSEG (0x5e) when `FUN_1001daf0`
+  finds no object record (a destroyed GT, whose record `+4` is -1 after `FUN_10025350`, or
+  a removed piece) and NULLOBJ (0x5b) when the record's `+0x6c` geometry is unloaded; the
+  port drew NULLSEG for neither case. `native_hud_input` now derives both flags for object
+  targets.

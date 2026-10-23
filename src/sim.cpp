@@ -4764,6 +4764,19 @@ NativeHudInput Simulation::native_hud_input() const {
             in.target_flags = o.flags;
             in.target_radius = o.radius;
             in.target_altitude = o.position.y;
+            if (bound_scene_ && index < bound_scene_->ground_targets.size()) {
+                // FUN_1001daf0 -> FUN_10025930(GT +4): destruction (FUN_10025350) sets +4 to -1
+                // and a removed piece's record is cleared (FUN_10025a10), so neither has a
+                // record; a loaded record keeps its +0x6c geometry only while shown.
+                const auto& gt = bound_scene_->ground_targets[index];
+                in.target_has_record = !gt.destroyed && !gt.removed;
+                if (in.target_has_record) {
+                    const auto object = std::find_if(bound_scene_->objects.begin(), bound_scene_->objects.end(),
+                        [&](const auto& candidate) { return candidate.id == gt.intact_object_id; });
+                    in.target_has_model = object != bound_scene_->objects.end() && !object->hidden &&
+                        !object->meshes.empty();
+                }
+            }
         } else if (kind == 0x100 && index < native_ai_.navs.size()) {
             const auto& n = native_ai_.navs[index];
             in.target_position = n.position;

@@ -210,8 +210,10 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
 - `FUN_100215d0` with no target fills the pane black and outlines it in 8.
 - For a nav it draws VTGT_NP/VTGT_NR (`+0x24 & 0x20`).
 - For a mech or object it renders the target alone (`FUN_10029eb0`) from 3 x
-  radius along its bearing (power state 2 only). Without a scene object it shows
-  NULLSEG (absolute SHP 0x5e).
+  radius along its bearing (power state 2 only). When `FUN_1001daf0` finds no object
+  record (a destroyed GT, whose record `+4` went to -1 in `FUN_10025350`, or a removed
+  piece) it shows NULLSEG (absolute SHP 0x5e); a record without loaded geometry
+  (`+0x6c` null, freed while hidden) shows NULLOBJ (0x5b).
 - `FUN_10021110` labels the target: "Unknown" when `flags & 0x20` is clear and
   `0x100` is set (for an installation, the mission's `HTXT` text when there is one),
   else the name or "Nav Point"/"Mech"/"Installation". The color
@@ -1010,8 +1012,11 @@ drawing order, colours, thresholds, pane fractions and strings match the port; n
 came out of this pass. Noted:
 
 - `FUN_100215d0` draws the absolute SHP 0x5b (NULLOBJ) when the target's object record has no
-  model (`+0x6c` null) and 0x5e (NULLSEG) when `FUN_1001daf0` finds no record. The port draws
-  NULLSEG in both cases, and nothing clears its `target_has_model` input.
+  model (`+0x6c` null) and 0x5e (NULLSEG) when `FUN_1001daf0` finds no record. The port drew
+  NULLSEG in both cases and nothing cleared its `target_has_model` input. Fixed the same
+  night: `native_hud_input` derives `target_has_record` (the GT neither destroyed nor
+  removed; `FUN_10025930` of a -1 or cleared record is null) and `target_has_model` (its
+  intact object present, shown and meshed) for object targets; mech targets keep both.
 - `FUN_1001eaf0` leaves the row colour uninitialised for a ready weapon (state 1) whose group
   is not 0..2 (`local_40[0]`); the port uses group 0's 0x0e
   ([original-bugs.md](original-bugs.md)).

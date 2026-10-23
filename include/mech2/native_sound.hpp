@@ -33,7 +33,8 @@ struct NativeSflx {
 [[nodiscard]] NativeSflx decode_native_sflx(std::span<const std::uint8_t> data);
 
 inline constexpr std::int32_t kNativeSoundRate = 11025;            // DAT_10183a5c
-inline constexpr std::size_t kNativeSoundChannels = 16;            // FUN_10031330 cap
+inline constexpr std::size_t kNativeSoundPoolChannels = 8;         // FUN_10030bf0 -> FUN_10031330(8): the DAT_10183a70 pool
+inline constexpr std::size_t kNativeSoundChannels = 16;            // The pool plus the file-sample handles (FUN_10031330 caps at 16)
 inline constexpr std::int32_t kNativeSoundMaster = 0x10000;        // DAT_101839ec/f0/f4 defaults
 // DAT_10183a48, indexed by FUN_10031a50 (RNG(10)).
 inline constexpr std::array<std::int32_t, 10> kNativeSoundRates{

@@ -153,6 +153,22 @@ Detections over the whole recordings:
   - Milestone 9 (shell) owns them.
 
 
+## Pool size (2026-10-22, night)
+
+`FUN_10030bf0` (FirstAudio) calls `FUN_10031330` with `ecx = 8`; the routine caps the
+request at 16, allocates that many `AIL_allocate_sample_handle` channels with 0x4000-byte
+double buffers and stores the count at `DAT_10183a70 +0x44`. `FUN_10030df0`'s channel
+scan (free channel, instance and exclusive flags, lowest-priority victim) runs over that
+count, so the sample pool is eight channels; every original log of this session uses
+`ch=0..7` only. The TSK type 4 emitters (`FUN_10031ac0`) take the records 8..15 of the
+same table for their `AIL_allocate_file_sample` handles, and `FUN_10031d00` zeroes a
+record's handle, active flag and sound on release; the pool scan never reaches them.
+The port had scanned all sixteen of its channel records (eight pool plus the eight it
+keeps for emitters), which let twice as many positional samples play at once: in the
+death run its enemies' jets started MECJJRXX 173 times in 141 s against the original's 74,
+spread over channels 0..15 where the original cycles 0..7. `allocate` now scans
+`kNativeSoundPoolChannels` = 8.
+
 ## mw2snd.cfg write-back and the slider previews
 
 - **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte

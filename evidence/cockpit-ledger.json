@@ -12,8 +12,8 @@
  ],
  "retained_export": {
   "path": "scratch/rea-cockpit-review-2026-10-22.json",
-  "sha256": "04f6abf1f06d7388fd38c95518f5bc54b3b1b5c9c66718e219aded3458188f65",
-  "records": 38,
+  "sha256": "abfb8c9155dfd584247077d5d7c70c82a6f7aab1aa614c4c9495e08041878f37",
+  "records": 43,
   "committed": false
  },
  "authority": "shipped-artifact-static-analysis",
@@ -619,6 +619,83 @@
     "FUN_1000b700 returns +0x30 after the lazy FUN_1000b720 setup, which measures the delta with FUN_1002f390 (approximate magnitude; confirmed in the disassembly at 0x1000b73d)."
    ],
    "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_95e215110ae1f89bb747872b5b52cedbff6e42c6a7c4bd1871aaadbcf20d7111",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10031330"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Pool allocation: min(request, 16) sample handles; FUN_10030bf0 requests 8 (mov ecx,8 at 0x10030bf0)."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_de7295f23748938531c2e3b6ce7dd3d9d58507991c306fd96ee15d1c2588cb38",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10030df0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Channel scan bound is the pool count at DAT_10183a70 +0x44."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_8889bc63847aedf1d83dea7dc49edab8816ffbb89900266d602228d9731b8611",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10031ac0",
+     "0x10031d00"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Emitters take channel records 8..15 (scan from +0x68); the release zeroes the record's handle, active flag and sound."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_33002943151151be380cab4a0548b6235e51b785f4bb503b121bb2cab0dd9b50",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001daf0",
+     "0x100215d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Target record lookup (mover +0x40 or FUN_10025930 of GT +4) and the NULLSEG/NULLOBJ branches of the target camera."
+   ],
+   "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_964dab7bf1306244763625f1980f9f3350265289fd00ef061301bd08a47a6581",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10025930"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Object record by index: null outside 0..DAT_10181e3c-1, else the entry's first dword."
+   ],
+   "confidence": "derived"
   }
  ],
  "findings": [
@@ -638,6 +715,8 @@
   "FUN_1001a530 (0x1001a8ca): at zero throttle request an AI mover (+0x10 == 2) keeps the neutral 0.015625; the port's NPC controller passed the player's turn-creep branch (0.125 with a rudder), which is what gave the standing YELL lance mates a constant 0.916 units/tick.",
   "YELL's original run lands all three dropped lance 'Mechs audibly (MECMTNSF x3, positional); the port played the landing sample for the player only. advance_native_npc_physics now records each unit's pre-contact vertical speed and the simulation queues FUN_1001c3d0's landing sample for NPC movers too.",
   "YELL's first-update MECTURX2 requests were culled for distance: the listener eye came from the bound scene's player root, still at the BWD GPS placement, while place_teams_at_drop_navs had moved the state to the drop nav. SimMain places the teams before the first frame, so bind_world_scene now seats the placed movers (sync_npc_scene_transforms); YELL sound starts match 11/11.",
-  "FUN_100299e0's sphere hint divides the delta projection by FUN_1000b720's approximate length (FUN_1002f390), so FUN_10010940 rays longer than a few radii of a small object miss it (diagonal: (k^2-1)L < k r; near-axis: L < r/sqrt(1-k^2)). The port reproduces this; the death run's silent 40..200 s stretch is the star firing from due west into a 23550-unit spire that the fire line test cannot see, while the original's star circled north-west."
+  "FUN_100299e0's sphere hint divides the delta projection by FUN_1000b720's approximate length (FUN_1002f390), so FUN_10010940 rays longer than a few radii of a small object miss it (diagonal: (k^2-1)L < k r; near-axis: L < r/sqrt(1-k^2)). The port reproduces this; the death run's silent 40..200 s stretch is the star firing from due west into a 23550-unit spire that the fire line test cannot see, while the original's star circled north-west.",
+  "FUN_10030bf0 sizes the WAIL32 sample pool at 8 (FUN_10031330 caps at 16) and FUN_10030df0 scans that count; the port scanned its 16 channel records, doubling concurrent positional samples (jets 173 vs 74 starts in the death run). allocate now scans kNativeSoundPoolChannels = 8.",
+  "FUN_100215d0: NULLSEG (0x5e) when FUN_1001daf0 finds no record (destroyed GT: +4 = -1; removed piece: record cleared), NULLOBJ (0x5b) when the record's +0x6c geometry is unloaded. The port now derives target_has_record / target_has_model for object targets."
  ]
 }

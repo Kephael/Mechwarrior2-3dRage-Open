@@ -1708,10 +1708,10 @@
   "document": "docs/cockpit-rendering-observations.md",
   "latest_export": {
    "path": "scratch/rea-cockpit-review-2026-10-22.json",
-   "sha256": "04f6abf1f06d7388fd38c95518f5bc54b3b1b5c9c66718e219aded3458188f65",
-   "records": 38,
+   "sha256": "abfb8c9155dfd584247077d5d7c70c82a6f7aab1aa614c4c9495e08041878f37",
+   "records": 43,
    "committed": false,
-   "topic": "Cockpit instrument drivers against src/native_hud.cpp; MW2SHELL debrief scoring; mission-end follow-up (targeting pulses, destruction messages); YELL listener seat at bind; FUN_100299e0 range blindness"
+   "topic": "Cockpit instrument drivers against src/native_hud.cpp; MW2SHELL debrief scoring; mission-end follow-up (targeting pulses, destruction messages); YELL listener seat at bind; FUN_100299e0 range blindness; sample pool size 8; target camera placeholders"
   }
  }
 }

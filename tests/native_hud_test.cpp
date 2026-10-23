@@ -1,5 +1,7 @@
 #include "mech2/native_hud.hpp"
 
+#include <algorithm>
+
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -512,6 +514,33 @@ void instrument_damage() {
     std::cout << "[PASS] FUN_1001e940 levels, FUN_10011c80/FUN_100215d0 flicker and static\n";
 }
 
+void target_placeholders() {
+    // FUN_100215d0 with an object target: no record (FUN_1001daf0 null) draws the absolute SHP
+    // 0x5e NULLSEG at (1, 1); a record without +0x6c geometry draws 0x5b NULLOBJ.
+    NativeHudState s;
+    s.target_view_mode = 1;
+    NativeHudInput in;
+    in.jump_fuel = -1;
+    in.power_state = 2;
+    in.target = 0x400;
+    const auto layout = native_hud_layout(nullptr, 320, 200, true);
+    NativeRandomSequence random;
+    const auto placed = [](const Recorder& r, std::int32_t id) {
+        return std::any_of(r.shapes.begin(), r.shapes.end(),
+            [&](const auto& sh) { return sh.id == id && sh.x == 11 && sh.y == 146; });
+    };
+    Recorder none;
+    in.target_has_record = false;
+    draw_native_hud(s, layout, in, {}, none, false, &random);
+    check(placed(none, 0x5e) && !placed(none, 0x5b), "no object record: NULLSEG");
+    Recorder bare;
+    in.target_has_record = true;
+    in.target_has_model = false;
+    draw_native_hud(s, layout, in, {}, bare, false, &random);
+    check(placed(bare, 0x5b) && !placed(bare, 0x5e), "record without geometry: NULLOBJ");
+    std::cout << "[PASS] FUN_100215d0 NULLSEG / NULLOBJ placeholders\n";
+}
+
 void objectives() {
     check(native_objective_clock(651600 + 10860 * 2 + 181 * 3 + 90) == "01:02:03.50", "FUN_10017960 clock");
     check(native_objective_time(3723) == "01:02:03", "FUN_100179f0 time");
@@ -987,6 +1016,7 @@ int main() {
     power_up_weapon_names();
     animations();
     instrument_damage();
+    target_placeholders();
     objectives();
     radar_math();
     ortho_camera();

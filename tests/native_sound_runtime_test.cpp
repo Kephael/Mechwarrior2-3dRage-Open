@@ -104,9 +104,9 @@ void allocation_tests() {
     NativeSoundRuntime full;
     full.add_sound(500, constant(4, 2, 0x90));
     full.add_sound(197, constant(4, 2, 0x90));
-    for (int i = 0; i < 16; ++i) check(full.cockpit(500, 100) == i, "fill channels");
+    for (int i = 0; i < 8; ++i) check(full.cockpit(500, 100) == i, "fill the eight pool channels (FUN_10030bf0)");
     check(full.cockpit(500, 100) == NativeSoundRuntime::kBusy, "equal priority cannot steal");
-    check(full.cockpit(197, 100) == 15 && full.channels()[15].sound == 197, "the last lower-priority channel is stolen");
+    check(full.cockpit(197, 100) == 7 && full.channels()[7].sound == 197, "the last lower-priority channel is stolen");
 
     NativeSoundRuntime flags;
     flags.add_sound(500, constant(4, 2, 0x90));
@@ -288,12 +288,14 @@ void emitter_tests() {
     ch = rt.channels()[8];
     check(emitter.channel == -1 && !emitter.loaded && !ch.active &&
           ch.handle == NativeSoundRuntime::Channel::Handle::None, "FUN_10031d00 releases and zeroes the handle");
-    for (int i = 0; i < 8; ++i) (void)rt.cockpit(500, 100);
-    check(rt.cockpit(500, 100) == 8, "a one-shot can take the handleless channel");
+    for (int i = 0; i < 8; ++i) check(rt.cockpit(500, 100) == i, "the pool fills channels 0..7");
+    check(rt.cockpit(500, 100) == NativeSoundRuntime::kBusy,
+          "FUN_10030df0 scans the pool count (+0x44 = 8) and never reaches the released emitter channel");
     rt.service(listener);
     std::vector<std::uint8_t> out(16);
     rt.mix(out);
-    check(rt.channels()[8].active && !rt.channels()[8].playing, "it never plays nor ends");
+    check(!rt.channels()[8].active && rt.channels()[8].handle == NativeSoundRuntime::Channel::Handle::None,
+          "the handleless channel stays free for the next emitter (FUN_10031ac0 scans 8..15)");
 
     NativeSoundEmitter coded;
     coded.max_distance = 50000;
