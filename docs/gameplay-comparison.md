@@ -28,6 +28,25 @@ right. The original runs without sound (`-s`; Wine's mmdevapi assertion, see
 [original-capture.md](original-capture.md)), so audio isn't compared. Both games use their
 own random numbers, so enemy fire and damage are only comparable as tendencies.
 
+**Cached original runs.** `run_original_script.py` keeps each finished run in
+`scratch/original-cache/<key>/` (ignored), and a repeated comparison copies the captures,
+logs and exit files from there instead of starting Wine: a 10 s run takes about 58 s under
+Wine and 0.2 s from the cache. The key covers the script's bytes, the options (seconds,
+interval, mission, sound, until-exit and its limit), the `MW2_CIF_*`, `MW2_DESKTOP` and
+`MW2_DLL_OVERRIDES` environment, the shim DLL `run_original.sh` installs, the contents of
+`C:\MW2` (without the logs, `SYMLOG.TXT`, `dump/`, the installed shim copy and the exit files
+`MW2CAR.CFG` / `MW2MSN.CFG`, which SimMain writes and no mission start reads) and of the CD
+root, the Wine version, and the two launcher scripts. Rebuilding the shim or changing a
+script therefore runs the original again. The original runs in real time, so frames after
+time zero vary slightly between real runs and a cached run is one sample of them:
+
+```sh
+python3 tools/compare/run_original_script.py SCRIPT OUT --print-key   # the key and its inputs
+python3 tools/compare/run_original_script.py SCRIPT OUT --refresh     # run again, replace the entry
+MW2_ORIGINAL_REFRESH=1 tools/compare/compare_gameplay.sh            # the same through the comparison
+MW2_ORIGINAL_CACHE=0 tools/compare/compare_gameplay.sh              # bypass the cache
+```
+
 ## First run (AMY_SCN1, Mad Dog, 2026-10-21)
 
 The canned minute:

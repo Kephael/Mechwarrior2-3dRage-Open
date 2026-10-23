@@ -12,6 +12,9 @@
 # always writes its audio log); MW2_UNTIL_EXIT=1 lets both run past the script until the
 # mission ends (SECONDS is then the port's cap and the original's --max-seconds); the exit
 # files mw2msn.cfg / mw2car.cfg land in port/ and orig/; MW2_PORT_ARGS adds port options.
+# The original's run comes from scratch/original-cache when the same script, options, shim
+# and game files ran before (run_original_script.py); MW2_ORIGINAL_REFRESH=1 runs it again,
+# MW2_ORIGINAL_CACHE=0 bypasses the cache.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="${1:-$ROOT/tools/compare/amy_60s.script}"
@@ -33,6 +36,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$ROOT/build/mech2" play "$ROOT/extr
 orig_args=()
 [[ "${MW2_SOUND:-0}" == 1 ]] && orig_args+=(--sound)
 [[ "${MW2_UNTIL_EXIT:-0}" == 1 ]] && orig_args+=(--until-exit --max-seconds "$SECONDS_TOTAL")
+[[ "${MW2_ORIGINAL_REFRESH:-0}" == 1 ]] && orig_args+=(--refresh)
 python3 "$ROOT/tools/compare/run_original_script.py" "$SCRIPT" "$OUT/orig" --seconds "$SECONDS_TOTAL" \
     --interval "$INTERVAL" --mission "$MISSION" "${orig_args[@]}" > "$OUT/original-driver.txt" 2>&1
 n=0

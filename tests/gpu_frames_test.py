@@ -9,17 +9,26 @@ upwards by one level: the blend unit rounds where the software truncates, and ro
 lands below truncation. A shading or sampling error would show either sign.
 
 Real missions reach states the synthetic scenes in vulkan_renderer_test do not: hundreds of
-textures, thousands of triangles a frame, the map view. The first AMY_SCN1
-frame lost the device once its vertex buffer grew (a stale storage-buffer descriptor).
+textures, thousands of triangles a frame, the map view, weapon effects and wrecks. The first
+AMY_SCN1 frame lost the device once its vertex buffer grew (a stale storage-buffer
+descriptor). Besides scripted runs, the scripted mission suite's AI-pilot playthroughs
+(scripted_mission_test.RUNS: Amy and the Proving Grounds, played to the mission's success)
+run both ways, with a frame every 10 s.
+
+Drawing must not touch the simulation: each run's output (telemetry, mission end) must be the
+same with either renderer.
 
 Exits 77 (skipped) when this build or machine has no usable Vulkan device.
 """
+import concurrent.futures
 import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
+
+from scripted_mission_test import RUNS as PILOT_RUNS
 
 SKIP = 77
 SOURCE = Path(__file__).resolve().parent.parent
@@ -33,6 +42,12 @@ MISSIONS = [
      "3.0 tap 0\n8.0 tap F3\n14.0 tap F3\n16.0 tap F3\n"),
     ("training", ["TNJ1SCN1.BWD", "FRM00TRN.MEK", "--ticks", "600", "--shot-interval", "3"],
      "10.0 tap 0\n"),
+] + [
+    # The AI pilot plays the mission to its end; no input script.
+    (f"pilot-{world.split('.')[0]}-{mek.split('.')[0]}" + (f"-vs-{star}" if star else ""),
+     [world, mek, "--ticks", "40000", "--ai-pilot", "--shot-interval", "10"] + (["--enemy-star", star] if star else []),
+     None)
+    for world, mek, star in PILOT_RUNS
 ]
 
 
@@ -52,11 +67,13 @@ def load_bmp(path):
 def play(executable, project, directory, name, renderer, arguments, script):
     shots = Path(directory) / f"{name}-{renderer}"
     shots.mkdir()
-    script_path = Path(directory) / f"{name}.script"
-    script_path.write_text(script)
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
-    command = [executable, "play", project, *arguments, "--input-script", str(script_path),
+    command = [executable, "play", project, *arguments,
                "--shot-dir", str(shots), "--screenshot", str(shots / "final.bmp"), "--renderer", renderer]
+    if script is not None:
+        script_path = Path(directory) / f"{name}.script"
+        script_path.write_text(script)
+        command += ["--input-script", str(script_path)]
     return subprocess.run(command, env=env, timeout=1800, capture_output=True, text=True), shots
 
 
@@ -88,18 +105,37 @@ def compare(reference_dir, gpu_dir, name):
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-gpu-frames-") as directory:
-        for name, arguments, script in MISSIONS:
-            gpu, gpu_dir = play(executable, project, directory, name, "vulkan", arguments, script)
-            if gpu.returncode != 0 and "renderer: Vulkan offscreen on" not in gpu.stdout:
-                # The renderer could not start: no Vulkan build, driver or suitable GPU.
-                print(f"skipped: {(gpu.stderr.strip().splitlines() or ['no Vulkan'])[-1]}")
-                return SKIP
-            assert gpu.returncode == 0, f"{name}: the Vulkan run failed\n{gpu.stdout[-2000:]}\n{gpu.stderr[-2000:]}"
-            if name == "combat":
-                print(gpu.stdout.split("renderer: Vulkan offscreen on ", 1)[1].splitlines()[0])
-            software, software_dir = play(executable, project, directory, name, "software", arguments, script)
-            assert software.returncode == 0, f"{name}: the software run failed\n{software.stderr[-2000:]}"
-            compare(software_dir, gpu_dir, name)
+        # One frame first: a renderer that cannot start (no Vulkan build, driver or suitable
+        # GPU) skips the test before the long runs.
+        probe = Path(directory) / "probe.bmp"
+        env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        first = subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "MDG00STD.MEK", "--ticks", "1",
+                                "--screenshot", str(probe), "--renderer", "vulkan"],
+                               env=env, timeout=600, capture_output=True, text=True)
+        if "renderer: Vulkan offscreen on " not in first.stdout:
+            print(f"skipped: {(first.stderr.strip().splitlines() or ['no Vulkan'])[-1]}")
+            return SKIP
+        assert first.returncode == 0, f"the first Vulkan frame failed\n{first.stdout[-2000:]}\n{first.stderr[-2000:]}"
+        print(first.stdout.split("renderer: Vulkan offscreen on ", 1)[1].splitlines()[0])
+        # Every run is its own process: run them side by side (the software references take
+        # most of the time, a frame per update).
+        workers = max(1, min(len(MISSIONS) * 2, (os.cpu_count() or 2) // 2))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            runs = {(name, renderer): pool.submit(play, executable, project, directory, name, renderer, arguments, script)
+                    for name, arguments, script in MISSIONS for renderer in ("vulkan", "software")}
+            for name, arguments, script in MISSIONS:
+                gpu, gpu_dir = runs[(name, "vulkan")].result()
+                software, software_dir = runs[(name, "software")].result()
+                assert gpu.returncode == 0, f"{name}: the Vulkan run failed\n{gpu.stdout[-2000:]}\n{gpu.stderr[-2000:]}"
+                assert software.returncode == 0, f"{name}: the software run failed\n{software.stderr[-2000:]}"
+                # The same simulation either way: every line but the renderer's own.
+                simulation = [line for line in software.stdout.splitlines() if not line.startswith("renderer:")]
+                assert simulation == [line for line in gpu.stdout.splitlines() if not line.startswith("renderer:")], \
+                    f"{name}: the run's output differs between the renderers"
+                if script is None:
+                    assert "(mission over) success" in software.stdout, \
+                        f"{name}: the pilot did not finish\n{software.stdout[-2000:]}"
+                compare(software_dir, gpu_dir, name)
     print("gpu frames test passed")
     return 0
 

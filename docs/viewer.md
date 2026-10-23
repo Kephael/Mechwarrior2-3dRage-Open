@@ -103,6 +103,11 @@ given, and `--renderer software` forces it for the window as well.
   bound as a storage buffer. When the buffer grows, the descriptor is rewritten because the
   helper reports the reallocation: a new buffer can reuse the destroyed buffer's handle
   value, and comparing handles missed it (VK_ERROR_DEVICE_LOST on the first AMY_SCN1 frame).
+- **Read-back memory.** The buffer frames are read back through takes host-cached memory.
+  The first host-visible coherent type is write-combined (on NVIDIA 0x6 comes before the
+  cached 0xe), and the CPU's uncached reads of a 640x480 frame from it cost 80 ms. Headless
+  runs read every frame back, since comparison runs draw a frame per update: an AI-pilot
+  Amy playthrough with shots took 172 s on Vulkan before, 6.7 s after, and 37 s in software.
 
 Frame cost on the AMY_SCN1 opening view, from `--run-seconds 10` (the `busy` time of
 the report: simulation and frame without the 60 Hz pacing sleep, per pass):
@@ -120,6 +125,8 @@ Settings:
 ```sh
 MW2_VULKAN_DEVICE=1            # a GPU by index or by part of its name
 MW2_VULKAN_VALIDATION=1        # enable VK_LAYER_KHRONOS_validation when installed
+MW2_VULKAN_STATS=1             # every 120 frames: ms per frame, triangles, draws, layers,
+                               # read-backs, submissions and texture uploads per frame
 MW2_RENDER_TRACE=1             # with --renderer replay: report each read-back
 MW2_RENDER_PROFILE=1           # mean ms per cockpit render phase, every 120 frames
 ./build-release/mech2 play extracted/MW2.PRJ AMY_SCN1.BWD MDG00STD.MEK --renderer vulkan \
@@ -130,7 +137,9 @@ MW2_RENDER_PROFILE=1           # mean ms per cockpit render phase, every 120 fra
 replay backend and Vulkan, and requires identical frames (alpha blending within one level)
 and identical depths; its textured-cell scenes grow the vertex buffer three times within
 single draws. `original_gpu_frames` (`tests/gpu_frames_test.py`) plays the AMY_SCN1 combat
-and map runs and the TNJ1SCN1 training course both ways and allows a pixel to differ only
+and map runs, the TNJ1SCN1 training course and the scripted mission suite's four AI-pilot
+playthroughs (Amy and the Proving Grounds to the mission's success, a frame every 10 s) both
+ways. Each run's output must be identical with either renderer, and a pixel may differ only
 by one level upwards, the blend unit's rounding over the canopy glass (mode 7, alpha 210).
 Both exit 77 (skipped) without a usable GPU.
 

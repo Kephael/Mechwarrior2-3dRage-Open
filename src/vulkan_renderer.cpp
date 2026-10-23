@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -61,6 +63,7 @@ struct Buffer {
     VkDeviceMemory memory{};
     VkDeviceSize size{};
     void* mapped{};
+    bool coherent{true};
 };
 
 struct ImageResource {
@@ -138,6 +141,11 @@ struct VulkanRenderer::Impl {
     std::vector<ImageResource> retired;
     std::uint32_t next_slot{kLayerSlots};
     Stats stats;
+    // MW2_VULKAN_STATS: per-frame means every 120 frames (what a frame costs the GPU path).
+    const bool report_stats = std::getenv("MW2_VULKAN_STATS") != nullptr;
+    Stats reported;
+    std::uint64_t frames{};
+    std::chrono::steady_clock::time_point report_start = std::chrono::steady_clock::now();
 
     explicit Impl(const VulkanPresentTarget* present) {
         if (present) target = *present;
@@ -548,14 +556,22 @@ struct VulkanRenderer::Impl {
     // ---- Resources -------------------------------------------------------------------------
 
     std::uint32_t memory_type(std::uint32_t bits, VkMemoryPropertyFlags wanted) const {
+        if (const auto found = find_memory_type(bits, wanted)) return *found;
+        throw std::runtime_error("Vulkan: no suitable memory type");
+    }
+
+    std::optional<std::uint32_t> find_memory_type(std::uint32_t bits, VkMemoryPropertyFlags wanted) const {
         for (std::uint32_t i = 0; i < memory_properties.memoryTypeCount; ++i)
             if ((bits & (1u << i)) && (memory_properties.memoryTypes[i].propertyFlags & wanted) == wanted) return i;
-        throw std::runtime_error("Vulkan: no suitable memory type");
+        return std::nullopt;
     }
 
     // Returns whether the buffer was (re)created. A new buffer can come back with the handle
     // value of the one just destroyed, so callers cannot compare handles to notice.
-    bool ensure_buffer(Buffer& buffer, VkDeviceSize size, VkBufferUsageFlags usage) {
+    // A buffer the CPU reads (read_back) takes host-cached memory when there is any: the first
+    // host-visible coherent type is write-combined, and reading a frame back from it byte by
+    // byte cost 80 ms (NVIDIA: types 0x6 before 0xe).
+    bool ensure_buffer(Buffer& buffer, VkDeviceSize size, VkBufferUsageFlags usage, bool read_back = false) {
         if (buffer.size >= size && buffer.buffer) return false;
         destroy_buffer(buffer);
         size = std::max<VkDeviceSize>(size + size / 2, 64 * 1024);
@@ -568,8 +584,17 @@ struct VulkanRenderer::Impl {
         vkGetBufferMemoryRequirements(device, buffer.buffer, &requirements);
         VkMemoryAllocateInfo allocate{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         allocate.allocationSize = requirements.size;
-        allocate.memoryTypeIndex = memory_type(requirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        constexpr VkMemoryPropertyFlags visible = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
+        constexpr VkMemoryPropertyFlags coherent = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        constexpr VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        std::optional<std::uint32_t> type;
+        if (read_back) {
+            type = find_memory_type(requirements.memoryTypeBits, visible | coherent | cached);
+            if (!type) type = find_memory_type(requirements.memoryTypeBits, visible | cached);
+        }
+        if (!type) type = memory_type(requirements.memoryTypeBits, visible | coherent);
+        allocate.memoryTypeIndex = *type;
+        buffer.coherent = (memory_properties.memoryTypes[*type].propertyFlags & coherent) != 0;
         check(vkAllocateMemory(device, &allocate, nullptr, &buffer.memory), "vkAllocateMemory");
         check(vkBindBufferMemory(device, buffer.buffer, buffer.memory, 0), "vkBindBufferMemory");
         check(vkMapMemory(device, buffer.memory, 0, VK_WHOLE_SIZE, 0, &buffer.mapped), "vkMapMemory");
@@ -896,7 +921,7 @@ struct VulkanRenderer::Impl {
             std::memcpy(staging_buffer.mapped, staging.data(), staging.size());
         }
         const VkDeviceSize pixels = static_cast<VkDeviceSize>(width) * static_cast<VkDeviceSize>(height);
-        if (read_color || read_depth) ensure_buffer(readback_buffer, pixels * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        if (read_color || read_depth) ensure_buffer(readback_buffer, pixels * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
 
         check(vkResetCommandBuffer(command, 0), "vkResetCommandBuffer");
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -1042,6 +1067,11 @@ struct VulkanRenderer::Impl {
         check(vkWaitForFences(device, 1, &fence, VK_TRUE, std::numeric_limits<std::uint64_t>::max()), "vkWaitForFences");
         check(vkResetFences(device, 1, &fence), "vkResetFences");
         ++stats.submissions;
+        if ((read_color || read_depth) && !readback_buffer.coherent) {
+            const VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE, nullptr, readback_buffer.memory, 0,
+                                            VK_WHOLE_SIZE};
+            check(vkInvalidateMappedMemoryRanges(device, 1, &range), "vkInvalidateMappedMemoryRanges");
+        }
 
         if (read_color) {
             const auto* in = static_cast<const std::uint8_t*>(readback_buffer.mapped);
@@ -1066,8 +1096,23 @@ struct VulkanRenderer::Impl {
         retired.clear();
     }
 
+    void report() {
+        if (!report_stats || ++frames % 120 != 0) return;
+        const auto now = std::chrono::steady_clock::now();
+        const double n = 120.0, ms = std::chrono::duration<double, std::milli>(now - report_start).count() / n;
+        const auto mean = [&](std::uint64_t Stats::*field) { return static_cast<double>(stats.*field - reported.*field) / n; };
+        std::fprintf(stderr, "vulkan: %.2f ms/frame, per frame %.0f triangles %.1f draws %.1f layers %.2f read-backs "
+                     "%.2f submissions %.2f texture uploads (%.1f KiB); %zu textures cached\n",
+                     ms, mean(&Stats::triangles), mean(&Stats::draws), mean(&Stats::layers), mean(&Stats::read_backs),
+                     mean(&Stats::submissions), mean(&Stats::textures), mean(&Stats::texture_bytes) / 1024.0,
+                     textures.size());
+        reported = stats;
+        report_start = now;
+    }
+
     void begin(int w, int h) {
         if (w <= 0 || h <= 0) throw std::invalid_argument("Vulkan: empty frame");
+        report();
         if (w != width || h != height) create_frame_targets(w, h);
         if (next_slot + 4096 > kDescriptorCount) { // Start the texture cache over before it fills.
             vkDeviceWaitIdle(device);
