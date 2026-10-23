@@ -411,17 +411,32 @@
    "conclusion": "FUN_10027930 averages bindings 0x18c / 0x108 once through FUN_1002c500, which returns 0 without writing its outputs when the binding has no image; the outputs DAT_100e4ed0..DAT_100e4eec are uninitialised data (zero), so the sky/ground clear is black, not a palette entry."
   },
   {
-   "id": "mission_start_palette_slot16",
-   "evidence_type": "observed-runtime",
+   "id": "sprite_nodes_face_camera",
+   "evidence_type": "observed-static",
    "locations": [
-    "0x1002a860",
-    "0x1002a820",
-    "0x1001c170",
-    "0x10182764",
-    "0x10182770",
-    "0x10182780"
+    "0x1002dbd0",
+    "0x1002cff1",
+    "0x1000ffe0",
+    "0x1000ff40",
+    "0x10010290",
+    "0x10003c70",
+    "0x1002f180"
    ],
-   "conclusion": "Shim probe pal line on MAROSCN1: slot 16 (BLACK.COL) at frame 0, a fade to slot 0 from frame 5 with 57 frames left, slot 0 and the float table loaded by FUN_1002a860 at frame 65 (tick 364). FUN_1002a820 loads the target slot fully when a fade ends; FUN_1001c170 loads slot 16 or 17 directly. Not reconstructed."
+   "conclusion": "FUN_1002cde0 ends with FUN_10011ad0 then FUN_1002dbd0 (0x1002cff1): every draw-list node (DAT_1017f6a0, +8 links) of class 0x10 or 0x60 with a transform gets FUN_1000ffe0(t, 0, pitch, heading, 0): heading FUN_1002f180(cam.x - x, cam.z - z), pitch 0, or heading 180 / pitch -45 when DAT_10178b7c == 4. FUN_1000ff40 replaces the local 3x3 and marks +0x74; FUN_10010290 refreshes world transforms. Runtime: MW2_CIF_PRIMS on MAROSCN1 shows A9FIR202 (fir1_3) drawn at (395..626, 79..280), a quad turned toward the camera."
+  },
+  {
+   "id": "palette_float_table_timing",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1002ac00",
+    "0x100096d4",
+    "0x1002a970",
+    "0x1002a910",
+    "0x1002a820",
+    "0x1002a860",
+    "0x10009a68"
+   ],
+   "conclusion": "FUN_1002ac00 (mission start, 0x100096d4) loads PAL 1 into the display palette and sets DAT_10182764 = DAT_10182770 = 16 without FUN_1002a860, so DAT_10086880 stays zero. FUN_1002a910 steps only the display palette; when a fade ends with DAT_1018277c == 0 it sets DAT_10182768 and FUN_1002a820 loads slot DAT_10182770 through FUN_1002a860 (display entries and the float table). DAT_10182770 is written only by FUN_1002abe0 and FUN_1002ac00 (a flash's FUN_1002a970 does not). FUN_1001c170 runs after the main loop (0x10009a68). Shim probe pal on MAROSCN1: slot 16 at frame 0, fade from frame 5 with 57 frames, slot 0 and index 4 = (0,0,60) at frame 65."
   }
  ],
  "queries": [
@@ -1156,6 +1171,142 @@
    "operation": "xrefs",
    "parameters": {
     "address": "0x10182528"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_19fcdf5f578f25f6227c15800f7226eef3e53fb0f28b6285793dbf73b5c57591",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002dbd0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_2f925ae08460eb4d3c7726c0c0abe8a3074f63a71e861662a5bc1d76fbf3c3ac",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000ffe0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_4e6eb388d64703ddf694eadaac05a352b00eb2d42cbf5e939ca9a749617e7073",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000ff40"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_b98602abd6d30711112f44ac5cb0ee401c0d6fe84771d0d1f4b926b390d82449",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010290"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_42ca40d1f0b0da9eba2b8cd899dde34a7cf655b5dc2b55ec629614d08f9c3d81",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10003c70"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_df31cb00694e0e0c46f5f83c3dbf24070f46a4d94f2cf9ded44217947dd83f75",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002f180"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_88cbfb26f77c58658aca2d023ee49eafc73d410f082965c8fa482de9b459642e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003fce0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_92f15631b4659b201a56ac2b147f87c2d093c97ec29f71741e40800f520a0477",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10029cb0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_4ee82480a2b0aa2a528bedbde7635a702deaf3695cb8044aac84dd3f7a5a8279",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10029b30"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_950e0515512e25a36f8b6fd46fb2be534f63e73ebf494dda1b174a1b8faf7f53",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010060"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_c40adc8432357ee11e5d382bb0bb04d356bd5e59c5aee497bbd2f3f8ec834fc0",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002a910"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_140990707b327f8aa2641e90327e042cb35393672042009be0361fc415ed51b4",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x1001c170"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_32e1b7aa6617fd8d470345fa1d16a9754c6a8a6053e7447b7aa650a1966b10a0",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10182764"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_8817c420e6f5db42559e439c15b9d6379b85b239ac4f3fad5febc6deea133e8d",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10182770"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_9c083bbcbdfbe158eecf2b1a223ebbd5701feaa8042de06529ed637feb7a1b78",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x1002ac00"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_6118f56ffe57f3b9ab93dba96abc054dff1e90ad07de6455d73c8f762bb14b6c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10043bc0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_0d3d26e40ede6d51b7eccf78f1de78c0fddb32f83b30128933b90964f2c0ffd5",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002bc10"
    },
    "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
   }

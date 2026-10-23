@@ -318,6 +318,11 @@ bool update_scrolling_ground(Scene& scene, math::Vec3 camera);
 // FUN_10011c30 (the terrain textmaps setter): hides the SCRG node (FUN_10010080) or shows
 // it again (FUN_100100b0).
 void set_scrolling_ground_visible(Scene& scene, bool visible);
+// FUN_1002dbd0, FUN_1002cde0's last step once per frame: every class 0x10 (fire) and 0x60
+// (smoke) object turns to the camera, heading FUN_1002f180(camera - position) on x/z at pitch
+// 0, or heading 180 at pitch -45 while the map is up (FUN_10003c70). FUN_1000ffe0 replaces the
+// local rotation only; FUN_10010290 then updates the world transforms.
+void face_scene_sprites(Scene& scene, math::Vec3 camera, bool map_active);
 
 // FUN_10025c20: the SNDTABLE (TABL 11) ID of a sound name, compared case-insensitively;
 // -1 when absent. Used by the ASND handler (0x1003bdf8) when the ASND word is -1.

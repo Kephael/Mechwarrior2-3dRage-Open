@@ -322,7 +322,28 @@ void scrolling_ground() {
     check(!scene.objects[0].hidden&&scene.render_relink_clock>clock,"turning them on shows and relinks it");
 }
 
+// FUN_1002dbd0: class 0x10 / 0x60 nodes turn their local +z toward the camera (x/z only);
+// the map turns them to heading 180 at pitch -45. Other classes keep their rotation.
+void face_sprites() {
+    mech2::Scene scene;
+    mech2::SceneObject fire;fire.id=1;fire.flags=0x10;fire.local.translation=fire.world.translation={1000,0,0};
+    auto smoke=fire;smoke.id=2;smoke.flags=0x60;smoke.local.translation=smoke.world.translation={0,0,4000};
+    auto wall=fire;wall.id=3;wall.flags=0x00;
+    scene.objects={fire,smoke,wall};
+    mech2::face_scene_sprites(scene,{1000,500,5000},false);
+    const auto facing=[&](std::size_t i){ // where local +z points (column 2 of the row-major matrix)
+        const auto& r=scene.objects[i].world.rotation;return mech2::math::Vec3{r[2],r[5],r[8]};};
+    near(facing(0),{0,0,1});   // camera straight down +z from the fire
+    near(facing(1),{0.70710678f,0,0.70710678f}); // camera at +x, +z from the smoke: heading 45
+    near(facing(2),{0,0,1});   // the wall is untouched (identity)
+    near(scene.objects[0].world.translation,{1000,0,0});
+    mech2::face_scene_sprites(scene,{1000,500,5000},true);
+    const auto expected=mech2::math::make_transform({-45,180,0}).rotation;
+    bool same=true;for(std::size_t k=0;k<9;++k)same=same&&std::abs(scene.objects[0].world.rotation[k]-expected[k])<1e-5f;
+    check(same,"the map turns sprites to heading 180, pitch -45");
+}
+
 int main(int argc,char** argv) {
-    try {scrolling_ground();synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
+    try {face_sprites();scrolling_ground();synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

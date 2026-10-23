@@ -76,6 +76,19 @@ the hangar interior dark blue and MAROSCN1's mode-1 faces (`0x970`, `0xa50`, `0x
 wrong row. No shipped world has a mode-7 face with light 0xf, so dropping the textured light
 nibble changes no picture.
 
+**Fire and smoke face the camera.** `FUN_1002cde0` (the camera update, once per frame)
+ends with `FUN_10011ad0` (the SCRG ground) and `FUN_1002dbd0`, which walks the draw-node
+list (`DAT_1017f6a0`, linked through +8) and turns every node of class 0x10 (fire) or 0x60
+(smoke) with a transform: `FUN_1000ffe0(transform, 0, pitch, heading, 0)` with heading
+`FUN_1002f180(camera.x - x, camera.z - z)` and pitch 0, or heading 180 and pitch -45 while
+the map is up (`FUN_10003c70`, `DAT_10178b7c == 4`). `FUN_1000ff40` replaces the local 3x3
+only (the OBJ scale stays) and `FUN_10010290` refreshes the world transforms. These models
+are single quads (`FIR1_3.WTB`: 1372 x 1200 at scale 4, face normal +z), so without the turn
+the back-face test in `FUN_1002b370` drops every fire seen from its back. The original's
+MAROSCN1 frame has `fir1_3`'s quad at (395..626, 79..280), the corners of a quad turned
+about 62 degrees toward the camera; the port drew no fire until `face_scene_sprites` ran
+after the ground update in the viewer.
+
 **`FUN_1002bd20`'s last argument is texel alpha, not filtering.** `FUN_100649e0` turns it
 into flag 2, ATI3DCIF state 10 = 3 (texel alpha mask), and `FUN_1002a480` into its own
 bit 0. Filtering is state 9 alone. It is set once from the Filter option and never per draw

@@ -1064,6 +1064,28 @@ void log_primitives(Fetch fetch, u32 count, bool strip) {
     append_u(line, n, sizeof line, s[kTexSelect]);
     append(line, n, sizeof line, " shade=");
     append_u(line, n, sizeof line, s[kShadeMode]);
+    if (s[kTexEnable] && s[kTexSelect] && s[kTexSelect] <= kMaxTextures && g_textures[s[kTexSelect] - 1].used) {
+        // The texture as WxH#FNV-1a of its level-0 texels as 5:5:5 RGB without the alpha bit
+        // (one CEL's pixels, FUN_1002bd20; a level converted to 5:6:5 hashes the same).
+        const auto& slot = g_textures[s[kTexSelect] - 1];
+        const TexMap& map = slot.map;
+        const u32 w = 1u << map.log2_width, h = 1u << map.log2_height;
+        const u16* texels = static_cast<const u16*>(map.levels[0]);
+        u32 hash = 2166136261u;
+        for (u32 k = 0; texels && k < w * h; ++k) {
+            const u16 t = texels[k];
+            const u16 c = slot.rgb565[0] ? static_cast<u16>(((t >> 11) << 10) | (((t >> 6) & 31) << 5) | (t & 31))
+                                         : static_cast<u16>(t & 0x7fff);
+            hash = (hash ^ (c & 0xff)) * 16777619u;
+            hash = (hash ^ (c >> 8)) * 16777619u;
+        }
+        append(line, n, sizeof line, " t=");
+        append_u(line, n, sizeof line, w);
+        append(line, n, sizeof line, "x");
+        append_u(line, n, sizeof line, h);
+        append(line, n, sizeof line, "#");
+        append_u(line, n, sizeof line, hash, 16);
+    }
     for (u32 i = 0; i < count && i < 8; ++i) {
         const Vertex& v = fetch(i);
         append(line, n, sizeof line, " ");

@@ -39,6 +39,22 @@ records the phase. Only mission start and night-vision off (`FUN_100083b0(0)`)
 reset it. So a mission performs one day-phase fade, 362 ticks on that third
 frame, and never cycles again even when the phase boundary passes.
 
+**Two palettes.** A fade steps only the display palette (`FUN_1002a910` ->
+`FUN_1005eb30`), which the 2D fills read (`FUN_1005f8d6`). The float table
+`DAT_10086880` that colours flat faces (`FUN_10026f90`) is written only by
+`FUN_1002a860`, which loads a PALG slot's resource whole. `FUN_1002a820` (main loop,
+after `FUN_1002a910`) calls it when a fade has ended with no fade back pending
+(`DAT_10182768`), for the slot in `DAT_10182770`; only `FUN_1002abe0` (the day clock and
+night vision) and `FUN_1002ac00` write that slot, so a damage flash (`FUN_1002a970`
+directly) never reaches the flat faces, and night vision's reach them when its fade ends.
+`FUN_1002ac00` runs at mission start: it puts PAL 1 (ALLBLK) on the display and sets slots
+16/16 without `FUN_1002a860`, so the float table is still zero (uninitialised data) and
+every flat face draws black until the first day-phase fade ends. The shim's `probe pal`
+line on MAROSCN1: slot 16 at frame 0, the fade to slot 0 from frame 5 (57 frames), slot 0
+with index 4 = (0, 0, 60) at frame 65. `FUN_1001c170` (after the main loop) loads slot
+16 or 17 for the mission's end. The viewer now starts black on slot 16 and loads the float
+table only at those points.
+
 **Fade.** `FUN_1002a970` converts ticks to frames as `ftol(ticks / elapsed +
 0.5)`: at least 1, 20 when elapsed is 0. `FUN_1005ea70`/`FUN_1005eb30` step the
 raw 6-bit PAL bytes with a Bresenham accumulator: channel `+=

@@ -1,6 +1,7 @@
 #include "mech2/scene.hpp"
 #include "mech2/native_hud.hpp"
 #include "mech2/native_metric.hpp"
+#include "mech2/physics_effects.hpp"
 #include <algorithm>
 #include <bit>
 #include <charconv>
@@ -1166,6 +1167,20 @@ bool update_scrolling_ground(Scene& scene,math::Vec3 camera) {
         return true;
     }
     return false;
+}
+
+void face_scene_sprites(Scene& scene,math::Vec3 camera,bool map_active) {
+    bool turned=false;
+    for(auto& object:scene.objects) {
+        const auto subtype=object.flags&0xf0u;
+        if(subtype!=0x10u&&subtype!=0x60u)continue;
+        const auto& at=object.world.translation; // FUN_1000fe80
+        const float heading=map_active?180.0F:native_effect_heading(camera.x-at.x,camera.z-at.z);
+        const float pitch=map_active?-45.0F:0.0F;
+        object.local.rotation=math::make_transform({pitch,heading,0.0F}).rotation;
+        turned=true;
+    }
+    if(turned)recompute_scene_world_transforms(scene);
 }
 
 // ============================================================================

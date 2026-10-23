@@ -1037,20 +1037,28 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     };
     auto day_clock = NativeDayClock::start(planet.day_period_seconds, planet.days_per_year, start_phase, start_day);
     NativePaletteFade palette_fade;
+    // FUN_1002ac00 at mission start: PAL 1 (ALLBLK) on the display and slot 16 (DAT_10182764 /
+    // DAT_10182770), without FUN_1002a860, so the float table DAT_10086880 (the flat faces'
+    // colours, FUN_10026f90) stays zero until the first fade ends.
+    std::uint8_t palette_slot = mission_palette ? 16 : 0; // DAT_10182764
+    std::uint8_t loaded_slot = palette_slot;              // DAT_10182770: FUN_1002a820 loads it
     {
-        const auto initial = raw_palette(palette_slots[0]);
+        const auto initial = mission_palette ? std::vector<std::uint8_t>(768, 0) : raw_palette(palette_slots[0]);
         palette_fade.start(initial, initial, 0, 1);
         palette_fade.step = palette_fade.steps;
+        if (mission_palette) {
+            materials.palette = decode_pal(palette_fade.current);
+            materials.palette_floats = build_palette_float_table(materials.palette);
+        }
     }
     // FUN_1002abe0 -> FUN_1002a970: a fade also selects the polygon light color.
-    std::uint8_t palette_slot = 0;                        // DAT_10182764
     std::optional<NativeDayClock::Fade> flash_return;     // DAT_10182778 / DAT_1018277c
     // FUN_1002a970: a flash (DAT_10182774) fades to its slot without becoming the base slot
     // DAT_10182764, which the fade back (DAT_10182778) returns to.
     auto begin_fade = [&](const NativeDayClock::Fade& fade, bool base = true) {
         const auto target = raw_palette(palette_slots[fade.slot]);
         if (target.size() != 768) return;
-        if (base) palette_slot = fade.slot;
+        if (base) palette_slot = loaded_slot = fade.slot;
         const auto from = palette_fade.current;
         palette_fade.start(from, target, fade.ticks, sim.last_elapsed_ticks());
         const auto light = native_light_color(fade.slot);
@@ -1083,9 +1091,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
         }
         if (!palette_fade.active()) return;
+        // FUN_1002a910 steps the display palette (FUN_1005eb30); the float table follows only
+        // when a fade ends with no fade back pending (DAT_10182768 -> FUN_1002a820 ->
+        // FUN_1002a860), from the slot FUN_1002abe0 last set.
         palette_fade.advance();
         materials.palette = decode_pal(palette_fade.current);
-        materials.palette_floats = build_palette_float_table(materials.palette);
+        if (!palette_fade.active() && !flash_return) {
+            const auto loaded = raw_palette(palette_slots[loaded_slot]);
+            if (loaded.size() == 768) materials.palette_floats = build_palette_float_table(decode_pal(loaded));
+        }
     };
     // FUN_1003bb70 reads CPTF/PITF/VPTF/HUDF only from the model of the mover with +0x10 == 0
     // (0x1003c625..0x1003c790): the paperdoll follows the player's model, not its MEK.
@@ -1189,6 +1203,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // FUN_1002cde0 ends with FUN_10011ad0: the SCRG ground follows the camera.
         if (scrolling_ground_shown && update_scrolling_ground(world_scene, sim.native_hud().camera.camera.position))
             recompute_scene_world_transforms(world_scene);
+        // ... then FUN_1002dbd0: the fire and smoke sprites turn to the camera (FUN_10003c70: the map).
+        face_scene_sprites(world_scene, sim.native_hud().camera.camera.position, sim.native_hud().radar_layout == 4);
         camera_clock = now;
         CockpitCamera camera;
         camera.set_record(view.camera);

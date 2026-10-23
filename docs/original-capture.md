@@ -165,7 +165,9 @@ colours `FUN_10026f90` gives flat faces.
 
 `MW2_CIF_PRIMS=<path>` with `MW2_CIF_PRIMS_FRAME=<n>` logs every primitive call of frame n
 in submission order: the primitive type, list or strip, the vertex count, texture enable and
-select, shade mode, and up to eight vertices as `x,y:r,g,b`. It shows what the game submits
+select, shade mode, the texture as `t=WxH#hash` (FNV-1a over its level-0 texels as 5:5:5 RGB
+without the alpha bit, so a level converted to 5:6:5 hashes the same; hashing each CEL's
+pixels the same way names it), and up to eight vertices as `x,y:r,g,b`. It shows what the game submits
 (the colour a flat face was drawn with, whether a face was drawn at all) independently of the
 shim's rasteriser. Like the RNG log it stays in the prefix; run with `--no-cache`.
 

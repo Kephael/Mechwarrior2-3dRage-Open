@@ -768,15 +768,28 @@ fix 101k pixels were (0, 0, 60)). Separately, `render_sky_and_horizon` clears to
 0x108 has no image: `FUN_1002c500` returns 0 and leaves its outputs, which start zeroed
 (`DAT_100e4ed0..`, uninitialised data), where the port used `palette[PLNT +4]`.
 
-**Still open.**
-- The original draws a fire sprite and a yellow strip beside the hangar door from the first
-  frame; the port draws neither.
-- Through the door, above and between the street's buildings, the original is black where the
-  port shows the green night sky (SPSKY014) and a dark facade. The backdrop dome `TL1MARDM`
-  (class 0x90, inward-facing sides) stands in that direction.
-- The original starts every mission on PALG slot 16 (BLACK.COL) and fades to slot 0 over 57
-  frames (`probe pal`: slot 16 at frame 0, the fade from frame 5, slot 0 and the full float table
-  at frame 65); the port starts on slot 0.
+**The fire, the smoke and the mission-start palette (closed the same day).** A second
+primitive log, now with each texture's hash (`A9FIR202`, `A9SMO308`, `A9SMO605`, `SPCOP001`
+and so on, matched against every CEL), placed the three remaining differences:
+- The fire beside the hangar door is `fir1_3`, a single quad (class 0x10, 4x scale) that
+  faces +z. The original turns every class 0x10 and 0x60 node toward the camera at the end
+  of each camera update (`FUN_1002dbd0`; rasterizer-observations.md), so it never shows its
+  back; the port's back-face test dropped it. `face_scene_sprites` now does the same, and the
+  10 s frames show the fire and the yellow strip beside the strut on both sides.
+- The black-against-green area above the street is the textured sky. Both games draw
+  `SPSKY014` there (the original's first primitive is the full-width sky quad, unlit), and it
+  scrolls once per rendered frame (`FUN_10027760`), so by 60 s the original's 35 fps have
+  moved it further than the port's 20 updates a second (see "Sky shade after the bridge
+  opens"). At 10 s both show the same green patch, and the port's 60 s frame at `--step
+  0.0285714` is dark there like the original's.
+- The mission-start palette: the original shows ALLBLK on slot 16 and leaves the flat-face
+  float table zero until the first day-phase fade ends (frame 65 on MAROSCN1); the port
+  started on slot 0 with the table filled, and rebuilt the table on every fade step, which
+  the original never does (terrain-observations.md, "Two palettes"). The viewer now follows
+  the original.
+
+The original's very first frame also lacks the floor and the far geometry; that is not
+investigated here.
 
 **Cockpit art.** `FUN_1003bb70` reads CPTF / PITF / VPTF / HUDF only from the model of the mover
 whose `+0x10` is 0 (`0x1003c625..0x1003c790`), so the cockpit and paperdoll follow the record's
