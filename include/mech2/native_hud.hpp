@@ -590,6 +590,11 @@ struct NativeHudPaperdoll {
 void draw_native_hud(NativeHudState& state, const NativeHudLayout& layout, const NativeHudInput& input,
     const NativeHudPaperdoll& paperdoll, NativeHudCanvas& canvas, bool panels = false,
     NativeRandomSequence* random = nullptr);
+// FUN_10018830's "%d kph": FUN_1002f390's approximate length (not the Euclidean one) of the
+// velocity at mover +0xf4..+0xfc in units per tick, * 6.516f * 1.5, truncated; negated
+// while the scalar speed +0x2c is negative. Level headings read from 11.6% low (45 degrees)
+// to 3.1% high (about 14 degrees off an axis).
+[[nodiscard]] std::int32_t native_speed_readout(math::Vec3 velocity, bool reverse) noexcept;
 // FUN_10017960: ticks as "%2.2d:%2.2d:%05.2f" (hours, minutes, ticks / 181 seconds).
 [[nodiscard]] std::string native_objective_clock(std::int32_t ticks);
 // FUN_100179f0: seconds as "%2.2d:%2.2d:%2.2d".

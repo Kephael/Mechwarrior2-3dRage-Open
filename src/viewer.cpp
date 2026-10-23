@@ -1388,14 +1388,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             std::snprintf(name, sizeof name, "port%03d.bmp", next_shot);
             if (SDL_SaveBMP(surface.get(), (*options.shot_dir / name).string().c_str()) != 0) sdl_error("Save shot");
             const auto& st = sim.state();
-            const auto& v = st.ground_velocity;
-            const double per_tick = std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.z) * v.z) / 181.0;
+            // The HUD's readout (FUN_10018830), from the velocity it reads at mover +0xf4.
+            const int kph = native_speed_readout({st.ground_velocity.x / kMovementTicksPerSecond,
+                st.vertical_velocity / kMovementTicksPerSecond, st.ground_velocity.z / kMovementTicksPerSecond},
+                st.current_speed < 0.0f);
             std::uint32_t target = 0;
             if (sim.native_ai_bound() && sim.native_ai().player >= 0)
                 target = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)].current;
             std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu\n",
                 t * 0.05, st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
-                static_cast<int>(per_tick * 6.516 * 1.5), st.current_heat, static_cast<int>(st.power_phase), target,
+                kph, st.current_heat, static_cast<int>(st.power_phase), target,
                 sim.active_chunks());
             if (sim.native_ai_bound()) {
                 // One record per mover, in the layout the ATI3DCIF shim's MW2_CIF_PROBE logs for

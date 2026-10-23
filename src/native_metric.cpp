@@ -30,14 +30,18 @@ float native_heading_degrees(float x, float z) noexcept {
     return std::signbit(x)?-angle:angle;
 }
 
-float native_approximate_length(math::Vec3 vector) noexcept {
+double native_approximate_length_unrounded(math::Vec3 vector) noexcept {
     float first = std::abs(vector.x);
     float second = std::abs(vector.y);
     float third = std::abs(vector.z);
     if (first < third) std::swap(first, third);
     if (first < second) std::swap(first, second);
+    return ((static_cast<double>(first) * 4.0 + third) + second) * 0.25;
+}
+
+float native_approximate_length(math::Vec3 vector) noexcept {
     // The x87 helper retains wider intermediates and its callers store a float.
-    return static_cast<float>(((static_cast<double>(first) * 4.0 + third) + second) * 0.25);
+    return static_cast<float>(native_approximate_length_unrounded(vector));
 }
 
 } // namespace mech2

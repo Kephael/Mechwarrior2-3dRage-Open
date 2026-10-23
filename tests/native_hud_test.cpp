@@ -172,6 +172,20 @@ void instruments() {
     check(r.find("Heat") && r.find("dH/dT") && !r.find("Jets"), "gauge labels; no jets without fuel");
     const auto* speed = r.find("0 kph");
     check(speed && speed->x == 275 && speed->y == 188, "speed text at 58982/65536 of instrument 18");
+    // 0x10018867 measures +0xf4 with FUN_1002f390, not sqrt: the Mad Dog at full throttle
+    // (8.24 units/tick) reads 80 kph along an axis and 71 kph heading 315 degrees, as the
+    // original showed on AMY_SCN1.
+    check(native_speed_readout({0.0f, 0.0f, 8.24f}, false) == 80, "an axis heading reads the full length");
+    check(native_speed_readout({-5.827f, 0.0f, 5.827f}, false) == 71, "a diagonal reads FUN_1002f390's length");
+    check(native_speed_readout({0.0f, 0.0f, -8.24f}, true) == -80, "negated while +0x2c is negative");
+    NativeHudState moving_state;
+    moving_state.damage_mode = 0;
+    NativeHudInput moving = in;
+    moving.velocity = {-5.827f, 0.0f, 5.827f};
+    Recorder m;
+    draw_native_hud(moving_state, layout, moving, {}, m);
+    const auto* diagonal = m.find("71 kph");
+    check(diagonal && diagonal->color == 0x0e, "the drawn readout uses the same length");
     std::cout << "[PASS] FUN_1001eaf0 weapons, FUN_10021110 target text, gauges\n";
 }
 

@@ -174,15 +174,8 @@ GaugeGeometry gauge_geometry(const NativeHudLayout& layout) {
 
 // FUN_10018830 + FUN_1001c8e0.
 void draw_speed(const Context& c, const GaugeGeometry& g) {
-    const auto& v = c.in.velocity;
-    const double length = std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y +
-        static_cast<double>(v.z) * v.z);
-    std::int32_t kph = ftol(length * static_cast<double>(6.516f) * 1.5);
-    std::uint8_t color = 0x0e;
-    if (c.in.reverse_command) {
-        kph = -kph;
-        color = 6;
-    }
+    const std::int32_t kph = native_speed_readout(c.in.velocity, c.in.reverse_command);
+    const std::uint8_t color = c.in.reverse_command ? 6 : 0x0e;
     c.origin_text(kInstrumentSpeed, format_int("%d kph", kph), color);
     const auto& p = c.pane(kInstrumentSpeed);
     const auto line = [&](std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1) {
@@ -1057,6 +1050,12 @@ NativeHudRect native_scale_rect(const NativeHudRect& r, int width, int height) n
 std::array<std::int32_t, 2> native_pane_fraction(const NativeHudRect& pane, std::int32_t fx, std::int32_t fy) noexcept {
     return {round16(static_cast<std::int64_t>(pane.x1 - pane.x0) * fx),
         round16(static_cast<std::int64_t>(pane.y1 - pane.y0) * fy)};
+}
+
+std::int32_t native_speed_readout(math::Vec3 velocity, bool reverse) noexcept {
+    // 0x10018867: FUN_1002f390's result stays on the x87 stack through both multiplies.
+    const std::int32_t kph = ftol(native_approximate_length_unrounded(velocity) * static_cast<double>(6.516f) * 1.5);
+    return reverse ? -kph : kph;
 }
 
 NativeHudLayout native_hud_layout(const CockpitLayout* cpit, int width, int height, bool panels) {

@@ -547,3 +547,35 @@ debrief on each; `compare_sound.py` matches the sample starts.
   draw 2 (117 ticks), comes online at 6.9 s and gets a shot off at the gantry beside the
   player. `MW2_RNG_TRACE` prints each port draw with its bound. The missing draw is not yet
   identified; 45 call sites reach `FUN_1003b6f0`.
+
+## Speed readout on a diagonal heading (2026-10-23)
+
+A 30 s AMY_SCN1 run in the Mad Dog (full throttle at 8 s on the start heading of 315°,
+throttle 5 at 23 s) read 71 kph on the original's HUD where the port read 80, and 31 kph
+against 35 at throttle 5. Both 'Mechs moved 8.24 units a tick (the original's probe
+positions and `v=`), so the motion matched and the readout did not.
+
+`FUN_10018830` (`0x10018867`) measures the velocity at mover `+0xf4..+0xfc` with
+`FUN_1002f390`, the largest absolute component plus a quarter of the other two, and multiplies
+that unrounded x87 result by 6.516f and 1.5 before `__ftol`. The port took the Euclidean
+length. The two agree along an axis, which is why the training-course check above matched at
+161 kph (the Firemoth heads 0°, `v=0,0,16483`). On a level heading the native readout runs
+from 11.6% low at 45° to 3.1% high about 14° off an axis.
+
+`native_speed_readout` now does the same, and the telemetry `kph=` prints that value (it
+printed the horizontal Euclidean length before). A rerun reads 71 kph at full throttle and
+31 at throttle 5, the original's steady values. While the speed changes, the two differ by
+1–3 kph, because the original takes its keys on the wall clock. Test: `native_hud`
+(`tests/native_hud_test.cpp`: 80 kph along an axis, 71 on the diagonal, -80 in reverse, and
+the drawn text).
+
+The same run showed two effects on the original's side that are not port bugs:
+- **A stall at the ramp.** The original froze for 3.84 s at 13.6 s as the 'Mech fell off the
+  ramp (probe ticks 2473 to 3172 within five frames). It then simulated the gap, so its game
+  clock stayed at 182 ticks per wall second. The catch-up applied about 700 ticks of gravity
+  in one step. The landing came at about 31.7 units a tick instead of about 12.6, past the
+  16.15 threshold, and cost each leg 24 (92 to 68). The port steps normally and takes no
+  landing damage there.
+- **A black target camera.** The target camera pane stayed black in the Wine capture for the
+  whole run, although `FUN_100215d0` draws the target in power state 2; the port draws it.
+  The shim's handling of that pane has not been checked.

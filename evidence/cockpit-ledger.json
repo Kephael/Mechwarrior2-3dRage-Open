@@ -711,6 +711,58 @@
     "Trigger tree and streaming loop; the shot sound flag is armed while +0x24 equals the catalog volley and cleared after the first emitted round."
    ],
    "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_b956bb708edeffae285ee5283f44461dd428ede271f078020c97bc6b3a0bf97d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10018830"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (speed readout on a diagonal heading)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a256cd5cb0ca3568bae33cc8a36dd1f9372c7b1ab8a9cf25f13516968d4c9e7f",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10018830"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (speed readout on a diagonal heading)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_504afd866314ac1ee187909e02d4a329c657954a3572f41c0df10aee6031331e",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1002f390"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (speed readout on a diagonal heading)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_37f8d9516e5b3c72da34760ce6422527edb25ad8221b0596137cf4468f48bf63",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001c8e0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (speed readout on a diagonal heading)."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -733,6 +785,7 @@
   "FUN_100299e0's sphere hint divides the delta projection by FUN_1000b720's approximate length (FUN_1002f390), so FUN_10010940 rays longer than a few radii of a small object miss it (diagonal: (k^2-1)L < k r; near-axis: L < r/sqrt(1-k^2)). The port reproduces this; the death run's silent 40..200 s stretch is the star firing from due west into a 23550-unit spire that the fire line test cannot see, while the original's star circled north-west.",
   "FUN_10030bf0 sizes the WAIL32 sample pool at 8 (FUN_10031330 caps at 16) and FUN_10030df0 scans that count; the port scanned its 16 channel records, doubling concurrent positional samples (jets 173 vs 74 starts in the death run). allocate now scans kNativeSoundPoolChannels = 8.",
   "FUN_100215d0: NULLSEG (0x5e) when FUN_1001daf0 finds no record (destroyed GT: +4 = -1; removed piece: record cleared), NULLOBJ (0x5b) when the record's +0x6c geometry is unloaded. The port now derives target_has_record / target_has_model for object targets.",
-  "FUN_10040ff0 plays the catalog +0x24 shot sample once per volley (flag armed at 0x100412ae while +0x24 equals the volley count, cleared after the first round at 0x10041362); the port played it per projectile. Verified by the amy_fire recycle probe: one PULSEBIG per 0.92 s on both sides with identical heat."
+  "FUN_10040ff0 plays the catalog +0x24 shot sample once per volley (flag armed at 0x100412ae while +0x24 equals the volley count, cleared after the first round at 0x10041362); the port played it per projectile. Verified by the amy_fire recycle probe: one PULSEBIG per 0.92 s on both sides with identical heat.",
+  "FUN_10018830 measures the velocity at mover +0xf4..+0xfc with FUN_1002f390 (CALL at 0x10018867: largest absolute component plus a quarter of the other two, returned unrounded in ST0), multiplies by the float at 0x1017b2f8 (6.516) and the double at 0x1017b300 (1.5) and truncates with __ftol; it negates the value and uses color 6 when +0x2c is above 0x80000000. The port took the Euclidean length, so on AMY_SCN1's 315-degree start heading it read 80 kph where the original read 71 (31 against 35 at throttle 5). native_speed_readout now uses the native length; native_hud covers it."
  ]
 }

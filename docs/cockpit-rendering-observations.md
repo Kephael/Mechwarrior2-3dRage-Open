@@ -173,8 +173,14 @@ pane origin + (x, y) + (xmin, ymin), clipped to the pane.
 **Gauges.** `FUN_1001c580` computes bar geometry from 16.16 pane fractions:
 - Speed: frame color 10. The vertical bar `FUN_1001cb40` takes control `+0x08`:
   1/64 maps to the full 0.5538-height bar. Reverse (`+0x2f`) is half height,
-  downward, in color 7. The text is `"%d kph"` = |`+0xf4..`| * 6.516 * 1.5, in
-  color 6 and negated when `+0x2c` is negative.
+  downward, in color 7. The text is `"%d kph"`: `FUN_10018830` measures the velocity
+  `+0xf4..+0xfc` with `FUN_1002f390` (`0x10018867`), the largest absolute component plus a
+  quarter of the other two rather than the Euclidean length, multiplies the unrounded x87
+  result by 6.516f (`0x1017b2f8`) and 1.5 (`0x1017b300`) and truncates (`__ftol`). It is in
+  color 6 and negated when `+0x2c` is negative. Along an axis this is the true speed; on a
+  45° heading it reads 11.6% low (71 kph for 8.24 units a tick), and about 14° off an axis
+  3.1% high. See
+  [gameplay-comparison.md](gameplay-comparison.md), "Speed readout on a diagonal heading".
 - Heat: `+0x98` percent of the bar. Caps are color 3 around a color-7 (below half)
   or color-0xb middle. The label is "Shutdown..." or "Overridden" in 0xb when
   `+0x10c & 4`.
