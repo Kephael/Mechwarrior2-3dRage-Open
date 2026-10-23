@@ -246,3 +246,15 @@ if(BUILD_TESTING)
         add_test(NAME original_native_input COMMAND native_input_test "${CMAKE_CURRENT_SOURCE_DIR}/extracted")
     endif()
 endif()
+
+# The test programs check with assert(); a Release build defines NDEBUG and would compile
+# every check out, so the tests keep assertions live whatever the build type.
+get_property(mech2_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS mech2_targets)
+    if(target MATCHES "_test$|_reference$")
+        get_target_property(target_type ${target} TYPE)
+        if(target_type STREQUAL "EXECUTABLE")
+            target_compile_options(${target} PRIVATE -UNDEBUG)
+        endif()
+    endif()
+endforeach()

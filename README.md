@@ -49,6 +49,13 @@ cmake --build build
 # Run all test suites (asset checks are gated on user-supplied files)
 ctest --test-dir build --output-on-failure
 
+# Release build for playing: the software renderer draws 35-45 frames a second in a
+# Release build and 8-10 in a Debug one. Test programs keep assert() live in either.
+cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-release
+ctest --test-dir build-release --output-on-failure
+./build-release/mech2 shell extracted --save scratch/save
+
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
 cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
 cmake --build build-sanitize
