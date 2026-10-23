@@ -180,3 +180,10 @@ headers, order records and counters side by side with the debrief each would ear
 `tools/compare/win_gankem.script` ends a mission through the orders by targeting the
 nearest enemy and typing the GANKEM cheat four times; `amy_death.script` walks into the
 enemy star with the weapons silent.
+
+## RNG cursor and mission lines (2026-10-22)
+
+The probe header logs `rng=`, the native ring cursor `DAT_1018dc14` that `FUN_1003b6f0`
+advances once per draw; the port's `movers` lines print the same cursor
+(`Simulation::random_cursor`). `run_original_script.py --mission` splits its value into
+words, so a training course launches as `--mission "tnj1SCN1 -b=ljftrai"`.

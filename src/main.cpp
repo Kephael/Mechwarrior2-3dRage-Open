@@ -859,7 +859,8 @@ int run(int argc, char** argv) {
         const std::string world_query = argv[3];
         const std::string mek_query = argv[4];
         const auto& world_entry = select(project, world_query);
-        const auto& mek_entry = select(project, mek_query);
+        const mech2::Entry* player_mek = &select(project, mek_query);
+        const auto& mek_entry = *player_mek;
         // External (-2) BWD references read loose files from the game directory: the disc
         // ships USERSTAR.BWD and EN00..07STAR.BWD there. FUN_10001d73 (MW2SHELL.DLL) then
         // rewrites userstar.bwd for the chosen mech before the mission; without the front
@@ -926,6 +927,32 @@ int run(int argc, char** argv) {
             if (!keep_userstar)
                 project.add_loose_document("userstar.bwd", mech2::native_shell_star(project,
                     {{mek_entry.name, "Player"}}, 0, 0));
+        }
+        // SimMain loads the player from the mission's first non-AI GPS record (MEK id at +0,
+        // name at +0x25). A campaign or trial mission includes userstar.bwd, so that record is
+        // the shell's choice; a training course carries its own star instead (TNJ1SCN1 includes
+        // TNW1USS1.BWD: the 20-ton Firemoth trainer frm00trn, walk 10). The original's player
+        // there runs at 16.48 units a tick, which is walk 10; the hand-over used to load the
+        // shell's mech (a walk-5 Timber Wolf at half that speed). Numbered MEK records only:
+        // a user variant (-2) is the shell's own choice already.
+        if (shell_params) {
+            try {
+                std::optional<std::int16_t> gps_mek;
+                mech2::walk_bwd(project, world_entry, {}, [&](const mech2::BwdSource&, const mech2::Chunk& chunk, std::size_t) {
+                    if (gps_mek || chunk.tag != "GPS" || chunk.payload.size() < 8 || chunk.payload[6] != 0) return;
+                    gps_mek = static_cast<std::int16_t>(chunk.payload[0] | chunk.payload[1] << 8);
+                });
+                if (gps_mek && *gps_mek >= 0)
+                    for (const auto& entry : project.entries())
+                        if (entry.category == "MEK" && entry.id == static_cast<std::uint16_t>(*gps_mek)) {
+                            if (&entry != player_mek)
+                                std::cout << "sim-main: the mission's player record names " << entry.filename << '\n';
+                            player_mek = &entry;
+                            break;
+                        }
+            } catch (const std::exception& error) {
+                std::cerr << "sim-main: player record not read (" << error.what() << "); keeping the shell's mech\n";
+            }
         }
         // --enemy-star: the enemy lance chosen in the shell.
         for (int i = 5; i + 1 < argc; ++i) {
@@ -1062,7 +1089,7 @@ int run(int argc, char** argv) {
                 if (name == "input.map") options.input_map = file.path();
             }
         }
-        return mech2::run_playable_sim(project, world_entry, mek_entry, options, ticks, fire);
+        return mech2::run_playable_sim(project, world_entry, *player_mek, options, ticks, fire);
 #else
         throw std::runtime_error("viewer not built; configure with SDL2 available");
 #endif

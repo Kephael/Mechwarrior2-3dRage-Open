@@ -19,6 +19,8 @@ public:
     // FUN_1003b720: an independent 127-entry signed Gaussian-like table.
     // Consuming this stream does not advance next(bound).
     std::int32_t next_signed();
+    // DAT_1018dc14: the ring cursor after the last draw (diagnostics against the probe).
+    [[nodiscard]] std::size_t cursor() const noexcept { return index_; }
 
 private:
     std::array<std::uint32_t, 127> values_{};

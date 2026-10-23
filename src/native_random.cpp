@@ -3,6 +3,8 @@
 #include <limits>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace mech2 {
@@ -46,6 +48,8 @@ std::uint32_t NativeRandomSequence::next(std::uint32_t bound) {
         throw std::invalid_argument("native RNG bound must be a positive signed 32-bit integer");
     const auto value = values_[index_];
     index_ = (index_ + 1) % values_.size();
+    if (static const bool trace = std::getenv("MW2_RNG_TRACE") != nullptr; trace)
+        std::fprintf(stderr, "rng draw=%zu bound=%u value=%u -> %u\n", index_, bound, value, value % bound);
     return value % bound;
 }
 

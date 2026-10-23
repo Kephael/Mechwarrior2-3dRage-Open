@@ -121,7 +121,7 @@ def main():
                MW2_CIF_PROBE="C:\\MW2\\probe.log", MW2_CIF_PROBE_EVERY=os.environ.get("MW2_CIF_PROBE_EVERY", "5"))
     if args.sound:
         env["MW2_CIF_SOUND"] = "C:\\MW2\\sound.log"
-    game_args = [args.mission] + ([] if args.sound else ["-s"])
+    game_args = args.mission.split() + ([] if args.sound else ["-s"])  # e.g. "tnj1SCN1 -b=ljftrai" (a training course)
     runner = subprocess.Popen(["bash", str(ROOT / "tools/ati3dcif_shim/run_original.sh"), "--seconds", str(int(budget)),
                                "--interval", "1", "--log", str(out / "original-run.log"), "--"] + game_args,
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

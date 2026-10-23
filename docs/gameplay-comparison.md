@@ -475,3 +475,37 @@ debrief on each; `compare_sound.py` matches the sample starts.
   a removed piece) and NULLOBJ (0x5b) when the record's `+0x6c` geometry is unloaded; the
   port drew NULLSEG for neither case. `native_hud_input` now derives both flags for object
   targets.
+
+### Player speed and the training course (2026-10-22, late)
+
+- **The hand-over loaded the wrong 'Mech for a training course.** `mech2 sim-main` passed
+  the shell star's first member as the play chassis, so the navigation course ran with the
+  career's Timber Wolf. SimMain takes the player from the mission's first non-AI GPS record:
+  a campaign or trial mission includes `userstar.bwd` (the shell's choice), but `TNJ1SCN1`
+  includes `TNW1USS1.BWD`, whose record names the 20-ton Firemoth trainer `frm00trn`
+  (walk 10). Full throttle on the course, original then port after the fix:
+
+  | | `+0x2c` units/tick | units/s | HUD |
+  | --- | --- | --- | --- |
+  | original (probe) | 16.48 | 2984 | 161 kph |
+  | port, before (Timber Wolf, walk 5) | 8.24 | 1492 | 80 kph |
+  | port, after | 16.48 | 2984 | 161 kph |
+
+  The speed law itself (`walk_mp * 105.49451 / divisor * 1/64`, HUD `* 6.516 * 1.5`) was
+  already exact. The hand-over now reads the mission's player record with `walk_bwd` and
+  keeps the shell's mech only for a user variant (`-2`) or an unreadable tree.
+- **The interactive loop ran slower than real time.** Each pass stepped a fixed 1/30 s,
+  rendered and then slept 33 ms, so rendering time was lost and the whole game ran in slow
+  motion. SimMain's elapsed ticks (`DAT_1017ef9c`) come from the clock; the loop now steps
+  by the measured wall-clock time since the previous pass (clamped at 0.25 s) and sleeps only
+  what is left of a 1/60 s budget. Scripted runs keep their fixed 0.05 s steps.
+- **The instructor's opening shot is a draw-order difference.** With the right 'Mech the
+  course's Mad Dog still fires once at about 8 s in the port and never in the original
+  (four original runs, no weapon samples, no hits). The native RNG is a seed-0 ring of 127
+  values, so every draw's position is fixed. The probe now logs the ring cursor
+  (`rng=`, `DAT_1018dc14`); the original's cursor is 2 after the first frame and 4 after the
+  second, and its Mad Dog's power-up jitter is draw 3 (242 ticks: online at 7.35 s, attack
+  over at 7.96 s, no shot). The port makes one draw fewer before it, so the Mad Dog takes
+  draw 2 (117 ticks), comes online at 6.9 s and gets a shot off at the gantry beside the
+  player. `MW2_RNG_TRACE` prints each port draw with its bound. The missing draw is not yet
+  identified; 45 call sites reach `FUN_1003b6f0`.

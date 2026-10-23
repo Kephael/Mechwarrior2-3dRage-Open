@@ -173,6 +173,7 @@ public:
     // Requests the latest attached step played, in request order (including those queued
     // between steps, such as report_night_vision()).
     const std::vector<NativeSoundRequest>& sound_requests() const noexcept { return sound_requests_; }
+    [[nodiscard]] std::size_t random_cursor() const noexcept { return random_.cursor(); }
     const std::vector<NativeSoundEmitter>& sound_emitters() const noexcept { return sound_emitters_; }
     // This step's FUN_1000bb10 footstep and FUN_1000bc50 transition sounds.
     const std::vector<NativeMoverSoundRequest>& mover_sound_requests() const noexcept {

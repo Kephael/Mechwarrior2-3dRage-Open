@@ -1309,8 +1309,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     if (id >= 0 && static_cast<std::size_t>(id) < mover_unit.size()) mover_unit[static_cast<std::size_t>(id)] = static_cast<int>(u);
                 }
                 std::string line = "movers t=" + std::to_string(t * 0.05) + " hits_taken=" +
-                    std::to_string(sim.mission_stats().player_hits_taken) + " player_shots=" +
-                    std::to_string(sim.mission_stats().player_shots);
+                    std::to_string(sim.mission_stats().player_hits_taken) + " rng=" + std::to_string(sim.random_cursor()) +
+                    " player_shots=" + std::to_string(sim.mission_stats().player_shots);
                 {   // Mission end as the shim's probe logs it: DAT_10184848 and the player team's +0x38.
                     const auto* team = sim.native_orders().team(sim.native_orders().player_team());
                     line += " over=" + std::to_string(sim.net_flow().mission_over ? 1 : 0) + " st=" +
@@ -1582,7 +1582,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     NativeInput input = load_native_input(options, static_cast<int>(pads.size()));
     sim.set_control_record(&input.record());
     bool running = true;
+    // SimMain's elapsed ticks (DAT_1017ef9c) come from the clock, not a fixed frame step: the
+    // loop advances the simulation by the wall-clock time since the previous pass (the step
+    // keeps the fractional 181 Hz remainder), so rendering time no longer slows the game.
+    // A pass longer than a quarter second (a dragged window, a debugger) is clamped.
+    const double counter_rate = static_cast<double>(SDL_GetPerformanceFrequency());
+    auto last_counter = SDL_GetPerformanceCounter();
     while (running) {
+        const auto pass_counter = SDL_GetPerformanceCounter();
+        const float frame_seconds = static_cast<float>(std::min(0.25,
+            static_cast<double>(pass_counter - last_counter) / counter_rate));
+        last_counter = pass_counter;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
@@ -1623,8 +1633,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             input.joystick(static_cast<int>(p), axes, active ? mask : 0u, active ? hat : -1);
         }
         const bool typing = sim.native_hud().communication != 0; // DAT_10180388
-        constexpr float kFrameSeconds = 1.0f / 30.0f;
-        input.poll(sim.pending_elapsed_ticks(kFrameSeconds), sim.native_overlays().input_enabled, typing);
+        input.poll(sim.pending_elapsed_ticks(frame_seconds), sim.native_overlays().input_enabled, typing);
         for (const auto& [device, axis] : input.take_recentres()) { // FUN_10034cd0
             if (input.devices()[static_cast<std::size_t>(device)].kind != NativeInputDeviceKind::Mouse) continue;
             SDL_GetMouseState(&mouse_x, &mouse_y);
@@ -1644,7 +1653,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (sim.exit_requested()) running = false; // FLEE TO WINDOWS (DAT_10195ae0).
         if (sim.net_flow().exit) running = false;  // DAT_1017f098: CTRL-Q or the exit timer.
         if (!sim.native_paused()) { // FUN_10009f10: the in-game menu pauses the timer.
-            sim.step(kFrameSeconds, controls);
+            sim.step(frame_seconds, controls);
             advance_palette();
         }
         if (loopback) {
@@ -1684,7 +1693,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         int width{}, height{};
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         render_sim_frame(renderer.get(), width, height, texture);
-        SDL_Delay(33);
+        // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
+        // only the remainder of the budget is slept.
+        const double spent = static_cast<double>(SDL_GetPerformanceCounter() - pass_counter) / counter_rate;
+        if (spent < 1.0 / 60.0) SDL_Delay(static_cast<Uint32>((1.0 / 60.0 - spent) * 1000.0));
     }
     write_mission_results();
     return 0;

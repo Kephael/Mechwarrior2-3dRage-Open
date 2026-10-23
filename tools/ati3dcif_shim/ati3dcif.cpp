@@ -141,6 +141,8 @@ void probe_frame() {
     append_i(line, n, sizeof line, rd32(at(0x1017f0a8)));            // DAT_1017f0a8
     append(line, n, sizeof line, " hits_taken=");
     append_u(line, n, sizeof line, rd16(at(0x10177e80 + 0x1b)));     // mission stats +0x1b
+    append(line, n, sizeof line, " rng=");
+    append_u(line, n, sizeof line, static_cast<u32>(rd32(at(0x1018dc14))));  // FUN_1003b6f0 ring cursor
     const i32 count = rd32(at(0x101807f0));                          // DAT_101807f0
     for (i32 i = 0; i < count && i < 24; ++i) {
         const u8* rec = reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(i) * 4)));

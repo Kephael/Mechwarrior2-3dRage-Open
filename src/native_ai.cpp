@@ -1660,6 +1660,10 @@ std::int32_t native_ai_alliance(const NativeAiWorld& world, std::uint16_t target
 void native_ai_transition(NativeAiWorld& world, NativeAiMover& m, std::int16_t next_state,
     std::uint16_t target, bool push) {
     if (next_state == -1 || !state_listed(world, m, next_state)) return;
+    if (static const bool trace = std::getenv("MW2_AI_TRACE") != nullptr; trace)
+        std::fprintf(stderr, "ai now=%lld mover=%d state %d -> %d target=0x%x push=%d order=%d rng=%zu\n",
+            static_cast<long long>(world.now), m.id, m.state, next_state, target, push ? 1 : 0,
+            current_order(world, m.team), world.random ? world.random->cursor() : 0);
     if (push) push_state(m);
     else m.stack_depth = 0;
     exit_state(world, m);
