@@ -460,6 +460,16 @@ debrief on each; `compare_sound.py` matches the sample starts.
   arms its sound flag only while `+0x24` equals the catalog volley and clears it after the
   first round. Fixed for the player and NPCs; the probe now matches (ten starts each, heat
   16 / 35 at 10 / 20 s on both sides).
+- **The opening turn is random on both sides.** Per-second traces of the AMY star's first
+  twelve seconds (`--shot-interval 1` against the probe) show both 'Mechs powering up at
+  7..8 s (`0x43e + RNG(0x16a)` ticks) and turning toward the player at about 50 degrees a
+  second. In the port's run the second 'Mech's first obstacle probe (`MW2_AI_TRACE`, new)
+  fell while its heading still pointed at its lance mate 3900 units away, the probe
+  reported mover 0x201 (the hint accepts a part sphere a thousand units off a diagonal
+  ray, see the collision notes) and `FUN_10020490`'s 204.8 / 409.6 rudder biases held its
+  turn back for two seconds; the original's 'Mech had powered up a second earlier and was
+  already past that heading when its probe ran. Everything after that depends on the
+  maneuver draws, so the mission-long enemy paths are not expected to agree run for run.
 - **Target camera placeholders.** `FUN_100215d0` shows NULLSEG (0x5e) when `FUN_1001daf0`
   finds no object record (a destroyed GT, whose record `+4` is -1 after `FUN_10025350`, or
   a removed piece) and NULLOBJ (0x5b) when the record's `+0x6c` geometry is unloaded; the

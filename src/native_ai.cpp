@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <numbers>
 
 namespace mech2 {
@@ -417,10 +419,15 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
     }
     float bias = 0.0f;
     int k = 0;
+    static const bool trace = std::getenv("MW2_AI_TRACE") != nullptr;
     for (; k < 4; ++k) {
         math::Vec3 from{}, to{};
         probe(m, m.obstacle_side, k, m.probe_scale * 5000.0f, false, from, to);
         const auto hit = world.ray(from, to, m.id);
+        if (trace)
+            std::fprintf(stderr, "probe now=%lld mover=%d k=%d side=%d scale=%.2f from=(%.0f,%.0f,%.0f) to=(%.0f,%.0f,%.0f) hit=%d target=0x%x passable=%d heading=%.1f\n",
+                static_cast<long long>(world.now), m.id, k, m.obstacle_side, m.probe_scale, from.x, from.y, from.z, to.x, to.y, to.z,
+                hit.hit ? 1 : 0, hit.target, hit.passable ? 1 : 0, m.heading_deg);
         if (!hit.hit) {
             if (k == 0) {
                 if (std::fabs(relative_bearing(m)) <= 1.0f) {
@@ -430,6 +437,10 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
                 if (m.obstacle_side != 0) {
                     probe(m, -m.obstacle_side, 1, m.probe_scale * 5000.0f, true, from, to);
                     const auto edge = world.ray(from, to, m.id);
+                    if (trace)
+                        std::fprintf(stderr, "edge  now=%lld mover=%d side=%d from=(%.0f,%.0f,%.0f) to=(%.0f,%.0f,%.0f) hit=%d target=0x%x passable=%d\n",
+                            static_cast<long long>(world.now), m.id, m.obstacle_side, from.x, from.y, from.z, to.x, to.y, to.z,
+                            edge.hit ? 1 : 0, edge.target, edge.passable ? 1 : 0);
                     if (edge.hit && !edge.passable) bias += static_cast<float>(m.obstacle_side) * 409.6f;
                 }
             }
