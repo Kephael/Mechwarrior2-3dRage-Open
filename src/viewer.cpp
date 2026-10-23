@@ -1323,10 +1323,33 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     const float heat = m.id == world.player ? st.current_heat : m.heat;
                     const unsigned flags = (m.hidden ? 2u : 0u) | (m.destroyed ? 4u : 0u) | (m.flag10 ? 0x10u : 0u) | (m.designated ? 0x20u : 0u);
                     char buf[200];
-                    std::snprintf(buf, sizeof buf, " |%d:t%d k%d f%x s%d tg%x mv%d pw%d ht%d p%d,%d,%d h%d", m.id, m.team, m.kind,
+                    std::snprintf(buf, sizeof buf, " |%d:t%d k%d f%x s%d tg%x mv%d pw%d ht%d p%d,%d,%d h%d th%d rd%d b%d", m.id, m.team, m.kind,
                         flags, static_cast<int>(static_cast<std::int16_t>(m.state)), m.target, m.maneuver, power,
                         static_cast<int>(heat), static_cast<int>(m.position.x), static_cast<int>(m.position.y),
-                        static_cast<int>(m.position.z), static_cast<int>(m.heading_deg));
+                        static_cast<int>(m.position.z), static_cast<int>(m.heading_deg),
+                        static_cast<int>(m.controls.throttle * 10000.0f), static_cast<int>(m.controls.rudder), m.blocked ? 1 : 0);
+                    line += buf;
+                    if (unit >= 0) { // Scalar speed (x1000) and the ground normal's horizontal parts (x1000).
+                        const auto& u = units[static_cast<std::size_t>(unit)];
+                        std::snprintf(buf, sizeof buf, " cs%g gn%d,%d", static_cast<double>(u.current_speed / kMovementTicksPerSecond),
+                            static_cast<int>(u.ground_normal.x * 1000.0f), static_cast<int>(u.ground_normal.z * 1000.0f));
+                        line += buf;
+                    }
+                }
+                {   // Team alliances (FUN_10019400: team table +0x0c) and the player's team.
+                    std::string teams = " pteam=" + std::to_string(sim.native_orders().player_team()) + " tal=";
+                    for (std::size_t k = 0; k < world.teams.size(); ++k)
+                        teams += (k ? "," : "") + std::to_string(world.teams[k].alliance);
+                    line += teams;
+                }
+                // Claimed navpoints (flag 1: formation and own navs) as the shim logs them.
+                for (std::size_t n = 0; n < world.navs.size(); ++n) {
+                    const auto& nav = world.navs[n];
+                    if (!(nav.flags & 1)) continue;
+                    char buf[96];
+                    std::snprintf(buf, sizeof buf, " nav%zu:o%x f%x p%d,%d,%d r%d", n, nav.owner, nav.flags,
+                        static_cast<int>(nav.position.x), static_cast<int>(nav.position.y), static_cast<int>(nav.position.z),
+                        static_cast<int>(nav.radius));
                     line += buf;
                 }
                 // The player's target code as the shim logs it (mover +0xdc).

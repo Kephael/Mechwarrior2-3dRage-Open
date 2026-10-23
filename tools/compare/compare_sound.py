@@ -78,6 +78,8 @@ def read_original(path):
                 start["st"] = f["st"]
             if f["tick"] - e["tick"] > 40:
                 break
+        if start["id"] is None:
+            continue  # A handle outside the DAT_10183a70 block (no channel): nothing to match.
         starts.append(start)
     if tick0 is None and starts:
         tick0 = starts[0]["tick"]

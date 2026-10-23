@@ -37,6 +37,7 @@ NativeGroundContact native_ground_contact(float proposed_y, float velocity,
 float native_terrain_slope_speed_adjustment(float normal_x, float normal_z,
                                            float heading_sine, float heading_cosine,
                                            float gravity, std::int32_t elapsed_ticks,
-                                           bool grounded);
+                                           bool grounded,
+                                           float projection_threshold = 0.125f); // DAT_101808c4
 
 } // namespace mech2

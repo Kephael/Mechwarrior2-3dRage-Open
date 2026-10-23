@@ -12,12 +12,12 @@
   ],
   "retained_export": {
     "path": "scratch/rea-cockpit-review-2026-10-22.json",
-    "sha256": "ff8da099a32260bfeaf39664421f359ccdbeecd1010728943da358e2a144f03e",
-    "records": 19,
+    "sha256": "3d926f90baf71cd95658da196f5da47c4896e416ff84882ea2b8d54557415c7f",
+    "records": 36,
     "committed": false
   },
   "authority": "shipped-artifact-static-analysis",
-  "scope": "Cockpit instrument drivers re-read against src/native_hud.cpp (2026-10-22): the dispatcher FUN_1001e610, damage flicker FUN_1001e940, weapon rows FUN_1001eaf0, instrument 2 modes FUN_10011c80 / FUN_1001b9b0 / FUN_1001b5c0 / FUN_1001bc20, target camera FUN_100215d0, target text FUN_10021110, animation FUN_10002240, outline FUN_10006dd0, radar FUN_10003290 / FUN_100032b0 / FUN_10004280 / FUN_10004140, compass group FUN_10022500 / FUN_10022dd0, target box FUN_10022f80 / FUN_10023160, gauges FUN_10018830 / FUN_1001c8e0 / FUN_1001c580 / FUN_1001c680 / FUN_1001c7d0 / FUN_1001ca80, objectives FUN_10017a90, kills FUN_100186f0, network state FUN_100181d0; MW2SHELL debrief text and scoring FUN_1000e956 / FUN_1000dd8d against src/debrief.cpp; mission-end comparison follow-up: FUN_1001a530 / FUN_100360a0 targeting pulses and power state, FUN_10016690 destruction messages",
+  "scope": "Cockpit instrument drivers re-read against src/native_hud.cpp (2026-10-22): the dispatcher FUN_1001e610, damage flicker FUN_1001e940, weapon rows FUN_1001eaf0, instrument 2 modes FUN_10011c80 / FUN_1001b9b0 / FUN_1001b5c0 / FUN_1001bc20, target camera FUN_100215d0, target text FUN_10021110, animation FUN_10002240, outline FUN_10006dd0, radar FUN_10003290 / FUN_100032b0 / FUN_10004280 / FUN_10004140, compass group FUN_10022500 / FUN_10022dd0, target box FUN_10022f80 / FUN_10023160, gauges FUN_10018830 / FUN_1001c8e0 / FUN_1001c580 / FUN_1001c680 / FUN_1001c7d0 / FUN_1001ca80, objectives FUN_10017a90, kills FUN_100186f0, network state FUN_100181d0; MW2SHELL debrief text and scoring FUN_1000e956 / FUN_1000dd8d against src/debrief.cpp; mission-end comparison follow-up: FUN_1001a530 / FUN_100360a0 targeting pulses and power state, FUN_10016690 destruction messages; YELL formation drift: state 5 (FUN_10013580 / FUN_10014530 / FUN_10019280 / FUN_1001cde0), approach throttle FUN_10013950, steer FUN_10013a90 with FUN_1002f180, the yaw gate in FUN_1001a530",
   "records": [
     {
       "evidence_id": "ev_79f9822068b34413b0998e215fd3cef1e2370a3fc28b7c14078b027fd64e8c93",
@@ -324,6 +324,268 @@
         "FUN_1001c2c0: the jet sound and the fuel warning. Returned inline."
       ],
       "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_0b0ccaec1200823d401c1d82cc23856e82a1b0726e84efa443a22f8ccfa77a49",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10013580"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_965ae51bfe23c0bfe008844c78747070c1ba0ec9518a7fb9b04de024b6168d1b",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10013950",
+          "0x100138e0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_154e546e2c7ce45a0b4eb79d0763daf809888d5a7f5c8a6e626b05f06a7a92e9",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1001dc40",
+          "0x1001d1d0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_78d72c4c1693d3b48428502ca36ef65d531a491da64959728b790761e888b874",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10013a90",
+          "0x10015400"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_81a75e0a811889e5a679092b2f5fa0b050490266245d95fa62db4ce0c59d8775",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1002f180",
+          "0x10014070"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_0fec25e37df22b6622728865a7375a0a7abb75796b90c26f6b2fb8b3ffdd4600",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10041db0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_14b27591f59940db491f330a926231b7f55717e95f56be495568470e33083ffd",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000bb10",
+          "0x10016010"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_122f6c99d92e8dd6d9d5778218b488b4cab75aa2f7134db0409bac10b63b6755",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10020100",
+          "0x10014530"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_1581bfbbca86f0a17dce33aa823435c10e3f6a856b9f13563938566e2ac691af",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10019280",
+          "0x1001cde0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Returned inline; summarised in docs/gameplay-comparison.md (YELL formation drift)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_c4be9144daa70555b036b84e4d791c1008c2efdd973508512935fe7aa4cf4def",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x101808c0",
+        "length": 16
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "DAT_101808c0 = 100000.0, DAT_101808c4 = 0.125 initially."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_15eecf2391c1a025e8b822503a47bef64bb516a12f0b9dc39e15b55e658b584f",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101808c4"
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Readers 0x1001a2f2 / 0x1001a303 (FUN_100196a0 slope term), writer 0x1003bba2 (FUN_1003bb70)."
+      ],
+      "confidence": "observed"
+    },
+    {
+      "evidence_id": "ev_85e0b1c61a923a2ac9e55d668529e813abeb7e698468a09bb01750a1ae68ca76",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1003bb70"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "The mission loader: PLNT dword 13 (payload +44) as 16.16 replaces DAT_101808c4 when positive."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_920652f45b9806e2a35ba875a87a4f25ffecbbcaf48332196f0be4051cffda84",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100178f0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "The player's destruction entry: power state 5 and sound 0xc5, or message 0x20 with the cockpit-fatal flag, then FUN_10016690."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_2ff45bfd308889dd34086a1a1a143731310eca970943f7b42dc9644e231bf5f1",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x10023460"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "FUN_10023460 fire attempt: matches native_npc_fire_attempt, the line test only under +0x19e & 0x10."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_54da91ae55cfb9592aec1500a96e32d9e4c87635219a3470a44996f163b7ccfe",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x100154a0",
+          "0x10023570"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "FUN_100154a0 line test and FUN_10023570 weapon choice: match the port."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_905f7250033cfbde28baaa9455d20c0d636c44555198e999fb6d56acdba0eb75",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000cb30",
+          "0x1000c8d0"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Landing effects for a mover on terrain / on another mover: damage and ground effect, no sound (the landing sample is FUN_1001c3d0)."
+      ],
+      "confidence": "derived"
+    },
+    {
+      "evidence_id": "ev_163fa3b00d911bc87a693c9bc230a002bb5e9bde7c2d54732af8075c2905ffcf",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1000c960",
+          "0x10019400"
+        ]
+      },
+      "subject": "MW2.DLL",
+      "locations": [],
+      "limitations": [
+        "Landing damage by surface normal; FUN_10019400 reads the team table's +0x0c alliance."
+      ],
+      "confidence": "derived"
     }
   ],
   "findings": [
@@ -337,6 +599,10 @@
     "FUN_100360a0 passes every key word to the cheat matcher and, outside a mission end, to FUN_10036440 with no power gate; FUN_1001a530 consumes the target bytes (+0x30..+0x41), validates (FUN_1001d840) and designates only in power state 2, and the poll clears the pulses every frame, so a targeting key pressed while the reactor comes up is lost. The port acted on queued target commands in every power state; it now drops them while offline.",
     "FUN_10016690 voices an enemy victim by kind (1 -> 0x15 BET75, 2/4 -> 0x16, 3 -> 0x19, 5/8 -> 0x17) and, outside network play, radios message 6 from a dead teammate's slot when the player leads the team; the port queued neither.",
     "DAT_101808c0, the rising-jet damping denominator, is one global read by FUN_100196a0 for every mover; the port's NPC airborne step used the 100000 default instead of the planet's value (3000 on AMY), so NPC jumps climbed to 5000 units where the original's stop around 1100.",
-    "FUN_10016690 calls FUN_10012a00 outside network play: the victim leaves its AI state (FUN_10013b10), drops target / state target / flags, takes state 12 (an AI mover) or 0, clears its three order slots, event stack, fire cadence and controls, releases its nav and rebuilds its rules. The port's dead NPCs kept state 2 and their target, so FUN_10030c20's missile-track warning went on every 0x389 ticks after every enemy was dead (MISLTRCK 8 against 3 in the AMY trial); native_ai_deactivate now runs on destruction."
+    "FUN_10016690 calls FUN_10012a00 outside network play: the victim leaves its AI state (FUN_10013b10), drops target / state target / flags, takes state 12 (an AI mover) or 0, clears its three order slots, event stack, fire cadence and controls, releases its nav and rebuilds its rules. The port's dead NPCs kept state 2 and their target, so FUN_10030c20's missile-track warning went on every 0x389 ticks after every enemy was dead (MISLTRCK 8 against 3 in the AMY trial); native_ai_deactivate now runs on destruction.",
+    "A lance member standing on its formation nav steers toward FUN_1002f180(0, 0) = 45 degrees (full rudder) with throttle 0; FUN_1001a530 (0x1001aab3) turns a mover from its rudder only while its scalar speed +0x2c is non-zero (the player turns standing through its always-positive +0xb0), so the original's friendlies hold their heading and position. The port turned a standing NPC at full rate and the turn shifted it, so the YELL friendlies wandered and produced 478 footstep starts against the original's none; the NPC yaw target is now zero at zero speed.",
+    "The slope term's projection threshold DAT_101808c4 starts at 0.125 and FUN_1003bb70 replaces it with PLNT payload +44 as 16.16 when positive: 1.0 on YELL, 0.6 on AMY, 0.3 on PROV. The port used 0.125 everywhere, so a lance member standing on a 37-degree face on YELL picked up a few millionths of scalar speed, which unlocked its full-rudder turn (the original's standing friendlies keep +0x2c at exactly zero, +0x78 = 1, rudder -819, heading 0). PlanetEnvironment::slope_threshold now feeds both the player's and the NPCs' slope term.",
+    "FUN_1001a530 (0x1001a8ca): at zero throttle request an AI mover (+0x10 == 2) keeps the neutral 0.015625; the port's NPC controller passed the player's turn-creep branch (0.125 with a rudder), which is what gave the standing YELL lance mates a constant 0.916 units/tick.",
+    "YELL's original run lands all three dropped lance 'Mechs audibly (MECMTNSF x3, positional); the port played the landing sample for the player only. advance_native_npc_physics now records each unit's pre-contact vertical speed and the simulation queues FUN_1001c3d0's landing sample for NPC movers too."
   ]
 }

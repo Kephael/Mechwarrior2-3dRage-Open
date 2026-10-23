@@ -59,7 +59,7 @@ NativeGroundContact native_ground_contact(float proposed_y, float velocity,
 float native_terrain_slope_speed_adjustment(float normal_x, float normal_z,
                                            float heading_sine, float heading_cosine,
                                            float gravity, std::int32_t elapsed_ticks,
-                                           bool grounded) {
+                                           bool grounded, float projection_threshold) {
     if (!std::isfinite(normal_x) || !std::isfinite(normal_z) ||
         !std::isfinite(heading_sine) || !std::isfinite(heading_cosine) ||
         !std::isfinite(gravity) || gravity < 0.0f || elapsed_ticks < 0) {
@@ -69,7 +69,7 @@ float native_terrain_slope_speed_adjustment(float normal_x, float normal_z,
         return 0.0f;
     }
     const float projection = heading_sine * normal_x + heading_cosine * normal_z;
-    if (std::abs(projection) <= 0.125f) return 0.0f;
+    if (std::abs(projection) <= projection_threshold) return 0.0f;
     return gravity * projection * static_cast<float>(elapsed_ticks) * (1.0f / 65536.0f);
 }
 

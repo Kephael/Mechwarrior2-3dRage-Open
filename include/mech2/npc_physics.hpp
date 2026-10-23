@@ -32,6 +32,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     std::vector<std::pair<std::int32_t,math::Vec3>>* kicks=nullptr,
     // DAT_101808c0 (PLNT +32, the horizon distance): the rising-jet damping denominator of
     // native_airborne_motion for every mover.
-    float vertical_damping_denominator=100000.0f);
+    float vertical_damping_denominator=100000.0f,
+    // DAT_101808c4 (PLNT +44 as 16.16, else 0.125): the slope term's projection threshold.
+    float slope_threshold=0.125f);
 
 } // namespace mech2

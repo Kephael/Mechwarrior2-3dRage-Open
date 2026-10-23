@@ -247,10 +247,14 @@ void simulation_attack_integration() {
     const auto& state = sim.npc_combat_states()[index];
     check(fired, "bound attacking NPC fires through the native trigger path");
     check(state.heat > 0.0f, "NPC shots add native heat");
-    check(std::fabs(unit.heading_deg - 180.0f) < 10.0f, "native rudder turns toward the player");
-    // Throttle is zero inside 10000 units, but nonzero rudder selects the native
-    // 1/8 turn-in-place throttle, so the NPC still closes slowly.
-    check(state.throttle_raw == 0.0f && unit.position.z < 5000.0f, "approach under the native throttle law");
+    // Throttle is zero inside 10000 units. FUN_1001a530 gives an AI mover (+0x10 == 2) the
+    // neutral throttle at zero request whatever its rudder (0x1001a8ca) and turns it from
+    // the rudder only while its scalar speed is non-zero (0x1001aab3), so it neither creeps
+    // nor turns standing: the legs keep their heading and the torso twist carries the aim.
+    check(std::fabs(unit.heading_deg - 150.0f) < 1.0f, "a standing AI mover does not turn from its rudder");
+    check(std::fabs(unit.torso_twist_deg - 30.0f) < 5.0f, "the torso twist aims at the player");
+    check(state.throttle_raw == 0.0f && std::fabs(unit.position.z - 5000.0f) < 1.0f,
+        "no turn creep for an AI mover under the native throttle law");
     std::cout << "[PASS] Simulation drives bound NPCs through native physics, attack controller and trigger\n";
 }
 

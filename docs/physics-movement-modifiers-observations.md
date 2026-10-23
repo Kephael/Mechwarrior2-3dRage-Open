@@ -18,7 +18,8 @@ Direction remains a separate gait, with reverse multiplying the speed target
 by `-0.5` after the throttle response.
 
 An exactly zero requested throttle has a special branch. Unless world object
-type `+0x10` equals 2, a nonzero rudder (absolute native input at least `1e-7`)
+type `+0x10` equals 2 (an AI mover, which keeps the neutral value whatever its rudder;
+the port passes `type2_object` for every NPC since 2026-10-22), a nonzero rudder (absolute native input at least `1e-7`)
 or active feet-to-torso centering sets target `0.017578125`. That becomes normalized
 throttle `0.125`. This bypasses the damage multiplier; all other zero-throttle
 cases use neutral `0.015625`. This is observed native turn creep, not a stationary

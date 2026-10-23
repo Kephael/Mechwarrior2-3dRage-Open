@@ -80,6 +80,10 @@ PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data) {
 
     // FUN_1003bb70: DAT_10182504 = (chunk +0x4c == 0), i.e. payload +0x44.
     env.hrzm_band = s32_le(payload, 0x44) == 0;
+    // FUN_1003bb70: a positive chunk dword 13 (payload +44) replaces DAT_101808c4 (0.125) with
+    // its 16.16 value, the slope term's projection threshold.
+    if (const auto raw_slope = s32_le(payload, 44); raw_slope > 0)
+        env.slope_threshold = static_cast<float>(raw_slope) * (1.0f / 65536.0f);
 
     return env;
 }

@@ -433,6 +433,7 @@ struct NpcMechUnit {
     float throttle_target{};
     float smoothed_throttle{};
     bool grounded{true};
+    float landing_velocity{}; // Vertical speed (units/tick) before this update's ground contact.
     bool airborne{};        // Object +0x80 & 4 from the last contact test.
     bool running_cleared{}; // This physics update cleared object +0x80 bit 0 (0x1001a1a2).
     std::int32_t previous_contact_id{-1};

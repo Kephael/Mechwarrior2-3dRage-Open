@@ -132,7 +132,7 @@ void probe_frame() {
     const auto rd32 = [&](const u8* p) { return *reinterpret_cast<const i32*>(p); };
     const auto rd16 = [&](const u8* p) { return *reinterpret_cast<const u16*>(p); };
     const auto rdf = [&](const u8* p) { return *reinterpret_cast<const float*>(p); };
-    char line[1600]; u32 n = 0;
+    char line[2400]; u32 n = 0;
     append(line, n, sizeof line, "probe frame=");
     append_u(line, n, sizeof line, g_frame);
     append(line, n, sizeof line, " tick=");
@@ -175,6 +175,37 @@ void probe_frame() {
         append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x60)));
         append(line, n, sizeof line, " th");
         append_i(line, n, sizeof line, controls ? static_cast<i32>(rdf(controls + 0x08) * 10000.0f) : -99);
+        append(line, n, sizeof line, " rd");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(rdf(controls + 0x0c)) : -99);
+        append(line, n, sizeof line, " g78="); // Mover record +0x78 (the slope term's guard).
+        append_i(line, n, sizeof line, rd32(rec + 0x78));
+        append(line, n, sizeof line, " o80=0x"); // Object +0x80 movement flags.
+        append_u(line, n, sizeof line, physics ? static_cast<u32>(rd32(physics + 0x80)) : 0, 16);
+        append(line, n, sizeof line, " csb="); // Object +0x2c scalar speed, raw float bits.
+        append_u(line, n, sizeof line, physics ? static_cast<u32>(rd32(physics + 0x2c)) : 0xffffffffu, 16);
+    }
+    // Claimed navpoints: DAT_10117ef0, stride 0x54, count DAT_10180c28; owner +0x08, flags
+    // +0x24 (bit 1 claimed), position +0x18.., radius +0x10 (FUN_1001cde0).
+    {
+        const i32 navs = rd32(at(0x10180c28));
+        for (i32 k = 0; k < navs && k < 128; ++k) {
+            const u8* nav = at(0x10117ef0 + static_cast<u32>(k) * 0x54);
+            if ((rd16(nav + 0x24) & 1) == 0) continue;
+            append(line, n, sizeof line, " nav");
+            append_i(line, n, sizeof line, k);
+            append(line, n, sizeof line, ":o");
+            append_u(line, n, sizeof line, static_cast<u32>(rd32(nav + 0x08)), 16);
+            append(line, n, sizeof line, " f");
+            append_u(line, n, sizeof line, rd16(nav + 0x24), 16);
+            append(line, n, sizeof line, " p");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x18)));
+            append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x1c)));
+            append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x20)));
+            append(line, n, sizeof line, " r");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(nav + 0x10)));
+        }
     }
     // The player's weapon records live on the mover's object (+0x20): records +0x54 (0x68
     // each), count +0xa8, selection +0xac (FUN_10040ff0); each record: kind +0, catalog +4,
@@ -247,6 +278,11 @@ void probe_frame() {
     const i32 team = rd32(at(0x101807f8));
     append(line, n, sizeof line, " team=");
     append_i(line, n, sizeof line, team);
+    append(line, n, sizeof line, " tal="); // Team table 0x10113ab4 (0x38 each): +0x0c alliance (FUN_10019400).
+    for (u32 k = 0; k < 8; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, rd32(at(0x10113ac0 + k * 0x38)));
+    }
     append(line, n, sizeof line, " st=");
     append_i(line, n, sizeof line, team >= 0 && team < 8 ? *at(0x1013bdd0 + static_cast<u32>(team) * 0x3c0a + 0x38) : -1);
     u32 written = 0;

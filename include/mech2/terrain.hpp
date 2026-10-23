@@ -33,6 +33,10 @@ struct PlanetEnvironment {
     std::int16_t ambient_temperature{20};// Temperature in degrees Celsius (DAT_1017ee00, offset 28)
     std::int32_t day_period_seconds{0};  // PLNT +12 / DAT_1017edec, used by native day/night clock.
     bool hrzm_band{};                    // PLNT +0x44 == 0 (DAT_10182504, FUN_1003bb70).
+    // PLNT +44 as 16.16 when positive (FUN_1003bb70 -> DAT_101808c4, initially 0.125): the
+    // heading-projected ground normal a standing or walking mover must exceed before the
+    // slope term of FUN_100196a0 changes its scalar speed (1.0 on YELL, 0.3 PROV, 0.6 AMY).
+    float slope_threshold{0.125f};
 };
 
 // CLIM chunk (32 bytes total: 8-byte chunk header + 24-byte payload)

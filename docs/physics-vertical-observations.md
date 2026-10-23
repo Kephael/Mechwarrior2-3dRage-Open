@@ -99,9 +99,14 @@ after landing handling, the scalar movement speed at mover `+0x2c` receives:
 ```
 projection = cached_heading_sine * selected_face_normal_x
              + cached_heading_cosine * selected_face_normal_z
-if grounded and abs(projection) > 0.125:
+if grounded and abs(projection) > DAT_101808c4:
     scalar_native_speed += native_gravity * projection * elapsed_ticks / 65536
 ```
+
+`DAT_101808c4` starts at 0.125 and `FUN_1003bb70` replaces it with PLNT payload +44 as
+16.16 when that value is positive: 1.0 on YELL, 0.6 on AMY, 0.3 on the Proving Grounds
+(`PlanetEnvironment::slope_threshold`, passed to both the player's and the NPCs' step
+since 2026-10-22; the fixed 0.125 had let a lance mate standing on a 37-degree face creep).
 
 The native code additionally ignores a surface with both horizontal normal
 components below `1e-7`. `native_terrain_slope_speed_adjustment` preserves these

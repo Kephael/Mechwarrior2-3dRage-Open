@@ -84,7 +84,10 @@ The sine lookup helper `FUN_1002f090` is called with `angle + 90`, giving cosine
 The C++ helper uses `std::cos`; it does not duplicate the original table's
 quantization, so bit-for-bit angular results are not claimed.
 The upper cap is applied to the signed angle, not its absolute value. At rest,
-full rudder commands 90 degrees/second. At the cap it commands about 15.6283.
+full rudder commands 90 degrees/second for the player (`0x1001aab3`: the branch runs when
+the speed is non-zero or, for the player, when the movement multiplier `+0xb0` exceeds
+1e-7); an AI mover whose `+0x2c` is exactly zero takes a yaw target of 0 and cannot turn
+standing. At the cap it commands about 15.6283.
 This target passes through the 0.3-second response. `FUN_100196a0` integrates
 heading as `current_yaw_rate * elapsed_ticks / 181` and wraps the angle.
 

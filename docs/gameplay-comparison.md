@@ -338,8 +338,11 @@ debrief on each; `compare_sound.py` matches the sample starts.
   MW2CAR.CFG with the same census (1 / 0 / 4 'Mechs, 26 objects), state 1 and matching kill
   cells, and the debriefs differ only by the extra kill (5750 against 6000 honor). The port
   now drops targeting pulses while offline (`Simulation::update_native_player_target`); with
-  that and the dead-state reset below, the port's AMY trial re-run targets at 10 s, kills
-  'Mechs 2, 1 and 3 in the original's order and succeeds at 49 s, as the original did.
+  that and the dead-state reset below, the AMY trial was run again on both sides: the port
+  targets at 10 s, kills 'Mechs 2, 1 and 3 in the original's order, succeeds at 49 s and
+  writes the same `mw2msn.cfg` record (success at 18 s) and the same MW2CAR.CFG counters
+  and kill cells as the original; the debriefs are identical (5750 honor) and all 14
+  original sample starts match a port start.
 - **Mission end timing.** The original sets `DAT_10184848` 1.5 s after the team result
   (49.1 -> 50.6 s, once the result voice has finished) and tears the renderer down 10 s later
   (`ATI3DCIF_Term` at 60.7 s, 0x71c ticks after the "Press CTRL-Q" prompt); the port's exit
@@ -358,8 +361,19 @@ debrief on each; `compare_sound.py` matches the sample starts.
   (MISLTRCK 8 against the original's 3 in the AMY trial); `native_ai_deactivate` now runs
   from `record_mover_destroyed`.
 - **YELLSCN1** ran 300 s on both sides with identical start states (seven movers, the
-  campaign star from `USERSTAR.BWD`) and no mission end on either, as its objectives are
-  navigation-based and the cheat rounds found no enemy in range.
+  campaign star from `USERSTAR.BWD`) and no mission end on either; the cheat rounds destroyed
+  the same three neutral 'Mechs. Its sound log showed the port's two lance mates walking
+  (478 footstep starts, none in the original): a lance member standing on its formation nav
+  steers toward `FUN_1002f180(0, 0)` = 45 degrees, a full rudder, with throttle 0, and the
+  original keeps it still through three rules the port lacked. `FUN_1001a530` turns an AI
+  mover from its rudder only while its scalar speed `+0x2c` is non-zero (`0x1001aab3`; the
+  player turns standing through its movement multiplier `+0xb0`); at zero request an AI
+  mover (`+0x10 == 2`) keeps the neutral throttle instead of the player's 0.125 turn creep
+  (`0x1001a8ca`); and the slope term's projection threshold `DAT_101808c4` is the planet's
+  PLNT +44 as 16.16 (1.0 on YELL, 0.6 on AMY, 0.3 on PROV; `FUN_1003bb70`), not 0.125, so a
+  lance mate landing on a 37-degree face picks up no speed. The per-frame probe of the
+  original's friendlies shows `+0x78` = 1, rudder -819, `+0x2c` exactly 0 and heading 0 for
+  the whole run. The port now applies all three.
 - **The death run is the open item.** Neither 'Mech moves (full throttle at 3 s falls in the
   power-up window on both sides). The original's star circles at ground level (y 575..1163,
   maneuvers 0/1/3/7/8), fires throughout (40 PULSEBIG, 74 MECWIMP2 hits) and destroys the

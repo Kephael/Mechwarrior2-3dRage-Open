@@ -35,7 +35,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled,
     std::span<const NativeStaticObstacle> detached_parts,
     std::vector<std::pair<std::int32_t,Vec3>>* kicks,
-    float vertical_damping_denominator) {
+    float vertical_damping_denominator,float slope_threshold) {
     if(elapsed_ticks<0) throw std::invalid_argument("negative NPC physics tick interval");
     const float gravity=native_vertical_gravity(gravity_multiplier);
     std::vector<NativeNpcPhysicsEvent> events;
@@ -155,6 +155,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             (unit.position.y-unit.physics.ground_clearance)-ground.ground_y,
             unit.previous_contact_id!=-1)==NativeGroundContactKind::StepSupport)
             contact_y=ground.ground_y+unit.physics.ground_clearance-1.0f;
+        unit.landing_velocity=unit.native_velocity.y; // FUN_1001c3d0 tests the pre-contact speed.
         const auto contact=native_ground_contact(contact_y,unit.native_velocity.y,ground.ground_y,
             static_cast<float>(unit.physics.ground_clearance),falling_damage_enabled);
         unit.position.y=contact.position_y;unit.native_velocity.y=contact.velocity;unit.grounded=contact.grounded;
@@ -171,7 +172,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         if(contact.landed && unit.damage.power_state==4)
             events.push_back({unit.unit_id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
         unit.current_speed+=native_terrain_slope_speed_adjustment(unit.ground_normal.x,unit.ground_normal.z,
-            sine,cosine,gravity,elapsed_ticks,unit.grounded)*kMovementTicksPerSecond;
+            sine,cosine,gravity,elapsed_ticks,unit.grounded,slope_threshold)*kMovementTicksPerSecond;
         for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {
             peer.position=unit.position;
             peer.proposed_velocity=unit.native_proposed_velocity;

@@ -2054,7 +2054,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     const float slope_delta = native_terrain_slope_speed_adjustment(
         state_.ground_normal.x, state_.ground_normal.z, std::sin(rad), std::cos(rad),
         native_vertical_gravity(planet_.gravity > 0.0f ? planet_.gravity : 1.0f),
-        elapsed_ticks, state_.grounded);
+        elapsed_ticks, state_.grounded, planet_.slope_threshold);
     state_.current_speed += slope_delta * kMovementTicksPerSecond;
 
     // Native controller follows physics: burn/refill fuel, set next-frame
@@ -2540,11 +2540,26 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
             falling_damage_enabled_, detached_part_spheres(), &kicks,
-            planet_.horizon_distance > 0 ? planet_.horizon_distance : 100000.0f);
+            planet_.horizon_distance > 0 ? planet_.horizon_distance : 100000.0f, planet_.slope_threshold);
         for (const auto& [part, velocity] : kicks) kick_detached_part(part, velocity);
         // Each NPC's FUN_100196a0 contact branch, applied after the physics pass.
         for (std::size_t i = 0; i < ai_.units().size(); ++i)
             if (ai_.units()[i].contact.hit) contact_effects(static_cast<std::int32_t>(i), ai_.units()[i].contact);
+        // FUN_100196a0 -> FUN_1001c3d0 for every mover: a landing faster than 5.38 units/tick
+        // plays MECMTNSF or MECMTNSH at the feet (the original's lance mates land audibly).
+        for (std::size_t i = 0; i < ai_.units().size(); ++i) {
+            const auto& unit = ai_.units()[i];
+            if (!unit.grounded || unit.landing_velocity >= std::bit_cast<float>(0xc0ac4ec0u)) continue;
+            if (unit.remote_slot >= 0 || !unit.is_alive()) continue;
+            const auto effect = native_landing_effects(unit.landing_velocity, unit.position, sound_listener_.eye,
+                static_cast<float>(unit.physics.ground_clearance), false, false);
+            NativeSoundRequest sound;
+            sound.kind = NativeSoundRequest::Kind::Positional;
+            sound.sound = effect.sound.id;
+            sound.half = sound_listener_.cockpit ? 1 : 0;
+            sound.position = {unit.position.x, unit.position.y - static_cast<float>(unit.physics.ground_clearance), unit.position.z};
+            queue_sound(sound);
+        }
         for (std::size_t i = 0; i < ai_.units().size() && i < npc_models_.size(); ++i)
             if (ai_.units()[i].running_cleared) npc_models_[i].gait.pause();
     }
@@ -2850,7 +2865,14 @@ void Simulation::process_native_notifications() {
 void Simulation::dispatch_native_sounds() {
     if (!sound_runtime_) return;
     sound_requests_ = std::exchange(pending_sounds_, {});
-    for (const auto& request : sound_requests_) sound_runtime_->request(request, sound_listener_);
+    static const bool trace_sounds = std::getenv("MW2_SOUND_TRACE") != nullptr;
+    for (const auto& request : sound_requests_) {
+        if (trace_sounds)
+            std::fprintf(stderr, "sound tick=%lld id=0x%x kind=%d pri=0x%x half=%d pos=(%.0f,%.0f,%.0f)\n",
+                static_cast<long long>(simulation_ticks_), request.sound, static_cast<int>(request.kind),
+                request.priority, static_cast<int>(request.half), request.position.x, request.position.y, request.position.z);
+        sound_runtime_->request(request, sound_listener_);
+    }
     // FUN_1000f370 records, one per TSK type 4 task in task order.
     std::size_t index = 0;
     for (const auto& task : tasks_.tasks()) {
@@ -4185,8 +4207,10 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
     const float rudder = controls.rudder / 1024.0f;
     // +0x48 for the next physics update; this controller reads the +0x4c value that
     // this update's FUN_100196a0 already smoothed (advance_native_npc_physics).
+    // 0x1001a8ca: an AI mover (mover +0x10 == 2) keeps the neutral throttle at zero request
+    // whatever its rudder; only the player (type 0) takes the 0.125 turn creep.
     unit.throttle_target = native_throttle_target(std::max(0.0f, controls.throttle * 64.0f), rudder,
-        unit.damage.movement_multiplier, false, false);
+        unit.damage.movement_multiplier, true, false);
     // FUN_1000bb10 (0x1001a935) runs for every mover: the AI's control +0x2f (set by
     // maneuvers 8/10) is its reverse byte. The speed target reverses on current gait
     // 2 and its response duration +0x30 becomes 90.5 ticks under the animation gate.
@@ -4200,7 +4224,13 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
         unit.max_speed / kMovementTicksPerSecond, reverse, gate, controls.jump, false, false);
     unit.target_speed = speed.target * kMovementTicksPerSecond;
     if (speed.extend_response) unit.speed_response_seconds = kSpeedGateResponseSeconds;
-    unit.target_yaw_rate = native_ground_yaw_rate(unit.current_speed / kMovementTicksPerSecond, rudder);
+    // 0x1001aab3: FUN_1001a530 turns a mover from its rudder (cos(kph) * rudder * 90) only
+    // while its scalar speed (+0x2c) is non-zero; only the player turns standing (its +0xb0
+    // coefficient is always positive). A standing AI mover therefore ignores its rudder,
+    // which is what keeps a lance in formation still: its steer toward a zero offset is a
+    // full 45-degree rudder (FUN_1002f180(0, 0) is 45).
+    unit.target_yaw_rate = unit.current_speed != 0.0f
+        ? native_ground_yaw_rate(unit.current_speed / kMovementTicksPerSecond, rudder) : 0.0f;
     const float limit = std::max(0.0f, static_cast<float>(unit.physics.torso_twist_limit_deg));
     unit.torso_twist_deg = movement_response(unit.torso_twist_deg,
         std::clamp(controls.azimuth, -limit, limit), dt, kNpcTorsoResponseSeconds);
