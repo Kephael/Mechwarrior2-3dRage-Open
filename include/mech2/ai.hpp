@@ -437,6 +437,9 @@ struct NpcMechUnit {
     bool airborne{};        // Object +0x80 & 4 from the last contact test.
     bool running_cleared{}; // This physics update cleared object +0x80 bit 0 (0x1001a1a2).
     std::int32_t previous_contact_id{-1};
+    // Mover +0x10d bit 0, set by FUN_1000cc40 as the wreck flies apart: FUN_100196a0 returns at
+    // once (0x100196d1) and FUN_1000c190 skips it as a contact candidate.
+    bool shattered{};
     bool blocked{};               // Mover +0xa4: collided this update off walkable ground.
     // This update's contact after the ground sample (FUN_100196a0, 0x10019eba), for the
     // caller's effects: mover or obstacle, its id, the contact normal (DAT_1017f7a0..a8),

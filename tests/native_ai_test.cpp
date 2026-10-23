@@ -1,6 +1,7 @@
 #include "mech2/assets.hpp"
 #include "mech2/bwd.hpp"
 #include "mech2/chassis.hpp"
+#include "mech2/collision.hpp"
 #include "mech2/native_ai.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/weapons.hpp"
@@ -539,6 +540,20 @@ void chunk_hierarchy(const std::filesystem::path& prj) {
     }
     check(building >= 0 && parent >= 0, "CYANSCN1 has rubble pieces and GTs under GTs");
     run(true, [&](Simulation& sim, Scene& scene) {
+        // FUN_1003d450: GT +0x10 is the census's __ftol of the chunk's sphere radius (node +0x6c
+        // -> +0x40); a piece under the hidden rubble has no geometry and keeps 0.
+        const auto gt_index = [&](std::int32_t id) {
+            for (std::size_t i = 0; i < scene.ground_targets.size(); ++i)
+                if (scene.ground_targets[i].intact_object_id == id) return i;
+            return scene.ground_targets.size();
+        };
+        const auto& records = sim.native_ai().objects;
+        const auto sphere = native_object_bound_sphere(*object(scene, building));
+        const auto b = gt_index(building), q = gt_index(piece);
+        check(b < records.size() && sphere && records[b].radius > 0.0f &&
+              records[b].radius == static_cast<float>(static_cast<std::int32_t>(sphere->radius)),
+              "a standing building's designation radius is its truncated sphere radius");
+        check(q < records.size() && records[q].radius == 0.0f, "a rubble piece has no geometry: radius 0");
         const auto before = sim.active_chunks();
         check(sim.destroy_ground_target(building), "the building is destroyed");
         const auto* p = object(scene, piece);
@@ -561,6 +576,68 @@ void chunk_hierarchy(const std::filesystem::path& prj) {
             "with chunks off the piece is never loaded (FUN_10025620)");
     });
     std::cout << "[PASS] CYANSCN1 chunk hierarchy and flying rubble pieces\n";
+}
+
+// FUN_1000cc40: a wreck flies apart when it lands hard or a mover walks into it. Its whole model
+// becomes flying pieces (FUN_10015940), mover +0x10d bit 0 stops its physics and contacts, and
+// sound 0xb5 plays.
+void wreck_flies_apart(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Amy assets present");
+    const auto chassis = load_mech_chassis(project, *mek);
+    Simulation sim;
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    sim.bind_world_scene(&scene, project);
+    sim.bind_player_model(project, *chassis.model);
+    sim.step(1.0f / 181.0f, {});
+    auto& units = sim.ai_manager().units();
+    check(units.size() >= 2 && units[0].scene_root_id >= 0 && units[1].scene_root_id >= 0 &&
+          units[0].physics_bound && units[1].physics_bound, "Amy has two bound NPCs");
+    const auto object = [&](std::int32_t id) -> const SceneObject* {
+        for (const auto& o : scene.objects) if (o.id == id) return &o;
+        return nullptr;
+    };
+    // 0x1001a204: the wreck lands at 10 units a tick, faster than 5.38. This scene has no
+    // terrain bound, so the ground sample is the y = 0 plane.
+    auto& faller = units[0];
+    faller.damage.power_state = 4;
+    faller.grounded = false;
+    faller.position.y = static_cast<float>(faller.physics.ground_clearance) + 1.0f;
+    faller.native_velocity = {0.0f, -10.0f, 0.0f};
+    const auto before = sim.active_chunks();
+    const auto landed_at = faller.position;
+    sim.step(0.05f, {});
+    check(faller.shattered, "the hard-landing wreck took mover +0x10d bit 0");
+    check(sim.active_chunks() > before, "its located parts fly as chunks (FUN_10015820, FUN_100156f0)");
+    const auto* root = object(faller.scene_root_id);
+    check(root && root->hidden && (root->flags & 0xf0u) == 0x50u, "the unlocated root vanishes (third argument 999)");
+    check(std::abs(faller.position.y - landed_at.y) < 1e-3f, "it returned before the position was committed");
+    faller.native_velocity = {0.0f, -10.0f, 0.0f};
+    faller.grounded = false;
+    sim.step(0.05f, {});
+    check(std::abs(faller.position.y - landed_at.y) < 1e-3f, "a shattered wreck has no physics (0x100196d1)");
+    // FUN_1000c190 for the player: once powered, walking into a grounded wreck breaks it up.
+    for (int i = 0; i < 12 && sim.state().power_phase != NativePowerPhase::Active; ++i) sim.step(1.0f, {});
+    check(sim.state().power_phase == NativePowerPhase::Active, "the player powers up");
+    auto& wreck = units[1];
+    wreck.damage.power_state = 4;
+    wreck.grounded = true;
+    const auto& st = sim.state();
+    wreck.position = {st.pos_x, st.pos_y, st.pos_z + 10.0f};
+    const auto chunks = sim.active_chunks();
+    AnalogControlState walk;
+    walk.throttle = 1.0f;
+    sim.step(0.05f, walk);
+    check(wreck.shattered && sim.active_chunks() > chunks, "the player's contact breaks the wreck up");
+    std::cout << "[PASS] FUN_1000cc40 wreck break-up (hard landing and contact)\n";
 }
 
 // FUN_100421a0 reads the THNG node of the drawn pose (FUN_1000fe80, object +0x60), so the
@@ -1153,6 +1230,7 @@ int main(int argc, char** argv) {
     if (argc > 1) fixed_movers(argv[1]);
     if (argc > 1) formation_overrides(argv[1]);
     if (argc > 1) chunk_hierarchy(argv[1]);
+    if (argc > 1) wreck_flies_apart(argv[1]);
     if (argc > 1) remote_mechs(argv[1]);
     return 0;
 }

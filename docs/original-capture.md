@@ -168,6 +168,23 @@ the port's `--audio-wav` log, which prints the same arguments per start. The Win
 reaches PulseAudio, so the samples play in real time and the voice messages end when they
 would on hardware, which the mission-end timing depends on.
 
+## RNG draw trace
+
+Set `MW2_CIF_RNG` to a Windows path and the shim logs every `FUN_1003b6f0` draw, one line
+each: the frame (`-` before `ATI3DCIF_Init`), the game tick (`DAT_1017ef94`), the caller's
+return address (`at=`, relocated to the Ghidra image base), the bound (`ECX`), the ring index
+and the result. Unlike the probe, this writes to `MW2.DLL`: at `DLL_PROCESS_ATTACH`, once the
+eight prologue bytes (`PUSH ESI; PUSH EDI; MOV EDI,[0x1018dc14]`, with the relocated operand)
+check out, they become a jump to a trampoline that saves the registers, logs, runs those
+three instructions and returns to `0x1003b6f8`, so each draw takes the same value. Lines are
+buffered and written at the end of each frame and at `ATI3DCIF_Term`.
+
+The port prints the same draws with `MW2_RNG_TRACE=1` (`rng draw=<index> bound= value= ->`),
+with `rng step tick=` before each update's draws and `rng sound=` before each sound request's
+draw. `run_original_script.py` passes the variable through and keys its cache by it; the log
+stays at `C:\MW2\rng.log` in the prefix, so run with `--no-cache` and read it from there.
+The trace found the training course's missing draw (see the gameplay comparison, 2026-10-23).
+
 ## Running to the mission end
 
 `run_original_script.py --until-exit [--max-seconds N]` keeps capturing after the last

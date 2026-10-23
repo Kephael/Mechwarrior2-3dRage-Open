@@ -229,8 +229,13 @@ belongs to `MECH2.EXE`/`MW2SHELL.DLL`.
 - **Designation.** Control `+0x3a` is `inspect_target` (`0x1008de8a`), set by
   GAMEKEY INSPECT_TARGET (`i`, command `0x12` in `FUN_10036440`) and mapped to
   `AnalogControlState::designate`. The navpoint arrival test omits
-  the mover `+0x20 -> +0xbc != 1` condition. The GT `+0x10` radius source is
-  untraced, so it is 0.
+  the mover `+0x20 -> +0xbc != 1` condition. An object is designated within its GT
+  record's `+0x10` plus 20000 (`FUN_1001d840`, `0x1001da47`). The only writer of `+0x10`
+  is the mission-start census `FUN_1003d450` (`0x1003d506..0x1003d526`): `__ftol` of the
+  intact chunk's sphere radius (`FUN_10025930` node `+0x6c` -> `+0x40`), left 0 when the
+  chunk has no node or geometry, as for a piece under hidden rubble. The record table is in
+  `.bss` and the allocator (`FUN_10040f70`) only counts. The port computes it as
+  `native_object_bound_sphere`'s radius truncated, skipping objects under a hidden one.
 - **Evasion.** The player-shot screen-projection tests are approximated by the
   15-degree bearing test.
 - **Mission status.** With MTBL orders bound, the HUD mission status follows the

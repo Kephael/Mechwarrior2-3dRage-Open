@@ -335,6 +335,49 @@ void request_tests() {
     check(ch.angle == 0 && ch.volume == 50, "0x10016f64 reverses the offset and halves in the cockpit");
 }
 
+void rate_draw_tests() {
+    // FUN_10031890 draws FUN_10031a50 before FUN_100316e0 checks for a sound system.
+    NativeSoundListener cockpit{{0, 0, 0}, 0, true};
+    NativeSoundListener external{{0, 0, 0}, 0, false};
+    NativeSoundRequest positional;
+    positional.kind = NativeSoundRequest::Kind::Positional;
+    positional.sound = 0xf7;
+    positional.position = {0, 0, 49999};
+    check(native_sound_draws_rate(positional, cockpit), "FUN_100318d0 draws within hearing");
+    positional.position = {0, 0, 50001};
+    check(!native_sound_draws_rate(positional, cockpit), "FUN_10031d60 is 0 beyond 50000 units: no draw");
+    positional.reversed = true;
+    check(!native_sound_draws_rate(positional, cockpit), "the reversed offset has the same distance");
+    NativeSoundRequest weapon;
+    weapon.kind = NativeSoundRequest::Kind::Weapon;
+    weapon.sound = 600;
+    weapon.player = true;
+    weapon.position = {0, 0, 60000};
+    check(native_sound_draws_rate(weapon, cockpit), "FUN_1001bfc0 draws whatever the distance");
+    check(!native_sound_draws_rate(weapon, external), "an external shot is positional");
+    weapon.sound = 0;
+    check(!native_sound_draws_rate(weapon, cockpit), "catalog +0x24 <= 0 plays nothing");
+    NativeSoundRequest panel;
+    check(!native_sound_draws_rate(panel, cockpit), "FUN_10031960 takes no draw");
+    panel.draws_rate = true;
+    check(native_sound_draws_rate(panel, cockpit), "FUN_10031830/FUN_10034ff0/FUN_10035010 draw");
+
+    // The simulation takes the draw with no sound runtime attached (the original's -s).
+    const auto cursor_after = [](bool slider) {
+        Simulation sim;
+        MechLoadout loadout;
+        loadout.armor.fill(10);
+        loadout.internal_structure.fill(10);
+        sim.init_mech(loadout, {});
+        sim.step(0.05f, {});
+        sim.present_native_audio();
+        if (slider) sim.native_overlays().live_changes.push_back({NativeMenuSetting::Effects, 0x8000});
+        sim.present_native_audio(); // FUN_10030750's previews.
+        return sim.random_cursor();
+    };
+    check(cursor_after(true) == (cursor_after(false) + 1) % 127, "the effects preview (FUN_10031830) draws once");
+}
+
 void music_tests() {
     const std::string text = "10 0\r\n";
     check(native_music_track(std::span(reinterpret_cast<const std::uint8_t*>(text.data()), text.size())) == 10,
@@ -419,6 +462,7 @@ int main(int argc, char** argv) {
         voice_tests();
         emitter_tests();
         request_tests();
+        rate_draw_tests();
         music_tests();
         simulation_tests();
         if (argc > 1) corpus_tests(argv[1]);

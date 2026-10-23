@@ -328,7 +328,8 @@ Carried forward, not M5 reconstruction gaps:
 - [x] The window's menu bar (MENU 0x68): New Allegiance, QuickTips, Flee to Windows and
   Movie Playback; the movie modes (LittleMovies 320 x 200 at (160, 140), or stretched).
 - [x] Options > Combat Variables: the volumes, difficulty, heat, detail and altered-reality
-  switches, saved to MW2SND.CFG / MW2DIF.CFG (the sim does not yet read the detail flags).
+  switches, saved to MW2SND.CFG / MW2DIF.CFG; `sim-main` reads them back
+  (`native_apply_sound_config`, `FUN_100628b0`).
 - [x] Clan > Hall of Honor and Help > The Keshik (the credits, read from MW2SHELL.DLL).
 - [x] Options > Cockpit Controls: the GIDDI .CPC configurations, the device and binding
   editor, and INPUT.MAP generation (the disc's CONFIG00.CPC gives the disc's INPUT.MAP),
@@ -367,7 +368,15 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
   single-player code.
 - Joystick calibration: `FUN_10039c10`'s centre and dead zone come from Windows; the port
   uses a fixed SDL dead zone.
-- The sim does not yet read MW2SND.CFG's detail flags from Combat Variables.
-- Broader dynamic-object lifecycle beyond the reconstructed native mover contact paths.
-- The GT order mask is decoded; the runtime designation radius source and some remaining GT fields are untraced.
-- The inspection viewer is not the original ATI3DCIF hardware renderer.
+- Pixel equivalence with the Rage hardware is unverified: the port draws the ATI3DCIF state
+  the original sets with its software rasteriser (and Vulkan matched to it), without the card.
+
+Closed on 2026-10-23 (see [gameplay-comparison.md](docs/gameplay-comparison.md)):
+- MW2SND.CFG's detail flags: `sim-main` already read them (`FUN_100628b0`); the parse is now
+  `native_apply_sound_config`, with a test.
+- The wreck lifecycle: `FUN_1000cc40` breaks a wreck up on contact or a hard landing, and its
+  mover stops colliding and moving (`+0x10d` bit 0).
+- The GT designation radius is the mission-start census's truncated sphere radius
+  (`FUN_1003d450`); the GT payload's remaining bytes are never read.
+- The training instructor's shot: `FUN_10031a50`'s `RNG(10)` draws now happen without a sound
+  runtime, so the Mad Dog takes the original's power-up jitter.

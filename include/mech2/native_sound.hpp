@@ -73,7 +73,15 @@ struct NativeSoundRequest {
     bool reversed{};            // 0x10016f64 passes position - eye instead.
     bool player{};              // Weapon: shooter is DAT_1017f0a8.
     std::int32_t location{};    // Weapon record +0x28: FUN_1001bfc0 pan selector.
+    bool draws_rate{};          // Cockpit: FUN_10031830, FUN_10034ff0 or FUN_10035010 (RNG(10)).
 };
+// Whether the original draws FUN_10031a50 (RNG(10)) for this request. FUN_10031890 and the
+// three cockpit calls above draw before FUN_100316e0 looks for a sound system, so the draw
+// happens with sound off (-s) too: a FUN_100319f0 request draws when FUN_10031d60 of the
+// distance is positive (FUN_100318d0), the player's cockpit weapon sound always
+// (FUN_1001bfc0 -> FUN_100319a0), and FUN_10031960 never.
+[[nodiscard]] bool native_sound_draws_rate(const NativeSoundRequest& request,
+                                           const NativeSoundListener& listener) noexcept;
 // 0x10041378 jump table: record +0x28 location 2/5 -> 0x4f, 4/6 -> 0x2f, else 0x40.
 [[nodiscard]] std::int32_t native_weapon_sound_pan(std::int32_t location) noexcept;
 

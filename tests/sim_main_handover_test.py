@@ -11,6 +11,11 @@ player from the mission's first non-AI GPS record, so:
 The training check also drives the 'Mech: the original's Firemoth trainer reaches 16.48 world
 units a tick (2984 units a second) at full throttle on the course (shim probe, object +0x2c),
 and the port must match.
+The instructor check leaves the course idle. The original's RNG trace (shim MW2_CIF_RNG) draws
+power-up jitter 38 for the player, RNG(10) for its MECTURX2 (FUN_10031890), jitter 242 for the
+instructor's Mad Dog and RNG(10) for its sound, so the Mad Dog comes online at tick 1329 (7.34 s),
+turns toward the player and stops without firing. Before the sound draws were taken without an
+attached sound runtime the Mad Dog took jitter 117, came online at 6.6 s and fired at the gantry.
 """
 import math
 import os
@@ -105,12 +110,34 @@ def check_training_speed(executable, project, directory):
           f"(original {FULL_THROTTLE_UNITS_PER_SECOND:.0f})")
 
 
+def check_training_instructor(executable, project, directory):
+    script = Path(directory) / "idle.script"
+    script.write_text("# idle\n")
+    shots = Path(directory) / "instructor"
+    shots.mkdir()
+    out = sim_main(executable, project, directory, "instructor", "tnj1SCN1 -b=ljftrai", "tbr00std",
+                   "--ticks", "240", "--input-script", str(script), "--shot-dir", str(shots),
+                   "--shot-interval", "0.25")
+    rows = re.findall(r"^movers t=([0-9.]+) .*? rng=(\d+) .*?\|2:t\S+ k\S+ f\S+ s(-?\d+) \S+ \S+ pw(-?\d+) ht(-?\d+)",
+                      out, re.M)
+    assert len(rows) >= 40, f"too few mover samples\n{out[-2000:]}"
+    # The original's cursor after its second frame: both power-ups and both MECTURX2 draws.
+    assert rows[0][1] == "4", f"RNG cursor {rows[0][1]} after the first update, the original's is 4"
+    online = next((float(t) for t, _, _, power, _ in rows if power == "2"), None)
+    assert online is not None and 7.34 <= online <= 7.34 + 0.25 + 0.05, \
+        f"the Mad Dog came online at {online} s, the original at 7.34 s (tick 1329)"
+    heat = max(int(h) for *_, h in rows)
+    assert heat == 0, f"the Mad Dog built heat {heat}: it fired, the original never does"
+    print(f"training instructor: online at {online:.2f} s (original 7.34 s), no shot in 12 s")
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-handover-") as directory:
         check_choices(executable, project, directory)
         check_direct_play(executable, project, directory)
         check_training_speed(executable, project, directory)
+        check_training_instructor(executable, project, directory)
     print("sim-main hand-over test passed")
 
 

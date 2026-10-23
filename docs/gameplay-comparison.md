@@ -545,8 +545,8 @@ debrief on each; `compare_sound.py` matches the sample starts.
   second, and its Mad Dog's power-up jitter is draw 3 (242 ticks: online at 7.35 s, attack
   over at 7.96 s, no shot). The port makes one draw fewer before it, so the Mad Dog takes
   draw 2 (117 ticks), comes online at 6.9 s and gets a shot off at the gantry beside the
-  player. `MW2_RNG_TRACE` prints each port draw with its bound. The missing draw is not yet
-  identified; 45 call sites reach `FUN_1003b6f0`.
+  player. `MW2_RNG_TRACE` prints each port draw with its bound. The missing draw was found
+  on 2026-10-23 (next section).
 
 ## Speed readout on a diagonal heading (2026-10-23)
 
@@ -579,3 +579,65 @@ The same run showed two effects on the original's side that are not port bugs:
 - **A black target camera.** The target camera pane stayed black in the Wine capture for the
   whole run, although `FUN_100215d0` draws the target in power state 2; the port draws it.
   The shim's handling of that pane has not been checked.
+
+## The training instructor's draws and the wreck break-up (2026-10-23)
+
+**The missing draw.** The shim's new RNG trace (`MW2_CIF_RNG`, see the capture notes) lists
+every original draw with its caller. On the idle training course the first seven are:
+
+| Ring index | Caller | Bound | Value | What |
+| --- | --- | --- | --- | --- |
+| 1 | `0x1001af2a` | 362 | 38 | the player's power-up jitter (`FUN_1001a530` case 0) |
+| 2 | `0x10031a5a` | 10 | 9 | `FUN_10031a50` for its MECTURX2 (0xf7) |
+| 3 | `0x1001af2a` | 362 | 242 | the Mad Dog's power-up jitter |
+| 4 | `0x10031a5a` | 10 | 7 | its MECTURX2 |
+| 5 | `0x10013c8b` | 10 | 5 | |
+| 6 | `0x1001f3bb` | 6 | 1 | |
+| 7 | `0x10021082` | 2 | 1 | |
+
+The port took 38, 117, … : it had no draws 2 and 4. `FUN_100319f0` → `FUN_100318d0` →
+`FUN_100319a0` → `FUN_10031890` calls `FUN_10031a50` (`RNG(10)`, a playback rate from
+`DAT_10183a48` that `FUN_100316e0` ignores) before `FUN_100316e0` looks for a sound system,
+so the draw happens with sound off (`-s`) too. The port drew it only inside the attached
+sound runtime, and its `direct` path (the player's cockpit weapon sound, `FUN_1001bfc0`) not
+at all. `Simulation::queue_sound` now takes the draw in request order whether or not a runtime
+is attached, for every `FUN_100319f0` request within hearing (`FUN_10031d60` of the distance
+positive), every cockpit weapon sound, and the three cockpit calls that draw first
+(`FUN_10031830`, `FUN_10034ff0`, `FUN_10035010`); `FUN_10031960` draws nothing
+(`native_sound_draws_rate`). The TSK emitters (`FUN_10031ac0`) draw only with a sound system,
+as before.
+
+With that, the first seven draws match value for value. The Mad Dog comes online at tick 1329
+(7.34 s) on both sides, turns toward the player and stops without firing; 30 s idle runs on
+both sides show the same states: attack until tick 1453 (the port within one 9-tick step), state
+8 at tick 4528 (25.0 s) and the same walk away (65–315 units apart at 26–29 s). Later draws
+diverge by frame rate: `0x10023489` draws `RNG(2)` every frame until it rolls a 1, and the
+original runs about 2.5 ticks a frame against the scripted port's 9.
+Test: `original_sim_main_handover` (the cursor is 4 after the first update, the Mad Dog online
+at 7.34–7.64 s, no heat), and `native_sound_runtime` (the draw rules and the sim's draw without
+a runtime). The change moves every later draw, so `original_play_runtime`'s self-destruct check
+was restated: the wreck's burning (the 0x0d explosion plus `FUN_1001c1d0`'s `RNG(100) < 0x15`
+effects) takes the Kit Fox's side torsos from 32 armor to about 0 in the 10 s exit window, so
+whether the last zone goes depends on the draws; the check now requires that nothing detaches
+within 8 s of the death, which ×1 armor fails (a zone went 2.25 s after the death).
+
+**The wreck break-up (`FUN_1000cc40`).** The port reported this function's requests and dropped
+them. A destroyed mover's wreck (power state 4) breaks up:
+- when a mover walks into it (`FUN_1000c190`, `0x1000c2ab` / `0x1000c449`, on the candidate);
+- when it touches something itself (`0x10019ea4`), or lands faster than 5.38 units a tick
+  (`0x1001a204..0x1001a221`, the unsigned compare with `0xc0ac4ec0`). Both return before the
+  position is committed (`0x1001a350`), the snap and the falling damage. A slower landing only
+  settles it; the port had requested the break-up on every landing.
+
+`FUN_1000cc40` (outside network play, or for the local player's own wreck) runs `FUN_10015940`
+on the model with `LAB_10026660` and 999, so every located part flies as a chunk and the
+unlocated nodes vanish; sets mover `+0x10d` bit 0; and plays 0xb5 at the wreck. Bit 0 has two
+readers: `FUN_1000c190` skips the mover as a candidate and `FUN_100196a0` returns at once
+(`0x100196d1`). `Simulation::shatter_wreck` does this for NPCs (through the NPC physics callback,
+at the native point) and the player. The player's physics now also follows `FUN_100196a0`'s
+entry: a grounded wreck (power state 4 with `+0x78`) and a broken one have no physics, and
+collision runs in power state 4 as well as 2. A network respawn puts the player's broken model
+back (`FUN_100238a0` builds a new one). Tests: `npc_physics` (hard and soft landings, contact,
+refused break-up) and `original_native_ai` (an AMY wreck landing hard, and the player walking
+into one).
+

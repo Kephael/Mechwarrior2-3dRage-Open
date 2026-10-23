@@ -76,11 +76,16 @@ def check_exit(executable, project, directory):
     match = re.search(r"exit at tick (\d+)", out)
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"
-    # The wreck's 0x0d explosion burns every zone through FUN_10043e30 at 1/256 a tick, doubled
-    # in power state 4: about 14 points inside the 0x71c-tick exit window. Against the Kit Fox's
-    # FUN_1003efc0 player armor (x4) no zone is destroyed, so no part detaches here; zone
-    # destruction and FUN_100104d0's debris are covered by the native damage and effect tests.
-    assert "part detached" not in out, "a zone was destroyed through x4 player armor"
+    # The wreck burns: the 0x0d explosion through FUN_10043e30 at 1/256 a tick, doubled in power
+    # state 4 (about 14 points inside the 0x71c-tick exit window), plus the effects 3 and 0x10b
+    # FUN_1001c1d0 adds on RNG(100) < 0x15 draws, about as much again. The side torsos lose about
+    # 4 points a second. Against the Kit Fox's FUN_1003efc0 player armor (x4: 32 there) the first
+    # zone can only go near the end of the window, where the draws decide it; with x1 (8) it would
+    # go within about 2 s of the death. Zone destruction and FUN_100104d0's debris are covered by
+    # the native damage and effect tests.
+    detached = [int(t) for t in re.findall(r"tick (\d+): part detached", out)]
+    assert all(t > int(destroyed.group(1)) + 160 for t in detached), \
+        f"a zone was destroyed within 8 s of the death (steps {detached}): the x4 player armor is missing"
     assert 200 < int(match.group(1)) < 9000, f"unexpected exit tick {match.group(1)}"
 
 

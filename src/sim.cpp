@@ -293,6 +293,8 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     npc_models_.clear();
     player_scene_root_=-1;
     player_wreck_shown_=false;
+    player_shattered_=false;
+    player_shatter_snapshot_.clear();
     native_ai_bound_=false;
     scene->mover_representations.clear();
     ai_.set_navpoints(scene->navpoints);
@@ -403,6 +405,7 @@ std::vector<NativeMoverCollisionPeer> Simulation::npc_collision_peers() const {
         peer.position=unit.position;
         peer.proposed_velocity=unit.native_proposed_velocity;
         peer.present=unit.is_alive() || peer.power_state==4;
+        peer.mover_flags_10d=unit.shattered?1u:0u;
         peer.tonnage=static_cast<std::int32_t>(unit.loadout.tonnage);
         peers.push_back(peer);
     }
@@ -712,6 +715,7 @@ void Simulation::update_pause(std::uint16_t key) {
         NativeSoundRequest request;
         request.sound = id;
         request.volume = volume;
+        request.draws_rate = true; // Both draw FUN_10031a50 first.
         queue_sound(request);
     };
     if (pause_requested_) {
@@ -763,7 +767,20 @@ void Simulation::respawn_player() {
     scale_player_armor();
     native_hud_restart_player(native_hud_);
     // FUN_1000bd10's mover reset (+0x80 |= 0x10, targets -1, +0x8c timer 0) is the fresh MechSimState.
-    // FUN_100238a0 rebuilds the mover from its variant-0 model; undo the wreck parts.
+    // FUN_100238a0 rebuilds the mover from its variant-0 model; undo the wreck parts. A wreck
+    // that flew apart gets its nodes back (the original builds new ones; its flying pieces
+    // stay until they expire, which the port ends here).
+    if (bound_scene_ && player_shattered_) {
+        for (const auto& saved : player_shatter_snapshot_) {
+            for (std::size_t c = 0; c < chunks_.size(); ++c)
+                if (chunks_[c].active && chunks_[c].object_id == saved.id) remove_chunk(c);
+            for (auto& object : bound_scene_->objects)
+                if (object.id == saved.id) { object = saved; native_scene_relink(*bound_scene_, object); }
+            std::erase(detached_parts_, std::pair{std::int32_t{-1}, static_cast<std::int32_t>(saved.raw_id)});
+        }
+    }
+    player_shattered_ = false;
+    player_shatter_snapshot_.clear();
     if (bound_scene_ && player_scene_root_ >= 0 && player_wreck_shown_) {
         apply_wreck_subtree(*bound_scene_, player_scene_root_, player_model_);
         player_wreck_shown_ = false;
@@ -1862,6 +1879,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     }
     last_elapsed_ticks_=elapsed_ticks;
     simulation_ticks_ += static_cast<std::uint32_t>(elapsed_ticks);
+    if (static const bool trace = std::getenv("MW2_RNG_TRACE") != nullptr; trace) // Frames for the draws.
+        std::fprintf(stderr, "rng step tick=%lld\n", static_cast<long long>(simulation_ticks_));
     if (sound_runtime_) sound_runtime_->set_clock(simulation_ticks_, elapsed_ticks);
     messages_.update(simulation_ticks_);
     const float movement_delta = static_cast<float>(elapsed_ticks) / kMovementTicksPerSecond;
@@ -1885,185 +1904,214 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     // list. It has no tick gate: a frame without elapsed ticks still runs the tasks.
     (void)gait_.advance(elapsed_ticks);
 
-    // Native physics consumes the previous controller targets. FUN_10018bc0
-    // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
-    state_.current_speed = movement_response(state_.current_speed, speed_target_,
-                                              movement_delta, speed_response_seconds_);
-    throttle_ = movement_response(throttle_, throttle_target_, movement_delta, kSpeedResponseSeconds);
-    yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
-    state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
-    if (state_.heading_deg < 0) state_.heading_deg += 360.0f;
-    state_.torso_twist_deg = movement_response(state_.torso_twist_deg, torso_yaw_target_,
-                                              movement_delta, kPlayerTorsoResponseSeconds);
-    state_.torso_pitch_deg = movement_response(state_.torso_pitch_deg, torso_pitch_target_,
-                                              movement_delta, kPlayerTorsoResponseSeconds);
-
     const bool jump_held = controls.jumpjets || controls.jet_left || controls.jet_right ||
                            controls.jet_forward || controls.jet_backward;
     thermal_power_.shutdown = state_.shutdown;
-    const bool powered = native_power_is_active(thermal_power_);
-    const float rad = movement_heading_deg * kDegToRad;
-    const float native_gravity = native_vertical_gravity(planet_.gravity > 0 ? planet_.gravity : 1.0f);
-    state_.jump_jets_firing = jump_held && state_.jump.fuel_ticks > 0 && powered;
-    if (native_uses_airborne_motion(state_.grounded, jump_held, state_.jump.fuel_ticks)) {
-        NativeAirborneInput input;
-        input.velocity = {state_.ground_velocity.x / kMovementTicksPerSecond,
-                          state_.vertical_velocity / kMovementTicksPerSecond,
-                          state_.ground_velocity.z / kMovementTicksPerSecond};
-        input.heading_sine = std::sin(rad);
-        input.heading_cosine = std::cos(rad);
-        input.gravity = native_gravity;
-        input.speed_coefficient = maximum_forward_speed() / kMovementTicksPerSecond * 64.0f;
-        input.jet_thrust = state_.jump.vertical_acceleration;
-        input.vertical_damping_denominator = planet_.horizon_distance > 0
-            ? planet_.horizon_distance : 100000.0f;
-        input.rudder = controls.rudder * 1024.0f;
-        input.grounded = state_.grounded;
-        input.jump_held = jump_held;
-        input.fuel_ticks = state_.jump.fuel_ticks; // Before this frame's burn.
-        input.operational = powered;
-        input.jet_left = controls.jet_left;
-        input.jet_right = controls.jet_right;
-        input.jet_forward = controls.jet_forward;
-        input.jet_backward = controls.jet_backward;
-        const auto motion = native_airborne_motion(input, elapsed_ticks);
-        state_.pos_x += motion.displacement.x;
-        state_.pos_y += motion.displacement.y;
-        state_.pos_z += motion.displacement.z;
-        state_.ground_velocity = {motion.velocity.x * kMovementTicksPerSecond, 0,
-                                  motion.velocity.z * kMovementTicksPerSecond};
-        state_.vertical_velocity = motion.velocity.y * kMovementTicksPerSecond;
-    } else {
-        const auto x_motion = native_ground_axis(state_.ground_velocity.x / kMovementTicksPerSecond,
-            std::sin(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
-        const auto z_motion = native_ground_axis(state_.ground_velocity.z / kMovementTicksPerSecond,
-            std::cos(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
-        state_.pos_x += x_motion.displacement;
-        state_.pos_z += z_motion.displacement;
-        state_.ground_velocity = {x_motion.velocity * kMovementTicksPerSecond, 0,
-                                  z_motion.velocity * kMovementTicksPerSecond};
-        const float vy = state_.vertical_velocity / kMovementTicksPerSecond;
-        const auto vertical = native_vertical_axis(vy,
-            state_.grounded && std::abs(vy) < 1.0e-7f ? 0.0f : -native_gravity, elapsed_ticks);
-        state_.pos_y += vertical.displacement;
-        state_.vertical_velocity = vertical.velocity * kMovementTicksPerSecond;
-    }
+    // FUN_100196a0 returns at once for a wreck on the ground (power state 4 with object +0x78,
+    // 0x100196bb..0x100196cb) or one that flew apart (mover +0x10d bit 0, 0x100196d1).
+    const bool physics_runs = !player_shattered_ &&
+        !(state_.power_phase == NativePowerPhase::Dying && state_.grounded);
+    if (physics_runs) [&] {
+        // Native physics consumes the previous controller targets. FUN_10018bc0
+        // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
+        state_.current_speed = movement_response(state_.current_speed, speed_target_,
+                                                  movement_delta, speed_response_seconds_);
+        throttle_ = movement_response(throttle_, throttle_target_, movement_delta, kSpeedResponseSeconds);
+        yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
+        state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
+        if (state_.heading_deg < 0) state_.heading_deg += 360.0f;
+        state_.torso_twist_deg = movement_response(state_.torso_twist_deg, torso_yaw_target_,
+                                                  movement_delta, kPlayerTorsoResponseSeconds);
+        state_.torso_pitch_deg = movement_response(state_.torso_pitch_deg, torso_pitch_target_,
+                                                  movement_delta, kPlayerTorsoResponseSeconds);
 
-    // Native static dispatch: type-6 endpoint spheres precede the type-0/1
-    // extended AABB ray. Velocity response uses native units per tick in 3D.
-    const float mech_radius = std::max(0.0f, static_cast<float>(physics_.collision_radius));
-    math::Vec3 proposed_velocity{state_.ground_velocity.x/kMovementTicksPerSecond,
-         state_.vertical_velocity/kMovementTicksPerSecond,
-         state_.ground_velocity.z/kMovementTicksPerSecond};
-    const auto mover_velocity=proposed_velocity; // Mover +0xf4 for a detached-part kick.
-    const auto detached_parts=detached_part_spheres();
-    bool mover_contact=false; // The latest resolve met a mover (FUN_1000c190), not an obstacle.
-    // The bound NPC movers (or a test's manual list) in registry order.
-    const auto mover_peers=npc_collision_peers();
-    const auto resolve_collision=[&](math::Vec3 position) {
-        const auto mover=native_mover_collision({collision_self_id_,2,mech_radius,
-                                                 position,proposed_velocity},mover_peers);
-        proposed_velocity=mover.proposed_velocity;
-        mover_contact=mover.kind==NativeMoverContactKind::Contact;
-        if (mover.kind==NativeMoverContactKind::Contact)
-            return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
-        const auto part=native_detached_part_contact(position,mech_radius,detached_parts);
-        if (part>=0) kick_detached_part(part,mover_velocity);
-        return native_static_collision(previous_position,
-            {position.x-previous_position.x,position.y-previous_position.y,position.z-previous_position.z},
-            proposed_velocity,mech_radius,static_cast<float>(physics_.ground_clearance),native_static_obstacles_,
-            part<0);
-    };
-    auto collision=powered ? resolve_collision({state_.pos_x,state_.pos_y,state_.pos_z}) : NativeCollisionResult{};
-    const bool first_contact_mover=mover_contact;
-    if (collision.collided) {
-        const auto second=resolve_collision(collision.position);
-        if (second.collided) {
-            if (second.object_id!=collision.object_id) collision.position=previous_position;
-            collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+        const bool powered = native_power_is_active(thermal_power_);
+        const bool dying = state_.power_phase == NativePowerPhase::Dying;
+        const float rad = movement_heading_deg * kDegToRad;
+        const float native_gravity = native_vertical_gravity(planet_.gravity > 0 ? planet_.gravity : 1.0f);
+        state_.jump_jets_firing = jump_held && state_.jump.fuel_ticks > 0 && powered;
+        if (native_uses_airborne_motion(state_.grounded, jump_held, state_.jump.fuel_ticks)) {
+            NativeAirborneInput input;
+            input.velocity = {state_.ground_velocity.x / kMovementTicksPerSecond,
+                              state_.vertical_velocity / kMovementTicksPerSecond,
+                              state_.ground_velocity.z / kMovementTicksPerSecond};
+            input.heading_sine = std::sin(rad);
+            input.heading_cosine = std::cos(rad);
+            input.gravity = native_gravity;
+            input.speed_coefficient = maximum_forward_speed() / kMovementTicksPerSecond * 64.0f;
+            input.jet_thrust = state_.jump.vertical_acceleration;
+            input.vertical_damping_denominator = planet_.horizon_distance > 0
+                ? planet_.horizon_distance : 100000.0f;
+            input.rudder = controls.rudder * 1024.0f;
+            input.grounded = state_.grounded;
+            input.jump_held = jump_held;
+            input.fuel_ticks = state_.jump.fuel_ticks; // Before this frame's burn.
+            input.operational = powered;
+            input.jet_left = controls.jet_left;
+            input.jet_right = controls.jet_right;
+            input.jet_forward = controls.jet_forward;
+            input.jet_backward = controls.jet_backward;
+            const auto motion = native_airborne_motion(input, elapsed_ticks);
+            state_.pos_x += motion.displacement.x;
+            state_.pos_y += motion.displacement.y;
+            state_.pos_z += motion.displacement.z;
+            state_.ground_velocity = {motion.velocity.x * kMovementTicksPerSecond, 0,
+                                      motion.velocity.z * kMovementTicksPerSecond};
+            state_.vertical_velocity = motion.velocity.y * kMovementTicksPerSecond;
+        } else {
+            const auto x_motion = native_ground_axis(state_.ground_velocity.x / kMovementTicksPerSecond,
+                std::sin(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
+            const auto z_motion = native_ground_axis(state_.ground_velocity.z / kMovementTicksPerSecond,
+                std::cos(rad) * state_.current_speed / kMovementTicksPerSecond, elapsed_ticks);
+            state_.pos_x += x_motion.displacement;
+            state_.pos_z += z_motion.displacement;
+            state_.ground_velocity = {x_motion.velocity * kMovementTicksPerSecond, 0,
+                                      z_motion.velocity * kMovementTicksPerSecond};
+            const float vy = state_.vertical_velocity / kMovementTicksPerSecond;
+            const auto vertical = native_vertical_axis(vy,
+                state_.grounded && std::abs(vy) < 1.0e-7f ? 0.0f : -native_gravity, elapsed_ticks);
+            state_.pos_y += vertical.displacement;
+            state_.vertical_velocity = vertical.velocity * kMovementTicksPerSecond;
         }
-        static const bool trace_contacts = std::getenv("MW2_COLLISION_TRACE") != nullptr;
-        if (trace_contacts)
-            std::fprintf(stderr, "contact tick=%lld prev=(%.1f,%.1f,%.1f) proposed=(%.1f,%.1f,%.1f) pos=(%.1f,%.1f,%.1f) obj=%d n=(%.2f,%.2f,%.2f) v=(%.2f,%.2f,%.2f) second=%d/%d\n",
-                static_cast<long long>(simulation_ticks_), previous_position.x, previous_position.y, previous_position.z,
-                state_.pos_x, state_.pos_y, state_.pos_z, collision.position.x, collision.position.y, collision.position.z,
-                collision.object_id, collision.normal.x, collision.normal.y, collision.normal.z, collision.velocity.x,
-                collision.velocity.y, collision.velocity.z, second.collided ? 1 : 0, second.object_id);
-        state_.pos_x=collision.position.x; state_.pos_y=collision.position.y;
-        state_.pos_z=collision.position.z;
-        state_.ground_velocity={collision.velocity.x*kMovementTicksPerSecond, 0,
-                                collision.velocity.z*kMovementTicksPerSecond};
-        state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
-    }
-    player_blocked_=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
-    player_contact_mover_=collision.collided && first_contact_mover ? collision.object_id : -1; // Object +0x7c.
-    // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
-    // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
-    // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
 
-    // FUN_100196a0 contact preserves airborne motion until penetration, then
-    // snaps to ground + clearance. The ground is FUN_100105e0 over the native
-    // obstacles (terrain leaves and type-0 box tops), as for NPCs. Scenes without native
-    // obstacles use the terrain collider; missing terrain keeps the prototype Y=0 plane.
-    float ground_y = 0.0f;
-    state_.ground_normal = {0.0f, 1.0f, 0.0f};
-    const auto native_ground = native_ground_sample(state_.pos_x, state_.pos_z, state_.pos_y,
-                                                    native_static_obstacles_, {0, 0, 0});
-    if (native_ground.hit) {
-        ground_y = native_ground.ground_y;
-        state_.ground_normal = native_ground.normal;
-    } else if (!terrain_collider_.empty()) {
-        const auto sample = terrain_collider_.sample_height(state_.pos_x, state_.pos_z, state_.pos_y);
-        if (sample.hit) {
-            ground_y = sample.ground_y;
-            state_.ground_normal = sample.normal;
+        // Native static dispatch: type-6 endpoint spheres precede the type-0/1
+        // extended AABB ray. Velocity response uses native units per tick in 3D.
+        const float mech_radius = std::max(0.0f, static_cast<float>(physics_.collision_radius));
+        math::Vec3 proposed_velocity{state_.ground_velocity.x/kMovementTicksPerSecond,
+             state_.vertical_velocity/kMovementTicksPerSecond,
+             state_.ground_velocity.z/kMovementTicksPerSecond};
+        const auto mover_velocity=proposed_velocity; // Mover +0xf4 for a detached-part kick.
+        const auto detached_parts=detached_part_spheres();
+        bool mover_contact=false; // The latest resolve met a mover (FUN_1000c190), not an obstacle.
+        // The bound NPC movers (or a test's manual list) in registry order.
+        auto mover_peers=npc_collision_peers();
+        const auto resolve_collision=[&](math::Vec3 position) {
+            const auto mover=native_mover_collision({collision_self_id_,dying?4:2,mech_radius,
+                                                     position,proposed_velocity},mover_peers);
+            proposed_velocity=mover.proposed_velocity;
+            mover_contact=mover.kind==NativeMoverContactKind::Contact;
+            // FUN_1000c190: a wreck the player touches flies apart (FUN_1000cc40) and the scan stops.
+            if (mover.kind==NativeMoverContactKind::State4Effect)
+                for (std::size_t u=0;u<ai_.units().size();++u)
+                    if (static_cast<std::int32_t>(ai_.units()[u].unit_id)==mover.peer_id && shatter_wreck(static_cast<std::int32_t>(u)))
+                        for (auto& peer:mover_peers) if (peer.object_id==mover.peer_id) peer.mover_flags_10d|=1u;
+            if (mover.kind==NativeMoverContactKind::Contact)
+                return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
+            const auto part=native_detached_part_contact(position,mech_radius,detached_parts);
+            if (part>=0) kick_detached_part(part,mover_velocity);
+            return native_static_collision(previous_position,
+                {position.x-previous_position.x,position.y-previous_position.y,position.z-previous_position.z},
+                proposed_velocity,mech_radius,static_cast<float>(physics_.ground_clearance),native_static_obstacles_,
+                part<0);
+        };
+        // FUN_1000bd50 dispatches power states 2 and 4.
+        auto collision=powered || dying ? resolve_collision({state_.pos_x,state_.pos_y,state_.pos_z}) : NativeCollisionResult{};
+        const bool first_contact_mover=mover_contact;
+        if (collision.collided) {
+            const auto second=resolve_collision(collision.position);
+            if (second.collided) {
+                if (second.object_id!=collision.object_id) collision.position=previous_position;
+                collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+            }
+            if (dying) {
+                // 0x10019e91..0x10019eae, after the recheck: the wreck's own contact calls
+                // FUN_1000cc40, sets object +0x78 and returns before the position is committed.
+                state_.pos_x=previous_position.x; state_.pos_y=previous_position.y; state_.pos_z=previous_position.z;
+                state_.grounded=true;
+                (void)shatter_wreck(-1);
+                return;
+            }
+            static const bool trace_contacts = std::getenv("MW2_COLLISION_TRACE") != nullptr;
+            if (trace_contacts)
+                std::fprintf(stderr, "contact tick=%lld prev=(%.1f,%.1f,%.1f) proposed=(%.1f,%.1f,%.1f) pos=(%.1f,%.1f,%.1f) obj=%d n=(%.2f,%.2f,%.2f) v=(%.2f,%.2f,%.2f) second=%d/%d\n",
+                    static_cast<long long>(simulation_ticks_), previous_position.x, previous_position.y, previous_position.z,
+                    state_.pos_x, state_.pos_y, state_.pos_z, collision.position.x, collision.position.y, collision.position.z,
+                    collision.object_id, collision.normal.x, collision.normal.y, collision.normal.z, collision.velocity.x,
+                    collision.velocity.y, collision.velocity.z, second.collided ? 1 : 0, second.object_id);
+            state_.pos_x=collision.position.x; state_.pos_y=collision.position.y;
+            state_.pos_z=collision.position.z;
+            state_.ground_velocity={collision.velocity.x*kMovementTicksPerSecond, 0,
+                                    collision.velocity.z*kMovementTicksPerSecond};
+            state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
         }
-    }
-    // FUN_100196a0's contact branch after the ground sample: sounds, camera, damage and "CO".
-    if (collision.collided)
-        contact_effects(-1, {true, first_contact_mover, collision.object_id, collision.normal, proposed_velocity,
-            (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y});
-    else collision_sound_latch_ = false; // 0x1001a13f
-    // A walkable collision normal near the ground is step support: the gap becomes -1
-    // and the vertical snap places the mover (native_ground_contact_kind).
-    float contact_y = state_.pos_y;
-    if (collision.collided && native_ground_contact_kind(collision.normal.y,
-            (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y)
-            == NativeGroundContactKind::StepSupport)
-        contact_y = ground_y + static_cast<float>(physics_.ground_clearance) - 1.0f;
-    const float landing_velocity=state_.vertical_velocity/kMovementTicksPerSecond;
-    const auto contact = native_ground_contact(contact_y,
-        landing_velocity, ground_y,
-        static_cast<float>(physics_.ground_clearance), falling_damage_enabled_);
-    state_.pos_y = contact.position_y;
-    state_.vertical_velocity = contact.velocity * kMovementTicksPerSecond;
-    state_.grounded = contact.grounded;
-    state_.airborne = contact.airborne;
-    if(contact.grounded && landing_velocity < std::bit_cast<float>(0xc0ac4ec0u)) {
-        // FUN_100196a0 -> FUN_1001c3d0. This tests pre-contact velocity,
-        // including zero-tick frames; contact has already placed the mover.
-        const math::Vec3 position{state_.pos_x,state_.pos_y,state_.pos_z};
-        const auto effect=native_landing_effects(landing_velocity,position,
-            sound_listener_.eye,static_cast<float>(physics_.ground_clearance),true,
-            hit_camera_impulse_.requested || native_hud_.camera.script.active);
-        if(effect.camera.requested) hit_camera_impulse_=effect.camera;
-        NativeSoundRequest sound;sound.kind=NativeSoundRequest::Kind::Positional;
-        sound.sound=effect.sound.id;sound.half=sound_listener_.cockpit?1:0;
-        sound.position={position.x,position.y-static_cast<float>(physics_.ground_clearance),position.z};
-        queue_sound(sound);
-    }
-    if (contact.airborne) gait_.pause(); // 0x1001a1a2 clears object +0x80 bit 0.
-    if (contact.damage_per_leg > 0.0f) {
-        // Native locations 8 then 7 are the one-based MEK right and left legs.
-        player_health_.apply_damage(ArmorZone::RightLeg, contact.damage_per_leg);
-        player_health_.apply_damage(ArmorZone::LeftLeg, contact.damage_per_leg);
-    }
-    // Native slope response changes the scalar command for the next update.
-    const float slope_delta = native_terrain_slope_speed_adjustment(
-        state_.ground_normal.x, state_.ground_normal.z, std::sin(rad), std::cos(rad),
-        native_vertical_gravity(planet_.gravity > 0.0f ? planet_.gravity : 1.0f),
-        elapsed_ticks, state_.grounded, planet_.slope_threshold);
-    state_.current_speed += slope_delta * kMovementTicksPerSecond;
+        player_blocked_=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
+        player_contact_mover_=collision.collided && first_contact_mover ? collision.object_id : -1; // Object +0x7c.
+        // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
+        // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
+        // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
+
+        // FUN_100196a0 contact preserves airborne motion until penetration, then
+        // snaps to ground + clearance. The ground is FUN_100105e0 over the native
+        // obstacles (terrain leaves and type-0 box tops), as for NPCs. Scenes without native
+        // obstacles use the terrain collider; missing terrain keeps the prototype Y=0 plane.
+        float ground_y = 0.0f;
+        state_.ground_normal = {0.0f, 1.0f, 0.0f};
+        const auto native_ground = native_ground_sample(state_.pos_x, state_.pos_z, state_.pos_y,
+                                                        native_static_obstacles_, {0, 0, 0});
+        if (native_ground.hit) {
+            ground_y = native_ground.ground_y;
+            state_.ground_normal = native_ground.normal;
+        } else if (!terrain_collider_.empty()) {
+            const auto sample = terrain_collider_.sample_height(state_.pos_x, state_.pos_z, state_.pos_y);
+            if (sample.hit) {
+                ground_y = sample.ground_y;
+                state_.ground_normal = sample.normal;
+            }
+        }
+        // FUN_100196a0's contact branch after the ground sample: sounds, camera, damage and "CO".
+        if (collision.collided)
+            contact_effects(-1, {true, first_contact_mover, collision.object_id, collision.normal, proposed_velocity,
+                (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y});
+        else collision_sound_latch_ = false; // 0x1001a13f
+        // A walkable collision normal near the ground is step support: the gap becomes -1
+        // and the vertical snap places the mover (native_ground_contact_kind).
+        float contact_y = state_.pos_y;
+        if (collision.collided && native_ground_contact_kind(collision.normal.y,
+                (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y)
+                == NativeGroundContactKind::StepSupport)
+            contact_y = ground_y + static_cast<float>(physics_.ground_clearance) - 1.0f;
+        const float landing_velocity=state_.vertical_velocity/kMovementTicksPerSecond;
+        const auto contact = native_ground_contact(contact_y,
+            landing_velocity, ground_y,
+            static_cast<float>(physics_.ground_clearance), falling_damage_enabled_);
+        if (dying && contact.landed && landing_velocity < std::bit_cast<float>(0xc0ac4ec0u)) {
+            // 0x1001a204..0x1001a221: a wreck landing faster than 5.38 units a tick flies apart
+            // (FUN_1000cc40) and returns before the position is committed (0x1001a350).
+            state_.pos_x = previous_position.x; state_.pos_y = previous_position.y; state_.pos_z = previous_position.z;
+            state_.grounded = true;
+            (void)shatter_wreck(-1);
+            return;
+        }
+        state_.pos_y = contact.position_y;
+        state_.vertical_velocity = contact.velocity * kMovementTicksPerSecond;
+        state_.grounded = contact.grounded;
+        state_.airborne = contact.airborne;
+        if(contact.grounded && landing_velocity < std::bit_cast<float>(0xc0ac4ec0u)) {
+            // FUN_100196a0 -> FUN_1001c3d0. This tests pre-contact velocity,
+            // including zero-tick frames; contact has already placed the mover.
+            const math::Vec3 position{state_.pos_x,state_.pos_y,state_.pos_z};
+            const auto effect=native_landing_effects(landing_velocity,position,
+                sound_listener_.eye,static_cast<float>(physics_.ground_clearance),true,
+                hit_camera_impulse_.requested || native_hud_.camera.script.active);
+            if(effect.camera.requested) hit_camera_impulse_=effect.camera;
+            NativeSoundRequest sound;sound.kind=NativeSoundRequest::Kind::Positional;
+            sound.sound=effect.sound.id;sound.half=sound_listener_.cockpit?1:0;
+            sound.position={position.x,position.y-static_cast<float>(physics_.ground_clearance),position.z};
+            queue_sound(sound);
+        }
+        if (contact.airborne) gait_.pause(); // 0x1001a1a2 clears object +0x80 bit 0.
+        if (contact.damage_per_leg > 0.0f) {
+            // Native locations 8 then 7 are the one-based MEK right and left legs.
+            player_health_.apply_damage(ArmorZone::RightLeg, contact.damage_per_leg);
+            player_health_.apply_damage(ArmorZone::LeftLeg, contact.damage_per_leg);
+        }
+        // Native slope response changes the scalar command for the next update.
+        const float slope_delta = native_terrain_slope_speed_adjustment(
+            state_.ground_normal.x, state_.ground_normal.z, std::sin(rad), std::cos(rad),
+            native_vertical_gravity(planet_.gravity > 0.0f ? planet_.gravity : 1.0f),
+            elapsed_ticks, state_.grounded, planet_.slope_threshold);
+        state_.current_speed += slope_delta * kMovementTicksPerSecond;
+    }();
 
     // Native controller follows physics: burn/refill fuel, set next-frame
     // response targets, add this frame's heat, then evaluate thermal power.
@@ -2545,7 +2593,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         NativeMoverCollisionPeer player_peer;
         player_peer.object_id = collision_self_id_;
         player_peer.registry_index = 0;
-        player_peer.power_state = thermal_power_.shutdown ? 3 : 2;
+        player_peer.power_state = state_.power_phase == NativePowerPhase::Dying ? 4 : thermal_power_.shutdown ? 3 : 2;
+        player_peer.mover_flags_10d = player_shattered_ ? 1u : 0u;
         player_peer.radius = static_cast<float>(physics_.collision_radius);
         player_peer.position = player_pos;
         player_peer.proposed_velocity = state_.native_proposed_velocity;
@@ -2554,7 +2603,13 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         (void)advance_native_npc_physics(ai_.units(), player_peer, native_static_obstacles_,
             elapsed_ticks, planet_.gravity > 0.0f ? planet_.gravity : 1.0f, random_,
             falling_damage_enabled_, detached_part_spheres(), &kicks,
-            planet_.horizon_distance > 0 ? planet_.horizon_distance : 100000.0f, planet_.slope_threshold);
+            planet_.horizon_distance > 0 ? planet_.horizon_distance : 100000.0f, planet_.slope_threshold,
+            [&](std::int32_t id) {
+                if (id == collision_self_id_) return shatter_wreck(-1);
+                for (std::size_t u = 0; u < ai_.units().size(); ++u)
+                    if (static_cast<std::int32_t>(ai_.units()[u].unit_id) == id) return shatter_wreck(static_cast<std::int32_t>(u));
+                return false;
+            });
         for (const auto& [part, velocity] : kicks) kick_detached_part(part, velocity);
         // Each NPC's FUN_100196a0 contact branch, applied after the physics pass.
         for (std::size_t i = 0; i < ai_.units().size(); ++i)
@@ -2820,7 +2875,7 @@ void Simulation::present_native_audio() {
     // Music only changes the CD volume (FUN_1002ff30), which the host applies every frame.
     for(const auto& [setting,value]:native_overlays_.live_changes) {
         NativeSoundRequest request;
-        if(setting==NativeMenuSetting::Effects) request.sound=0xd2;
+        if(setting==NativeMenuSetting::Effects) {request.sound=0xd2;request.draws_rate=true;} // FUN_10031830
         else if(setting==NativeMenuSetting::Voice) request.sound=value!=0?0x36:0x54;
         else continue;
         queue_sound(request);
@@ -2874,6 +2929,15 @@ void Simulation::process_native_notifications() {
         request.volume = event.volume;
         queue_sound(request);
     }
+}
+
+void Simulation::queue_sound(const NativeSoundRequest& request) {
+    if (native_sound_draws_rate(request, sound_listener_)) {
+        if (static const bool trace = std::getenv("MW2_RNG_TRACE") != nullptr; trace)
+            std::fprintf(stderr, "rng sound=0x%x kind=%d\n", request.sound, static_cast<int>(request.kind));
+        (void)random_.next(10);
+    }
+    if (sound_runtime_) pending_sounds_.push_back(request);
 }
 
 void Simulation::dispatch_native_sounds() {
@@ -3169,10 +3233,30 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     hud_object_text_.clear();
     for (const auto& gt : scene.ground_targets) // 0x1003c921/0x1003c937: payload +0x18 -> +0x14, +0x2e -> +0x2a.
         hud_object_text_.push_back({hud_text(gt.name, 21), hud_text(gt.contents, 21)});
+    // A hidden chunk's children are unloaded with it (FUN_100254e0 -> FUN_10025900).
+    std::unordered_map<std::int32_t, const SceneObject*> objects_by_id;
+    for (const auto& o : scene.objects) objects_by_id.emplace(o.id, &o);
+    const auto unloaded = [&](const SceneObject& o) {
+        const SceneObject* node = &o;
+        for (std::size_t n = 0; node && n <= scene.objects.size(); ++n) {
+            if (node->hidden) return true;
+            const auto parent = objects_by_id.find(node->parent_id);
+            node = parent == objects_by_id.end() || parent->second == node ? nullptr : parent->second;
+        }
+        return false;
+    };
     for (const auto& gt : scene.ground_targets) {
         NativeAiObject object;
-        for (const auto& o : scene.objects)
-            if (o.id == gt.intact_object_id) { object.position = o.world.translation; break; }
+        if (const auto found = objects_by_id.find(gt.intact_object_id); found != objects_by_id.end()) {
+            const auto& o = *found->second;
+            object.position = o.world.translation;
+            // FUN_1003d450 (0x1003d506..0x1003d526), the start census: +0x10 is __ftol of the
+            // intact chunk's sphere radius (node +0x6c -> +0x40), left 0 when the chunk has no
+            // node or geometry (a piece under hidden rubble). Nothing else writes it.
+            if (!unloaded(o))
+                if (const auto sphere = native_object_bound_sphere(o))
+                    object.radius = static_cast<float>(static_cast<std::int32_t>(sphere->radius));
+        }
         object.destroyed = gt.destroyed;
         object.flags = gt.flags;
         object.team = gt.team;
@@ -3793,6 +3877,41 @@ void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool
                    static_cast<std::int64_t>(simulation_ticks_), slot};
         native_scene_relink(*bound_scene_, object);
     }
+}
+
+bool Simulation::shatter_wreck(std::int32_t unit) {
+    // 0x1000cc41..0x1000cc56: in network play (DAT_10184320) only the local player's wreck.
+    if (network() && unit != -1) return false;
+    if (unit >= 0 && static_cast<std::size_t>(unit) >= ai_.units().size()) return false;
+    auto* npc = unit >= 0 ? &ai_.units()[static_cast<std::size_t>(unit)] : nullptr;
+    bool& shattered = npc ? npc->shattered : player_shattered_;
+    if (shattered) return false; // FUN_1000c190 and FUN_100196a0 never reach it again.
+    const std::int32_t root = npc ? npc->scene_root_id : player_scene_root_;
+    if (bound_scene_ && root >= 0) {
+        if (!npc) {
+            std::unordered_set<std::int32_t> subtree{root};
+            for (bool grew = true; grew;) {
+                grew = false;
+                for (const auto& object : bound_scene_->objects)
+                    if (subtree.contains(object.parent_id) && subtree.insert(object.id).second) grew = true;
+            }
+            for (const auto& object : bound_scene_->objects)
+                if (subtree.contains(object.id)) player_shatter_snapshot_.push_back(object);
+        }
+        // FUN_10015940(object +0x40, 0x10026660, 999): the whole model, children first. The
+        // third argument is nonzero, so FUN_10015820 hides the unlocated nodes, the root among
+        // them, and launches the located parts with FUN_100156f0's random velocity and spin.
+        detach_subtree(root, unit, true);
+    }
+    shattered = true; // 0x1000cc73: OR byte [mover +0x10d], 1.
+    // FUN_100319f0(0xb5, DAT_10182988, object +0x50 - eye).
+    NativeSoundRequest sound;
+    sound.kind = NativeSoundRequest::Kind::Positional;
+    sound.sound = 0xb5;
+    sound.position = npc ? npc->position : math::Vec3{state_.pos_x, state_.pos_y, state_.pos_z};
+    sound.reversed = true;
+    queue_sound(sound);
+    return true;
 }
 
 // The BLK chunk table (DAT_100f2340, 0x7c-byte records): FUN_10024cc0 registers each OBJ of a

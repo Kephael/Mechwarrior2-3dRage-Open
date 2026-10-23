@@ -137,6 +137,11 @@ How records are created and marked:
   parent OBJ's chunk.
 - The GT handler (`0x1003c8b8`) fills an object record. +0x00 takes the flags (payload
   +0x14), +0x04 the intact chunk and +0x08 the hit points, plus the name and contents.
+  The 0x44-byte payload is fully accounted for: +0x00/+0x02 the intact and rubble OBJs,
+  +0x10 the hit points, +0x12 the order mask (`FUN_1003bb50`), +0x14 the flags, +0x18 the
+  name and +0x2e the contents. The handler never reads +0x04..+0x0f or +0x16; in all 2,929
+  named GT records of `MW2.PRJ` they are six -1 words and a zero word. Record +0x10, the
+  designation radius, comes from the start census `FUN_1003d450`.
   `FUN_100252e0` then marks the intact chunk as a GT, records its rubble and object, and hides
   the rubble (0x800).
 

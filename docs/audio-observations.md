@@ -182,6 +182,22 @@ for every projectile (pairs 0.35 s apart, 20 starts for the original's 10, and 7
 PULSEBIG starts against 30 in the death run); `emit_weapon_shot` and `emit_npc_shot` now
 take the volley-start flag their callers already compute.
 
+## The rate draw belongs to the request (2026-10-23)
+
+`FUN_10031a50` draws `RNG(10)` and returns a rate from `DAT_10183a48` that `FUN_100316e0`
+never reads. Its callers draw before anything checks for a sound system, so the draw happens
+with sound off (`-s`) and changes the game's random sequence:
+- `FUN_10031890`, reached from every `FUN_100319f0` request whose `FUN_10031d60` volume is
+  positive (`FUN_100318d0` -> `FUN_100319a0`, whose `FUN_10032050` gate always returns 0) and
+  from the player's cockpit weapon sound (`FUN_1001bfc0`, any positive id);
+- `FUN_10031830` (the effects preview 0xd2), `FUN_10034ff0` (pause, 0xc6) and `FUN_10035010`
+  (unpause, 0xf1);
+- `FUN_10031ac0`, the TSK emitter update, only while `DAT_10183a70` exists.
+`FUN_10031960` (cockpit sounds by rate index) draws nothing. The port takes the draw in
+`Simulation::queue_sound` (`native_sound_draws_rate`), in request order and whether or not a
+runtime is attached; the emitter draw stays in the runtime. The training course's instructor
+fired a shot the original never fires because two of these draws were missing.
+
 ## mw2snd.cfg write-back and the slider previews
 
 - **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte
@@ -192,7 +208,9 @@ take the volley-start flag their callers already compute.
   bits 0xc of +0x10. Index 3 writes +0, and index 4 writes +0x10 bit 2. `FUN_10062960`,
   `0x100629b0`, `0x10062a00`, `0x10062a30` and `FUN_10025ac0` write +0x14 to +0x24
   (object textmaps, terrain textmaps, display detail, object density, explosion chunks),
-  and the gamma setter `0x100618e1` writes +0x28. Port: `native_sound_config_after`. The
+  and the gamma setter `0x100618e1` writes +0x28. Port: `native_sound_config_after`; the
+  read side (SimMain 0x10009112, then `FUN_100628b0` running those setters) is
+  `native_apply_sound_config`, so the shell's Combat Variables switches reach the sim. The
   `sim-main` hand-over writes MW2SND.CFG beside mw2prm.cfg (reusing an existing file's
   name), never into the game directory.
 - **Previews.** The live slider callback `FUN_10030750` stores the live volume. When the

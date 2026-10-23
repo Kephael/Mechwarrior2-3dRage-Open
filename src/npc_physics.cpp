@@ -5,6 +5,7 @@
 #include "mech2/vertical.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -25,6 +26,7 @@ NativeMoverCollisionPeer peer_snapshot(const NpcMechUnit& unit) {
     peer.proposed_velocity=unit.native_proposed_velocity;
     peer.present=unit.physics_bound && unit.damage.power_state!=5;
     peer.tonnage=static_cast<std::int32_t>(unit.loadout.tonnage);
+    peer.mover_flags_10d=unit.shattered?1u:0u;
     return peer;
 }
 }
@@ -35,7 +37,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     float gravity_multiplier,NativeRandomSequence& random,bool falling_damage_enabled,
     std::span<const NativeStaticObstacle> detached_parts,
     std::vector<std::pair<std::int32_t,Vec3>>* kicks,
-    float vertical_damping_denominator,float slope_threshold) {
+    float vertical_damping_denominator,float slope_threshold,
+    const std::function<bool(std::int32_t)>& shatter) {
     if(elapsed_ticks<0) throw std::invalid_argument("negative NPC physics tick interval");
     const float gravity=native_vertical_gravity(gravity_multiplier);
     std::vector<NativeNpcPhysicsEvent> events;
@@ -49,6 +52,11 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     std::sort(order.begin(),order.end(),[&](auto a,auto b){return units[a].unit_id<units[b].unit_id;});
     const float dt=static_cast<float>(elapsed_ticks)/kMovementTicksPerSecond;
     Vec3 scratch_normal{};
+    const auto shatter_wreck=[&](std::uint32_t id) {
+        events.push_back({id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
+        if(!shatter || !shatter(static_cast<std::int32_t>(id))) return;
+        for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(id)) peer.mover_flags_10d|=1u;
+    };
     for(const auto index:order) {
         auto& unit=units[index];
         unit.running_cleared=false;
@@ -60,6 +68,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         // controllers pose them (Simulation::advance_npc_combat).
         if(unit.mover_class==3 || unit.mover_class==7) continue;
         if(unit.damage.power_state==5 || (unit.damage.power_state==4 && unit.grounded)) continue;
+        if(unit.shattered) continue; // 0x100196d1: mover +0x10d bit 0.
         if(!unit.is_alive() && unit.damage.power_state!=4) continue;
         const auto start=unit.position;
         const float heading=unit.heading_deg*std::numbers::pi_v<float>/180.0f;
@@ -106,10 +115,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
                 unit.previous_contact_id=mover.peer_id;
                 return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
             }
-            if(mover.kind==NativeMoverContactKind::State4Effect) {
-                events.push_back({static_cast<std::uint32_t>(mover.peer_id),
-                    {NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
-            }
+            if(mover.kind==NativeMoverContactKind::State4Effect)
+                shatter_wreck(static_cast<std::uint32_t>(mover.peer_id));
             if(unit.damage.power_state!=2 && unit.damage.power_state!=4)
                 return NativeCollisionResult{false,proposed,unit.native_proposed_velocity,{0,0,0},-1};
             const auto part=native_detached_part_contact(proposed,
@@ -133,8 +140,11 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             unit.position=collision.position;unit.native_velocity=collision.velocity;
             scratch_normal=collision.normal;
             if(unit.damage.power_state==4) {
+                // 0x10019ea4: FUN_1000cc40, then +0x78 = 1 and a return before the position is
+                // committed (0x1001a350); the response velocity (+0xf4) is already stored.
+                unit.position=start;
                 unit.grounded=true;
-                events.push_back({unit.unit_id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
+                shatter_wreck(unit.unit_id);
                 for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {
                     peer.position=unit.position;
                     peer.proposed_velocity=unit.native_proposed_velocity;
@@ -158,6 +168,20 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         unit.landing_velocity=unit.native_velocity.y; // FUN_1001c3d0 tests the pre-contact speed.
         const auto contact=native_ground_contact(contact_y,unit.native_velocity.y,ground.ground_y,
             static_cast<float>(unit.physics.ground_clearance),falling_damage_enabled);
+        // 0x1001a204..0x1001a221: a wreck landing faster than 5.38 units a tick (the unsigned
+        // compare with 0xc0ac4ec0) calls FUN_1000cc40 and returns before the position is
+        // committed, the snap and the falling damage. Object +0x78 is already set.
+        if(contact.landed && unit.damage.power_state==4 &&
+           unit.landing_velocity<std::bit_cast<float>(0xc0ac4ec0u)) {
+            unit.position=start;
+            unit.grounded=true;
+            shatter_wreck(unit.unit_id);
+            for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {
+                peer.position=unit.position;
+                peer.proposed_velocity=unit.native_proposed_velocity;
+            }
+            continue;
+        }
         unit.position.y=contact.position_y;unit.native_velocity.y=contact.velocity;unit.grounded=contact.grounded;
         unit.airborne=contact.airborne;
         unit.running_cleared=contact.airborne; // Clears +0x80 bit 0 and sets bit 2.
@@ -169,8 +193,6 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             }
             unit.health.read_native_health(unit.damage);
         }
-        if(contact.landed && unit.damage.power_state==4)
-            events.push_back({unit.unit_id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
         unit.current_speed+=native_terrain_slope_speed_adjustment(unit.ground_normal.x,unit.ground_normal.z,
             sine,cosine,gravity,elapsed_ticks,unit.grounded,slope_threshold)*kMovementTicksPerSecond;
         for(auto& peer:peers) if(peer.object_id==static_cast<std::int32_t>(unit.unit_id)) {

@@ -168,6 +168,29 @@ void sound_config(){
     check(field(0xc)==0 && field(0x10)==2,"music 0 clears the +0x10 music bits 0xc");
     check(field(0x28)==9 && field(0x14)==0,"untouched fields keep the file's bytes");
     check(native_sound_config_after({},NativeOverlayState{}).size()==0x3c,"a missing file is zero-filled");
+    // SimMain reads the file the shell's Combat Variables saved: FUN_100628b0 runs the detail
+    // setters on +0x14..+0x24 (object/terrain textures, display detail, density, chunks).
+    std::vector<std::uint8_t> shell(0x3c,0);
+    const auto put=[&](std::size_t at,std::uint32_t v){for(std::size_t b=0;b<4;++b) shell[at+b]=static_cast<std::uint8_t>(v>>(8*b));};
+    put(4,0x4000);put(8,0x2000);put(0xc,0x6000);put(0x10,2);
+    put(0x14,0);put(0x18,1);put(0x1c,0);put(0x20,1);put(0x24,0);
+    NativeOverlayState loaded;
+    loaded.engine.fill(7);
+    native_apply_sound_config(loaded.engine,shell);
+    const auto at=[&](NativeMenuSetting x){return loaded.engine[static_cast<std::size_t>(x)];};
+    using S=NativeMenuSetting;
+    check(at(S::Effects)==0x4000 && at(S::Voice)==0x2000 && at(S::Music)==0x6000,"the volumes reach the menu settings");
+    check(at(S::ObjectTextmaps)==0 && at(S::TerrainTextmaps)==1 && at(S::DisplayDetail)==0 &&
+          at(S::ObjectDensity)==1 && at(S::ExplosionChunks)==0,"the shell's detail switches reach the sim");
+    put(0x10,0);
+    native_apply_sound_config(loaded.engine,shell);
+    check(at(S::Voice)==0,"flags +0x10 bit 1 clear: no voice");
+    loaded.engine.fill(7);
+    native_apply_sound_config(loaded.engine,std::span(shell).first(0x27));
+    check(at(S::DisplayDetail)==7,"a file shorter than 0x28 bytes changes nothing");
+    // The write-back keeps what was read: read, then written back unchanged.
+    NativeOverlayState none;
+    check(native_sound_config_after(shell,none)==shell,"an unchanged file is written back as read");
 }
 void graphics_registry(){
     const auto values=parse_graphics_registry("Sky=0\r\nGround=1\nbogus\nFilter=x\n");

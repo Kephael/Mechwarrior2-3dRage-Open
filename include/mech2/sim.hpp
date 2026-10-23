@@ -510,9 +510,9 @@ private:
     bool autopilot_toggle_requested_{};
     void step_controls(float delta_time, const AnalogControlState& controls);
     std::size_t notified_damage_events_{}, notified_hud_events_{};
-    void queue_sound(const NativeSoundRequest& request) {
-        if (sound_runtime_) pending_sounds_.push_back(request);
-    }
+    // The FUN_10031a50 draw belongs to the request, not to playback: it is taken here, in
+    // request order, whether or not a sound runtime is attached (native_sound_draws_rate).
+    void queue_sound(const NativeSoundRequest& request);
     void queue_lock_warning(const NativeNpcCombatState& state);
     void place_teams_at_drop_navs(const Scene& scene, std::int32_t player_gps);
     void queue_jet_sound(bool player, std::int32_t fuel, std::int32_t elapsed, math::Vec3 position);
@@ -530,6 +530,8 @@ private:
     Scene player_wreck_;
     std::int32_t player_scene_root_{-1}; // The player's GPS subtree in the bound world scene.
     bool player_wreck_shown_{};
+    bool player_shattered_{};                          // The player's mover +0x10d bit 0.
+    std::vector<SceneObject> player_shatter_snapshot_; // Its subtree before it flew apart.
     // `wreck` is native_wreck_scene: FUN_100260a0's variant-1 parts of a destroyed mover.
     // `gait` holds the model's FUN_1000e5b0 TSK:3 tasks (unbound without a master).
     // `wreck_shown` records that the world scene's subtree has taken the wreck parts.
@@ -633,6 +635,10 @@ private:
     void kick_detached_part(std::int32_t object_id, math::Vec3 mover_velocity);
     // FUN_10015940: the object's subtree becomes detached parts, children first.
     void detach_subtree(std::int32_t object_id, std::int32_t owner, bool vanish_unlocated);
+    // FUN_1000cc40 on the wreck of `unit` (-1 the player): its whole model flies apart, mover
+    // +0x10d bit 0 is set and sound 0xb5 plays at it. False when the network gate refuses it or
+    // it already flew apart.
+    bool shatter_wreck(std::int32_t unit);
     // FUN_100254e0 after a GT dies (FUN_10025460): GTs placed under it are destroyed too
     // (FUN_10025350, no scoring), and its rubble's children load: a flag-0x8000 piece flies
     // apart (FUN_10015940 with FUN_10025a80) and its record is freed (FUN_10025a10), or it is

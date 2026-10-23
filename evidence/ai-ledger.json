@@ -642,6 +642,448 @@
     "Ghidra output over the shipped binary; full records in the retained scratch export."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_e1d09a61ee116ccac194cd05b35dc27a1e218ecaa82fca8a150c1d831099b66c",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1003b6f0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_23135d3c9baa38b9da812a7e5f0dd9f1803d274a599fbdb5b377b6565efeac76",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x1003b6f0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (2026-10-23)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_46f523ac48d01a2a29f65265ba78fa0e07e16ab4e21f6d1615f66ef31c315915",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10031a50"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_0c576baac335e238e10cfe79ee58626bc826346f6a994877c93de5103049b079",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10031a50"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ca59b3037547142c762239ed9c85348b69212ec600dd9004d4575b3681f2e19d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10031830"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5ce932e871ef8eaeff092574742c0563ac891f3ed19fe49e8f1b0655320e99e8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10031890"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_01bf09f7534257e7dcd093f48f1168dce6f8a2c763207b17253dde84ea3aeb69",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10031890"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5ea7d5171763800c7e98e7b757768bb7f7f4c76131f6ee8fa41fd61de75a4fac",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10034ff0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1bac8a5b6e33e416c1c91cb5051b33357ff1a890e3544f0074381f55cbd4b51e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10035010"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2b0d41ab2dc1cff9fbf94c690df07c1d0988318a60a398639b330b67ab6415fb",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10031ac0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a5c36d6c06f2d30fae3b5dcfe4b3ee91f29a6324f414defcc02ba052989e54a8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100319f0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_6f5837036935409ed5520cabdec2d49f66131e00fb0195d8f40634a482aed8d7",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100318d0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_29971b50acd606e897018f435e7e7df0088d8e01f004fcb27f493602872922b8",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x100318d0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_62965b779212205501af1572684255dfbb4ee8da3ad140a9e2a1b1fdf270710f",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100319a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a7fa8ba7be21370e64f9085fd13660100b25ffd02c5dc9958bee5b39a263c8ff",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x100319a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1ee07ab6ff67b146d80adb20416d3bc3efebca4800c429d910572de97ae72668",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10032050"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d353df0ebac0110583490e04198096a8749b607c2e264357409004b244b4a3ee",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001bfc0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (the rate draw)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_60dcd7bf5cb700d81463c0552b7ac384c4375a05feba7c1baad5bcdd176e4938",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10113f50"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_7b90846379309f57d0ac703affb4b15d95cd10c714ff973482a2c39b04b45c80",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1003d450"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_9c8190d45e8f47bdc30184ca672452e56c3e8173422578b3e0bdefb7c8c00d49",
+   "operation": "resolve_containing_procedure",
+   "parameters": {
+    "address": "0x1003d526"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ca9d465b4e3a2793804dd3ec99d15b4d64dde3d1744f4bbcb0c1f22c90e58da8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025930"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5373a3dd262e7b5bd036b806487e067d4177a46ec0dc694813bb886a833c527a",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001da00"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_10e06c1b9d9a1ba6687f49e7ee2c9fa360b6aaf9d9b39eb5b48de4214b5be395",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10040f70"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (designation)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b8c2a38a6abb2614714cf893958b12af421c86fbc5a1ad0bb0ecfdcb66a6fe00",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000cc40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_48a55253c7fa278bc5b152a09712b114800218577395a83da4b5e86f99386b77",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1000cc40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8e5bf0f39bb89912acfeeaf23fabcd9a7c228c4847856bb7252ac3fec9186fc0",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x1000cc40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_05bcc432ef8b3dd37d25fd19f65b6510449b588921c5bdf5b3128ccc22454a7c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10015940"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_35e7a41cf68f52d2a21689c1487bfbd162a2c52cbf9c0a928913340b0e57c61d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10015820"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8c4fe6c1ff52bbe9b1c68edf2d03b0973deb85df372eaf0a424ff0f55ceecdf5",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000bd50"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/physics-mover-collision-observations.md (state 4)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_0200cd9b9ffaf6d1fc94ee5efa6d87eb0644409427d7c5cb1e80ab293617d15e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100628b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b7732766c0fb0bba576c8309fdeaf30abb685867e395abeb37179833fcb3eddb",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10062960"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4937943df9fd030653311d0f97e04fe4d6dadf5934c9c68da92020bb065f684b",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100629b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_c943e01a36855cde1ebcdcd33218cc15d06c7ffa321cb3970e047b7503cf00d1",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10062a00"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ebda05c31eadd9aa76875b900f17edeb0ae695e1993e10b2943689084ed24175",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10062a30"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/audio-observations.md (mw2snd.cfg)."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -655,6 +1097,10 @@
   "Object +0x7c is -1 except on an update in which FUN_1000bd50 met another mover (0x1000be38); FUN_1001f560's mode-10 retry needs it to be -1 (NativeAiMover::contact_mover).",
   "Six FUN_10014b90 order tables (0x1017fe28..) are identical; the FUN_1001f100 maneuver tables at 0x10181170/0x101812a8 match the port's rows.",
   "Input FUN_10038c60/FUN_10038aa0/FUN_100382a0/FUN_10036fc0/FUN_10037120 and the FUN_10036440 record writes match; sound FUN_10030df0/FUN_10031500/FUN_10031ac0/FUN_10031d00 match; MW2SHELL career FUN_10020060/FUN_1000dcf6/FUN_1000e8de and mech lab FUN_1001446c/FUN_10010bd6/FUN_10010ca7/FUN_100106ef/FUN_100103e0/FUN_10010224 match.",
-  "Second pass, all matching: FUN_1000b1e0/FUN_1000aa00/FUN_1000a940/FUN_1000a8b0 order evaluation and current-order selection, FUN_1000a280/FUN_1000a2e0/FUN_1000a3b0 target queries, FUN_1000a590/FUN_1000a780 reports, FUN_1000b3d0 results file, FUN_1003d450 census (the {friendly, enemy, neutral} offsets), FUN_10035940 cheat list and FUN_10035900 suffix match, FUN_100156f0 debris launch, FUN_1003b660/FUN_1003b6f0/FUN_1003b720 RNG tables (period 127), FUN_1000ecf0 gait scale, FUN_1002ea50 near-plane projection test."
+  "Second pass, all matching: FUN_1000b1e0/FUN_1000aa00/FUN_1000a940/FUN_1000a8b0 order evaluation and current-order selection, FUN_1000a280/FUN_1000a2e0/FUN_1000a3b0 target queries, FUN_1000a590/FUN_1000a780 reports, FUN_1000b3d0 results file, FUN_1003d450 census (the {friendly, enemy, neutral} offsets), FUN_10035940 cheat list and FUN_10035900 suffix match, FUN_100156f0 debris launch, FUN_1003b660/FUN_1003b6f0/FUN_1003b720 RNG tables (period 127), FUN_1000ecf0 gait scale, FUN_1002ea50 near-plane projection test.",
+  "FUN_10031a50 draws RNG(10) (MOV ECX,0xa; CALL 0x1003b6f0) and returns a DAT_10183a48 rate that FUN_100316e0 ignores. Its callers FUN_10031830, FUN_10031890, FUN_10034ff0 and FUN_10035010 draw before any sound-system check; FUN_10031890 is reached only through FUN_100319a0 (FUN_10032050 returns 0), from FUN_100318d0 when FUN_10031d60 of the distance is positive and from FUN_1001bfc0 for a positive id; FUN_10031ac0 draws only while DAT_10183a70 exists. The shim's MW2_CIF_RNG trace of the idle training course shows these draws at ring indices 2 and 4 (callers 0x10031a5a) between the two power-up jitters, which the port lacked; with them the Mad Dog takes jitter 242 and comes online at tick 1329 as in the original.",
+  "GT object record +0x10 (DAT_10113f50, stride 0x40), the designation radius FUN_1001d840 adds to 20000 (0x1001da47), is written only by the start census FUN_1003d450 at 0x1003d526: __ftol of FUN_10025930(record +4) -> +0x6c -> +0x40, skipped when the chunk has no node or geometry. Ghidra's xrefs to 0x10113f50 are exactly these two sites. The GT handler (0x1003c8b8) reads payload +0x00, +0x02, +0x10, +0x12, +0x14, +0x18 and +0x2e only; the other bytes are six -1 words and a zero word in every named GT record of MW2.PRJ.",
+  "FUN_1000cc40 (callers 0x1000c2ab and 0x1000c449 in FUN_1000c190 on the candidate mover, 0x10019ea4 and 0x1001a21c in FUN_100196a0 on the mover itself): unless DAT_10184320 is set and the object +4 is not DAT_1017f0a8, FUN_10015940(object +0x40, 0x10026660, 999) registers the whole model through FUN_10015820, OR byte [mover +0x10d],1 and FUN_100319f0(0xb5, DAT_10182988, object +0x50 - eye). Bit 0 of +0x10d is read only at 0x1000c1f5 (candidate skip) and 0x100196d1 (FUN_100196a0 returns). Both self calls return before the position is committed at 0x1001a350; the landing call needs a pre-contact vertical speed below 0xc0ac4ec0 (-5.38) in an unsigned compare.",
+  "SimMain's mw2snd.cfg reaches FUN_100628b0, which runs FUN_10062960 (+0x14), FUN_100629b0 (+0x18), FUN_10062a00 (+0x1c), FUN_10062a30 (+0x20) and FUN_10025ac0 (+0x24): the shell's Combat Variables detail switches. The port already read them in sim-main (commit 5435263); native_apply_sound_config now holds the parse."
  ]
 }

@@ -407,10 +407,28 @@ std::int32_t NativeSoundRuntime::positional(std::int32_t id, bool half, math::Ve
     return distance;
 }
 
-int NativeSoundRuntime::request(const NativeSoundRequest& r, const NativeSoundListener& listener) {
-    const math::Vec3 offset = r.reversed
+namespace {
+math::Vec3 request_offset(const NativeSoundRequest& r, const NativeSoundListener& listener) noexcept {
+    return r.reversed
         ? math::Vec3{r.position.x - listener.eye.x, r.position.y - listener.eye.y, r.position.z - listener.eye.z}
         : math::Vec3{listener.eye.x - r.position.x, listener.eye.y - r.position.y, listener.eye.z - r.position.z};
+}
+} // namespace
+
+bool native_sound_draws_rate(const NativeSoundRequest& r, const NativeSoundListener& listener) noexcept {
+    const auto audible = [&] {
+        return native_sound_attenuation(ftol(native_sound_bearing(request_offset(r, listener)).distance)) > 0;
+    };
+    switch (r.kind) {
+    case NativeSoundRequest::Kind::Cockpit: return r.draws_rate;
+    case NativeSoundRequest::Kind::Positional: return audible();
+    case NativeSoundRequest::Kind::Weapon: return r.sound > 0 && ((r.player && listener.cockpit) || audible());
+    }
+    return false;
+}
+
+int NativeSoundRuntime::request(const NativeSoundRequest& r, const NativeSoundListener& listener) {
+    const math::Vec3 offset = request_offset(r, listener);
     int result = kNoSound;
     switch (r.kind) {
     case NativeSoundRequest::Kind::Cockpit:

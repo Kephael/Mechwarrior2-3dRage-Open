@@ -21,6 +21,7 @@ __declspec(dllimport) i32 __stdcall WriteFile(void*, const void*, u32, u32*, voi
 __declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
 __declspec(dllimport) i32 __stdcall CloseHandle(void*);
 __declspec(dllimport) u32 __stdcall GetTickCount();
+__declspec(dllimport) i32 __stdcall VirtualProtect(void*, u32, u32, u32*);
 }
 
 namespace {
@@ -547,6 +548,85 @@ void install_sound_log() {
     sound_write(line, n);
 }
 
+// ---- RNG trace ----------------------------------------------------------------
+// MW2_CIF_RNG=<file>: one line per FUN_1003b6f0 draw (the 127-value ring at 0x1008da50,
+// cursor DAT_1018dc14, bound in ECX): the frame, the game tick (DAT_1017ef94), the caller's
+// return address, the bound, the ring index and the result. Unlike the other diagnostics this
+// writes to MW2.DLL: its first eight bytes (PUSH ESI; PUSH EDI; MOV EDI,[0x1018dc14]) become
+// a jump to a trampoline that logs, runs those instructions and resumes at 0x1003b6f8, so the
+// draw itself is unchanged. Lines are buffered and written at each frame's end.
+void* g_rng = nullptr;
+char g_rng_buffer[1 << 16];
+u32 g_rng_used = 0;
+u8 g_rng_trampoline[48];
+
+void rng_flush() {
+    if (!g_rng || !g_rng_used) return;
+    u32 written = 0;
+    WriteFile(g_rng, g_rng_buffer, g_rng_used, &written, nullptr);
+    g_rng_used = 0;
+}
+
+extern "C" void __cdecl rng_record(u32 caller, u32 bound) {
+    const u8* base = mw2_base();
+    if (!base) return;
+    const i32 index = mw2_i32(base, 0x1018dc14) + 1;
+    const i32 raw = mw2_i32(base, 0x1008da4c + 4u * static_cast<u32>(index));
+    char line[160]; u32 n = 0;
+    append(line, n, sizeof line, "rng f=");
+    if (g_initialised) append_u(line, n, sizeof line, g_frame); else append(line, n, sizeof line, "-");
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+    append(line, n, sizeof line, " at=0x");
+    append_u(line, n, sizeof line, caller - reinterpret_cast<u32>(base) + 0x10000000u, 16);
+    append(line, n, sizeof line, " bound=");
+    append_i(line, n, sizeof line, static_cast<i32>(bound));
+    append(line, n, sizeof line, " i=");
+    append_i(line, n, sizeof line, index);
+    append(line, n, sizeof line, " v=");
+    append_i(line, n, sizeof line, static_cast<i32>(bound) ? raw % static_cast<i32>(bound) : 0);
+    append(line, n, sizeof line, "\n");
+    if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+    for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+}
+
+void install_rng_trace() {
+    char path[260];
+    if (g_rng || !(GetEnvironmentVariableA("MW2_CIF_RNG", path, sizeof path) - 1 < sizeof path - 1)) return;
+    u8* base = const_cast<u8*>(mw2_base());
+    if (!base) return;
+    u8* entry = base + (0x1003b6f0u - 0x10000000u);
+    static const u8 expected[8] = {0x56, 0x57, 0x8b, 0x3d, 0x14, 0xdc, 0x18, 0x10};
+    const u32 cursor = reinterpret_cast<u32>(base) + (0x1018dc14u - 0x10000000u);
+    for (u32 k = 0; k < 8; ++k) {  // The relocated MOV operand, then the rest of the prologue.
+        const u8 want = k >= 4 ? static_cast<u8>(cursor >> (8 * (k - 4))) : expected[k];
+        if (entry[k] != want) return;
+    }
+    g_rng = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
+    if (g_rng == reinterpret_cast<void*>(-1)) { g_rng = nullptr; return; }
+    u8* t = g_rng_trampoline; u32 k = 0;
+    const auto put = [&](u8 b) { t[k++] = b; };
+    const auto put32 = [&](u32 v) { for (int i = 0; i < 4; ++i) put(static_cast<u8>(v >> (8 * i))); };
+    put(0x60);                                  // PUSHAD
+    put(0x51);                                  // PUSH ECX            (bound)
+    put(0xff); put(0x74); put(0x24); put(0x24); // PUSH [ESP+0x24]     (return address)
+    put(0xb8); put32(reinterpret_cast<u32>(&rng_record)); // MOV EAX, rng_record
+    put(0xff); put(0xd0);                       // CALL EAX
+    put(0x83); put(0xc4); put(0x08);            // ADD ESP, 8
+    put(0x61);                                  // POPAD
+    for (u32 i = 0; i < 8; ++i) put(entry[i]);  // PUSH ESI; PUSH EDI; MOV EDI, [cursor]
+    put(0x68); put32(reinterpret_cast<u32>(entry + 8)); // PUSH 0x1003b6f8
+    put(0xc3);                                  // RET
+    u32 old = 0;
+    if (!VirtualProtect(g_rng_trampoline, sizeof g_rng_trampoline, 0x40 /*PAGE_EXECUTE_READWRITE*/, &old)) return;
+    if (!VirtualProtect(entry, 8, 0x40, &old)) return;
+    const u32 jump = reinterpret_cast<u32>(g_rng_trampoline) - reinterpret_cast<u32>(entry + 5);
+    entry[0] = 0xe9;
+    for (int i = 0; i < 4; ++i) entry[1 + i] = static_cast<u8>(jump >> (8 * i));
+    entry[5] = entry[6] = entry[7] = 0x90;
+    VirtualProtect(entry, 8, old, &old);
+}
+
 // ---- Pixel formats ----------------------------------------------------------
 struct Rgb { i32 r, g, b; };  // 0..255
 
@@ -836,7 +916,10 @@ int mw2_apply_compat();
 int mw2_in_565_surface(const void* p);
 
 i32 __stdcall DllMain(void*, u32 reason, void*) {
-    if (reason == 1 /*DLL_PROCESS_ATTACH*/) mw2_apply_compat();
+    if (reason == 1 /*DLL_PROCESS_ATTACH*/) {
+        mw2_apply_compat();
+        install_rng_trace();
+    }
     return 1;
 }
 
@@ -858,6 +941,7 @@ u32 __stdcall ATI3DCIF_Term() {
     append_u(line, n, sizeof line, g_total_tris);
     log_line(line);
     probe_term();
+    rng_flush();
     if (g_log) { CloseHandle(g_log); g_log = nullptr; }
     g_initialised = false;
     return 0;
@@ -923,6 +1007,7 @@ u32 __stdcall ATI3DCIF_RenderEnd() {
     }
     dump_frame();
     probe_frame();
+    rng_flush();
     if (g_sound && g_frame == 0) {
         const u8* base = mw2_base();
         char line[64]; u32 n = 0;

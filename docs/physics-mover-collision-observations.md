@@ -97,12 +97,15 @@ If an accepted candidate has mover state `+0xa0 == 4`, the native code calls
 position/velocity response or continue looking for another peer. The outer
 dispatcher can consequently continue to static collision handling.
 
-The state check is mover lifecycle state, not world object type 4. This primitive
-does not replace projectile collision handling. `FUN_1000cc40` invokes a model
-callback, marks mover byte `+0x10d` bit 0, and requests sound `0xb5`, subject to its
-multiplayer/player gate. The reconstruction returns `State4Effect` with the peer
-ID for a caller to handle this lifecycle separately; it does not pretend these
-model/network/audio effects have been reconstructed.
+The state check is mover lifecycle state (the wreck), not world object type 4. This
+primitive does not replace projectile collision handling. It returns `State4Effect`
+with the peer ID and the caller runs `FUN_1000cc40` (2026-10-23): outside network play,
+or for the local player's own wreck, `FUN_10015940(object +0x40, 0x10026660, 999)` turns
+the whole model into flying chunks (unlocated nodes vanish), mover `+0x10d` bit 0 is set,
+and sound `0xb5` plays at the wreck. That bit is what the candidate gate above tests, so
+the wreck is met once; `FUN_100196a0` also returns at once for it (`0x100196d1`). The
+other callers are the wreck's own contact (`0x10019ea4`) and a landing faster than 5.38
+units a tick (`0x1001a21c`). See `Simulation::shatter_wreck` and the gameplay comparison.
 
 ## Evidence and validation
 
@@ -137,9 +140,8 @@ type-0/1 sweep. The collision recheck preserves the first response, doubles it
 when the second pass hits, and cancels displacement when the second object
 differs. Cross-kind integration validation is tracked in the project tests.
 An automatic producer from the prototype AI manager to that snapshot remains
-open; NPC radii are not guessed to populate it. Further gaps include lifecycle
-effects, complete remote-mover state, and original world-registry scheduling and
-state persistence. Original-runtime parity still needs recorded comparison.
+open; NPC radii are not guessed to populate it. The state-4 lifecycle effect is
+handled (above); remote movers follow the network "DA" records.
 
 ## Detached parts in the sphere scan
 

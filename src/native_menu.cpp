@@ -442,6 +442,25 @@ std::string format_graphics_registry(const NativeGraphicsRegistry& values) {
     return text;
 }
 
+void native_apply_sound_config(std::array<std::int32_t, kNativeMenuSettings>& engine,
+                               std::span<const std::uint8_t> config) {
+    if (config.size() < 0x28) return;
+    const auto field = [&](std::size_t i) {
+        const auto* p = config.data() + i * 4;
+        return static_cast<std::int32_t>(p[0] | p[1] << 8 | p[2] << 16 | static_cast<std::uint32_t>(p[3]) << 24);
+    };
+    using S = NativeMenuSetting;
+    const auto set = [&](S setting, std::int32_t value) { engine[static_cast<std::size_t>(setting)] = value; };
+    set(S::Effects, field(1));
+    set(S::Voice, (field(4) & 2) ? field(2) : 0);
+    set(S::Music, field(3));
+    set(S::ObjectTextmaps, field(5) != 0);
+    set(S::TerrainTextmaps, field(6) != 0);
+    set(S::DisplayDetail, field(7) != 0);
+    set(S::ObjectDensity, field(8) != 0);
+    set(S::ExplosionChunks, field(9) != 0);
+}
+
 std::vector<std::uint8_t> native_sound_config_after(std::span<const std::uint8_t> original,
     const NativeOverlayState& state) {
     std::vector<std::uint8_t> out(original.begin(), original.end());

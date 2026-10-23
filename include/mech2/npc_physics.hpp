@@ -5,6 +5,7 @@
 #include "mech2/mover_collision.hpp"
 #include "mech2/native_damage.hpp"
 
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -34,6 +35,11 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     // native_airborne_motion for every mover.
     float vertical_damping_denominator=100000.0f,
     // DAT_101808c4 (PLNT +44 as 16.16, else 0.125): the slope term's projection threshold.
-    float slope_threshold=0.125f);
+    float slope_threshold=0.125f,
+    // FUN_1000cc40 on the wreck (power state 4) with this object id, at the point the native
+    // code calls it: a mover touching it (FUN_1000c190), or the wreck's own contact or landing
+    // faster than 5.38 units a tick (0x10019ea4, 0x1001a21c). True when it flew apart (mover
+    // +0x10d bit 0); later movers then skip it. Each call is also reported as a 0x1000cc40 event.
+    const std::function<bool(std::int32_t)>& shatter={});
 
 } // namespace mech2

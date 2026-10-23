@@ -37,7 +37,7 @@ struct NativeAiObject {              // DAT_10113f40, stride 0x40 (GT records).
     bool destroyed{};                // Flags & 4.
     bool designated{};               // Flags & 0x20.
     std::uint16_t designated_by{};   // +0x02 team bits.
-    float radius{};                  // +0x10 integer radius; its GT source field is untraced.
+    float radius{};                  // +0x10 integer: FUN_1003d450's __ftol of the chunk's sphere radius.
     std::uint16_t flags{};           // +0x00 GT payload +0x14: 0x400/0x1000 visible, 0x800 masked.
     std::int32_t team{-1};           // +0x0c from AFFL; FUN_10019420 gives 2 when negative.
 };

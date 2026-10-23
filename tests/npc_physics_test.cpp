@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using namespace mech2;
@@ -111,14 +112,58 @@ void type0_support_and_state4() {
     npc=unit();npc.damage.power_state=4;npc.grounded=false;npc.position.y=10.1f;npc.native_velocity.y=-1;
     auto events=advance_native_npc_physics({&npc,1},absent_player(),{},1,1,random);
     check(npc.grounded,"state4 NPC settles on terrain");
-    check(std::any_of(events.begin(),events.end(),[](const auto& e){return e.unit_id==1 && e.event.native_function==0x1000cc40u;}),
-        "state4 landing requests native lifecycle effect");
+    check(events.empty(),"a slow wreck landing (above -5.38 units a tick) does not fly apart");
     events=advance_native_npc_physics({&npc,1},absent_player(),{},1,1,random);
     check(events.empty(),"grounded state4 NPC does not repeat physics effect");
 }
+const auto is_shatter=[](const NativeNpcPhysicsEvent& e,std::uint32_t id) {
+    return e.unit_id==id && e.event.native_function==0x1000cc40u;
+};
+void wreck_shatter() {
+    NativeRandomSequence random;
+    std::vector<std::int32_t> calls;
+    std::vector<NpcMechUnit> units;
+    // The sim's FUN_1000cc40: the wreck takes mover +0x10d bit 0.
+    const auto shatter=[&](std::int32_t id) {
+        calls.push_back(id);
+        for(auto& u:units) if(static_cast<std::int32_t>(u.unit_id)==id) u.shattered=true;
+        return true;
+    };
+    // 0x1001a204: a wreck landing faster than 5.38 units a tick flies apart and returns before
+    // the position is committed, the snap or the falling damage.
+    units={unit()};units[0].damage.power_state=4;units[0].grounded=false;units[0].position.y=11;
+    units[0].native_velocity.y=-6;
+    const auto legs=units[0].damage.zones[6].front_armor;
+    auto events=advance_native_npc_physics(units,absent_player(),{},1,1,random,true,{},nullptr,100000,0.125f,shatter);
+    check(calls==std::vector<std::int32_t>{1} && units[0].shattered,"FUN_1000cc40 for the hard-landing wreck");
+    check(std::any_of(events.begin(),events.end(),[](const auto& e){return is_shatter(e,1);}),"reported as 0x1000cc40");
+    near(units[0].position.y,11);check(units[0].grounded,"object +0x78 is set before the test");
+    check(units[0].damage.zones[6].front_armor==legs,"no falling damage on the way out");
+    // 0x100196d1: a mover with +0x10d bit 0 has no physics at all.
+    units[0].grounded=false;units[0].native_velocity.y=-1;
+    events=advance_native_npc_physics(units,absent_player(),{},5,1,random,true,{},nullptr,100000,0.125f,shatter);
+    near(units[0].position.y,11);check(events.empty() && calls.size()==1,"a shattered wreck stays where it flew apart");
+    // FUN_1000c190: a mover walking into a wreck shatters it and passes; the next scan skips it.
+    calls.clear();
+    units={unit(1),unit(2)};
+    units[1].damage.power_state=4;units[1].position={0,10,3};
+    units[0].target_speed=181*2;units[0].current_speed=181*2;
+    events=advance_native_npc_physics(units,absent_player(),{},1,1,random,true,{},nullptr,100000,0.125f,shatter);
+    check(calls==std::vector<std::int32_t>{2} && units[1].shattered,"the touched wreck flies apart (FUN_1000cc40 on the peer)");
+    check(units[0].previous_contact_id==-1,"a state-4 peer is no ordinary contact");
+    events=advance_native_npc_physics(units,absent_player(),{},1,1,random,true,{},nullptr,100000,0.125f,shatter);
+    check(calls.size()==1 && events.empty(),"FUN_1000c190 skips a peer with +0x10d bit 0");
+    // Without the sim's consent (a network peer) the wreck stays and is met again.
+    calls.clear();
+    units={unit(1),unit(2)};units[1].damage.power_state=4;units[1].position={0,10,3};
+    const auto refuse=[&](std::int32_t id) {calls.push_back(id);return false;};
+    advance_native_npc_physics(units,absent_player(),{},1,1,random,true,{},nullptr,100000,0.125f,refuse);
+    advance_native_npc_physics(units,absent_player(),{},1,1,random,true,{},nullptr,100000,0.125f,refuse);
+    check(calls.size()>=2 && !units[1].shattered,"a refused shatter leaves the peer in the scan");
+}
 }
 int main() {
-    try {response_and_heading();unbound_and_zero_tick();free_fall_and_landing();native_contacts();registry_order();type0_support_and_state4();
+    try {response_and_heading();unbound_and_zero_tick();free_fall_and_landing();native_contacts();registry_order();type0_support_and_state4();wreck_shatter();
         std::cout<<"NPC physics tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

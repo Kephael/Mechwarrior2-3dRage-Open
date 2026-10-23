@@ -1147,25 +1147,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         engine[static_cast<std::size_t>(NativeMenuSetting::Effects)] = kNativeSoundMaster;
         engine[static_cast<std::size_t>(NativeMenuSetting::Voice)] = kNativeSoundMaster;
         engine[static_cast<std::size_t>(NativeMenuSetting::Music)] = kNativeSoundMaster;
-        // SimMain's mw2snd.cfg (0x10009112) into DAT_101839e8..: +4 effects, +8 voice, +0xc
-        // music; +0x10 the flags (bit 2: the voice path); then FUN_100628b0 applies +0x14 object
-        // and +0x18 terrain textures, +0x1c display detail, +0x20 object density and +0x24
-        // chunky explosions through the menu setters.
-        if (options.sound_config.size() >= 0x28) {
-            const auto field = [&](std::size_t i) {
-                const auto* p = options.sound_config.data() + i * 4;
-                return static_cast<std::int32_t>(p[0] | p[1] << 8 | p[2] << 16 | static_cast<std::uint32_t>(p[3]) << 24);
-            };
-            using S = NativeMenuSetting;
-            engine[static_cast<std::size_t>(S::Effects)] = field(1);
-            engine[static_cast<std::size_t>(S::Voice)] = (field(4) & 2) ? field(2) : 0;
-            engine[static_cast<std::size_t>(S::Music)] = field(3);
-            engine[static_cast<std::size_t>(S::ObjectTextmaps)] = field(5) != 0;
-            engine[static_cast<std::size_t>(S::TerrainTextmaps)] = field(6) != 0;
-            engine[static_cast<std::size_t>(S::DisplayDetail)] = field(7) != 0;
-            engine[static_cast<std::size_t>(S::ObjectDensity)] = field(8) != 0;
-            engine[static_cast<std::size_t>(S::ExplosionChunks)] = field(9) != 0;
-        }
+        native_apply_sound_config(engine, options.sound_config); // SimMain's mw2snd.cfg (0x10009112).
     }
     if (!options.difficulty_config.empty()) sim.set_difficulty_config(options.difficulty_config); // 0x100092e8
     render_options.hud_panels = sim.difficulty_config()[9] != 0; // FUN_1001e3c0: config +9

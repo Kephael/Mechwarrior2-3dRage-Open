@@ -110,6 +110,15 @@ struct NativeOverlayState {
     std::array<bool,5> command_available{true,true,true,true,true};
 };
 
+// SimMain's mw2snd.cfg (0x10009112, 0x3c bytes into DAT_101839e8..): +4 effects, +8 voice
+// (live only with flags +0x10 bit 1, the voice path), +0xc music; then FUN_100628b0 runs the
+// menu setters on +0x14 object textmaps (FUN_10062960), +0x18 terrain textmaps (FUN_100629b0),
+// +0x1c display detail (FUN_10062a00), +0x20 object density (FUN_10062a30) and +0x24 explosion
+// chunks (FUN_10025ac0): the Combat Variables switches the shell saved. The port keeps each
+// switch as its menu choice (nonzero is 1). A file shorter than 0x28 bytes changes nothing.
+void native_apply_sound_config(std::array<std::int32_t, kNativeMenuSettings>& engine,
+                               std::span<const std::uint8_t> config);
+
 // FUN_10030ce0 -> FUN_1003e630 at SimMain exit: mw2snd.cfg written back (0x3c bytes) from the
 // buffer SimMain read, with the fields of each setting whose setter ran: FUN_10030830 for
 // effects (+4), voice (+8) and music (+0xc, flags +0x10 bits 0xc), FUN_10062960 / 0x100629b0 /

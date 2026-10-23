@@ -187,7 +187,9 @@ physics. The player and NPCs use the same pass.
 `FUN_100196a0` begins with `FUN_1003a280` response updates of mover `+0x4`, `+0x14`,
 `+0x34`, `+0x24` and the throttle response `+0x44` (`0x10019704..0x1001972f`).
 It skips them when the mover is in power state 4 and grounded, when `+0x10d & 1` is
-set, or when object `+0x14 & 1` is set. The controller then:
+set, or when object `+0x14 & 1` is set. The first two return from `FUN_100196a0` at once
+(`0x100196c4..0x100196d8` -> `0x1001a51b`); the third only refreshes the heading sine and
+cosine (`0x1001a4e9`). The controller then:
 1. writes the new throttle target `+0x48`;
 2. calls `FUN_1000bb10`, which reads `+0x4c` as smoothed by that frame's physics.
 
