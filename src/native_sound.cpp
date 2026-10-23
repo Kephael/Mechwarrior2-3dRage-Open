@@ -405,25 +405,27 @@ std::int32_t NativeSoundRuntime::positional(std::int32_t id, bool half, math::Ve
     return distance;
 }
 
-void NativeSoundRuntime::request(const NativeSoundRequest& r, const NativeSoundListener& listener) {
+int NativeSoundRuntime::request(const NativeSoundRequest& r, const NativeSoundListener& listener) {
     const math::Vec3 offset = r.reversed
         ? math::Vec3{r.position.x - listener.eye.x, r.position.y - listener.eye.y, r.position.z - listener.eye.z}
         : math::Vec3{listener.eye.x - r.position.x, listener.eye.y - r.position.y, listener.eye.z - r.position.z};
+    int result = kNoSound;
     switch (r.kind) {
     case NativeSoundRequest::Kind::Cockpit:
-        (void)cockpit(r.sound, r.volume, r.pan, 5, static_cast<std::uint16_t>(r.priority));
+        result = cockpit(r.sound, r.volume, r.pan, 5, static_cast<std::uint16_t>(r.priority));
         break;
     case NativeSoundRequest::Kind::Positional:
-        (void)positional(r.sound, r.half < 0 ? listener.cockpit : r.half != 0, offset);
+        (void)positional(r.sound, r.half < 0 ? listener.cockpit : r.half != 0, offset, &result);
         break;
     case NativeSoundRequest::Kind::Weapon:
         if (r.sound <= 0) break; // Catalog +0x24 must be positive.
         if (r.player && listener.cockpit) // FUN_1001bfc0 -> FUN_100319a0(0, 0, id, 0x32, pan, 0x32)
-            (void)direct(0, 0, r.sound, 0x32, native_weapon_sound_pan(r.location), 0x32);
+            result = direct(0, 0, r.sound, 0x32, native_weapon_sound_pan(r.location), 0x32);
         else
-            (void)positional(r.sound, listener.cockpit, offset);
+            (void)positional(r.sound, listener.cockpit, offset, &result);
         break;
     }
+    return result;
 }
 
 bool NativeSoundRuntime::voice_enabled() const {

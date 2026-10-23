@@ -377,6 +377,10 @@ void Simulation::bind_world_scene(Scene* scene,const Project& project) {
     }
     reset_npc_combat();
     bind_native_ai(*scene,player_gps);
+    // SimMain places the teams before the first frame, so the first frame's eye
+    // (DAT_101824dc) already sits in the placed cockpit: the power-up turbines
+    // (MECTURX2) of the first update are heard. Seat the placed movers now.
+    sync_npc_scene_transforms();
     pause_unloaded_chunk_tasks(); // The rubble chunks start hidden (FUN_100252e0).
     // FUN_10021ff0: a door's ramps start where the placement (FUN_100190c0) put it.
     for(auto& unit:ai_.units())
@@ -2390,6 +2394,12 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         const math::Vec3 prev_pos = proj.position;
         step_combat_projectile(proj, movement_delta, planet_.gravity, target_pos);
         const math::Vec3 next_pos = proj.position;
+        if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && !proj.active && proj.shooter_id >= 0) {
+            const float dx = proj.position.x - state_.pos_x, dy = proj.position.y - state_.pos_y, dz = proj.position.z - state_.pos_z;
+            std::fprintf(stderr, "expire tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) dplayer=%.0f\n",
+                static_cast<long long>(simulation_ticks_), proj.shooter_id, proj.weapon_id,
+                proj.position.x, proj.position.y, proj.position.z, std::sqrt(dx * dx + dy * dy + dz * dz));
+        }
 
         // Bound missions use the native FUN_100427b0 ray dispatch. Without a player
         // model, NPC shots still test the legacy player box below.
@@ -2867,11 +2877,12 @@ void Simulation::dispatch_native_sounds() {
     sound_requests_ = std::exchange(pending_sounds_, {});
     static const bool trace_sounds = std::getenv("MW2_SOUND_TRACE") != nullptr;
     for (const auto& request : sound_requests_) {
+        const int result = sound_runtime_->request(request, sound_listener_);
         if (trace_sounds)
-            std::fprintf(stderr, "sound tick=%lld id=0x%x kind=%d pri=0x%x half=%d pos=(%.0f,%.0f,%.0f)\n",
+            std::fprintf(stderr, "sound tick=%lld id=0x%x kind=%d pri=0x%x half=%d pos=(%.0f,%.0f,%.0f) eye=(%.0f,%.0f,%.0f) -> %d\n",
                 static_cast<long long>(simulation_ticks_), request.sound, static_cast<int>(request.kind),
-                request.priority, static_cast<int>(request.half), request.position.x, request.position.y, request.position.z);
-        sound_runtime_->request(request, sound_listener_);
+                request.priority, static_cast<int>(request.half), request.position.x, request.position.y, request.position.z,
+                sound_listener_.eye.x, sound_listener_.eye.y, sound_listener_.eye.z, result);
     }
     // FUN_1000f370 records, one per TSK type 4 task in task order.
     std::size_t index = 0;
@@ -3206,7 +3217,18 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
             }
             input.clear_line = clear;
         }
-        (void)native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
+        const bool triggered = native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
+        if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && triggered) {
+            const auto index = static_cast<std::size_t>(m.current & 0xff);
+            const math::Vec3* target = nullptr;
+            if ((m.current & 0xf00) == 0x200 && index < native_ai_.movers.size()) target = &native_ai_.movers[index].position;
+            NativeAiRayHit hit;
+            if (target) hit = native_ai_ray(m.position, *target, m.id);
+            std::fprintf(stderr, "los tick=%lld unit=%d behaviour=0x%x current=0x%x clear=%d from=(%.0f,%.0f,%.0f) to=(%.0f,%.0f,%.0f) hit=%d target=0x%x passable=%d\n",
+                static_cast<long long>(simulation_ticks_), m.id, m.behaviour, m.current, input.clear_line ? 1 : 0,
+                m.position.x, m.position.y, m.position.z, target ? target->x : 0.0f, target ? target->y : 0.0f, target ? target->z : 0.0f,
+                hit.hit ? 1 : 0, hit.target, hit.passable ? 1 : 0);
+        }
         queue_lock_warning(state);
         m.next_attempt = state.next_attempt_tick;
         m.controls.trigger = state.trigger;
@@ -3544,6 +3566,11 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         }
     }
     proj.active = false;
+    if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && proj.shooter_id >= 0)
+        std::fprintf(stderr, "end tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) victim=%d type=%d obj=%d flags=0x%x\n",
+            static_cast<long long>(simulation_ticks_), proj.shooter_id, proj.weapon_id, point.x, point.y, point.z,
+            object ? victim_of(object->owner) : forced_victim, object ? object->native_type : -1,
+            object ? object->object_id : -1, object ? object->flags : 0u);
     const auto* weapon = find_weapon_by_id(proj.weapon_id);
     // Effect points: the hit and 100 units back along the native-normalized ray.
     math::Vec3 back = point;
@@ -4108,9 +4135,21 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
             native_pool_free(kind))
             update_native_convergence(npc_convergence_[unit_index],
                 native_aim_hit(origin, direction, part_owner_npc(unit_index), nullptr), simulation_ticks_);
-        emit_native_projectile(*slot.weapon, unit.loadout.weapons[slot_index], static_cast<std::int32_t>(unit_index),
+        const bool emitted = emit_native_projectile(*slot.weapon, unit.loadout.weapons[slot_index], static_cast<std::int32_t>(unit_index),
             npc_weapon_muzzle(unit_index, slot_index), origin, direction,
             unit_index < npc_convergence_.size() ? npc_convergence_[unit_index].range.current : 50000, age_ticks, target);
+        if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace) {
+            // MW2_FIRE_TRACE: the torso aim of each NPC shot against the player's box centre.
+            const float h = static_cast<float>(physics_.ground_clearance);
+            const math::Vec3 d{state_.pos_x - origin.x, state_.pos_y - h * 0.5f - origin.y, state_.pos_z - origin.z};
+            const float horizontal = std::sqrt(d.x * d.x + d.z * d.z);
+            std::fprintf(stderr, "fire tick=%lld unit=%zu slot=%zu emitted=%d origin=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f conv=%d dist=%.0f need_yaw=%.1f need_elev=%.1f tgt=0x%x\n",
+                static_cast<long long>(simulation_ticks_), unit_index, slot_index, emitted ? 1 : 0, origin.x, origin.y, origin.z,
+                unit.heading_deg + unit.torso_twist_deg, state.torso_elevation,
+                unit_index < npc_convergence_.size() ? npc_convergence_[unit_index].range.current : 50000,
+                std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), native_heading_degrees(d.x, d.z), native_heading_degrees(d.y, horizontal),
+                static_cast<unsigned>(npc_shot_target_[unit_index][slot_index]));
+        }
         return;
     }
     auto single = *slot.weapon;

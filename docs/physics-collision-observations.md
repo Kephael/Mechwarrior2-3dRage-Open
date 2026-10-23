@@ -76,6 +76,24 @@ These are actual world AABBs; the earlier perpendicular expansion was the proxy.
 constant10 when the origin is inside its bounding sphere. `FUN_1000da80` uses
 three slab intervals and records the entering axis normal.
 
+The hint is range-blind (re-read 2026-10-22 for the AI fire line test). It projects
+the centre offset onto the ray record's raw delta (`+0x18..+0x20`) and divides by the
+record's length `+0x30`, which `FUN_1000b720` (the lazy setup behind `FUN_1000b700`)
+computes with the approximate magnitude `FUN_1002f390` and also uses to normalise
+`+0x24..+0x2c`. The projection is thus scaled by `k` = true length / approximate
+length (0.96..1.15 by direction). For the object at the ray's end the perpendicular
+test `p^2 - (|o|^2 - r^2) >= 0` becomes `(k^2 - 1) L^2 + r^2 - d^2 >= 0`, failing for
+near-axis rays (`k < 1`) beyond `r / sqrt(1 - k^2)`, and the final `hint < length`
+test becomes `(k^2 - 1) L < k r`, failing for diagonal rays (`k > 1`) beyond about
+`7 r`. Mover part spheres (100..500 units) are therefore hit only from a few thousand
+units; the port's `broadphase_distance` takes `native_approximate_length` and
+reproduces this (a one-part harness misses the Mad Dog's 469-unit torso sphere from
+8600 units and finds it from 3400). Projectile steps are short segments and
+unaffected. Consequences: `FUN_100154a0`'s fire line test and `FUN_10020360`'s hidden
+target test rarely see anything at range, and `FUN_10042060`'s 150000-unit aim ray
+only converges on a target inside a few radii, so arm-mounted shots use the 50000
+default beyond that. Kept as native behaviour.
+
 With native ray lengthL and directiond, extend by
 `E=(1-abs(d.y))*mover_radius+abs(d.y)*ground_clearance`. This extends the ray,
 not the perpendicular AABB axes. For a selected hit atH and normaln, let

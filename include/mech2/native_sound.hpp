@@ -158,7 +158,8 @@ public:
                std::int32_t pan, std::uint16_t priority = 0x32);
     // FUN_100319f0 -> FUN_100318d0. Returns ftol(distance); `channel` receives the result.
     std::int32_t positional(std::int32_t id, bool half, math::Vec3 offset, int* channel = nullptr);
-    void request(const NativeSoundRequest& request, const NativeSoundListener& listener);
+    // Returns the channel taken, or the negative FUN_10030df0/FUN_100319a0 rejection code.
+    int request(const NativeSoundRequest& request, const NativeSoundListener& listener);
 
     // FUN_10030230 voice path (NativeVoicePort).
     [[nodiscard]] bool voice_enabled() const override;

@@ -388,3 +388,63 @@ debrief on each; `compare_sound.py` matches the sample starts.
   sets it), so an NPC's jump climbed about thirty times less damped than the original's
   (the original's jumps top out 600..1100 units above the ground at 145 units a second;
   the port's reached 5000). `advance_native_npc_physics` now takes the denominator.
+
+### Later the same night: the YELL turbines and the death run's silent stretch
+
+- **MECTURX2 on YELL.** The original starts three power-up turbines at frame 1 (the player
+  and both lance mates); the port started none. Its positional requests at the first update
+  were culled for distance because the sound listener still sat at the BWD's GPS placement,
+  (319119, 509, 248001): `place_teams_at_drop_navs` moved the player's state to the drop nav
+  (360067, 3175, 347177) but the bound scene's player root, which `player_eye` reads, was
+  only seated by the first `sync_npc_scene_transforms` at the end of update 1. SimMain
+  places the teams before the first frame, so the first frame's eye (`DAT_101824dc`) is
+  already in the placed cockpit; `bind_world_scene` now seats the placed movers. YELL's
+  sound comparison matches 11 of 11 original starts (MECTURX2 x3 at 0 s, MECMTNSF x3,
+  MECBSYRX, BET75 x3); the one port-only start is the JETTAXI emitter noted earlier.
+  `NativeSoundRuntime::request` now returns the channel or the rejection code and
+  `MW2_SOUND_TRACE` prints it with the listener eye.
+- **The death run after the damping fix.** The port's player now dies (130 hits at 391 s
+  against the original's 101 at 141 s) but the hit rate is uneven: 36 hits by 40 s, none
+  from 40 s to 200 s although the star fired 70 large pulses and 25 LRM volleys (MECBBAAT
+  0xbd is the LRM launch; the original fired 3), then 36..130 from 200 s. A new
+  `MW2_FIRE_TRACE` (one line per NPC shot with the torso aim against the player's box
+  centre, one per projectile end with the struck object, one per fire attempt with the
+  `FUN_100154a0` verdict) shows every shot aimed within a degree of the player and, for the
+  silent stretch, ending on object 589837: a type 7 polygon spire 1400 units west of the
+  player's deck, 550 units wide at the player's height and 23550 tall, whose fan of
+  coplanar slivers (normal (-0.71, 0.03, 0.71)) stands between the player and an attacker
+  due west. The port's star spent those 160 s due west (x 46000..69000 at the player's z);
+  the original's circled north-west (dx 9000..18000, dz 8000..17000) where the line is open,
+  and from there it also lands hits from 15000 units. The positions are maneuver picks
+  (`RNG(13-7)` rows, re-picked from successor lists), so the two runs cannot be expected to
+  agree; the spire explains why the port's shots did nothing while they did diverge, and the
+  LRM volleys follow from the port's star sitting outside the LRM minimum range.
+- **The fire line test does not see the spire, in either game.** `FUN_100154a0(1)` refuses
+  a shot when a ray from the mover to its target strikes anything but the target. The port
+  reported the line clear for all 55 triggered shots of a traced run, including rays through
+  the spire and rays ending inside the player's own part spheres. The reason is the sphere
+  hint `FUN_100299e0`: it projects the centre offset onto the ray record's raw delta
+  (`+0x18`) and divides by the record's length `+0x30`, which `FUN_1000b720` fills with the
+  approximate magnitude `FUN_1002f390` (largest component plus a quarter of the other two).
+  With `k` the true length over that approximation (0.96 for a near-axis ray, up to 1.15
+  for a diagonal), the perpendicular test for the object at the ray's end becomes
+  `(k^2 - 1) L^2 + r^2 - d^2 >= 0` and the length test `k L - r < L / k`, i.e.
+  `(k^2 - 1) L < k r`: a diagonal ray fails the length test beyond about `7 r` (k = 1.07),
+  a near-axis ray fails the perpendicular test beyond `r / sqrt(1 - k^2)` (4.5 r at
+  k = 0.975). A 500-unit part sphere is therefore found only inside a few thousand units
+  and the 12000-unit spire only inside about 50000..80000. The port's `broadphase_distance` takes the same
+  `native_approximate_length` and reproduces it (a one-part harness misses the player's
+  469-unit torso sphere from 8600 units and finds it from 3400). This is native behaviour,
+  kept; the projectile steps are short segments and unaffected, which is why the shots hit
+  the spire that the line test never saw. Per 20 s windows, original then port
+  (PULSEBIG / PULSESML / LRM / MECWIMP2 / hits taken):
+
+  | window | original | port |
+  | --- | --- | --- |
+  | 0-20 s | 2 / 0 / 0 / 6 / 6 | 0 / 0 / 0 / 5 / 0 |
+  | 20-40 s | 8 / 3 / 0 / 16 / 22 | 20 / 4 / 5 / 21 / 25 |
+  | 40-60 s | 1 / 1 / 0 / 6 / 28 | 8 / 4 / 5 / 0 / 36 |
+  | 60-80 s | 7 / 1 / 2 / 19 / 53 | 12 / 0 / 5 / 0 / 36 |
+  | 80-100 s | 3 / 0 / 0 / 1 / 54 | 2 / 0 / 0 / 0 / 36 |
+  | 100-120 s | 3 / 6 / 0 / 18 / 72 | 8 / 0 / 0 / 0 / 36 |
+  | 120-140 s | 6 / 7 / 1 / 23 / 101 | 29 / 0 / 10 / 0 / 36 |
