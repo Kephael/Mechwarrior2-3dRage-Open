@@ -1829,6 +1829,54 @@
           }
         }
       ]
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Native tick clock: Miles timer at PIT divisor 6556 = 181.998 Hz (FUN_10008740, FUN_10008810); MAROSCN1 playthrough (2026-10-23)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_323d0a64a9d5f4f527429fe9e9bebca37ee86245d7713fc41da4cd40e4ed9338",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003b8e3",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_d985b38d8ec529fec2fb82f95e4c19d170411191184806c0880dc61093cf5b18",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1003b875",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_87370ff7d465f1b989e03b172e9dcb43494770e36de03a774cf2a24c690e03f1",
+          "operation": "xrefs",
+          "selector": "0x1018de88",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_f232d54534a4cb687d64b3920ec121c079ea1bcef15b8ec7c0a8e57258a2f7ac",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10035940",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_10008740 (0x1000874e..0x10008777, objdump) calls the wail32 imports AIL_startup (0x1019c5e4), AIL_register_timer(0x1003b84c) (0x1019c5a0), AIL_set_timer_divisor(timer, 0x199c) (0x1019c5e0) and AIL_start_timer (0x1019c5a8), names from evidence/pe-inventory.json. LAB_1003b84c increments DAT_1018de88/DAT_1018de8c; FUN_10008810 reads them through FUN_1003b8e3 into DAT_1017ef94/DAT_1017ef9c. Runtime: shim frame timestamps against probe ticks give 182.010 ticks/s over 297 s (MAROSCN1 playthrough) and 181.997 over 1500 s (idle time-out). GANKEM (FUN_10035940) calls FUN_10016690 at once."
     }
   ],
   "observations": [

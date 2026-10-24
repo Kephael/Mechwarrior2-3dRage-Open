@@ -6,12 +6,16 @@ usage: compare_probe.py ORIG_PROBE_LOG PORT_TELEMETRY [--every SECONDS]
 Both traces carry one record per mover: team t, kind k, +0x14 flags f, AI state s, target tg,
 maneuver mv, power state pw, heat ht, position p and heading h, and the MTBL order runtime
 (`ord=`: each team's current order and its orders' status digits). The original's time is its
-tick / 181 from the probe's first frame; the port's is the shot time. For each port shot the
+tick / 181.998 from the probe's first frame (the Miles timer's 1193180 / 6556 ticks a real second,
+FUN_10008740); the port's is the shot time, also real seconds. For each port shot the
 nearest original record is shown beside it, with the distance between the two positions.
 """
 import argparse
 import re
 import sys
+
+# The original's tick clock: a Miles timer on PIT divisor 6556 (FUN_10008740).
+TIMER_TICKS_PER_SECOND = 1193180 / 6556
 
 REC = re.compile(r"\|(\d+):t(-?\d+) k(-?\d+) f([0-9a-f]+) s(-?\d+) tg([0-9a-f]+) mv(-?\d+) pw(-?\d+) ht(-?\d+) p(-?\d+),(-?\d+),(-?\d+) h(-?\d+)")
 
@@ -50,7 +54,7 @@ def read_original(path):
         if first_tick is None:
             first_tick = tick
         hits = int(hits_match.group(1))
-        records.append(((tick - first_tick) / 181.0, hits, parse_movers(line), weapons(line), orders(line)))
+        records.append(((tick - first_tick) / TIMER_TICKS_PER_SECOND, hits, parse_movers(line), weapons(line), orders(line)))
     return records
 
 

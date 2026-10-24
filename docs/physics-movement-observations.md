@@ -18,6 +18,19 @@ comparisons must not be interpreted as numeric integer conversions.
 ### Time and scalar response
 
 `FUN_1003a240` (`0x1003a240`) stores a duration as `seconds * 181.0` native ticks.
+
+**The clock itself runs at 181.998 Hz.** `FUN_10008740` (mission start) calls `AIL_startup`,
+`AIL_register_timer(LAB_1003b84c)`, `AIL_set_timer_divisor(timer, 0x199c)` and `AIL_start_timer`
+(imports at `0x1019c5e4`, `0x1019c5a0`, `0x1019c5e0`, `0x1019c5a8`). The callback increments
+`DAT_1018de88`/`DAT_1018de8c` (`0x1003b84c`), which `FUN_1003b8e3` reads for `FUN_10008810`'s
+`DAT_1017ef94` and elapsed `DAT_1017ef9c`. A divisor of 6556 on the 1193180 Hz PIT clock is
+181.998 ticks a real second, and the shim's frame timestamps (GetTickCount) against the probe's
+ticks measure 182.00 over 300 s and 1500 s runs. So the game's seconds (181 ticks, as here, in
+the order timers and the HUD clock) are 0.55% shorter than real ones: a 1500 s mission limit
+expires after 1491.8 real seconds. The port's `Simulation::step` keeps game seconds; the viewer's
+loops convert real time with `kRealToGameSeconds` (`kNativeTimerTicksPerSecond / 181`), so the
+interactive game keeps the original's pace and the headless scripts' times are real seconds,
+as the launcher's are for the original.
 `FUN_1003a280` (`0x1003a280`) updates a four-word response state: last update tick,
 target, current, response duration. For a positive duration and elapsed time:
 

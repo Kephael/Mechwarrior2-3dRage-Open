@@ -5,10 +5,10 @@ screens side by side:
 
 - **Port:** headless `mech2 play` with `--input-script` and `--shot-dir` / `--shot-interval`.
   Keys go through the native keyboard path (scancode down, then key up with its key word), so
-  both INPUT.MAP controls and GAMEKEY.MAP commands work. Time is simulation time (0.05 s per
-  update, 9.05 game ticks; `--step S` sets another, such as 1/35 s, the original's average
-  frame under Wine, where `--ticks` still counts updates), and each shot also prints a
-  telemetry line.
+  both INPUT.MAP controls and GAMEKEY.MAP commands work. Time is real time as the original's
+  clock counts it (0.05 s per update, 9.1 game ticks at the Miles timer's 181.998 Hz; `--step S`
+  sets another, such as 1/35 s, the original's average frame under Wine, where `--ticks` still
+  counts updates), and each shot also prints a telemetry line.
 - **Original:** `tools/compare/run_original_script.py` runs `MECH2.EXE amy_scn1 -s` under Wine
   through `tools/ati3dcif_shim/run_original.sh`. Time zero is the shim's `frame 0` (the
   mission loop's first frame). Keys go in through XTest, with the pointer parked at the
@@ -752,7 +752,9 @@ end on either side.
 on both. The original sets the team result to 4 at 1500.08 s, `DAT_10184848` at 1503.11 s once
 the cockpit message has finished, and `ATI3DCIF_Term` comes at game tick 273879 (1513.15 s; the
 launcher's 1505 s is wall clock). The port reports "mission time exceeded" at 1499.95 s and
-exits at 1513.1 s. Both `mw2msn.cfg` files read `(3, 0, 1500, 4)` with every objective unfinished,
+exits at 1513.1 s. (These are game seconds of 181 ticks. Since the viewer runs real time at the
+timer's 181.998 Hz, below, the port's time-out comes at 1491.75 real seconds and its exit at
+1504.85 s, and the original's teardown tick is 1504.85 real seconds too.) Both `mw2msn.cfg` files read `(3, 0, 1500, 4)` with every objective unfinished,
 the two MW2CAR.CFG files agree field for field, and the debriefs are identical (0 honor).
 
 **The hangar interior.** In the first original frame the 'Mech hangar the player starts in
@@ -800,3 +802,44 @@ the original's frame.
 Probe and telemetry additions for this comparison: `ord=` (order runtime), `tnav=` (the
 position of the player's nav target) and a one-time nav table line (`probe navs` / `navs`).
 
+
+### Played to success with cheats (2026-10-23)
+
+`tools/compare/maro_playthrough.script` plays Velvet Hammer to its win on both sides with the
+cheats instead of combat:
+1. BLORB (invulnerability) at 1 s; full throttle and the autopilot at 9 s.
+2. At the rendezvous (orders 15 and 1 at ~42/44 s) the autopilot goes off and three `E` + GANKEM
+   rounds kill mover 10, the only enemy awake by then (order 17).
+3. `n` selects Nav Pi (the autopilot skips navs already reached, and the player starts inside
+   Pi, but it keeps a nav chosen by hand), the autopilot walks the street back, and at 85 s it
+   goes off on the straight: the walk ends against a wall 7 km from Pi, inside its 10 km radius.
+4. From 109 s, `E` + GANKEM every 2 s kills each enemy as its MTBL orders wake it. Shut-down
+   movers (power state 3, `+0x14 & 0x10`) are off the sensors and cannot be targeted, and the
+   vehicles that wake at ~267 s must die before they power up and close on the limo.
+5. The limo reaches the Opera-Plex and orders 6, 9, 13 and 10 (the hangar) complete together.
+
+| Order | Original (real s) | Port (s) |
+|---|---|---|
+| 15 marogou3 (starts the limo) | 41.85 | 41.70 |
+| 1 rendezvous at Nav Xi | 43.73 | 43.60 |
+| 17 mover 10 destroyed | 47.30 | 47.10 |
+| 11 (nav) | 103.54 | 103.40 |
+| 2, 3 movers 3 and 4 destroyed | 120.70, 122.66 | 120.60, 122.60 |
+| 18 mover 11 destroyed | 204.74 | 204.60 |
+| 4, 5 the four vehicles destroyed | 270.65, 276.66 | 270.60, 276.60 |
+| 12 "Destroy All Enemy Units" | 278.55 | 278.45 |
+| 6 escort, 9, 13, 10 Nav Pi; mission succeeded | 304.91 | 304.50 |
+
+Both write `mw2msn.cfg` `(4, 0, 306, 2)` with all four objectives successful, the two MW2CAR.CFG
+files agree field for field (4 enemy 'Mechs, 4 vehicles, no hits taken), and the debriefs are
+identical (8000 honor).
+
+**The clock.** The first original run of the script drifted: every kill landed 0.5 to 1.7 s
+later in game time than the keys, and a vehicle that survived its round long enough to drive at
+the limo blew up 4.6 km from it; the limo died 1.8 s later, credited to the player as a friendly
+kill, and the escort failed at 278 s. The launcher types on the wall clock, and the original's
+tick clock is a Miles timer at 181.998 Hz (physics-movement-observations.md), not the 181 ticks a
+second the game's own conversions assume, so a script's key at 270 s arrives 1.5 game seconds
+later than the port's did. The viewer now converts real time at the timer's rate, and the
+comparers divide the original's ticks by 181.998; with that and 2 s kill rounds the order times
+above agree within 0.4 s.

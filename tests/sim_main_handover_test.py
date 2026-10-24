@@ -27,8 +27,9 @@ import sys
 import tempfile
 
 # Original probe on TNJ1SCN1 (frm00trn): object +0x2c = 0x4183de2f = 16.4834 units a tick at full
-# throttle. Telemetry positions are whole units over 2 s windows, so the port is held to 0.2%.
-FULL_THROTTLE_UNITS_PER_SECOND = 16.4834 * 181
+# throttle, and the tick clock runs 1193180 / 6556 = 181.998 ticks a real second (FUN_10008740's
+# Miles timer). Telemetry positions are whole units over 2 s windows, so the port is held to 0.2%.
+FULL_THROTTLE_UNITS_PER_SECOND = 16.4834 * 1193180 / 6556
 
 
 def shell_params(command_line, mek):

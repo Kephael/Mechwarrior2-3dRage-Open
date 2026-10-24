@@ -6,6 +6,13 @@ namespace mech2 {
 
 // FUN_1003a240, FUN_10019460: native time is 181 ticks per second.
 inline constexpr float kMovementTicksPerSecond = 181.0f;
+// FUN_10008740: the tick clock DAT_1017ef94 counts a Miles timer (AIL_register_timer with
+// LAB_1003b84c, AIL_set_timer_divisor 0x199c) on the 1193180 Hz PIT clock, so it advances
+// 1193180 / 6556 = 181.998 ticks per real second while the game's own conversions take 181 a
+// second; a 1500 s mission limit (271500 ticks) runs out after 1491.8 real seconds.
+inline constexpr double kNativeTimerTicksPerSecond = 1193180.0 / 6556.0;
+// Simulation::step takes game seconds (181 ticks); a real second is this many of them.
+inline constexpr double kRealToGameSeconds = kNativeTimerTicksPerSecond / kMovementTicksPerSecond;
 inline constexpr float kNativeSpeedToKph = 6.516f;
 inline constexpr float kSpeedResponseSeconds = 0.2f;
 inline constexpr float kYawResponseSeconds = 0.3f;

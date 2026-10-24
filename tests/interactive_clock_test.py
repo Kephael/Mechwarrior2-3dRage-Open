@@ -7,9 +7,9 @@ sleep 33 ms, which lost every millisecond of rendering and ran the game in slow 
 
 `--run-seconds S` leaves the interactive loop after S seconds and prints
   realtime: wall=W game_ticks=G passes=P clamped=C lost=L busy=B
-where W is the wall-clock time from the loop's start to its last pass, G the 181 Hz ticks the
-simulation stepped by then, L the time the 0.5 s per-pass clamp dropped and B the passes' own
-time without the pacing sleep. Real-time stepping means G == floor((W - L) * 181) up to the
+where W is the wall-clock time from the loop's start to its last pass, G the ticks the
+simulation stepped by then (the Miles timer's 1193180 / 6556 = 181.998 a second, FUN_10008740), L the time the 0.5 s per-pass clamp dropped and B the passes' own
+time without the pacing sleep. Real-time stepping means G == floor((W - L) * 181.998) up to the
 step's fractional carry.
 `--frame-stall-ms N` sleeps N ms after each frame, standing in for a slow renderer.
 """
@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-TICKS_PER_SECOND = 181
+TICKS_PER_SECOND = 1193180 / 6556
 MAX_PASS_SECONDS = 0.5
 
 

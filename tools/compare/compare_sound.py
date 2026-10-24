@@ -4,7 +4,8 @@
 usage: compare_sound.py ORIG_SOUND_LOG PORT_TELEMETRY [--window SECONDS]
 
 The original's log has one line per AIL call ("snd frame=F tick=T start h=.. ch=.. id=0x..
-pri=0x.. vol=V pan=P ..."); its time is (tick - the tick at the shim's frame 0) / 181. The
+pri=0x.. vol=V pan=P ..."); its time is (tick - the tick at the shim's frame 0) / 181.998, real seconds (FUN_10008740's
+Miles timer, 1193180 / 6556 ticks a second). The
 port's telemetry (mech2 play --audio-wav) prints "tick N: channel C sound 0xID NAME [voice]
 vol=V pan=P rate=R pri=0xP" for every sample start; its time is N * 0.05. The report lists
 the sample starts of both sides in time order, matches each original start with the nearest
@@ -15,6 +16,9 @@ import argparse
 import re
 import sys
 from collections import Counter, OrderedDict
+
+# The original's tick clock: a Miles timer on PIT divisor 6556 (FUN_10008740).
+TIMER_TICKS_PER_SECOND = 1193180 / 6556
 
 ORIG = re.compile(r"snd frame=(\d+) tick=(-?\d+) (\w[\w-]*) h=0x([0-9a-f]+)(.*)")
 PORT = re.compile(r"tick (\d+): channel (\d+) sound 0x([0-9a-f]+) (\S*)( voice)? vol=(-?\d+) pan=(-?\d+) rate=(\d+) pri=0x([0-9a-f]+)")
@@ -84,7 +88,7 @@ def read_original(path):
     if tick0 is None and starts:
         tick0 = starts[0]["tick"]
     for r in starts + others + mci:
-        r["t"] = (r["tick"] - (tick0 or 0)) / 181.0
+        r["t"] = (r["tick"] - (tick0 or 0)) / TIMER_TICKS_PER_SECOND
     return starts, others, mci, tick0
 
 

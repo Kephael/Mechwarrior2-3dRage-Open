@@ -1304,7 +1304,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!renderer) sdl_error("Create screenshot renderer");
         Texture texture(nullptr, SDL_DestroyTexture);
         std::optional<NativeInput> input;
-        const float step = options.step_seconds; // Simulated seconds per update.
+        const float step = options.step_seconds; // Real seconds per update (script and shot times).
+        // The simulation takes game seconds of 181 ticks; the original's clock advances 181.998
+        // ticks a real second (FUN_10008740), which the scripts' wall-clock times assume.
+        const float game_step = static_cast<float>(step * kRealToGameSeconds);
         struct ScriptEvent { float seconds{}; int action{}; SDL_Scancode key{}; std::string name; };
         std::vector<ScriptEvent> script;
         if (options.input_script) {
@@ -1557,7 +1560,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             }
             bool framed = false;
             if (input) { // FUN_10038c60 before the update, as in the interactive loop.
-                input->poll(sim.pending_elapsed_ticks(step), sim.native_overlays().input_enabled);
+                input->poll(sim.pending_elapsed_ticks(game_step), sim.native_overlays().input_enabled);
                 // The polled key word goes to the menu, else through GAMEKEY.MAP to FUN_100360a0.
                 std::uint16_t word = input->key_word();
                 if (word != 0 && native_menu_key(sim.native_overlays(), word)) word = 0;
@@ -1568,7 +1571,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 for (const auto command : input->record_commands()) sim.dispatch_command(command);
                 controls = input->controls();
             }
-            sim.step(step, controls);
+            sim.step(game_step, controls);
             if (loopback) loopback->frame(sim);
             else if (!framed) (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();
@@ -1717,7 +1720,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     bool running = true;
     // SimMain's elapsed ticks (DAT_1017ef9c) come from the clock, not a fixed frame step: the
     // loop advances the simulation by the wall-clock time since the previous pass (the step
-    // keeps the fractional 181 Hz remainder), so rendering time no longer slows the game.
+    // keeps the fractional remainder of the timer's 181.998 Hz), so rendering time no longer
+    // slows the game.
     // A pass longer than half a second (a dragged window, a debugger) is clamped; the native
     // code itself faults on 542 or more elapsed ticks (FUN_10011c80's static).
     const double counter_rate = static_cast<double>(SDL_GetPerformanceFrequency());
@@ -1739,6 +1743,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             lost_seconds += raw_seconds - kMaxPassSeconds;
         }
         const float frame_seconds = static_cast<float>(std::min(kMaxPassSeconds, raw_seconds));
+        // Simulation seconds are 181 ticks; real time runs the timer's 181.998 (FUN_10008740).
+        const float game_seconds = static_cast<float>(frame_seconds * kRealToGameSeconds);
         last_counter = pass_counter;
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -1780,7 +1786,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             input.joystick(static_cast<int>(p), axes, active ? mask : 0u, active ? hat : -1);
         }
         const bool typing = sim.native_hud().communication != 0; // DAT_10180388
-        input.poll(sim.pending_elapsed_ticks(frame_seconds), sim.native_overlays().input_enabled, typing);
+        input.poll(sim.pending_elapsed_ticks(game_seconds), sim.native_overlays().input_enabled, typing);
         for (const auto& [device, axis] : input.take_recentres()) { // FUN_10034cd0
             if (input.devices()[static_cast<std::size_t>(device)].kind != NativeInputDeviceKind::Mouse) continue;
             SDL_GetMouseState(&mouse_x, &mouse_y);
@@ -1800,7 +1806,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (sim.exit_requested()) running = false; // FLEE TO WINDOWS (DAT_10195ae0).
         if (sim.net_flow().exit) running = false;  // DAT_1017f098: CTRL-Q or the exit timer.
         if (!sim.native_paused()) { // FUN_10009f10: the in-game menu pauses the timer.
-            sim.step(frame_seconds, controls);
+            sim.step(game_seconds, controls);
             advance_palette();
         }
         if (loopback) {
