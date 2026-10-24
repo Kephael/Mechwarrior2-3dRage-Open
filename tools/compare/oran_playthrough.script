@@ -1,0 +1,120 @@
+# ORANSCN1 (Flame Tongue) to mission success with LEMMY (invulnerable, unlimited ammunition,
+# no heat). Autopilot towards Nav Alpha; off at 47 s, stop at about (104900, 12900) and turn
+# ~29 degrees right (0.37 s): within 5.6 degrees of 270 the walk keeps z exactly (FUN_100196a0's
+# 0.0625 velocity floor at ~2.4 ticks a frame). Walk west, stop ~3k east of the pumping station
+# and fire (\ group fire) at torso twist 0 (Pump-F, the Pump-A slab), -15 (both Pump-E tanks)
+# and +15 (what is left): order 1. The torso keeps +15 for the rest of the mission (a twist held
+# past its limit winds up, so short opposite taps do nothing). Autopilot towards Nav Beta; off
+# at 141 s, turn to ~181 (axis), walk south and stop ~18k north of the Hardened HQ, then 0.23 s
+# Left puts heading + 15 on the HQ's centre: its destruction takes its six child sections with
+# it (order 2). Autopilot by Beta to the dustoff at Nav Gamma (order 10). Times are real seconds;
+# run the port with --step 0.01326 (the original's ~2.4 ticks a frame) and the original with
+# --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+47.00 tap A
+47.30 tap 1
+53.00 down Right
+53.37 up Right
+55.00 tap 0
+59.50 tap 1
+62.00 tap \
+64.00 tap Space
+64.50 tap Space
+65.00 tap Space
+65.50 tap Space
+66.00 tap Space
+66.50 tap Space
+67.00 tap Space
+67.50 tap Space
+68.00 tap Space
+68.50 tap Space
+69.00 tap Space
+69.50 tap Space
+70.00 tap Space
+70.50 tap Space
+71.00 tap Space
+72.00 down ,
+73.00 up ,
+73.50 tap Space
+74.00 tap Space
+74.50 tap Space
+75.00 tap Space
+75.50 tap Space
+76.00 tap Space
+76.50 tap Space
+77.00 tap Space
+77.50 tap Space
+78.00 tap Space
+78.50 tap Space
+79.00 tap Space
+79.50 tap Space
+80.00 tap Space
+80.50 tap Space
+81.00 tap Space
+82.00 down .
+83.00 up .
+83.50 tap Space
+84.00 tap Space
+84.50 tap Space
+85.00 tap Space
+85.50 tap Space
+86.00 tap Space
+86.50 tap Space
+87.00 tap Space
+87.50 tap Space
+88.00 tap Space
+89.00 down Left
+89.50 up Left
+90.00 tap 0
+90.50 tap A
+141.00 tap A
+141.30 tap 1
+147.00 down Right
+147.43 up Right
+149.00 tap 0
+155.00 tap 1
+157.00 down Left
+157.23 up Left
+158.00 tap Space
+158.50 tap Space
+159.00 tap Space
+159.50 tap Space
+160.00 tap Space
+160.50 tap Space
+161.00 tap Space
+161.50 tap Space
+162.00 tap Space
+162.50 tap Space
+163.00 tap Space
+163.50 tap Space
+164.00 tap Space
+164.50 tap Space
+165.00 tap Space
+165.50 tap Space
+166.00 tap Space
+166.50 tap Space
+167.00 tap Space
+167.50 tap Space
+168.00 tap Space
+168.50 tap Space
+169.00 tap Space
+169.50 tap Space
+170.00 tap Space
+170.50 tap Space
+171.00 tap Space
+171.50 tap Space
+172.00 tap Space
+173.00 tap 0
+173.50 tap A

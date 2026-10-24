@@ -22,11 +22,15 @@ NativeMoverContact native_mover_collision(const NativeMoverCollisionInput& mover
             mover.proposed_position.x - peer.position.x,
             mover.proposed_position.y - peer.position.y,
             mover.proposed_position.z - peer.position.z};
-        const float distance = native_approximate_length(separation);
+        // 0x1000c26a: FCOM tests FUN_1002f390's x87 result against the float radius sum before
+        // the distance is stored as a float; at the tangency a contact leaves, rounding first
+        // can turn the next frame's "just inside" into "just outside".
+        const double unrounded = native_approximate_length_unrounded(separation);
+        const float distance = static_cast<float>(unrounded);
         const float combined_radius = mover.radius + peer.radius;
         const bool forced = peer.previous_contact_id == mover.object_id &&
                             peer.registry_index < mover.object_id;
-        if (!forced && distance >= combined_radius) continue;
+        if (!forced && unrounded >= combined_radius) continue;
 
         result.peer_id = peer.object_id;
         result.forced_previous_contact = forced;
@@ -39,9 +43,12 @@ NativeMoverContact native_mover_collision(const NativeMoverCollisionInput& mover
             ? math::Vec3{0.0f, 0.0f, 1.0f}
             : math::Vec3{separation.x / distance, separation.y / distance,
                          separation.z / distance};
-        result.position = {peer.position.x + combined_radius * result.normal.x,
-                           peer.position.y + combined_radius * result.normal.y,
-                           peer.position.z + combined_radius * result.normal.z};
+        // 0x1000c4f1: radius * normal + peer on the x87 stack, rounded to float once.
+        const auto place = [&](float origin, float axis) {
+            return static_cast<float>(static_cast<double>(origin) + static_cast<double>(combined_radius) * axis);
+        };
+        result.position = {place(peer.position.x, result.normal.x), place(peer.position.y, result.normal.y),
+                           place(peer.position.z, result.normal.z)};
 
         // Deliberately preserve the executable's asymmetric Z operand: its
         // assembly pushes peer Z directly and copies it into mover proposed Z.

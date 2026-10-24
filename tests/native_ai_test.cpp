@@ -678,6 +678,42 @@ void wreck_flies_apart(const std::filesystem::path& prj) {
     std::cout << "[PASS] FUN_10020490: the player's mover record carries its velocity\n";
 }
 
+// FUN_1000c190's persistent-peer guard for an NPC against the player: the player updates first
+// (registry 0) and its contact writes the NPC's id to its world +0x7c (0x1000be38); the NPC's
+// scan then meets the player even at the exact tangency the player's contact left. ORANSCN1's
+// lance lands stacked on one point, and without the guard its first mate was knocked about
+// instead of standing (original: frame 662, mover 1 moved one unit).
+void player_contact_guard(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "TBR00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "Amy assets present");
+    const auto chassis = load_mech_chassis(project, *mek);
+    Simulation sim;
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    sim.bind_world_scene(&scene, project);
+    sim.bind_player_model(project, *chassis.model);
+    for (int i = 0; i < 12 && sim.state().power_phase != NativePowerPhase::Active; ++i) sim.step(1.0f, {});
+    check(sim.state().power_phase == NativePowerPhase::Active, "the player powers up");
+    auto& units = sim.ai_manager().units();
+    check(!units.empty() && units[0].physics_bound, "Amy has a bound NPC");
+    auto& mate = units[0];
+    mate.damage.power_state = 2; // FUN_1000bd50 dispatches power states 2 and 4.
+    const auto& st = sim.state();
+    mate.position = {st.pos_x, st.pos_y, st.pos_z + 200.0f};
+    mate.native_velocity = {};
+    mate.grounded = true;
+    sim.step(1.0f / 181.0f, {});
+    check(mate.previous_contact_id == 0, "the NPC meets the player through the player's +0x7c");
+    std::cout << "[PASS] FUN_1000c190: an NPC's scan honours the player's +0x7c\n";
+}
+
 // FUN_100421a0 reads the THNG node of the drawn pose (FUN_1000fe80, object +0x60), so the
 // aim origin is the drawn node plus the MGDF +4 height, not a clearance above it.
 void aim_follows_drawn_pose(const std::filesystem::path& prj) {
@@ -1269,6 +1305,7 @@ int main(int argc, char** argv) {
     if (argc > 1) formation_overrides(argv[1]);
     if (argc > 1) chunk_hierarchy(argv[1]);
     if (argc > 1) wreck_flies_apart(argv[1]);
+    if (argc > 1) player_contact_guard(argv[1]);
     if (argc > 1) remote_mechs(argv[1]);
     return 0;
 }

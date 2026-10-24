@@ -1106,6 +1106,10 @@ void Simulation::apply_collision_effects(std::int32_t unit_index, const NativePh
             context.victim_id = part_owner_npc(static_cast<std::size_t>(unit_index));
             context.attacker_id = packet.attacker_id;
             const auto result = native_apply_damage(unit.damage, packet.zone, packet.damage, random_, context);
+            if (static const bool trace = std::getenv("MW2_COLLISION_TRACE") != nullptr; trace)
+                std::fprintf(stderr, "collision damage tick=%lld unit=%d zone=%d damage=%.2f attacker=%d destroyed=%d\n",
+                    static_cast<long long>(simulation_ticks_), unit_index, packet.zone, static_cast<double>(packet.damage),
+                    packet.attacker_id, result.destroyed ? 1 : 0);
             damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
             if (result.destroyed)
                 record_mover_destroyed(attacker_mover(unit_index), attacker_mover(packet.attacker_id), false);
@@ -1990,6 +1994,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         const auto mover_velocity=proposed_velocity; // Mover +0xf4 for a detached-part kick.
         const auto detached_parts=detached_part_spheres();
         bool mover_contact=false; // The latest resolve met a mover (FUN_1000c190), not an obstacle.
+        std::int32_t last_mover=-1; // Object +0x7c: -1, then each mover FUN_1000c190 meets (0x1000be38).
         // The bound NPC movers (or a test's manual list) in registry order.
         auto mover_peers=npc_collision_peers();
         const auto resolve_collision=[&](math::Vec3 position) {
@@ -1997,6 +2002,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                                                      position,proposed_velocity},mover_peers);
             proposed_velocity=mover.proposed_velocity;
             mover_contact=mover.kind==NativeMoverContactKind::Contact;
+            if (mover_contact) last_mover=mover.peer_id;
             // FUN_1000c190: a wreck the player touches flies apart (FUN_1000cc40) and the scan stops.
             if (mover.kind==NativeMoverContactKind::State4Effect)
                 for (std::size_t u=0;u<ai_.units().size();++u)
@@ -2017,9 +2023,12 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         if (collision.collided) {
             const auto second=resolve_collision(collision.position);
             if (second.collided) {
-                if (second.object_id!=collision.object_id) collision.position=previous_position;
+                if (native_contact_obstacle_differs(first_contact_mover,collision.object_id,mover_contact,second.object_id))
+                    collision.position=previous_position;
                 collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+                collision.normal=second.normal; // DAT_1017f7a0..a8: the latest contact's normal.
             }
+            player_contact_mover_=last_mover;
             if (dying) {
                 // 0x10019e91..0x10019eae, after the recheck: the wreck's own contact calls
                 // FUN_1000cc40, sets object +0x78 and returns before the position is committed.
@@ -2042,7 +2051,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             state_.vertical_velocity=collision.velocity.y*kMovementTicksPerSecond;
         }
         player_blocked_=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
-        player_contact_mover_=collision.collided && first_contact_mover ? collision.object_id : -1; // Object +0x7c.
+        player_contact_mover_=last_mover; // Object +0x7c.
         // FUN_1000bd50 is the whole static response: types 2/7 are one-sided polygon rays
         // inside native_static_collision. The prototype BuildingCollider AABB push-out has no
         // native counterpart (it ejected the AMY spawn from S_1WCRNA, a type-7 mesh).
@@ -2067,7 +2076,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         }
         // FUN_100196a0's contact branch after the ground sample: sounds, camera, damage and "CO".
         if (collision.collided)
-            contact_effects(-1, {true, first_contact_mover, collision.object_id, collision.normal, proposed_velocity,
+            // local_60: the last mover met in either call, else the first call's obstacle (local_50).
+            contact_effects(-1, {true, last_mover >= 0, last_mover >= 0 ? last_mover : collision.object_id, collision.normal, proposed_velocity,
                 (state_.pos_y - static_cast<float>(physics_.ground_clearance)) - ground_y});
         else collision_sound_latch_ = false; // 0x1001a13f
         // A walkable collision normal near the ground is step support: the gap becomes -1
@@ -2604,6 +2614,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         player_peer.power_state = state_.power_phase == NativePowerPhase::Dying ? 4 : thermal_power_.shutdown ? 3 : 2;
         player_peer.mover_flags_10d = player_shattered_ ? 1u : 0u;
         player_peer.radius = static_cast<float>(physics_.collision_radius);
+        player_peer.previous_contact_id = player_contact_mover_; // World +0x7c for the persistent-peer guard.
         player_peer.position = player_pos;
         player_peer.proposed_velocity = state_.native_proposed_velocity;
         player_peer.tonnage = static_cast<std::int32_t>(loadout_.tonnage);
@@ -3667,7 +3678,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         }
     }
     proj.active = false;
-    if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && proj.shooter_id >= 0)
+    if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace)
         std::fprintf(stderr, "end tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) victim=%d type=%d obj=%d flags=0x%x\n",
             static_cast<long long>(simulation_ticks_), proj.shooter_id, proj.weapon_id, point.x, point.y, point.z,
             object ? victim_of(object->owner) : forced_victim, object ? object->native_type : -1,

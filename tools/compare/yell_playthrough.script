@@ -1,15 +1,16 @@
 # YELLSCN1 (Pyre Light) to mission success with LEMMY (invulnerable, unlimited ammunition,
-# no heat). Autopilot to Nav Epsilon, stop facing 201 degrees and shoot the chemical plant
-# (order 6) with group fire (\): torso twisted to its -15 limit the aim ray crosses the
-# Processor, whose explosion takes the Exhaust-Transferal, Exhaust-Piping and Coolant-Piping
-# with it; at the +15 limit the volleys go through two Coolants; a 0.23 s Right hold turns
-# the legs ~16 degrees onto the last Coolant (holds of 0.15 to 0.31 s all hit it).
-# Autopilot on to Nav Zeta, stop short of it at 178 s, turn ~14 degrees left so the reticle
-# lies on the Firebase Wreckage, q twice (the first only sets DAT_10180c30, which the object
-# validators read before it changes) and i to inspect it (order 7). n three times selects
-# Nav Eta; autopilot there (order 10). Times are real seconds. The autopilot steers round a
-# hill at 27 s and the bounce there depends on the frame step: run the port with
-# --step 0.023 (the original's ~4.2 ticks a frame). Run the original with --until-exit.
+# no heat). Autopilot to Nav Epsilon and stop facing ~200 degrees (the stop heading varies
+# from run to run by a few degrees on both sides: the autopilot's bounce off a hill at 27 s).
+# Group fire (\) and the torso at its -15 limit; 0.2 s Left, then ten short Right taps (3 to 5
+# degrees each) with volleys between, the torso swung to +15 and six Left taps back: the aim
+# crosses every part of the chemical plant (order 6) whatever the exact stop heading, and the
+# volleys destroy an enemy 'Mech that walks into the line. The Processor's explosion takes
+# the Exhaust-Transferal, Exhaust-Piping and Coolant-Piping with it. Autopilot on to Nav
+# Zeta, stop short of it at 213 s, turn ~14 degrees left so the reticle lies on the Firebase
+# Wreckage, q twice (the first only sets DAT_10180c30, which the object validators read
+# before it changes) and i to inspect it (order 7). n three times selects Nav Eta; autopilot
+# there (order 10). Times are real seconds; run the port with --step 0.023 (the original's
+# ~4.2 ticks a frame) and the original with --until-exit.
 1.00 down Left_Ctrl
 1.00 down Left_Alt
 1.00 down Left_Shift
@@ -28,41 +29,127 @@
 75.00 tap \
 76.00 down ,
 77.00 up ,
-77.50 tap Space
-78.00 tap Space
-78.50 tap Space
-79.00 tap Space
-79.50 tap Space
-80.00 tap Space
-80.50 tap Space
-81.50 down .
-83.00 up .
-83.50 tap Space
-84.00 tap Space
-84.50 tap Space
-85.00 tap Space
-85.50 tap Space
-86.00 tap Space
-86.50 tap Space
-87.00 down Right
-87.23 up Right
-88.50 tap Space
-89.00 tap Space
-89.50 tap Space
-90.00 tap Space
-90.50 tap Space
-91.00 tap Space
-92.00 tap 0
-92.50 tap A
-178.00 tap A
-178.30 tap 1
-180.00 down Left
-180.25 up Left
-182.00 tap Q
-182.50 tap Q
-183.00 tap I
-184.00 tap N
-184.50 tap N
-185.00 tap N
-186.00 tap 0
-186.50 tap A
+77.20 down Left
+77.40 up Left
+77.80 tap Space
+78.30 tap Space
+78.80 tap Space
+79.30 tap Space
+79.80 tap Space
+80.20 down Right
+80.30 up Right
+80.70 tap Space
+81.20 tap Space
+81.70 tap Space
+82.20 tap Space
+82.70 down Right
+82.80 up Right
+83.20 tap Space
+83.70 tap Space
+84.20 tap Space
+84.70 tap Space
+85.20 down Right
+85.30 up Right
+85.70 tap Space
+86.20 tap Space
+86.70 tap Space
+87.20 tap Space
+87.70 down Right
+87.80 up Right
+88.20 tap Space
+88.70 tap Space
+89.20 tap Space
+89.70 tap Space
+90.20 down Right
+90.30 up Right
+90.70 tap Space
+91.20 tap Space
+91.70 tap Space
+92.20 tap Space
+92.70 down Right
+92.80 up Right
+93.20 tap Space
+93.70 tap Space
+94.20 tap Space
+94.70 tap Space
+95.20 down Right
+95.30 up Right
+95.70 tap Space
+96.20 tap Space
+96.70 tap Space
+97.20 tap Space
+97.70 down Right
+97.80 up Right
+98.20 tap Space
+98.70 tap Space
+99.20 tap Space
+99.70 tap Space
+100.20 down Right
+100.30 up Right
+100.70 tap Space
+101.20 tap Space
+101.70 tap Space
+102.20 tap Space
+102.70 down Right
+102.80 up Right
+103.20 tap Space
+103.70 tap Space
+104.20 tap Space
+104.70 tap Space
+105.20 down .
+106.20 up .
+106.70 tap Space
+107.20 tap Space
+107.70 tap Space
+108.20 tap Space
+108.70 tap Space
+109.20 down Left
+109.30 up Left
+109.70 tap Space
+110.20 tap Space
+110.70 tap Space
+111.20 tap Space
+111.70 down Left
+111.80 up Left
+112.20 tap Space
+112.70 tap Space
+113.20 tap Space
+113.70 tap Space
+114.20 down Left
+114.30 up Left
+114.70 tap Space
+115.20 tap Space
+115.70 tap Space
+116.20 tap Space
+116.70 down Left
+116.80 up Left
+117.20 tap Space
+117.70 tap Space
+118.20 tap Space
+118.70 tap Space
+119.20 down Left
+119.30 up Left
+119.70 tap Space
+120.20 tap Space
+120.70 tap Space
+121.20 tap Space
+121.70 down Left
+121.80 up Left
+122.20 tap Space
+122.70 tap Space
+123.20 tap Space
+123.70 tap Space
+127.00 tap 0
+127.50 tap A
+213.00 tap A
+213.30 tap 1
+215.00 down Left
+215.25 up Left
+217.00 tap Q
+217.50 tap Q
+218.00 tap I
+219.00 tap N
+219.50 tap N
+220.00 tap N
+221.00 tap 0
+221.50 tap A

@@ -137,8 +137,9 @@ flag masks, registry precedence, state-4 effect dispatch, and eligible self stat
 caller-supplied peer snapshot, preserving native registry order and actual radii.
 The simulation evaluates this mover stage before type-6 static objects and the
 type-0/1 sweep. The collision recheck preserves the first response, doubles it
-when the second pass hits, and cancels displacement when the second object
-differs. Cross-kind integration validation is tracked in the project tests.
+when the second pass hits, and cancels displacement when the two passes report
+different obstacles (below: a mover contact reports none). Cross-kind integration
+validation is tracked in the project tests.
 An automatic producer from the prototype AI manager to that snapshot remains
 open; NPC radii are not guessed to populate it. The state-4 lifecycle effect is
 handled (above); remote movers follow the network "DA" records.
@@ -155,3 +156,41 @@ the part's position minus the eye (`FUN_100319f0` with `DAT_10182988`). In every
 function returns 0: no push-out, and the scan ends. `FUN_100196a0` calls `FUN_1000bd50`
 twice, so the recheck can kick again. Port: `native_detached_part_contact`,
 `Simulation::kick_detached_part`, `kick_debris`.
+
+## The two contact calls (2026-10-24)
+
+`FUN_100196a0` calls `FUN_1000bd50` twice: at the proposed position (`0x10019d95`) and, after a
+contact, at the contact's position (`0x10019e11`). What carries over between them:
+- **Position.** `0x10019e1a..0x10019e24` compares the two calls' obstacle outputs (`local_50`,
+  `local_44`). `FUN_1000bd50` writes 0 there for a mover contact (`FUN_1000c190`) and the node for a
+  static one, so the first contact's position stays whenever both calls met movers, whichever
+  movers; only a mover against an obstacle, or two different obstacles, restores the start. The
+  port compared object ids, so a 'Mech that met two movers went back to its start, kept the
+  doubled response, never landed below clearance (which zeroes the vertical speed) and gathered
+  gravity each update. In ORANSCN1, where the lance drops on one point, the head damage this fed
+  `FUN_1000c8d0` broke a lance mate up at 9.6 s; in the original all three walk off
+  (`native_contact_obstacle_differs`, `tests/npc_physics_test.cpp` `stacked_movers`).
+- **Object `+0x7c`.** It is set to -1 before the first call (`0x10019d6b`) and written on every
+  `FUN_1000c190` contact in either call (`0x1000be38`). Nothing restores it, so it names the last
+  mover met; the port had put the first call's peer back. The player's own `+0x7c` is what an NPC's
+  scan tests in the persistent-peer guard (the player is registry 0 and updates first). The port
+  never passed it to the NPC pass, so after the player's contact had left an NPC at exact tangency,
+  the NPC fell through to the next mover instead of meeting the player. In the original's frame 662
+  at the ORANSCN1 drop, lance mate 1 moved one unit and mate 2 was pushed 794; the port's mate 1 was
+  pushed back 793 into mate 2 and threw the player 550 units up (`player_contact_guard` in
+  `tests/native_ai_test.cpp`).
+- **Effects.** `local_60` (the mover record) is shared by both calls, so `FUN_1000c8d0`'s damage,
+  the 0xf0 sound and the network "CO" go to the last mover met; `FUN_1000cb30` takes the first
+  call's obstacle.
+- **Normal.** `DAT_1017f7a0..a8` hold the latest contact's normal: `FUN_1000c190` writes it on
+  either path (`0x1000c332..`, `0x1000c48b..`), `FUN_1000c5d0` at `0x1000c79c`, `0x1000c7fd` and
+  `0x1000c806`, and `FUN_10010a90` at `0x10010b61` (`FUN_1000bd50`'s own fallback only when all
+  three are zero). The step-support test (`DAT_1017f7a4`), `FUN_1000c960`'s zone and the camera kick
+  `FUN_1001c450` read it after both calls; the velocity stays the first call's, doubled.
+- **Tangency.** `0x1000c26a..0x1000c282` compares `FUN_1002f390`'s x87 result with the float radius
+  sum before the distance is stored; the port had rounded the distance first. The contact position
+  is radius times normal plus the peer, rounded to float once (`0x1000c4f1..0x1000c528`). A contact
+  leaves the mover exactly at the radius sum, so the next pass sits on this edge.
+
+FUN_10018bc0 runs the movers' physics in ascending registry order (`+0x2c` callbacks).
+

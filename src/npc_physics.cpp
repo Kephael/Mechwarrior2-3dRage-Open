@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <numbers>
 #include <stdexcept>
 
@@ -107,10 +109,12 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         unit.position=add(start,displacement);
         unit.native_proposed_velocity=unit.native_velocity;
         unit.previous_contact_id=-1;
+        bool mover_contact=false; // The latest resolve met a mover (FUN_1000c190), not an obstacle.
         const auto resolve=[&](Vec3 proposed) {
             const auto mover=native_mover_collision({static_cast<std::int32_t>(unit.unit_id),unit.damage.power_state,
                 static_cast<float>(unit.physics.collision_radius),proposed,unit.native_proposed_velocity},peers);
             unit.native_proposed_velocity=mover.proposed_velocity;
+            mover_contact=mover.kind==NativeMoverContactKind::Contact;
             if(mover.kind==NativeMoverContactKind::Contact) {
                 unit.previous_contact_id=mover.peer_id;
                 return NativeCollisionResult{true,mover.position,mover.response_velocity,mover.normal,mover.peer_id};
@@ -127,16 +131,26 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
                 static_cast<float>(unit.physics.ground_clearance),obstacles,part<0);
         };
         auto collision=resolve(unit.position);
+        const bool first_mover=mover_contact;
         // FUN_100196a0 sets +0xa4 on contact; a walkable normal with no vertical speed clears it.
         unit.blocked=collision.collided && !(collision.normal.y>0.707f && std::fabs(collision.velocity.y)<1.0e-3f);
         if(collision.collided) {
-            const auto first_peer=unit.previous_contact_id;
             const auto second=resolve(collision.position);
             if(second.collided) {
-                if(second.object_id!=collision.object_id) collision.position=start;
+                if(native_contact_obstacle_differs(first_mover,collision.object_id,mover_contact,second.object_id))
+                    collision.position=start;
                 collision.velocity={collision.velocity.x*2,collision.velocity.y*2,collision.velocity.z*2};
+                // DAT_1017f7a0..a8 hold the latest contact's normal (FUN_1000c190, FUN_1000c5d0
+                // and FUN_10010a90 all write it); the velocity stays the first call's, doubled.
+                collision.normal=second.normal;
             }
-            unit.previous_contact_id=first_peer;
+            // Object +0x7c is not restored: it names the last mover FUN_1000c190 met (0x1000be38).
+            if(static const bool trace=std::getenv("MW2_COLLISION_TRACE")!=nullptr;trace)
+                std::fprintf(stderr,"npc contact unit=%u start=(%.1f,%.1f,%.1f) proposed=(%.1f,%.1f,%.1f) pos=(%.1f,%.1f,%.1f) obj=%d n=(%.2f,%.2f,%.2f) v=(%.2f,%.2f,%.2f) second=%d/%d\n",
+                    unit.unit_id,start.x,start.y,start.z,unit.position.x,unit.position.y,unit.position.z,
+                    collision.position.x,collision.position.y,collision.position.z,collision.object_id,
+                    collision.normal.x,collision.normal.y,collision.normal.z,collision.velocity.x,collision.velocity.y,
+                    collision.velocity.z,second.collided?1:0,second.object_id);
             unit.position=collision.position;unit.native_velocity=collision.velocity;
             scratch_normal=collision.normal;
             if(unit.damage.power_state==4) {
@@ -157,8 +171,10 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
             obstacles,{0,0,0},&scratch_normal);
         unit.ground_normal=ground.normal;
         if(collision.collided)
-            unit.contact={true,collision.object_id==unit.previous_contact_id && unit.previous_contact_id!=-1,
-                collision.object_id,collision.normal,unit.native_proposed_velocity,
+            // FUN_100196a0's local_60: the effects go to the last mover met in either call, else
+            // to the first call's obstacle (local_50).
+            unit.contact={true,unit.previous_contact_id!=-1,
+                unit.previous_contact_id!=-1?unit.previous_contact_id:collision.object_id,collision.normal,unit.native_proposed_velocity,
                 (unit.position.y-static_cast<float>(unit.physics.ground_clearance))-ground.ground_y};
         float contact_y=unit.position.y;
         if(collision.collided && native_ground_contact_kind(collision.normal.y,

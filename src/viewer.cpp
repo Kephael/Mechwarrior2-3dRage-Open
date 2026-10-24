@@ -1388,7 +1388,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::size_t reported_chunks = 0;
         std::int32_t reported_autopilot = 0;
         std::size_t next_event = 0;
-        std::vector<std::pair<SDL_Scancode, int>> releases; // {key, step} for taps
+        std::vector<std::pair<SDL_Scancode, float>> releases; // {key, script seconds} for taps
         int next_shot = 0;
         std::unordered_map<std::int32_t, float> structure_hit_points; // Each structure's first reading.
         if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
@@ -1409,6 +1409,23 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             for (const auto& obs : sim.building_collider().obstacles())
                 if (obs.destructible && structure_hit_points.try_emplace(obs.object_id, obs.hit_points).first->second != obs.hit_points)
                     damaged += " " + std::to_string(obs.object_id) + ":" + std::to_string(static_cast<int>(obs.hit_points));
+            // MW2_TRACE_OBJECTS="id,id,...": those objects' task positions (moving cars, doors).
+            if (static const char* ids = std::getenv("MW2_TRACE_OBJECTS"); ids) {
+                std::string line = "objects t=" + std::to_string(t * static_cast<double>(step));
+                for (const char* p = ids; *p;) {
+                    char* end = nullptr;
+                    const long id = std::strtol(p, &end, 10);
+                    if (end == p) { ++p; continue; }
+                    p = end;
+                    for (const auto& o : sim.task_runner().object_states())
+                        if (o.object_id == id) {
+                            char buf[80];
+                            std::snprintf(buf, sizeof buf, " %ld:(%.0f,%.0f,%.0f)", id, o.position.x, o.position.y, o.position.z);
+                            line += buf;
+                        }
+                }
+                std::printf("%s\n", line.c_str());
+            }
             std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu pitch=%.1f aimy=%.0f pick=0x%x gt=[%s]\n",
                 t * static_cast<double>(step), st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
                 kph, st.current_heat, static_cast<int>(st.power_phase), target,
@@ -1435,6 +1452,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         navs += buf;
                     }
                     std::printf("%s\n", navs.c_str());
+                    // The player team's order targets (index | category << 8), once.
+                    if (const auto* team = sim.native_orders().team(sim.native_orders().player_team())) {
+                        std::string targets = "targets";
+                        for (std::size_t k = 0; k < team->orders.size(); ++k) {
+                            if (team->orders[k].targets.empty()) continue;
+                            targets += " " + std::to_string(k) + ":";
+                            char buf[16];
+                            for (std::size_t j = 0; j < team->orders[k].targets.size(); ++j) {
+                                std::snprintf(buf, sizeof buf, "%s%x", j ? "," : "", team->orders[k].targets[j]);
+                                targets += buf;
+                            }
+                        }
+                        std::printf("%s\n", targets.c_str());
+                    }
                 }
                 std::string line = "movers t=" + std::to_string(t * static_cast<double>(step)) + " hits_taken=" +
                     std::to_string(sim.mission_stats().player_hits_taken) + " rng=" + std::to_string(sim.random_cursor()) +
@@ -1544,7 +1575,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             update_listener();
             if (input) {
                 for (auto it = releases.begin(); it != releases.end();) {
-                    if (it->second > t) { ++it; continue; }
+                    if (it->second > static_cast<float>(t) * step + 1e-4f) { ++it; continue; }
                     const auto key = *pc_key(it->first);
                     held_mod = static_cast<Uint16>(held_mod & ~modifier(it->first));
                     input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
@@ -1561,7 +1592,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         held_mod = static_cast<Uint16>(held_mod & ~modifier(e.key));
                         input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
                     }
-                    if (e.action == 2) releases.emplace_back(e.key, t + 2); // Held for two updates.
+                    // Held 0.1 s, as run_original_script.py holds a tap on the original.
+                    if (e.action == 2) releases.emplace_back(e.key, e.seconds + 0.1f);
                     std::cout << "tick " << t << ": " << (e.action == 0 ? "down " : e.action == 1 ? "up " : "tap ") << e.name << '\n';
                 }
             }

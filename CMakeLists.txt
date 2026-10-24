@@ -266,7 +266,7 @@ if(BUILD_TESTING)
                 add_test(NAME original_cheat_playthroughs COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/cheat_playthrough_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ" "$<$<CONFIG:Debug>:--no-render>")
-                set_tests_properties(original_cheat_playthroughs PROPERTIES TIMEOUT 2400)
+                set_tests_properties(original_cheat_playthroughs PROPERTIES TIMEOUT 3600)
                 add_test(NAME original_sim_main_handover COMMAND "${Python3_EXECUTABLE}"
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/sim_main_handover_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")

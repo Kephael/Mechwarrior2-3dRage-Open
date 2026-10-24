@@ -5,7 +5,8 @@ with the team 0 orders completing within a second of the original's times
 (docs/gameplay-comparison.md). Script times are real seconds and each scripted update is
 --step real seconds, so an order's port time is its tick times the step. Pyre Light runs at
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
-depends on the step."""
+depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
+the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length."""
 import os
 from pathlib import Path
 import re
@@ -23,24 +24,38 @@ RUNS = [
      {15: 41.85, 1: 43.73, 17: 47.30, 2: 120.70, 3: 122.66, 18: 204.74, 4: 270.65, 5: 276.66,
       12: 278.55, 6: 304.91, 10: 304.91}, 304.91),
     ("YELLSCN1.BWD", "yell_playthrough.script", 0.023,
-     {19: 27.97, 5: 49.46, 8: 73.42, 6: 89.26, 4: 169.48, 7: 183.19, 14: 183.19, 9: 189.77,
-      10: 246.52, 21: 246.52, 22: 246.52}, 246.52),
+     {19: 27.91, 5: 49.34, 8: 73.29, 6: 113.68, 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
+      10: 281.61, 21: 281.61, 22: 281.61}, 281.61),
+    ("ORANSCN1.BWD", "oran_playthrough.script", 0.01326,
+     {5: 29.24, 8: 48.40, 1: 77.90, 15: 130.92, 2: 161.66, 4: 161.66, 9: 175.55, 14: 225.91,
+      10: 254.37}, 254.37),
+    ("TEALSCN1.BWD", "teal_playthrough.script", 0.01326,
+     {1: 40.37, 10: 104.12, 13: 146.14, 2: 194.65, 19: 194.65, 20: 194.65, 23: 194.65, 24: 194.65,
+      3: 197.50, 8: 197.50, 22: 197.50, 11: 285.35, 15: 367.83, 25: 367.83, 26: 367.83}, 367.83),
 ]
 
 
+# Missions whose route needs the per-frame representations (Blade Splint's walk through
+# Zoetermeer: without frames the autopilot meets Nav Beta 1.4 s late and the script's stop
+# comes before it). Debug runs (--no-render) skip them.
+NEEDS_FRAMES = {"TEALSCN1.BWD"}
+
+
 def run(executable, project, directory, render, world, script, step, orders, success):
+    if not render and world in NEEDS_FRAMES:
+        return f"{world} {script}: skipped without frames"
     out_dir = Path(directory) / world
     out_dir.mkdir()
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     command = [executable, "play", project, world, "NVA00STD.MEK", "--keep-userstar",
-               "--ticks", str(int(400 / step)), "--step", str(step),
+               "--ticks", str(int((success + 40) / step)), "--step", str(step),
                "--input-script", str(COMPARE / script), "--screenshot", str(out_dir / "shot.bmp"),
                "--mission-results", str(out_dir / "mw2msn.cfg"), "--mission-stats", str(out_dir / "mw2car.cfg")]
     if render:
         # --shot-dir renders every update, as comparison runs do: frame-driven state
         # (representations, displays) feeds back into the simulation. One shot, at 0.
         command += ["--shot-dir", str(out_dir), "--shot-interval", "100000"]
-    out = subprocess.run(command, check=True, env=env, timeout=1200, capture_output=True, text=True).stdout
+    out = subprocess.run(command, check=True, env=env, timeout=3000, capture_output=True, text=True).stdout
     match = re.search(r"exit at tick (\d+) \(mission over\) (\w+)", out)
     assert match and match.group(2) == "success", f"{world}: no successful exit\n{out[-3000:]}"
     done = {int(order): int(tick) * step for tick, order in
@@ -60,7 +75,8 @@ def run(executable, project, directory, render, world, script, step, orders, suc
 
 def main():
     # --no-render (Debug builds) skips the per-update frames; the orders still land within
-    # the tolerance (Pyre Light succeeds at 246.86 s instead of 246.65 s).
+    # the tolerance (Pyre Light succeeds at 281.75 s instead of 281.70 s) except in
+    # NEEDS_FRAMES.
     executable, project = (str(Path(arg).resolve()) for arg in sys.argv[1:3])
     render = "--no-render" not in sys.argv[3:]
     with tempfile.TemporaryDirectory(prefix="mech2-cheats-") as directory:

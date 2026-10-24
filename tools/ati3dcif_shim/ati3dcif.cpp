@@ -79,6 +79,10 @@ u32 g_frame_tris = 0, g_frame_lines = 0, g_frame_calls = 0;
 u32 g_total_tris = 0;
 void* g_probe = nullptr;      // MW2_CIF_PROBE: per-frame mover state from MW2.DLL's memory.
 u32 g_probe_every = 10;       // MW2_CIF_PROBE_EVERY frames.
+u32 g_probe_gt[64];           // MW2_CIF_PROBE_GT: ground target indices whose records the probe logs.
+u32 g_probe_gt_count = 0;
+i32 g_probe_nodes[3];         // MW2_CIF_PROBE_NODES "x,z,r": ray-list nodes centred near (x, z).
+bool g_probe_nodes_on = false;
 
 u32 length(const char* s) { u32 n = 0; while (s[n]) ++n; return n; }
 void append(char* out, u32& n, u32 cap, const char* s) { while (*s && n + 1 < cap) out[n++] = *s++; out[n] = 0; }
@@ -118,6 +122,25 @@ void read_environment() {
     if (GetEnvironmentVariableA("MW2_CIF_PROBE_EVERY", number, sizeof number) - 1 < sizeof number - 1)
         g_probe_every = parse(number);
     if (g_probe_every == 0) g_probe_every = 1;
+    if (GetEnvironmentVariableA("MW2_CIF_PROBE_NODES", path, sizeof path) - 1 < sizeof path - 1) {
+        u32 k = 0;
+        for (const char* s = path; *s && k < 3;) {
+            bool negative = false;
+            while (*s && (*s < '0' || *s > '9')) negative = *s++ == '-';
+            if (!*s) break;
+            const i32 v = static_cast<i32>(parse(s));
+            g_probe_nodes[k++] = negative ? -v : v;
+            while (*s >= '0' && *s <= '9') ++s;
+        }
+        g_probe_nodes_on = k == 3;
+    }
+    if (GetEnvironmentVariableA("MW2_CIF_PROBE_GT", path, sizeof path) - 1 < sizeof path - 1) {
+        for (const char* s = path; *s && g_probe_gt_count < 64;) { // "0,1,2,...": indices.
+            if (*s < '0' || *s > '9') { ++s; continue; }
+            g_probe_gt[g_probe_gt_count++] = parse(s);
+            while (*s >= '0' && *s <= '9') ++s;
+        }
+    }
     if (GetEnvironmentVariableA("MW2_CIF_PRIMS", path, sizeof path) - 1 < sizeof path - 1) {
         g_prims = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
         if (g_prims == reinterpret_cast<void*>(-1)) g_prims = nullptr;
@@ -219,7 +242,7 @@ void probe_frame() {
     const auto rd32 = [&](const u8* p) { return *reinterpret_cast<const i32*>(p); };
     const auto rd16 = [&](const u8* p) { return *reinterpret_cast<const u16*>(p); };
     const auto rdf = [&](const u8* p) { return *reinterpret_cast<const float*>(p); };
-    char line[2400]; u32 n = 0;
+    char line[4096]; u32 n = 0;
     append(line, n, sizeof line, "probe frame=");
     append_u(line, n, sizeof line, g_frame);
     append(line, n, sizeof line, " tick=");
@@ -397,6 +420,44 @@ void probe_frame() {
             const u8 status = *at(record + 0x3a + static_cast<u32>(k) * 0x13f);
             const char digit[2] = {status < 16 ? "0123456789abcdef"[status] : 'x', 0};
             append(line, n, sizeof line, digit);
+        }
+    }
+    // Ground target records (DAT_10113f40, 0x40 each; FUN_1000a280, FUN_10044350): index,
+    // integer hit points +0x08 and flags +0x00 (bits 0xe: destroyed).
+    if (g_probe_gt_count) append(line, n, sizeof line, " gt=");
+    for (u32 k = 0; k < g_probe_gt_count; ++k) {
+        const u8* gt = at(0x10113f40 + g_probe_gt[k] * 0x40);
+        if (k) append(line, n, sizeof line, ",");
+        append_u(line, n, sizeof line, g_probe_gt[k]);
+        append(line, n, sizeof line, ":");
+        append_i(line, n, sizeof line, rd32(gt + 0x08));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, rd16(gt), 16);
+    }
+    // The ray list FUN_10010940 / FUN_10010a90 walk: DAT_1017f6a0 points at a sentinel whose
+    // +0x10 is the first node, each node's +0x10 the next. Nodes centred (+0x34..+0x3c) within
+    // r of (x, z): type +0x24, flags +0x02, radius +0x40.
+    if (g_probe_nodes_on) {
+        append(line, n, sizeof line, " nodes=");
+        const u8* sentinel = reinterpret_cast<const u8*>(rd32(at(0x1017f6a0)));
+        const u8* node = sentinel ? reinterpret_cast<const u8*>(rd32(sentinel + 0x10)) : nullptr;
+        for (u32 guard = 0; node && guard < 50000; ++guard, node = reinterpret_cast<const u8*>(rd32(node + 0x10))) {
+            const float dx = rdf(node + 0x34) - static_cast<float>(g_probe_nodes[0]);
+            const float dz = rdf(node + 0x3c) - static_cast<float>(g_probe_nodes[1]);
+            const float r = static_cast<float>(g_probe_nodes[2]);
+            if (dx * dx + dz * dz > r * r) continue;
+            append_i(line, n, sizeof line, rd32(node + 0x24));
+            append(line, n, sizeof line, "/");
+            append_u(line, n, sizeof line, rd16(node + 0x02), 16);
+            append(line, n, sizeof line, "@");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x34)));
+            append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x38)));
+            append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x3c)));
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x40)));
+            append(line, n, sizeof line, ";");
         }
     }
     u32 written = 0;

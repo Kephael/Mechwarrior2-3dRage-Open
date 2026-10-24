@@ -320,7 +320,7 @@ def record(args, events, out, say, produced):
             if action == "up":
                 x.key(key, False)
             if action == "tap":
-                releases.append((at + 0.1, key))  # Two port updates.
+                releases.append((at + 0.1, key))  # Held 0.1 s; the port holds a tap as long.
             say(f"t={at:.2f} {action} {key}")
     time.sleep(0.2)
     for r in releases:

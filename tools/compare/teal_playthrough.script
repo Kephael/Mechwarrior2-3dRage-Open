@@ -1,0 +1,60 @@
+# TEALSCN1 (Blade Splint) to mission success with LEMMY (invulnerable, unlimited ammunition,
+# no heat). n twice selects Nav Beta (0x104, 0x105) and the autopilot walks there through
+# Zoetermeer; off on arrival (146 s). Wait for the ambulance (gt13, a ~120 s loop down the x = -600
+# street at 155 s), walk north to z ~ -3000, turn to ~90 (within 5.6 degrees
+# of the axis the walk keeps z: FUN_100196a0's 0.0625 velocity floor at ~2.4 ticks a frame) and
+# walk east between the street blocks until a building stops the 'Mech at (31850, -2965), north
+# of the Power Converter. Turn to ~186, q twice (the first only sets DAT_10180c30) and i to
+# inspect it (order 2: the recon must come first, order 20 fails it if the converter dies
+# undesignated), then group fire (\) destroys it (orders 22 and 3). n four times cycles the
+# target from the converter to Nav Delta (0x104 .. 0x107), the dustoff that order 8 revealed;
+# the autopilot walks there (order 15, then 25 and 26). The Dropship west of the converter
+# (order 25 defends it) stays out of the line of fire. Times are real seconds; run the port
+# with --step 0.01326 (the original's ~2.4 ticks a frame) and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+7.50 tap N
+8.00 tap N
+9.00 tap 0
+9.50 tap A
+146.00 tap A
+146.30 tap 1
+157.00 tap 0
+158.80 tap 1
+165.00 down Right
+165.95 up Right
+167.00 tap 0
+189.00 tap 1
+191.00 down Right
+192.10 up Right
+193.50 tap Q
+194.00 tap Q
+194.50 tap I
+195.00 tap \
+195.50 tap Space
+196.00 tap Space
+196.50 tap Space
+197.00 tap Space
+197.50 tap Space
+198.00 tap Space
+198.50 tap Space
+199.00 tap Space
+199.50 tap Space
+200.00 tap Space
+200.50 tap Space
+201.00 tap Space
+202.00 tap N
+202.50 tap N
+203.00 tap N
+203.50 tap N
+204.50 tap 0
+205.00 tap A

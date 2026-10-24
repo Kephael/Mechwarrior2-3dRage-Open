@@ -116,6 +116,27 @@ void type0_support_and_state4() {
     events=advance_native_npc_physics({&npc,1},absent_player(),{},1,1,random);
     check(events.empty(),"grounded state4 NPC does not repeat physics effect");
 }
+void stacked_movers() {
+    NativeRandomSequence random;
+    // Three movers dropped on one point (ORANSCN1's lance): the NPC under the player meets the
+    // player, and at the first contact's position (straight below it) the other NPC. FUN_100196a0
+    // compares only the two FUN_1000bd50 calls' obstacles, none for a mover contact, so it keeps
+    // that position; the landing below clearance then zeroes the vertical speed. Restoring the
+    // start instead left the doubled response (0,-2,0), which grew under gravity each update
+    // until the collision head damage broke the NPC.
+    static_assert(!native_contact_obstacle_differs(true,0,true,2),"two mover contacts never differ");
+    static_assert(native_contact_obstacle_differs(true,0,false,0) && native_contact_obstacle_differs(false,7,false,8),
+        "a mover and an obstacle, or two obstacles, differ");
+    std::vector<NpcMechUnit> units{unit(1),unit(2)};
+    units[1].position={0,10.5f,0};
+    auto player=absent_player();player.present=true;player.position={0,12,0};player.radius=3;
+    for(int i=0;i<20;++i) advance_native_npc_physics(units,player,{},1,1,random);
+    near(units[0].position.y,10);near(units[0].native_velocity.y,0);
+    // Object +0x7c names the last mover FUN_1000c190 met: the second call's NPC, not the player.
+    check(units[0].previous_contact_id==2,"+0x7c is the second contact's mover");
+    check(units[0].contact.hit && units[0].contact.mover && units[0].contact.id==2,
+        "the contact effects go to the last mover met (local_60)");
+}
 const auto is_shatter=[](const NativeNpcPhysicsEvent& e,std::uint32_t id) {
     return e.unit_id==id && e.event.native_function==0x1000cc40u;
 };
@@ -163,7 +184,7 @@ void wreck_shatter() {
 }
 }
 int main() {
-    try {response_and_heading();unbound_and_zero_tick();free_fall_and_landing();native_contacts();registry_order();type0_support_and_state4();wreck_shatter();
+    try {response_and_heading();unbound_and_zero_tick();free_fall_and_landing();native_contacts();registry_order();type0_support_and_state4();wreck_shatter();stacked_movers();
         std::cout<<"NPC physics tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

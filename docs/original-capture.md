@@ -157,6 +157,15 @@ message is playing (`DAT_101839cc`), the player team index and that team's `+0x3
 and `ATI3DCIF_Term` appends `probe term ... stats=` with the 0xd6-byte statistics block
 (`DAT_10177e80`) as the mission tears down.
 
+Two opt-in fields (2026-10-24). `MW2_CIF_PROBE_GT=<i,j,...>` appends `gt=i:hp/flags,...`, the
+ground target records at `DAT_10113f40` (0x40 apart; integer hit points `+0x08`, flags `+0x00`,
+bit 4 destroyed; `FUN_1000a280`, `FUN_10044350`); the GT index is the one the port's `targets`
+line and the order targets (`0x4xx`) use. `MW2_CIF_PROBE_NODES=x,z,r` appends `nodes=` with every
+node of the ray list (`DAT_1017f6a0`'s sentinel `+0x10`, chained through `+0x10`) centred within r of
+(x, z): type `+0x24`, flags `+0x02`, world centre `+0x34..+0x3c` and radius `+0x40`. The launcher
+installs the shim from `scratch/original-runtime/shim-build` (`build.sh`'s argument above); a build
+left in the default `scratch/shim-build` is not the one that runs.
+
 A `probe pal` line is written whenever the palette state changes: the current slot
 `DAT_10182764`, the fade flag `DAT_10182768`, its target slot `DAT_10182770` and frames left
 `DAT_10182780`, the twenty PALG ids `DAT_100e4d10`, and `FUN_10063d50`'s float table

@@ -1877,6 +1877,132 @@
         }
       ],
       "notes": "FUN_10008740 (0x1000874e..0x10008777, objdump) calls the wail32 imports AIL_startup (0x1019c5e4), AIL_register_timer(0x1003b84c) (0x1019c5a0), AIL_set_timer_divisor(timer, 0x199c) (0x1019c5e0) and AIL_start_timer (0x1019c5a8), names from evidence/pe-inventory.json. LAB_1003b84c increments DAT_1018de88/DAT_1018de8c; FUN_10008810 reads them through FUN_1003b8e3 into DAT_1017ef94/DAT_1017ef9c. Runtime: shim frame timestamps against probe ticks give 182.010 ticks/s over 297 s (MAROSCN1 playthrough) and 181.997 over 1500 s (idle time-out). GANKEM (FUN_10035940) calls FUN_10016690 at once."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "FUN_100196a0's two FUN_1000bd50 calls: obstacle comparison, object +0x7c, local_60, the latest normal and the tangency compare; ORANSCN1 stacked lance drop (2026-10-24)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x100196a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_8c4fe6c1ff52bbe9b1c68edf2d03b0973deb85df372eaf0a424ff0f55ceecdf5",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000bd50",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_63449ee448816d57e5302a57909f00c97b0ef2f82b698a50787be2f16f430521",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000c190",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_397c15d2b39daa41abacc0fb4c125dc05115aed8416ba8e5f23f2152eeea10e4",
+          "operation": "procedure_assembly",
+          "selector": "0x1000c190",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_70144c383ffc2273bf56895a469ed9e0a853c3751cdb6fac3b9c5dfdd81ccd20",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000c8d0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_0b0ae98d12b5674c87952fe6bec777f8f34fc075b5c9a5e4cdd975032318519e",
+          "operation": "xrefs",
+          "selector": "0x1017f7a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_4db9a6cb11a23209d955c52c0306a551317d7ffabe2f02b8a259fd7adae331b6",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10010a90",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_f1d6c0f9abfc2cb0bfd49e050d4350bee407655624f876adff047d5236568708",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10018bc0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "objdump: 0x10019d6b stores -1 to object +0x7c before the first call (0x10019d95); 0x1000be38 writes the peer id on every FUN_1000c190 contact; 0x10019e1a..0x10019e24 compares the two calls' obstacle outputs (local_50/local_44, 0 for a mover contact) before restoring the position. DAT_1017f7a0..a8 writes: FUN_1000c190 0x1000c332../0x1000c48b.., FUN_1000c5d0 0x1000c79c/0x1000c7fd/0x1000c806, FUN_10010a90 0x10010b61. FUN_1000c190 0x1000c26a..0x1000c282: FCOM of the unrounded FUN_1002f390 result against the float radius sum; 0x1000c4f1..0x1000c528 places the contact with one float rounding. Runtime (shim probe every frame, ORANSCN1 drop): frame 662 tick 1684 player (180000, 756, 67009) v (0, 0.375, -1.906), mover 1 at z 68058 (+1), mover 2 at (671, 69102) (+794); all three walk off. Port tests: npc_physics stacked_movers, native_ai player_contact_guard."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Ground target records and the ray list at runtime: DAT_10113f40 (0x40 each, hit points +0x08, flags +0x00), FUN_10010bb0's type table, ruins on the ray list (ORANSCN1, 2026-10-24)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_9c0e278e8bba60917926847176ef5c76d793771bd7414ba3810d99d679b3aedd",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x1000a280",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_9563b2813b73520b183bf57aa127db8faa1f5e12d167c74e87cbfb2a6afd1881",
+          "operation": "procedure_pseudo_code",
+          "selector": "0x10044350",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_077ce3858e89f4e33eb53e03126c97984cb23443714e0b90d433860f74f93640",
+          "operation": "read_bytes",
+          "selector": "0x1017f728",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_10010bb0's table at 0x1017f728, 12 bytes a type {point, ray, third}: 0 {0x1000d920, 0x1000da80, 0x1000d960}, 1 {0x1000dc90, 0x1000da80}, 2 {0x1000de20, 0x1000df20}, 4 {0x1000dcf0, 0x1000dd00}, 5 {0x1000ddb0, 0x1000ddf0, 0x1000de00}, 7 {0, 0x1000df20}; 0x1000df20 (objdump) returns at the first polygon FUN_10010d90 accepts. Shim probe MW2_CIF_PROBE_GT / MW2_CIF_PROBE_NODES: the Hardened HQ's destruction (GT 0) flags its live child sections destroyed in the same frame with their hit points unchanged; a destroyed section's ruin (SAAHDHQC, type 7, OBJ flags 0, centre (150620, 418, -129726), radius 2750) joins the DAT_1017f6a0 +0x10 list the frame its GT dies, as in the port."
     }
   ],
   "observations": [

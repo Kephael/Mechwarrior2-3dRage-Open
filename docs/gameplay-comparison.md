@@ -24,7 +24,7 @@ Scripts are lines of `<seconds> <down|up|tap> <SDL key name>` (`tools/compare/am
 Names with spaces take underscores (`Left_Ctrl`, `Left_Alt`, `Left_Shift`). Held modifiers go
 into the port's key words, so cheat codes can be typed. `amy_60s_blorb.script` types BLORB
 (invulnerability) first, which takes damage out of a movement comparison.
-A tap is held for 0.1 s, two port updates. Results go to `scratch/gameplay-compare/`
+A tap is held for 0.1 s, on the port too. Results go to `scratch/gameplay-compare/`
 (ignored), with `pairs/t<seconds>.png` showing the original on the left and the port on the
 right. The original runs without sound (`-s`; Wine's mmdevapi assertion, see
 [original-capture.md](original-capture.md)), so audio isn't compared. Both games use their
@@ -851,7 +851,9 @@ Nav Epsilon (order 6, MTBL group yellare6: seven GT chunks of 15 to 50 hit point
 Firebase Wreckage at Nav Zeta (order 7, group yellare5, a GT with 0 hit points) and reach the
 dustoff at Nav Eta (order 10, once script order 14 sees 6 and 7 done).
 `tools/compare/yell_playthrough.script` plays it to success on both sides with LEMMY
-(invulnerable, unlimited ammunition, no heat) and keys only, no lance orders:
+(invulnerable, unlimited ammunition, no heat) and keys only, no lance orders (this is the first
+version; its plant attack was replaced by a sweep on 2026-10-24, see "Pyre Light, revised"
+below):
 1. Full throttle and the autopilot at 9 s; autopilot off on arrival at Epsilon (order 8, 73 s),
    standing at (321599, 255146) facing 201 degrees.
 2. `\` turns group fire on (DAT_1018e960 starts at 1, single fire). The trigger latches, so
@@ -914,3 +916,148 @@ representations, whose parts the collision tests, and without frames Pyre Light 
 **Diagnostics.** The viewer's telemetry line now ends with the torso pitch, the aim ray's
 origin height, the reticle pick of the latest update (`pick=`, 0 when the ray hit nothing a
 target can be) and the destructible structures that have lost hit points (`gt=[id:hp ...]`).
+
+## Flame Tongue and Blade Splint (ORANSCN1, TEALSCN1, 2026-10-24)
+
+The second and third Clan Wolf missions, played to success on both sides with LEMMY and keys
+only, as Pyre Light was. Run the port at `--step 0.01326`, the original's ~2.4 ticks a frame
+in both missions, and the original with `--until-exit`.
+
+**Flame Tongue** (`tools/compare/oran_playthrough.script`): destroy the Pumping Station at Nav
+Alpha (order 1, GTs 17 to 20), the Hardened HQ at Nav Beta (order 2, GTs 0 to 6), then the
+dustoff at Nav Gamma (order 10, once 1 and 2 are done).
+- The autopilot runs towards Alpha. At 47 s the player stops and turns about 29 degrees
+  right. Within 5.6 degrees of an axis a walk keeps the other coordinate exactly:
+  `FUN_100196a0` zeroes a velocity component under 0.0625 units a tick, and at ~2.4 ticks a
+  frame a component under 1.17 a tick never gets past that. The player walks west, stops
+  ~3k east of the station and fires with group fire at torso twist 0, -15 and +15.
+- The torso keeps +15 for the rest of the mission. A twist held past its limit winds up,
+  and a short opposite tap then does nothing (port behaviour; the script avoids it).
+- The autopilot heads for Beta. At 141 s the player stops, turns to ~181 and walks
+  south, stopping ~18k north of the HQ. A 0.23 s Left puts heading + 15 on the Hardened
+  HQ. Every HQ section is a chunk under it, and its destruction flags them all destroyed
+  in the same frame, whatever their hit points (the original's GT log). The autopilot by
+  Beta reaches the dustoff.
+
+| Order | Original (real s) | Port (s) |
+|---|---|---|
+| 5 oranGOU1 | 29.24 | 29.21 |
+| 8 Nav Alpha | 48.40 | 48.36 |
+| 1 Pumping Station | 77.90 | 78.83 |
+| 15 orangou3 | 130.92 | 130.86 |
+| 2, 4 Hardened HQ | 161.66 | 161.61 |
+| 9 Nav Beta | 175.55 | 175.54 |
+| 14 orangou2 | 225.91 | 225.94 |
+| 10 Nav Gamma; mission succeeded | 254.37 | 254.37 |
+
+The results files agree except the station's status second (78 against 79). Both debriefs
+give 5000 + 250: the lance killed one enemy 'Mech on each side, though not the same one (the
+original's optional order 11 at 234.71 s). Player shots were 590 and 594.
+- **Pumping station.** At twist 0 the original's two laser pairs hit Pump-E 18 and Pump-F 19,
+  13 a volley each. The port's second pair passes between them: the port stands 170 units
+  south and faces 1 degree further north.
+- **HQ.** An earlier sweep of all seven sections ended between 168.9 and 173.7 s in four
+  original runs and at 178.9 s in the port. A destroyed section's ruin (`SAAHDHQC`, a type-7
+  heap up to y 837) joins the ray list the frame it dies, in the original
+  (`MW2_CIF_PROBE_NODES`) as in the port. The original's `0x1000df20` takes the first polygon
+  hit, as the port does.
+
+**Blade Splint** (`tools/compare/teal_playthrough.script`): inspect the Power Converter in
+Zoetermeer (order 2, GT 217), then destroy it (order 22). Order 20 fails the recon if the
+converter dies undesignated. Then the dustoff at Nav Delta (order 15, which order 8
+reveals); order 25 defends the dropship just west of the converter.
+- `n` twice selects Beta and the autopilot crosses the city. The player stops at 146 s and
+  waits for the ambulance (GT 13 drives a ~120 s loop and comes down the x = -600 street at
+  155 s). Then it walks north to z ~ -3000, turns to ~90 and walks east between the blocks
+  until a building stops it at (31850, -2965), north of the converter.
+- A ~1.1 s Right faces the converter. `q`, `q` and `i` inspect it, group fire destroys it,
+  four `n` reach Nav Delta and the autopilot walks the 270k there.
+- With the first script the ambulance met the player on both sides, about 700 units
+  apart, so the routes differed by 3.3k and the dustoff by 1.8 s. Hence the wait.
+
+| Order | Original (real s) | Port (s) |
+|---|---|---|
+| 1 tealgou4 | 40.37 | 40.38 |
+| 10 tealst21 | 104.12 | 104.05 |
+| 13 Nav Beta | 146.14 | 146.03 |
+| 2, 19, 20, 23, 24 converter inspected | 194.65 | 194.60 |
+| 3, 8, 22 converter destroyed | 197.50 | 197.39 |
+| 11 tealst41 | 285.35 | 285.61 |
+| 15, 25, 26 Nav Delta; mission succeeded | 367.83 | 368.08 |
+
+The results files agree except the dustoff's second (369 against 370). The original's lance
+destroyed two team-4 'Mechs late (335.7 and 365.1 s), so its debrief gives 5500 against
+the port's 5000.
+- **Open: enemy missiles.** The player took 123 hits in the original and 424 in the port,
+  nearly all of the difference from team 4's LRM 15 salvos during the walk north.
+- The two sides launch about as many missiles: 246 kind-3/4 spread draws (`0x1004237d`) in
+  the original against 274 missiles in the port by 300 s. They also run about as many fire
+  line tests: 480 against 471, with the same clear/blocked split per 50 s.
+- But the port's missiles hit far more often: 44 of 60 between 200 and 250 s, where the
+  original took at most 5 hits. NPC lock and guidance (`npc_slot_locked_`, `FUN_10043090`)
+  are the suspects; this is not resolved.
+
+**Fixed: two movers met in one update.** At the ORANSCN1 drop all three 'Mechs land on one
+point. In the port the second lance mate broke up at 9.6 s from collision head damage; in the
+original all three walk off. `FUN_100196a0` keeps the first contact's position unless its two
+`FUN_1000bd50` calls report different obstacles, and a mover contact reports none. The port
+compared object ids, so a 'Mech that met two movers went back to its start and kept the
+doubled response. It never landed below clearance, so its vertical speed never zeroed and
+grew by gravity each update (`docs/physics-mover-collision-observations.md`).
+
+**Fixed: the player's `+0x7c` and the second call.**
+- The persistent-peer guard lets an NPC meet the player at the exact tangency the player's
+  own contact left. The NPC pass never received the player's `+0x7c`.
+- After the second call the port put back the first call's peer, normal and effect target.
+  The original keeps the last mover met (`+0x7c`, `local_60`) and the last contact's normal
+  (`DAT_1017f7a0`).
+- `FUN_1000c190` compares the unrounded x87 distance with the radius sum, and rounds the
+  contact position to float once.
+
+With these fixes the drop's push-off matches the original's frame 662 to within about 50
+units: mate 1 stays and mate 2 is pushed 794. Before, the player was thrown 1.1k back and
+550 up and spent 1.6 s in the air. The autopilot track to Gamma closed from 0.9 to 1.4k
+units to 215 to 680.
+
+**Fixed: script taps.** The port held a scripted tap for two updates (0.027 s at this step,
+0.046 s at Pyre Light's), while `run_original_script.py` holds it 0.1 s. GAMEKEY commands fire
+on key release (`FUN_10037050` queues the key word on WM_KEYUP), so every command came early on
+the port, and continuous controls (twist, tilt, legs) moved differently. Taps are now held 0.1 s
+of script time. This was the Pyre Light shot difference: the rerun below fires 620 shots on both
+sides, against 170 and 175 before.
+
+**Pyre Light, revised.** With the corrected taps the port reached Nav Epsilon 0.8 s later and
+stopped ~800 units off. Enemy mover 5 then charged and shoved the player, so the last Coolant
+survived. In the original mover 5 keeps ~15k away; the two diverge from ~60 s, when the port's
+mover 5 jumps (y 5569). An original rerun of the old script also failed: it stopped facing 206
+instead of 201 degrees and missed the Processor. The stop heading varies by a few degrees from
+run to run on both sides (the hill bounce).
+
+The script now sweeps the plant: torso at -15, 0.2 s Left, ten short Right taps with volleys,
+the torso to +15, six Left taps back. It succeeds on the port at steps 0.0215, 0.023 and
+0.025; the rest of the script moves 35 s later.
+
+| Order | Original (real s) | Port (s) |
+|---|---|---|
+| 19 | 27.91 | 27.83 |
+| 5 | 49.34 | 49.86 |
+| 8 Nav Epsilon | 73.29 | 73.83 |
+| 6 Chemical Plant | 113.68 | 113.60 |
+| 4 | 205.07 | 204.70 |
+| 7, 14 firebase inspected | 218.18 | 218.11 |
+| 9 Nav Zeta | 224.94 | 224.76 |
+| 10, 21, 22; mission succeeded | 281.61 | 281.70 |
+
+The results files agree record for record, every status second included. Shots are 620 on
+both sides; hits taken are 62 and 45.
+
+**Diagnostics.**
+- The shim's probe takes `MW2_CIF_PROBE_GT` (GT hit points and flags) and
+  `MW2_CIF_PROBE_NODES` (ray-list nodes near a point) (`docs/original-capture.md`).
+- The port prints a one-time `targets` line (the player team's order targets) and, with
+  `MW2_TRACE_OBJECTS=id,...`, task-driven object positions.
+- `MW2_COLLISION_TRACE` adds NPC contacts and collision damage. `MW2_FIRE_TRACE` now
+  covers the player's shots.
+- `tests/cheat_playthrough_test.py` replays all four scripts. Debug builds run without frames
+  and skip Blade Splint: without the per-frame representations its autopilot reaches Nav Beta
+  1.4 s late, before the script's stop.

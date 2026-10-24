@@ -48,6 +48,15 @@ struct NativeCollisionResult {
     std::int32_t object_id{-1};
 };
 
+// FUN_100196a0 keeps the first contact's position after a second contact unless the two
+// FUN_1000bd50 calls report different obstacles (local_50 against local_44). A mover contact
+// (FUN_1000c190) reports no obstacle, so two mover contacts never differ, whichever movers.
+constexpr bool native_contact_obstacle_differs(bool first_mover, std::int32_t first_id,
+    bool second_mover, std::int32_t second_id) noexcept {
+    if (first_mover || second_mover) return first_mover != second_mover;
+    return first_id != second_id;
+}
+
 // FUN_10028d20 / FUN_10029840 / FUN_1000e010. Type 6 uses a transformed
 // local sphere; types 0 and 1 use world vertex bounds. Types 2/7 use polygon
 // rays; type 5 uses an ordered native terrain quadtree. Newest registration first.
