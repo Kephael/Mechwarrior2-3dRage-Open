@@ -263,6 +263,9 @@ public:
     [[nodiscard]] std::optional<math::Vec3> player_aim_origin() const noexcept { return hud_aim_origin_; }
     // DAT_1018e95c: the reticle pick of the latest update (index | 0x200 mech, | 0x400 object).
     [[nodiscard]] std::uint16_t reticle_pick() const noexcept { return reticle_pick_; }
+    // The movers' part spheres on the ray list (FUN_10026160), as the last update built them.
+    [[nodiscard]] const std::vector<NativeStaticObstacle>& native_mover_parts() const noexcept { return native_mover_parts_; }
+    [[nodiscard]] const std::vector<NativeStaticObstacle>& native_static_obstacles() const noexcept { return native_static_obstacles_; }
     // Whether the latest update's aim ray hit a mech or object (the pick above is kept otherwise).
     [[nodiscard]] bool reticle_hit() const noexcept { return reticle_hit_; }
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
@@ -509,8 +512,7 @@ private:
     // FUN_1001a530's autopilot (+0xbc) and FUN_10016010 for the player.
     AnalogControlState autopilot_controls(const AnalogControlState& manual);
     std::int32_t autopilot_{};          // Mover +0xbc.
-    bool autopilot_avoiding_{};         // +0x184
-    float autopilot_saved_throttle_{};  // +0x180
+    bool autopilot_avoiding_{};         // +0x184 (+0x180 is the player mover's autopilot_throttle)
     bool punch_in_heading_{};           // DAT_1018105c
     bool autopilot_toggle_requested_{};
     void step_controls(float delta_time, const AnalogControlState& controls);

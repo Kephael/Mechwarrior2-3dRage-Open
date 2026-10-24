@@ -1423,8 +1423,32 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                             std::snprintf(buf, sizeof buf, " %ld:(%.0f,%.0f,%.0f)", id, o.position.x, o.position.y, o.position.z);
                             line += buf;
                         }
+                    // The object's shape on the ray list (FUN_10010940), where the hit tests see it.
+                    for (const auto& o : sim.native_static_obstacles())
+                        if (o.object_id == id) {
+                            char buf[80];
+                            std::snprintf(buf, sizeof buf, " %ld@(%.0f,%.0f,%.0f)", id, o.center.x, o.center.y, o.center.z);
+                            line += buf;
+                        }
                 }
                 std::printf("%s\n", line.c_str());
+            }
+            // MW2_TRACE_NODES="x,z,r": mover part spheres centred within r of (x, z), in the
+            // shim's MW2_CIF_PROBE_NODES layout (owner, centre, radius).
+            if (static const char* nodes = std::getenv("MW2_TRACE_NODES"); nodes) {
+                float x = 0, z = 0, r = 0;
+                if (std::sscanf(nodes, "%f,%f,%f", &x, &z, &r) == 3) {
+                    std::string line = "nodes t=" + std::to_string(t * static_cast<double>(step)) + " ";
+                    for (const auto& part : sim.native_mover_parts()) {
+                        const float dx = part.center.x - x, dz = part.center.z - z;
+                        if (dx * dx + dz * dz > r * r) continue;
+                        char buf[96];
+                        std::snprintf(buf, sizeof buf, "%d@%.0f,%.0f,%.0f/%.0f;", part.owner, part.center.x, part.center.y,
+                            part.center.z, part.radius);
+                        line += buf;
+                    }
+                    std::printf("%s\n", line.c_str());
+                }
             }
             std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu pitch=%.1f aimy=%.0f pick=0x%x gt=[%s]\n",
                 t * static_cast<double>(step), st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,

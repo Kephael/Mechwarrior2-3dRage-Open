@@ -410,7 +410,8 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
         return false;
     if (world.now < m.obstacle_tick) return m.obstacle_target != 0;
     if (m.obstacle_side == 0) {
-        float scale = std::sqrt(m.velocity.x * m.velocity.x + m.velocity.z * m.velocity.z) * 0.12987013f;
+        // FUN_1002f390(v.x, 0, v.z): the approximate length, up to 12% over the true one on a diagonal.
+        float scale = static_cast<float>(native_approximate_length_unrounded({m.velocity.x, 0.0f, m.velocity.z}) * 0.12987013);
         if (m.kind != 1) scale *= 0.5f;
         m.probe_scale = std::max(scale, 0.3f);
     }
@@ -456,9 +457,10 @@ bool obstacle(NativeAiWorld& world, NativeAiMover& m) {
     }
     if (bias != 0.0f) {
         m.controls.rudder = std::clamp(bias, -819.2f, 819.2f);
-        // The player keeps the pilot's throttle (+0x180, FUN_10016010) when only the edge probe hit.
+        // Only the edge probe hit: an NPC walks at 1/64; the player takes +0x180, the throttle
+        // FUN_10016010 last saved on a clear frame (0 when the walk began with the autopilot).
         if (k != 0) m.controls.throttle = 0.00390625f;
-        else if (m.id != world.player) m.controls.throttle = 0.015625f;
+        else m.controls.throttle = m.id == world.player ? m.autopilot_throttle : 0.015625f;
         if (m.kind == 6) m.controls.throttle = m.controls.rudder = 0.0f;
     }
     if (m.id == world.player) m.obstacle_tick = world.now + 10;

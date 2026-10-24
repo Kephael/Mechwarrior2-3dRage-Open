@@ -1,0 +1,54 @@
+# Cadet training course 5, INSPECTION (tnw5SCN1 with TBR00TRN, tnj5SCN1 with MDG01TRN) to
+# success. LEMMY (the warehouse turrets fire). The autopilot reaches Nav Alpha; the player walks
+# the warehouse alleys on axis-aligned legs (a heading within ~4 degrees of an axis keeps the
+# other coordinate exactly) in the middle of each alley, away from the turret at the crossing
+# (90800, -76580): east along the north row, south between box columns A and B, east along the
+# row north of the Hip Actuators box (GT 47). A ~60 degree turn puts the reticle on it; q, q, i
+# identify it. The same way back, and the autopilot reaches the Mech Bay 11 nav. Run the port
+# with --step 0.01326.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+47.00 tap A
+47.20 tap 1
+49.50 tap 0
+69.30 tap 1
+71.50 down Left
+71.94 up Left
+72.80 tap 0
+86.40 tap 1
+88.40 down Right
+89.45 up Right
+89.90 tap 0
+100.95 tap 1
+102.95 down Left
+104.00 up Left
+104.45 tap 0
+110.60 tap 1
+112.60 down Right
+113.31 up Right
+113.90 tap Q
+114.40 tap Q
+114.90 tap I
+115.90 down Right
+117.30 up Right
+117.80 tap 0
+123.95 tap 1
+125.95 down Right
+127.00 up Right
+127.55 tap 0
+138.55 tap 1
+140.55 down Left
+141.60 up Left
+142.15 tap 0
+148.15 tap A

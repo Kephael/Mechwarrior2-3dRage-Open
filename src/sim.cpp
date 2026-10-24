@@ -1738,17 +1738,21 @@ AnalogControlState Simulation::autopilot_controls(const AnalogControlState& manu
             (void)native_ai_validate(native_ai_, m, static_cast<std::uint16_t>(m.current));
         }
     }
-    // FUN_10020490 / FUN_10013a90 through the AI controls; the obstacle walk's throttle
-    // replaces the pilot's (+0x184 / +0x180) until the way is clear.
+    // FUN_10020490 / FUN_10013a90 through the AI controls. The pilot's throttle reaches the
+    // record every frame; a walking frame sets +0x184, and the first clear frame after it
+    // puts back +0x180 (0x100161ab) before saving the record's throttle there again
+    // (0x100161c8). So +0x180 holds the throttle of the last clear frame, not the pilot's.
     m.controls.throttle = std::clamp(manual.throttle, -1.0f, 1.0f) / 64.0f;
     if (native_ai_autopilot_steer(native_ai_, m)) {
-        if (!autopilot_avoiding_) autopilot_saved_throttle_ = manual.throttle;
         autopilot_avoiding_ = true;
-        out.throttle = std::clamp(m.controls.throttle * 64.0f, -1.0f, 1.0f);
-    } else if (autopilot_avoiding_) {
-        autopilot_avoiding_ = false;
-        out.throttle = autopilot_saved_throttle_;
+    } else {
+        if (autopilot_avoiding_) {
+            autopilot_avoiding_ = false;
+            m.controls.throttle = m.autopilot_throttle;
+        }
+        m.autopilot_throttle = m.controls.throttle;
     }
+    out.throttle = std::clamp(m.controls.throttle * 64.0f, -1.0f, 1.0f);
     out.rudder = std::clamp(m.controls.rudder / 1024.0f, -1.0f, 1.0f);
     return out;
 }
@@ -2153,6 +2157,10 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
         const auto hit = native_aim_hit(origin, direction, part_owner_player(), &reticle_pick_);
         reticle_hit_ = hit.has_value();
+        if (static const bool trace = std::getenv("MW2_TRACE_RETICLE") != nullptr; trace)
+            std::fprintf(stderr, "reticle tick=%lld origin=(%.0f,%.0f,%.0f) dir=(%.4f,%.4f,%.4f) hit=%.0f pick=0x%x\n",
+                static_cast<long long>(simulation_ticks_), origin.x, origin.y, origin.z, direction.x, direction.y,
+                direction.z, hit ? static_cast<double>(*hit) : -1.0, hit ? reticle_pick_ : 0u);
         update_native_convergence(player_convergence_, hit, simulation_ticks_);
         hud_aim_origin_ = origin;
     }
@@ -4530,6 +4538,13 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                     thermal_difficulty_,false),elapsed_ticks,false);
             if (mover) {mover->controls={};mover->heat=combat.heat;}
             if (unit.mover_class == 3) unit.turret_twist_target = unit.turret_pitch_target = 0.0f; // 0x10021e71
+            else if (unit.is_alive()) {
+                // 0x1001aeb1 / 0x1001aec1 zero the torso targets (+0x08, +0x18) and FUN_100196a0
+                // still runs their responses, so a 'Mech shutting down or starting up turns its
+                // torso back to the front.
+                unit.torso_twist_deg = movement_response(unit.torso_twist_deg, 0.0f, dt, kNpcTorsoResponseSeconds);
+                combat.torso_elevation = movement_response(combat.torso_elevation, 0.0f, dt, kPlayerTorsoResponseSeconds);
+            }
             if (fixed_mover) {
                 // The turret's switch (0x10021ea3..) starts up like a mech's but silently and
                 // restarts from 3; the door's (0x100223c7..) goes straight to 2.

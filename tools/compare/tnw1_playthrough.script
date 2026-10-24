@@ -1,0 +1,7 @@
+# Cadet training course 1, NAV COMPUTER (tnw1SCN1 or tnj1SCN1, trainer FRM00TRN) to success.
+# Throttle 5 and the autopilot: at full throttle the trainer turns on an ~11,000 radius, wider
+# than the 3,000 nav radius, and the autopilot orbits Nav Beta; at throttle 5 (~2,700) it takes
+# Alpha, Beta, Gamma and the Bay 5 nav in turn. Times are real seconds; run the port with
+# --step 0.01326 (the original's ~2.4 ticks a frame) and the original with --until-exit.
+9.00 tap 5
+9.50 tap A

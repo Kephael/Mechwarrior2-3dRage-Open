@@ -2003,6 +2003,24 @@
         }
       ],
       "notes": "FUN_10010bb0's table at 0x1017f728, 12 bytes a type {point, ray, third}: 0 {0x1000d920, 0x1000da80, 0x1000d960}, 1 {0x1000dc90, 0x1000da80}, 2 {0x1000de20, 0x1000df20}, 4 {0x1000dcf0, 0x1000dd00}, 5 {0x1000ddb0, 0x1000ddf0, 0x1000de00}, 7 {0, 0x1000df20}; 0x1000df20 (objdump) returns at the first polygon FUN_10010d90 accepts. Shim probe MW2_CIF_PROBE_GT / MW2_CIF_PROBE_NODES: the Hardened HQ's destruction (GT 0) flags its live child sections destroyed in the same frame with their hit points unchanged; a destroyed section's ruin (SAAHDHQC, type 7, OBJ flags 0, centre (150620, 418, -129726), radius 2750) joins the DAT_1017f6a0 +0x10 list the frame its GT dies, as in the port."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "FUN_1001a530 outside power state 2 zeroes the torso targets (2026-10-24)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_fb6ec603fd3aa4dd5c5361de65fd95cb9287d61fa4b30e5c8febfb444f106b3d",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1001aeb1",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "0x1001ae98..0x1001aef2 (objdump): power +0xa0 != 2 calls FUN_1000bac0 and stores 0 in +0x28, +0x08 (0x1001aeb1), +0x38 and +0x18 (0x1001aec1), 1/64 in +0x48, and clears the control record's throttle and bytes; FUN_100196a0 keeps running the responses, so an unpowered 'Mech's torso returns to the front. Course 1's parked instructor: the port's arm spheres sat ~100 units off the original's until the NPC path did the same."
     }
   ],
   "observations": [

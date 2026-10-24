@@ -1,0 +1,25 @@
+# Cadet training course 4, HUNTING (tnw4SCN1 or tnj4SCN1, trainer FRM02TRN) to success. The
+# autopilot runs to Nav Beta; the player stops, e targets the drone and GANKEM destroys it. A
+# 2 s Left turn and 2.6 s at full throttle lead south between rocks 393226, 393232 and 393235;
+# the autopilot then takes Gamma and the Mech Bay 6 nav. Run the port with --step 0.01326.
+9.00 tap 0
+9.50 tap A
+90.50 tap A
+90.80 tap 1
+92.00 tap E
+93.00 down Left_Ctrl
+93.00 down Left_Alt
+93.00 down Left_Shift
+93.30 tap G
+93.55 tap A
+93.80 tap N
+94.05 tap K
+94.30 tap E
+94.55 tap M
+94.90 up Left_Shift
+94.90 up Left_Alt
+94.90 up Left_Ctrl
+96.00 down Left
+98.04 up Left
+98.60 tap 0
+101.20 tap A

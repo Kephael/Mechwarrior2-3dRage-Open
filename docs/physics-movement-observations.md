@@ -284,3 +284,16 @@ contact clears it (0x1001a13f).
 - State 7 is not state 2, so the control record is cleared each update (0x1001aea3).
 - At the deadline case 7 runs `FUN_100178f0(mover, 0)` (0x1001b0cf).
 - The player's path was missing: the command set the byte but nothing read it.
+
+## Outside power state 2 (2026-10-24)
+
+`FUN_1001a530` (`0x1001ae98`): when mover `+0xa0` is not 2, `FUN_1000bac0` runs and the
+controller clears:
+- the speed (`+0x28`), torso azimuth (`+0x08`), yaw (`+0x38`) and torso elevation (`+0x18`)
+  targets, with `0x1001aeb1` and `0x1001aec1` for the torso pair;
+- the throttle target `+0x48`, set to 1/64;
+- the control record's throttle and its bytes.
+
+`FUN_100196a0` keeps running the responses, so a 'Mech starting up or shut down turns its
+torso back to the front in about 0.6 s (0.2 s for the player and for elevation). The port's
+NPC path now does the same; before, a shut-down NPC kept the twist its search sweep had left.

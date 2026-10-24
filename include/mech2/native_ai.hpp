@@ -138,6 +138,10 @@ struct NativeAiMover {
     std::int32_t range_15e{25000}, range_162{25000}, range_166{25000};
     std::int64_t timer_178{};              // +0x178 sweep / maneuver timer.
     std::int32_t value_180{};              // +0x180 sweep direction / maneuver phase or side.
+    // +0x180 again for the player: the throttle FUN_10016010 saved on its last clear frame
+    // (FUN_10020490's edge walk takes it). Kept apart from value_180 because the --ai-pilot
+    // harness runs the AI states on the player's mover, which the original never does.
+    float autopilot_throttle{};
     float horizontal{};                    // +0xc0
     float bearing{};                       // +0xd4
     float elevation{};                     // +0xd8

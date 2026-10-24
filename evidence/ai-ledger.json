@@ -1384,6 +1384,162 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): FEET_TO_TORSO's previous heading is read at 0x1001ab65..0x1001abf2 and written only at 0x1001ac7b, inside the DAT_1018482c-gated centring path."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_841b62fdfd9e9629044b74976f03d65bea00a6124c9d6c3941d27745b4547327",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10016010"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the player's autopilot: when FUN_10020490 returns 0 it steers (FUN_10013a90), puts +0x180 back into the record's throttle if +0x184 was set, then saves the record's throttle in +0x180; a walking frame sets +0x184."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_82ee2700bf437fd072684f54c4c3e644923fbce878bb9a219f67e941ea7c49b4",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x100161c8"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the only write of +0x180 in FUN_10016010 (MOV [EDX+0x180],ECX), on the clear path."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4c032ac630dfb27e92a1a210c07fa1f4eafa37bfd0377c6d55c5e10c94ef94b7",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10020490"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the obstacle walk: the probe scale is FUN_1002f390(+0xf4, 0, +0xfc) * 0.12987013 (halved for kind != 1, at least 0.3); with a bias, the player's throttle is +0x180 (an NPC's 1/64) unless a forward probe hit (1/256)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2f96aa1e5a04374107847dc321fb726e76bfe78d436949a6a2c5d1ed1b905636",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100207b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): a probe ray: the side table at 0x101810f0 scaled to the length, transformed by the mover's matrix (FUN_1002dca0), from the position or the hull edge (+0xe8 - 1)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_bd4a6725ba74da05e188e1427e8a1a5541bafc6c2e3e3fb6ce39ad0ebc7bc3e3",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002dca0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): a full point transform (rotation and translation +0x24..+0x2c)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_429cdd9f541fd043e18cfe30a883feb8736469f2e1ba631be39bc163827a58ca",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000b600"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the ray record: start, end, the delta at +0x18..+0x20 and the cached length cleared."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d61c7af1e5d6b549299c331f2d4a286f737123534fbf03433964c98a02723437",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010940"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the ray list walk: FUN_100299e0's hint, then the type callback through FUN_10010bb0, keeping the nearest."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_720da6d8d1659c827d34c0ede5bf3bd0f9a0725dff096f62e07c19f3713d4602",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100299e0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the sphere hint: dot(delta, centre - start) / the ray's approximate length; with an over-unit direction it accepts spheres up to ~800 units beside a long ray."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_c1c1446f6def558580bbebfff0704153cf64ee155e60ac801ae55f7a89894a5c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000b700"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the ray length, computed once by FUN_1000b720."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_709a040f345930ba3521c63b6e222943a84dfa7b6e9eb219245be47d78ad9c18",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000b720"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): the ray length is FUN_1002f390 of the delta; the direction is the delta over it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_0117dcc8270318a482c58e4249b236264ed545e3dc47215273d6af361aebe7c1",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002f390"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): (4 * largest + the other two) / 4 of the absolute components."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_162925fd78e34c790874ff0ce850338c439ea05c4b745ad88e79318a1a06169d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10013c20"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): AI state entry: states 10 and 11 set +0x14 bit 0x10 and power +0xa0 |= 3 and zero the throttle; no torso target is written here."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1406,6 +1562,7 @@
   "FUN_10020940 returns the avoidance side from the hit node's world sphere centre (node +0x34..+0x3c) minus the mover position, through FUN_1001dc40's heading less mover +0x60: +1 when the relative heading is negative, else -1. FUN_10020490 sizes its probes from mover +0xf4 (|v| * 0.12987, at least 0.3).",
   "Loose BWD files (INCL id 0xfffe, e.g. userstar) open through FUN_1003e780: the bare name relative to the current directory, or prefixed by the MECHWARRIOR environment variable's path (SimMain copies getenv(\"MECHWARRIOR\") to DAT_1018df90 at 0x100090cb); a failure is logged to symlog.txt as \"Couldn't load ID=...\". The disc's USERSTAR.BWD player record holds MEK id 76 (TBR00STD) with model 31 (NOVA.BWD) under the names nova/nva00std, and the original's probe on MAROSCN1 shows TBR00STD's weapon records with the Nova's 675 clearance: GPS records load by number.",
   "FUN_10010940 (AI probes, the aim ray, shots) tests only node +2 & 0x100 for the self selector. OBJ flag 0x800 in node word +2 is the terrain class (AMY_SCN1 and YELLSCN1 hills); the 0x800 that marks type-4 nodes is in node word +0, and type 4's callbacks return 0. The port had skipped every +2 & 0x800 obstacle, so its probes passed through hills: on YELLSCN1 the original's autopilot steers round the hill at (348800, 317500) from 27.41 s (rudder 204.8 per hit probe, FUN_10020490) and the port walked over it. Fixed 2026-10-23.",
-  "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once."
+  "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once.",
+  "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity."
  ]
 }

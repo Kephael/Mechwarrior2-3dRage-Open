@@ -3,6 +3,7 @@
 #include "mech2/chassis.hpp"
 #include "mech2/collision.hpp"
 #include "mech2/native_ai.hpp"
+#include "mech2/native_metric.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/weapons.hpp"
 
@@ -257,6 +258,29 @@ void maneuvers() {
     check(native_ai_autopilot_steer(world, player), "the autopilot walk takes the controls when every probe hits");
     check(player.obstacle_tick == world.now + 10 && player.controls.throttle == 0.00390625f,
         "the player's walk rechecks after 10 ticks and creeps at 1/256");
+    // Only the edge probe hits (the obstacle is beside the walk): the player takes +0x180, the
+    // throttle FUN_10016010 saved on its last clear frame, 0 when the walk began with the
+    // autopilot. An NPC walks at 1/64.
+    for (const float saved : {0.0f, 0.015625f}) {
+        auto walker = player;
+        walker.obstacle_side = 1;
+        walker.obstacle_tick = 0;
+        walker.collision_radius = 500.0f;
+        walker.bearing = walker.heading_deg + 30.0f; // Not yet back on course: the side stays.
+        walker.autopilot_throttle = saved;
+        walker.controls.throttle = 0.015625f;
+        world.ray = [&walker](const math::Vec3& from, const math::Vec3&, std::int32_t) {
+            const bool edge = std::fabs(from.x - walker.position.x) > 1.0f || std::fabs(from.z - walker.position.z) > 1.0f;
+            return NativeAiRayHit{edge, kAiNoTarget, false};
+        };
+        check(native_ai_autopilot_steer(world, walker), "the edge probe alone takes the controls");
+        check(walker.controls.throttle == saved, "the player's edge walk takes the saved throttle +0x180");
+        auto npc_walker = walker;
+        npc_walker.id = 1;
+        npc_walker.obstacle_tick = 0;
+        check(native_ai_autopilot_steer(world, npc_walker) && npc_walker.controls.throttle == 0.015625f,
+            "an NPC's edge walk goes at 1/64");
+    }
     std::cout << "[PASS] FUN_1001ed10 maneuver selection, limits, mode 10 and FUN_10020490 avoidance\n";
 }
 
@@ -658,8 +682,9 @@ void wreck_flies_apart(const std::filesystem::path& prj) {
     check(wreck.shattered && sim.active_chunks() > chunks, "the player's contact breaks the wreck up");
     std::cout << "[PASS] FUN_1000cc40 wreck break-up (hard landing and contact)\n";
 
-    // FUN_10016010's walk (FUN_10020490) sizes its probe from the player's mover +0xf4: at full
-    // throttle a walk-5 'Mech's scale is about 8.24 * 0.12987 = 1.07, not the 0.3 floor.
+    // FUN_10016010's walk (FUN_10020490) sizes its probe from the player's mover +0xf4 through
+    // FUN_1002f390: at full throttle a walk-5 'Mech's scale is up to 8.24 * 0.12987 = 1.07, not the
+    // 0.3 floor (less while its own walk cuts the throttle on probe frames).
     Simulation walker;
     walker.init_mech(decode_mek(project.data(*mek)), chassis.physics);
     walker.ai_manager().set_ait_tables(load_all_ait_tables(project));
@@ -670,11 +695,13 @@ void wreck_flies_apart(const std::filesystem::path& prj) {
     walker.dispatch_command(CommandId::ToggleAutopilot);
     AnalogControlState full;
     full.throttle = 1.0f;
-    for (int i = 0; i < 60; ++i) walker.step(0.05f, full);
+    // At the original's ~2.4 ticks a frame: the walk's probe runs every 10 ticks, and at 9 ticks
+    // an update it would cut the throttle on nearly every update.
+    for (int i = 0; i < 226; ++i) walker.step(2.4f / 181.0f, full);
     const auto& pilot = walker.native_ai().movers[static_cast<std::size_t>(walker.native_ai().player)];
     check(walker.autopilot() == 1, "the autopilot engaged");
-    const float speed = std::hypot(pilot.velocity.x, pilot.velocity.z);
-    check(speed * 0.12987013f > 0.9f, "the player's mover record carries its velocity (the probe's scale)");
+    const float speed = native_approximate_length({pilot.velocity.x, 0.0f, pilot.velocity.z});
+    check(speed * 0.12987013f > 0.6f, "the player's mover record carries its velocity (the probe's scale)");
     std::cout << "[PASS] FUN_10020490: the player's mover record carries its velocity\n";
 }
 

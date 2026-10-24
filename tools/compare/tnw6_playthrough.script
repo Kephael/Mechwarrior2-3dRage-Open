@@ -1,0 +1,26 @@
+# Cadet training course 6, TRIAL (tnw6SCN1 with TBR01TRN, tnj6SCN1 with MDG02TRN) to success.
+# The autopilot runs towards Nav Alpha; at 139 s the player stops, e targets the veteran and
+# GANKEM destroys it. Two n select the Mech Bay 8 nav (the first lands on Alpha, which is
+# optional and whose way home passes the wreck) and the autopilot reaches it. Run the port with
+# --step 0.01326.
+9.00 tap 0
+9.50 tap A
+139.00 tap A
+139.30 tap 1
+141.00 tap E
+142.00 down Left_Ctrl
+142.00 down Left_Alt
+142.00 down Left_Shift
+142.30 tap G
+142.55 tap A
+142.80 tap N
+143.05 tap K
+143.30 tap E
+143.55 tap M
+143.90 up Left_Shift
+143.90 up Left_Alt
+143.90 up Left_Ctrl
+144.30 tap N
+144.80 tap N
+145.30 tap 0
+145.80 tap A

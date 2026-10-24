@@ -1061,3 +1061,126 @@ both sides; hits taken are 62 and 45.
 - `tests/cheat_playthrough_test.py` replays all four scripts. Debug builds run without frames
   and skip Blade Splint: without the per-frame representations its autopilot reaches Nav Beta
   1.4 s late, before the script's stop.
+
+## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
+
+The six cadet training courses, for both clans (`tnwNSCN1` Wolf, `tnjNSCN1` Jade Falcon), played
+to success on both sides. The original launches a course as `--mission "tnw1SCN1 -b=lwotrai"`
+(Jade Falcon `-b=ljftrai`, the loading picture). Each course flies its own trainer from the
+mission's player record, so the port is given that MEK. Every course runs about 2.4 ticks a
+frame on the original, so the port uses `--step 0.01326`.
+
+| Course | Wolf trainer | Jade Falcon trainer | Script |
+|---|---|---|---|
+| 1 NAV COMPUTER | FRM00TRN | FRM00TRN | `tools/compare/tnw1_playthrough.script` |
+| 2 MECH HANDLING | FRM00TRN | FRM00TRN | in progress |
+| 3 WEAPONS USAGE | FRM01TRN | FRM01TRN | in progress |
+| 4 HUNTING | FRM02TRN | FRM02TRN | `tools/compare/tnw4_playthrough.script` |
+| 5 INSPECTION | TBR00TRN | MDG01TRN | `tools/compare/tnw5_playthrough.script` |
+| 6 TRIAL | TBR01TRN | MDG02TRN | `tools/compare/tnw6_playthrough.script` |
+
+One script serves both clans: the courses share their orders and navs, and differ only in
+the 'Mechs and a few order details.
+
+| Course | Clan | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|
+| 1 | Wolf | 104.96 | 104.95 | 0.06 |
+| 1 | Jade Falcon | 104.97 | 104.95 | 0.06 |
+| 4 | Wolf | 174.44 | 174.78 | 0.92 (a 15 s timer) |
+| 4 | Jade Falcon | 174.70 | 175.05 | 0.96 |
+| 5 | Wolf | 207.35 | 207.25 | 0.12 |
+| 5 | Jade Falcon | 207.75 | 207.25 | 0.50 |
+| 6 | Wolf | 280.64 | 280.42 | 0.22 |
+| 6 | Jade Falcon | 280.63 | 280.48 | 0.15 |
+
+Test: `original_training_playthroughs` (`tests/training_playthrough_test.py`) replays them on
+the port against these order times (±1 s); Debug builds run it without frames.
+
+- **1 Nav computer.** Throttle 5 and the autopilot, nothing else. At full throttle the trainer
+  turns on a radius of about 11,000 (the yaw rate caps at 15.6 degrees/s above 80 kph), wider
+  than the 3,000 nav radius, so the autopilot orbits Nav Beta. On that orbit it met the
+  parked instructor (below), and from Gamma it ran into the bays beside Nav Delta. At
+  throttle 5 the radius is about 2,700, and the autopilot reaches Delta's bay from Gamma.
+- **4 Hunting.** The autopilot runs to Nav Beta. At 90.5 s the player stops; `e` targets the
+  drone and GANKEM destroys it. A 2 s Left turn to ~165 and 2.6 s at full throttle lead
+  between the rocks south of Beta (objects 393226, 393232 and 393235). The autopilot then
+  takes Gamma and the Mech Bay 6 nav. Taking the autopilot straight to Gamma grazes rock
+  393235's corner: one original run walked into it.
+- **5 Inspection.** LEMMY (the warehouse turrets fire). The autopilot reaches Nav Alpha. The
+  player then walks the warehouse grid on legs that stay in the middle of its alleys:
+  - east along the row north of the boxes;
+  - south down the column between box columns A and B;
+  - east along the row north of the "Hip Actuators" box (GT 47).
+
+  A ~60-degree turn puts the reticle on that box, and `q`, `q`, `i` identify it (order 4).
+  The player walks back the same way, and the autopilot reaches Mech Bay 11.
+  - A team 2 turret stands in the middle of the alley crossing at (90800, -76580). Walking
+    past it held the Jade Falcon trainer up long enough to inspect the next box instead.
+  - A leg run 600 units from a box was caught by it on the original, whose turn had come out
+    2 degrees different (below).
+- **6 Trial.** The autopilot runs towards Nav Alpha. At 139 s the player stops; `e` and GANKEM
+  destroy the veteran. Two `n` select the Mech Bay 8 nav (the first lands on Alpha). The
+  autopilot reaches it.
+  - The veteran's AI diverges from the original's about 140 s in: its maneuvers differ, and
+    it dies 5,000 units away from where the original's does.
+  - Going on to Alpha first, the port's route home met the wreck where the original's did not.
+    Alpha is optional, so the script skips it.
+
+**Fixed: the autopilot's saved throttle (`FUN_10016010`, `FUN_10020490`).** On the
+diagonal out of the course 1 bay, the original's trainer held about 82% speed for 5 s while
+its obstacle walk ran. The port's went to full speed.
+- `FUN_10016010` saves the record's throttle in mover `+0x180` only on a frame without the
+  walk (`0x100161c8`). The first clear frame after a walk puts it back (`0x100161ab`).
+- For the player, `FUN_10020490`'s edge-only branch (no forward hit, an edge hit) writes
+  `+0x180`, not 1/64. When the walk starts with the autopilot, `+0x180` is still 0.
+- So every probe frame (every 10 ticks) set the throttle to 0 while the keyboard restored it
+  on the others (the probe's `th=0` samples).
+- The port kept the pilot's throttle there. Course 1's first orders moved from 1.1 s early
+  to within 0.06 s.
+- Test: `native_ai` (the edge walk takes the saved throttle, 0 or 1/64; an NPC's takes 1/64).
+
+**Fixed: an unpowered 'Mech's torso turns back to the front (`FUN_1001a530`).** Outside power
+state 2, `0x1001aeb1` and `0x1001aec1` zero the torso azimuth and elevation targets (`+0x08`,
+`+0x18`), and `FUN_100196a0` keeps running their responses.
+- The port froze a shut-down NPC's torso where its search sweep had left it. Course 1's
+  instructor parked at Nav Beta with its torso at -15 degrees.
+- Its arm spheres sat about 100 units from the original's (`MW2_CIF_PROBE_NODES`; the port
+  side is `MW2_TRACE_NODES=x,z,r`).
+- Now the 13 part spheres match to within a few units.
+
+**Fixed: the obstacle probe's length (`FUN_10020490`).**
+- The probe ahead is `FUN_1002f390`'s approximate length of the velocity (largest component
+  plus a quarter of the others) times 0.12987 times 5000. The port took the Euclidean
+  length, between 3% longer and 12% shorter depending on the heading.
+- In course 6 the original's probe reached the rock north of Nav Alpha (object 393238) as
+  the autopilot turned for home, and the port's fell about 200 short.
+- The original's side log (`MW2_CIF_RNG`) gives the same rock nodes for the first three
+  avoidance decisions.
+- Velvet Hammer's order 18, a lance kill whose time hangs on the limo's and lance's walks,
+  moved from 204.6 to 206.6 s (original 204.74). The cheat test allows 2.5 s for that order.
+
+**Findings that are not port bugs.**
+- **Axis lock.** A walk within about 4 degrees of an axis keeps the other coordinate exactly,
+  at full speed too: each update starts the cross component from zero, and at 2.4 ticks a
+  frame it never passes `FUN_100196a0`'s 0.0625 floor.
+  - The scripts use axis legs for exact lines, and keep diagonal legs more than 5 degrees off
+    an axis (a 267-degree leg slid west into a slalom post).
+- **Turn noise.** A held turn key moves the heading about 1.2 degrees a frame, and the original
+  takes keys on frame boundaries, so its in-place turns land within about one frame of the
+  port's.
+  - The heading also keeps moving for about 0.8 s after the key is released (the yaw
+    response tail): wait before throttling up.
+  - Legs between walls therefore need about 500 units of margin over 10,000 units of travel.
+- **Reticle picks beside the ray.** `FUN_100299e0` divides the ray's dot product by
+  `FUN_1002f390`'s approximate length, which is up to 12% short on a diagonal. The inflated
+  projection makes a sphere (type 6, accepted on the hint alone) answer a ray passing up to
+  ~800 units beside it: course 3's reticle picked a target sphere 10 degrees off. The port
+  does the same.
+- **Keys.** The Up arrow (`torso_tilt_plus`) pitches the torso down.
+- **Original runs must not overlap.** Two launcher runs share the Wine prefix and its log
+  paths; a run started during another recorded the other mission's probe. Delete such a cache
+  entry.
+- **Keep captures off key events.** A slalom run with `--interval 40` captured the screen at
+  40.0 s, exactly when a turn key went down. The key was delayed by about 0.2 s, and the turn
+  came out 39 degrees instead of 57. Pick an interval whose multiples miss every scripted
+  event by a second or more.

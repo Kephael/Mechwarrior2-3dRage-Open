@@ -145,7 +145,9 @@ Hover regulation (`FUN_100203c0`) holds jets between vertical speeds -13.73 and
 is beyond the torso limit.
 
 Obstacle avoidance (`FUN_10020490`) probes up to four rays (`FUN_100207b0`) of
-`max(speed*0.12987, 0.3)*5000` (halved for non-mechs) along the side table. Each
+`max(speed*0.12987, 0.3)*5000` (halved for non-mechs) along the side table. The speed is
+`FUN_1002f390(+0xf4, 0, +0xfc)`, the approximate length (largest component plus a quarter of
+the others), not the Euclidean one (2026-10-24). Each
 impassable hit (`FUN_10020780` rejects walkable/type `0x5x` hits) adds `±204.8`
 rudder, and a clear first probe checks the opposite hull edge (`±409.6`). The
 rudder is clamped to 819.2, and throttle drops to 1/256 after any hit (1/64 for
@@ -383,8 +385,13 @@ the items below, which are now ported:
 - **Condition 6.** `FUN_10013520` reports radio message 5 through `FUN_10030600` when the
   team's leader is the player.
 - **The player's walk.** `FUN_10020490` arms the player's recheck at `now + 10` (not 90 or
-  181) and, when only the edge probe hit, keeps `+0x180`, which `FUN_10016010` keeps equal
-  to the pilot's throttle.
+  181). When only the edge probe hit, it writes `+0x180` to the record's throttle.
+  - `FUN_10016010` saves the record's throttle in `+0x180` only on a frame without the walk
+    (`0x100161c8`), after putting `+0x180` back on the first such frame (`0x100161ab`).
+  - So `+0x180` holds the last clear frame's throttle, 0 if the walk began with the
+    autopilot (2026-10-24, course 1's 82% speed plateau).
+  - The keyboard rewrites the record each frame, so the walk's 0 or 1/256 lasts one frame
+    in four.
 
 Verified constants and tables: `DAT_1017ffa8` = 1 (`FUN_10012f60` in state 2 returns only
 an unengaged target), the six `FUN_10014b90` order tables at `0x1017fe28..0x1017ffa8` are
