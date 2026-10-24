@@ -261,6 +261,10 @@ public:
     [[nodiscard]] std::optional<math::Vec3> player_node_position(std::int16_t raw_id) const;
     // FUN_100421a0 aim-ray origin of the latest update (THNG node + DAT_1018299c height).
     [[nodiscard]] std::optional<math::Vec3> player_aim_origin() const noexcept { return hud_aim_origin_; }
+    // DAT_1018e95c: the reticle pick of the latest update (index | 0x200 mech, | 0x400 object).
+    [[nodiscard]] std::uint16_t reticle_pick() const noexcept { return reticle_pick_; }
+    // Whether the latest update's aim ray hit a mech or object (the pick above is kept otherwise).
+    [[nodiscard]] bool reticle_hit() const noexcept { return reticle_hit_; }
     const NativeOverlayState& native_overlays() const noexcept { return native_overlays_; }
     // Service camera/menu sounds even while a single-player overlay pauses physics.
     void present_native_audio();
@@ -417,6 +421,7 @@ private:
     std::array<std::array<float, 2>, 8> hud_zone_initial_{}; // DAT_10071388 (FUN_1001b5c0).
     std::vector<NativeConvergence> npc_convergence_;
     std::uint16_t reticle_pick_{};
+    bool reticle_hit_{};
     // BTHG pool by catalog +0x00 kind: slot counts and first-model radii (FUN_10028d20).
     std::array<std::int32_t, 32> projectile_slots_{};
     std::array<float, 32> projectile_radius_{};

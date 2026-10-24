@@ -1292,6 +1292,98 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Velvet Hammer open items, 2026-10-23): the relative bearing (+0xd4 - +0x60, wrapped) that resets the avoidance side within 1 degree."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d61c7af1e5d6b549299c331f2d4a286f737123534fbf03433964c98a02723437",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010940"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): the world ray walks DAT_1017f6a0 +0x10 and skips only +3 & 1 (node +2 & 0x100) parts by the signed self selector; no 0x800 test."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_720da6d8d1659c827d34c0ede5bf3bd0f9a0725dff096f62e07c19f3713d4602",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100299e0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): the bound-sphere hint (+0x34..+0x40): no flag test."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_af784158f8dd63585d8e5d0bff682f3474e4dce32e737e9238ca7081ab3d6fe0",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010bb0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): dispatch on +0x24 through the ray table 0x1017f72c, else four point samples through 0x1017f728, else FUN_10010d10."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_c49e5f3bfcc8dd3ee2197ff3a13f2975662aaf3954b927bb36c336af399dd420",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1017f728",
+    "length": 120
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): the per-type callback triples: type 4 is 0x1000dcf0/0x1000dd00 (both return 0), type 5 is 0x1000ddb0/0x1000ddf0/0x1000de00 (the terrain tree at +0x44)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_6f7e3aa081cc2c90b3d8786d6a604668e9a0d0ecb0b05e7b1b9999a91999b1d0",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010890"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): the zero-length query's nearest enclosing sphere over the same list: no flag test."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1f9e94c8d5e8eb8be77d5560c49685caead25d0e592fe366733d69b2f59b73cd",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10010840"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): FUN_10010890 over DAT_1017f6a0, then FUN_10010900."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_7ee535859a68d4cd7c1172658e7c989052aac9719bdeabf6bafe6958a54914d8",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x101808f4"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Pyre Light, 2026-10-23): FEET_TO_TORSO's previous heading is read at 0x1001ab65..0x1001abf2 and written only at 0x1001ac7b, inside the DAT_1018482c-gated centring path."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1312,6 +1404,8 @@
   "SimMain's mw2snd.cfg reaches FUN_100628b0, which runs FUN_10062960 (+0x14), FUN_100629b0 (+0x18), FUN_10062a00 (+0x1c), FUN_10062a30 (+0x20) and FUN_10025ac0 (+0x24): the shell's Combat Variables detail switches. The port already read them in sim-main (commit 5435263); native_apply_sound_config now holds the parse.",
   "MTBL order runtime: FUN_1000aa00 writes status 3 only once an order's conditions pass (FUN_1000a940); before that an order keeps its load status (7 bound by FUN_1003dbd0, else 0). FUN_1000b500, which resets a team's orders to 3 with start/time -1, has one caller, the network respawn FUN_100238a0. The probe's order table on MAROSCN1 at the first frame shows the 7/0 statuses.",
   "FUN_10020940 returns the avoidance side from the hit node's world sphere centre (node +0x34..+0x3c) minus the mover position, through FUN_1001dc40's heading less mover +0x60: +1 when the relative heading is negative, else -1. FUN_10020490 sizes its probes from mover +0xf4 (|v| * 0.12987, at least 0.3).",
-  "Loose BWD files (INCL id 0xfffe, e.g. userstar) open through FUN_1003e780: the bare name relative to the current directory, or prefixed by the MECHWARRIOR environment variable's path (SimMain copies getenv(\"MECHWARRIOR\") to DAT_1018df90 at 0x100090cb); a failure is logged to symlog.txt as \"Couldn't load ID=...\". The disc's USERSTAR.BWD player record holds MEK id 76 (TBR00STD) with model 31 (NOVA.BWD) under the names nova/nva00std, and the original's probe on MAROSCN1 shows TBR00STD's weapon records with the Nova's 675 clearance: GPS records load by number."
+  "Loose BWD files (INCL id 0xfffe, e.g. userstar) open through FUN_1003e780: the bare name relative to the current directory, or prefixed by the MECHWARRIOR environment variable's path (SimMain copies getenv(\"MECHWARRIOR\") to DAT_1018df90 at 0x100090cb); a failure is logged to symlog.txt as \"Couldn't load ID=...\". The disc's USERSTAR.BWD player record holds MEK id 76 (TBR00STD) with model 31 (NOVA.BWD) under the names nova/nva00std, and the original's probe on MAROSCN1 shows TBR00STD's weapon records with the Nova's 675 clearance: GPS records load by number.",
+  "FUN_10010940 (AI probes, the aim ray, shots) tests only node +2 & 0x100 for the self selector. OBJ flag 0x800 in node word +2 is the terrain class (AMY_SCN1 and YELLSCN1 hills); the 0x800 that marks type-4 nodes is in node word +0, and type 4's callbacks return 0. The port had skipped every +2 & 0x800 obstacle, so its probes passed through hills: on YELLSCN1 the original's autopilot steers round the hill at (348800, 317500) from 27.41 s (rudder 204.8 per hit probe, FUN_10020490) and the port walked over it. Fixed 2026-10-23.",
+  "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once."
  ]
 }

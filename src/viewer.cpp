@@ -36,6 +36,7 @@
 #include <stdexcept>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace mech2 {
@@ -1389,6 +1390,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::size_t next_event = 0;
         std::vector<std::pair<SDL_Scancode, int>> releases; // {key, step} for taps
         int next_shot = 0;
+        std::unordered_map<std::int32_t, float> structure_hit_points; // Each structure's first reading.
         if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
         const auto shoot = [&](int t) {
             char name[32];
@@ -1402,10 +1404,15 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             std::uint32_t target = 0;
             if (sim.native_ai_bound() && sim.native_ai().player >= 0)
                 target = sim.native_ai().movers[static_cast<std::size_t>(sim.native_ai().player)].current;
-            std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu\n",
+            // Destructible structures that have taken damage: object ID and hit points left.
+            std::string damaged;
+            for (const auto& obs : sim.building_collider().obstacles())
+                if (obs.destructible && structure_hit_points.try_emplace(obs.object_id, obs.hit_points).first->second != obs.hit_points)
+                    damaged += " " + std::to_string(obs.object_id) + ":" + std::to_string(static_cast<int>(obs.hit_points));
+            std::printf("telemetry t=%.2f pos=(%.0f,%.0f,%.0f) heading=%.1f twist=%.1f kph=%d heat=%.1f power=%d target=0x%x chunks=%zu pitch=%.1f aimy=%.0f pick=0x%x gt=[%s]\n",
                 t * static_cast<double>(step), st.pos_x, st.pos_y, st.pos_z, st.heading_deg, st.torso_twist_deg,
                 kph, st.current_heat, static_cast<int>(st.power_phase), target,
-                sim.active_chunks());
+                sim.active_chunks(), st.torso_pitch_deg, sim.player_aim_origin() ? sim.player_aim_origin()->y : 0.0f, sim.reticle_hit() ? sim.reticle_pick() : 0u, damaged.empty() ? "" : damaged.c_str() + 1);
             if (sim.native_ai_bound()) {
                 // One record per mover, in the layout the ATI3DCIF shim's MW2_CIF_PROBE logs for
                 // the original: team, kind, +0x14 flags, AI state, target, maneuver, power state,

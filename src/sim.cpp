@@ -170,6 +170,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     player_convergence_ = {};
     player_convergence_.range.last = player_convergence_.hit.last = simulation_ticks_;
     reticle_pick_ = 0;
+    reticle_hit_ = false;
     messages_ = {};
     messages_.set_voice(sound_runtime_); // The queue keeps the attached voice port.
     shown_messages_ = 0;
@@ -2140,8 +2141,9 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             state_.heading_deg, state_.torso_twist_deg, state_.torso_pitch_deg, &gait_);
         origin.y += aim_height_offset();
         const auto direction = native_aim_direction(state_.heading_deg + state_.torso_twist_deg, state_.torso_pitch_deg);
-        update_native_convergence(player_convergence_,
-            native_aim_hit(origin, direction, part_owner_player(), &reticle_pick_), simulation_ticks_);
+        const auto hit = native_aim_hit(origin, direction, part_owner_player(), &reticle_pick_);
+        reticle_hit_ = hit.has_value();
+        update_native_convergence(player_convergence_, hit, simulation_ticks_);
         hud_aim_origin_ = origin;
     }
     float incoming_heat = jump.incoming_heat + pending_victim_heat_; // +0x94 includes hits.

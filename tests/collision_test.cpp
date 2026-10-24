@@ -436,8 +436,10 @@ void world_rays() {
     check(!native_world_ray({0,50,0},{0,50,200},list,3).hit,"own attachment is skipped");
     check(native_world_ray({0,50,0},{0,50,200},list,2).index==0,"other mover's attachment is hit");
     check(!native_world_ray({0,50,0},{0,50,200},list,-1).hit,"negative self skips all mover attachments");
+    // OBJ flag 0x800 (node +2, the terrain class) is not a ray filter: FUN_10010940 only skips
+    // +2 & 0x100 parts; the type-4 marker 0x800 lives in node word +0 (native_type 4 above).
     list[0].flags=0x800;
-    check(!native_world_ray({0,50,0},{0,50,200},list,-1).hit,"flag 0x800 objects are unlisted");
+    check(native_world_ray({0,50,0},{0,50,200},list,-1).index==0,"terrain-class objects are on the ray list");
     check(!native_world_ray({0,50,0},{0,50,0},list,-1).hit,"point outside all registered spheres");
 }
 

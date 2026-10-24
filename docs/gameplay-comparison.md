@@ -843,3 +843,74 @@ second the game's own conversions assume, so a script's key at 270 s arrives 1.5
 later than the port's did. The viewer now converts real time at the timer's rate, and the
 comparers divide the original's ticks by 181.998; with that and 2 s kill rounds the order times
 above agree within 0.4 s.
+
+## Pyre Light: the chemical plant and the firebase (YELLSCN1, 2026-10-23)
+
+The first Clan Wolf mission has three mandatory orders for team 0: destroy the Chemical Plant at
+Nav Epsilon (order 6, MTBL group yellare6: seven GT chunks of 15 to 50 hit points), inspect the
+Firebase Wreckage at Nav Zeta (order 7, group yellare5, a GT with 0 hit points) and reach the
+dustoff at Nav Eta (order 10, once script order 14 sees 6 and 7 done).
+`tools/compare/yell_playthrough.script` plays it to success on both sides with LEMMY
+(invulnerable, unlimited ammunition, no heat) and keys only, no lance orders:
+1. Full throttle and the autopilot at 9 s; autopilot off on arrival at Epsilon (order 8, 73 s),
+   standing at (321599, 255146) facing 201 degrees.
+2. `\` turns group fire on (DAT_1018e960 starts at 1, single fire). The trigger latches, so
+   every volley is a Space tap. With the torso at its -15 degree twist limit the aim ray lies on
+   the Processor; its explosion destroys the Exhaust-Transferal, Exhaust-Piping and
+   Coolant-Piping with it. At the +15 limit the volleys go through the near Coolant into a
+   second one. A 0.23 s Right hold turns the legs ~16 degrees onto the last Coolant; holds of
+   0.15 to 0.31 s all hit it (order 6 at 89 s). The twist limits make the aim independent of
+   key timing; FEET_TO_TORSO is no help, because its first press compensates the torso by
+   the heading change since DAT_101808f4, which only the active centring path writes
+   (0x1001ac7b), and so swings the twist past the limit.
+3. Autopilot to Zeta; at 178 s it goes off on the straight, a 0.25 s Left hold puts the
+   reticle on the wreckage, and `q`, `q`, `i` inspect it (order 7). `t` and `e` never select
+   an object without `+0x14 & 0x1400` unless DAT_10180c30 is set, and FUN_1001db40 runs the
+   validators before it sets that flag, so only the second `q` targets the wreckage.
+   INSPECT_TARGET then designates it inside its radius + 20000.
+4. `n` three times selects Nav Eta (the cycle runs 0x400 -> 8 -> 9 -> 10) and the autopilot
+   walks there: orders 10, 21 and 22 and the mission succeed together.
+
+| Order | Original (real s) | Port (s) |
+|---|---|---|
+| 19 leave yellst01 | 27.97 | 27.78 |
+| 5 yellgou2 | 49.46 | 49.10 |
+| 8 Nav Epsilon | 73.42 | 73.07 |
+| 6 Chemical Plant destroyed | 89.26 | 89.19 |
+| 4 yellgou1 | 169.48 | 169.53 |
+| 7 firebase inspected, 14 | 183.19 | 183.06 |
+| 9 Nav Zeta | 189.77 | 189.73 |
+| 10 Nav Eta, 21, 22; mission succeeded | 246.52 | 246.65 |
+
+The `mw2msn.cfg` files agree record for record except the dustoff's status second (247 vs
+248: the two times straddle a whole game second), and the debriefs give 5000 honor on both.
+MW2CAR.CFG differs in shots (170 vs 175) and hits taken (45 vs 43). The shots part a few per
+burst (85 vs 88 after the first, 49 vs 48 in the second, 36 vs 39 in the third): a weapon
+whose recycle ends near a 0.5 s tap is ready or not depending on the frame boundary.
+
+**Fixed: terrain on the world ray.** The first run on the original failed: at 27.41 s its
+autopilot steered right (rudder 204.8 for each of FUN_10020490's four probes that hit, throttle
+1/256), stopped against a hill at (348800, 7130, 317560) and went round it, while the port walked
+straight over and was at Epsilon 4.6 s sooner, so every later key of the script, written on the
+port, came at the wrong place. The hill is a type-5 terrain object (917513)
+with OBJ flag 0x800, and the port's `native_world_ray` skipped every `+2 & 0x800` obstacle.
+`FUN_10010940` has no such test: it walks the object list at `DAT_1017f6a0 + 0x10`, skips only
+`+3 & 1` parts by the self selector, takes the sphere hint (`FUN_100299e0`) and dispatches on
+`+0x24` (`FUN_10010bb0`, tables `0x1017f728`/`0x1017f72c`). The 0x800 that marks type-4 nodes is
+in node word `+0`, and type 4's callbacks (`0x1000dcf0`, `0x1000dd00`) return 0. With the test
+removed, AI probes, the aim ray and shots hit hills; the port's first non-passable probe hit is
+at 27.35 s.
+
+**Frame step.** The hill contact then decides the route. At the scripted 0.05 s step (9.1
+ticks) the port's bounce off the slope differs, and it leaves the hill ~3000 units off the
+original's track. The original ran 4.19 ticks a frame there (3.6 to 4.8; 3.03 over the whole
+run), and with `--step 0.023` the port tracks it within 15 to 220 units from the hill to the
+stop at Epsilon. The script is meant for that step; `tests/cheat_playthrough_test.py` runs it
+so, and Velvet Hammer at 0.05 s (still won at 304.50 s with terrain on the ray). Optimized builds
+of the test render every update, as `--shot-dir` comparison runs do: the frame sets the movers'
+representations, whose parts the collision tests, and without frames Pyre Light ends at
+246.86 s instead of 246.65 s; Debug builds skip the frames (`--no-render`).
+
+**Diagnostics.** The viewer's telemetry line now ends with the torso pitch, the aim ray's
+origin height, the reticle pick of the latest update (`pick=`, 0 when the ray hit nothing a
+target can be) and the destructible structures that have lost hit points (`gt=[id:hp ...]`).

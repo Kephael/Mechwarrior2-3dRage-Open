@@ -52,7 +52,8 @@ RUN_OUTPUTS = {"mw2car.cfg", "mw2msn.cfg", "symlog.txt", "ati3dcif.dll"}
 # SDL key names (as in the scripts) -> X keysym names.
 KEYSYMS = {"Space": "space", "Left": "Left", "Right": "Right", "Up": "Up", "Down": "Down",
            ".": "period", ",": "comma", "Backspace": "BackSpace", "Return": "Return",
-           "Escape": "Escape", "=": "equal", "-": "minus", "`": "grave",
+           "Escape": "Escape", "=": "equal", "-": "minus", "`": "grave", "\\": "backslash",
+           ";": "semicolon", "'": "apostrophe", "/": "slash",
            "Left_Ctrl": "Control_L", "Left_Alt": "Alt_L", "Left_Shift": "Shift_L"}
 
 

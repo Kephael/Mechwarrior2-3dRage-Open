@@ -220,7 +220,11 @@ belongs to `MECH2.EXE`/`MW2SHELL.DLL`.
   A negative self selector excludes every owned mover part; a nonnegative one
   excludes only its own parts. The latter correction is validated against the
   original machine code in 45 bound-sphere ray cases. Zero-length rays take the
-  `FUN_10010840` point query. `+0xa4` comes from collision each update. Mech bodies are
+  `FUN_10010840` point query. Terrain objects (OBJ flag 0x800 in node word `+2`) are on
+  the list: `FUN_10010940` filters only `+2 & 0x100`, and the 0x800 that marks type-4
+  nodes is in node word `+0` (type 4's callbacks `0x1000dcf0`/`0x1000dd00` return 0).
+  The port had skipped every `+2 & 0x800` object, so AI probes, aim rays and shots
+  passed through hills (2026-10-23, YELLSCN1). `+0xa4` comes from collision each update. Mech bodies are
   on the list as posed kind-6 part spheres with OBJL locations (`FUN_10026160`); a
   destroyed mover keeps its located parts in variant-1 geometry (`FUN_100260a0`).
 - **NPC models.** NPC weapons fire from their own model's POFO joints, posed like the

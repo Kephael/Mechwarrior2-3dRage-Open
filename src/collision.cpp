@@ -595,7 +595,7 @@ NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
         for(const auto list:{first,second})
         for(std::size_t i=0;i<list.size();++i) {
             const auto& obstacle=list[i];
-            if(obstacle.disabled || obstacle.native_type==4 || (obstacle.flags&0x800u)) continue;
+            if(obstacle.disabled || obstacle.native_type==4) continue;
             const auto offset=sub(obstacle.center,from);
             const auto radius=obstacle.radius;
             if(!(offset.x<=radius && -radius<=offset.x && offset.y<=radius && -radius<=offset.y &&
@@ -611,7 +611,9 @@ NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
     for(const auto list:{first,second})
     for(std::size_t i=0;i<list.size();++i) {
         const auto& obstacle=list[i];
-        if(obstacle.disabled || obstacle.native_type==4 || (obstacle.flags&0x800u)) continue;
+        // Hidden nodes are off the visible list (FUN_1000e3e0); type 4's callbacks
+        // (0x1000dcf0 / 0x1000dd00) never hit. Terrain (OBJ flag 0x800) is listed and hit.
+        if(obstacle.disabled || obstacle.native_type==4) continue;
         // FUN_10010940's signed self check excludes *all* owned parts for a
         // negative selector; a nonnegative selector excludes only that owner.
         if((obstacle.flags&0x100u) && (self<0 || obstacle.owner==self)) continue;

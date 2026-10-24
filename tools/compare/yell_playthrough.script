@@ -1,0 +1,68 @@
+# YELLSCN1 (Pyre Light) to mission success with LEMMY (invulnerable, unlimited ammunition,
+# no heat). Autopilot to Nav Epsilon, stop facing 201 degrees and shoot the chemical plant
+# (order 6) with group fire (\): torso twisted to its -15 limit the aim ray crosses the
+# Processor, whose explosion takes the Exhaust-Transferal, Exhaust-Piping and Coolant-Piping
+# with it; at the +15 limit the volleys go through two Coolants; a 0.23 s Right hold turns
+# the legs ~16 degrees onto the last Coolant (holds of 0.15 to 0.31 s all hit it).
+# Autopilot on to Nav Zeta, stop short of it at 178 s, turn ~14 degrees left so the reticle
+# lies on the Firebase Wreckage, q twice (the first only sets DAT_10180c30, which the object
+# validators read before it changes) and i to inspect it (order 7). n three times selects
+# Nav Eta; autopilot there (order 10). Times are real seconds. The autopilot steers round a
+# hill at 27 s and the bounce there depends on the frame step: run the port with
+# --step 0.023 (the original's ~4.2 ticks a frame). Run the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+73.10 tap A
+73.40 tap 1
+75.00 tap \
+76.00 down ,
+77.00 up ,
+77.50 tap Space
+78.00 tap Space
+78.50 tap Space
+79.00 tap Space
+79.50 tap Space
+80.00 tap Space
+80.50 tap Space
+81.50 down .
+83.00 up .
+83.50 tap Space
+84.00 tap Space
+84.50 tap Space
+85.00 tap Space
+85.50 tap Space
+86.00 tap Space
+86.50 tap Space
+87.00 down Right
+87.23 up Right
+88.50 tap Space
+89.00 tap Space
+89.50 tap Space
+90.00 tap Space
+90.50 tap Space
+91.00 tap Space
+92.00 tap 0
+92.50 tap A
+178.00 tap A
+178.30 tap 1
+180.00 down Left
+180.25 up Left
+182.00 tap Q
+182.50 tap Q
+183.00 tap I
+184.00 tap N
+184.50 tap N
+185.00 tap N
+186.00 tap 0
+186.50 tap A
