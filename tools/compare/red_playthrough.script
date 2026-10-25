@@ -1,0 +1,40 @@
+# RED_SCN1 (Mirror Cage, Jade Falcon 3) to mission success with LEMMY and GANKEM. Full throttle
+# and the autopilot towards Nav Zeta; off at 124 s ~14k short of the enemy Dropship (mover 10),
+# a 0.15 s Right puts the reticle on it, q twice targets it (TARGET_AT_RETICLE; the first press
+# only sets DAT_10180c30) and GANKEM destroys it (order 1, which reveals the dustoff). The
+# autopilot then walks by Nav Zeta to the dustoff at Nav Eta (order 8; the mission succeeds).
+# Times are real seconds; run the port with --step 0.0152 (the original's ~2.8 ticks a frame) and
+# the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+124.00 tap A
+124.30 tap 1
+125.50 down Right
+125.65 up Right
+127.00 tap Q
+127.50 tap Q
+128.00 down Left_Ctrl
+128.00 down Left_Alt
+128.00 down Left_Shift
+128.25 tap G
+128.50 tap A
+128.75 tap N
+129.00 tap K
+129.25 tap E
+129.50 tap M
+129.90 up Left_Shift
+129.90 up Left_Alt
+129.90 up Left_Ctrl
+133.00 tap 0
+133.50 tap A

@@ -1,0 +1,115 @@
+# PINKSCN1 (Silent Thunder, Jade Falcon 1) to mission success with LEMMY (invulnerable,
+# unlimited ammunition, no heat). Full throttle and the autopilot towards Nav Alpha; \ (group fire)
+# at 12 s. Off at 71.5 s, stopping ~11k short of Alpha (its 10k radius would otherwise decide
+# order 10 on the stop), a 0.26 s Left faces the HPG Uplink (GT 0x1e; its three HPG children go
+# with it) 31k away and volleys destroy it (order 1). A 0.26 s Right and the autopilot reach Nav
+# Alpha and walk south to Nav Beta along x ~95000; off at 159 s ~30k north of the Communications
+# Array. The torso twist sweeps the four arrays (GTs 3, 4, 0xa, 0xe) from -15 (the east one) with
+# five 0.15 s '.' taps, volleys between them, to about +7 (the west one): order 2, which reveals the
+# dustoff. The autopilot walks to Nav Gamma (order 20; the mission succeeds). Times are real
+# seconds; run the port with --step 0.0165 (the original's ~3 ticks a frame: the twist keys' ramp
+# grows per poll, FUN_10038aa0, so short holds turn further at a higher frame rate) and the
+# original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+12.00 tap \
+71.50 tap A
+71.80 tap 1
+73.00 down Left
+73.26 up Left
+75.00 tap Space
+75.50 tap Space
+76.00 tap Space
+76.50 tap Space
+77.00 tap Space
+77.50 tap Space
+78.00 tap Space
+78.50 tap Space
+79.00 tap Space
+79.50 tap Space
+80.00 tap Space
+80.50 tap Space
+81.00 tap Space
+81.50 tap Space
+82.00 tap Space
+82.50 tap Space
+83.00 tap Space
+83.50 tap Space
+84.00 tap Space
+84.50 tap Space
+85.00 tap Space
+85.50 down Right
+85.76 up Right
+87.50 tap 0
+88.00 tap A
+159.00 tap A
+159.30 tap 1
+161.00 down ,
+163.00 up ,
+163.30 tap Space
+163.80 tap Space
+164.30 tap Space
+164.80 tap Space
+165.30 tap Space
+165.80 tap Space
+166.30 tap Space
+166.80 tap Space
+167.30 tap Space
+167.60 down .
+167.75 up .
+168.05 tap Space
+168.55 tap Space
+169.05 tap Space
+169.55 tap Space
+170.05 tap Space
+170.55 tap Space
+171.05 tap Space
+171.35 down .
+171.50 up .
+171.80 tap Space
+172.30 tap Space
+172.80 tap Space
+173.30 tap Space
+173.80 tap Space
+174.30 tap Space
+174.80 tap Space
+175.10 down .
+175.25 up .
+175.55 tap Space
+176.05 tap Space
+176.55 tap Space
+177.05 tap Space
+177.55 tap Space
+178.05 tap Space
+178.55 tap Space
+178.85 down .
+179.00 up .
+179.30 tap Space
+179.80 tap Space
+180.30 tap Space
+180.80 tap Space
+181.30 tap Space
+181.80 tap Space
+182.30 tap Space
+182.60 down .
+182.75 up .
+183.05 tap Space
+183.55 tap Space
+184.05 tap Space
+184.55 tap Space
+185.05 tap Space
+185.55 tap Space
+186.05 tap Space
+187.00 tap 0
+187.50 tap A

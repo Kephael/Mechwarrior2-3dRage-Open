@@ -1066,6 +1066,106 @@ both sides; hits taken are 62 and 45.
   and skip Blade Splint: without the per-frame representations its autopilot reaches Nav Beta
   1.4 s late, before the script's stop.
 
+## Jade Falcon campaign: Silent Thunder, Arkham Bridge, Mirror Cage (2026-10-25)
+
+The first three missions of clan 1's campaign (`0x10078bc0`: PINKSCN1, GREESCN1, RED_SCN1)
+played to success on both sides with the game directory's USERSTAR.BWD. Launch the original as
+`--mission pinkscn1` (likewise for the others) with `--sound --until-exit`. Each mission runs at
+its own cadence on the original; the port's `--step` follows it (the probe's ticks per frame):
+3.0 on Silent Thunder, 3.3 on Arkham Bridge, 2.8 on Mirror Cage.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|---|
+| PINKSCN1 Silent Thunder | `tools/compare/pink_playthrough.script` | 0.0165 | 249.90 | 250.11 | 0.21 |
+| GREESCN1 Arkham Bridge | `tools/compare/gree_playthrough.script` | 0.018 | 120.00 | 119.86 | 0.21 |
+| RED_SCN1 Mirror Cage | `tools/compare/red_playthrough.script` | 0.0152 | 166.60 | 166.36 | 0.23 |
+
+Test: `original_falcon_playthroughs` (`tests/falcon_playthrough_test.py`, the cheat
+playthroughs' harness) replays them against these order times (±1 s; Silent Thunder's
+Communications Array order ±2 s, below).
+
+- **Silent Thunder.** The autopilot runs east towards Nav Alpha. The script:
+  - stops 11k short of Alpha, since a stop on its 10k radius decides order 10 either way;
+  - turns onto the HPG Uplink and destroys it from 31k (order 1; its three HPG children go
+    with it);
+  - lets the autopilot walk south to Nav Beta, stops 30k short, and sweeps the torso from -15
+    in five 0.15 s `.` taps with volleys between, destroying the four Communications Arrays
+    (order 2);
+  - lets the autopilot reach the dustoff at Nav Gamma.
+
+  A 0.15 s twist tap turns further at a higher frame rate. `FUN_10038aa0` adds
+  `3 * elapsed << 3` to the key's velocity at every poll, so the same hold turns the torso
+  twice as far at 2.9 ticks a frame as at 5.2. At the middle stop that leaves a degree
+  between the sides (-8.3 against -9.3). Which array a volley strikes follows it, so the last
+  kill moves by about a second.
+- **Arkham Bridge.** Destroy all five enemy 'Mechs and defend the Industrial Plant.
+  - **Targeting.** NEXT_TARGET (`t`) cycles 'Mechs by index. A mover's sensor flag 0x1000
+    lifts the 175k gate, and after a kill the invalid target restarts the cycle at 'Mech 0. So
+    three presses pass the two lancemates and select the lowest live enemy, and GANKEM
+    destroys it.
+  - **Order of play.** Enemies 3 and 4 die at the start. The autopilot crosses the western
+    mountains towards Nav Kappa while the other lances burn the farms. Enemies 5, 6 and 7 die
+    at 104 s, before enemy 5 reaches the plant.
+  - **Ending.** On both sides the autopilot circles in a basin when sent to Nav Theta or the
+    dustoff, so ICANTHACKIT ends the mission.
+
+  E (TARGET_NEAREST_ENEMY) takes alliance-1 objects too: here the Falcon-Dropship GT.
+- **Mirror Cage.** The autopilot runs towards Nav Zeta and stops 14k short of the enemy
+  Dropship (mover 10). A 0.15 s Right puts the reticle on it, `q` `q` targets it and GANKEM
+  destroys it (order 1). The autopilot then walks by Zeta to the dustoff at Nav Eta.
+
+  Shooting the Dropship down instead took 139 to 147 s on the port at the original's cadence:
+  enemies walk into the line of fire. Near Zeta the original's autopilot stops dead against
+  the static `v-1mined` object (262147, type 7) for 22 s, where the port's slides off it. The
+  script avoids that spot.
+
+**Port bugs found and fixed by these runs:**
+1. **Ground target positions** (`docs/ai-mission-observations.md`).
+   - The AI aimed at a GT chunk's foot; `FUN_10025970` gives the ray node's centre, read live.
+     On Arkham Bridge the enemy lances' shots met the ground short of the church and the
+     attackers stalled; on the original they destroy the church, the suburbs and the farms in
+     turn.
+   - A chunk under hidden rubble is no target (`FUN_1001d600`, -8). A task-moved object
+     follows its live translation, so the attacker of the flame object `0x41f` takes maneuver
+     10 as on the original.
+2. **Weapon records of legless movers.** Class 3 (turrets, dropships) has ten records
+   (`FUN_10021b80`), class 7 none (`FUN_10021ff0`).
+   - The weaponless Mirror Cage Dropship was never "exhausted" (`FUN_10020b50`). It answered
+     its own enemy-sighted event, entered combat and steered at the player; the original's
+     keeps state 0 with the event left posted.
+   - Turrets now try ten records per fire attempt.
+3. **Kind-2/7 collision follows the drawn level** (`docs/physics-terrain-contact-observations.md`).
+   - `0x1000df20` tests the node's current WTB at its `+0x0c` positions. Those are local until
+     a draw transforms them, and the node starts on its last level.
+   - On Arkham Bridge enemy 5's shots crossed the undrawn plant box (GT 0x2f) and destroyed the
+     20-point section behind it, so the plant fell at 170.2 s; in the port the box absorbed
+     them.
+   - The renderer now reports each drawn object's level and the obstacles switch to it.
+4. **The LOD pick was one level coarse.** `FUN_10029b30` keeps the last level whose threshold
+   (times camera `+0xa0` = 2.0) is at most the depth. A threshold is where its level starts,
+   and `native_mesh_level` drew and collided the next one. After the fix the probe's level
+   switches on Blade Splint and Silent Thunder match the original's to a second.
+5. **The player's think.** `FUN_100121b0` runs for the player (controller 0): as team 0's
+   leader it consumes the lancemates' leader events, and a contact with an enemy mover gives
+   the player's record state 3 against it (`FUN_100145a0`). The port skipped the player
+   entirely.
+
+**Effect on the Clan Wolf playthroughs.** Flame Tongue now runs at `--step 0.0135` (above). On
+Blade Splint everything through the converter (197.5 s) still matches within 0.11 s, and the
+last four orders and the success have a 4 s tolerance:
+- The autopilot's turn north passes the team-4 Summoner (mover 12). That mover's route
+  follows its RNG-driven maneuvers from 140 s.
+- With the turrets drawing for ten records the RNG sequence moved. The Summoner now stands
+  20k nearer the turn in the port, and its contact slows the turn (dustoff 371.0 against
+  367.8 s).
+
+**Probes added** (`docs/original-capture.md`): `gtpos=` with each chunk's ray node and current
+level (`L<index>/<levels>`) and its first vertex; `ai=` (controller, AI flags, hostile, leader
+event, AIT state counts) and `wn=` (weapon records) per mover; `lods=` (the camera's LOD
+scale); `L`/`w`/`l` on the kind-2/7 entries of `nodes=`; `MW2_CIF_PROBE_OWNER`. Port:
+`MW2_TRACE_AI_OBJECTS=1` (GT records with levels, NPC MEKs) and `MW2_TRACE_LEVELS=x,z,r`; the
+`movers` lines carry the probe's `f` (with the sensor bits), `ai=` and `wn=`.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

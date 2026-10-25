@@ -1,0 +1,121 @@
+# GREESCN1 (Arkham Bridge, Jade Falcon 2) to mission success with LEMMY and two other cheats.
+# NEXT_TARGET (t) cycles mechs by index; a mover's sensor flag 0x1000 lifts the 175k gate. After a
+# kill the target is invalid and the cycle restarts at mech 0, so three presses pass the two
+# lancemates and select the lowest live enemy, and GANKEM destroys it (FUN_10016690 with the
+# player as killer). Enemies 3 and 4 die at the start (orders 4, 5, 6). Three n select Nav Kappa
+# (the Industrial Plant) and the autopilot takes the western valley over the mountains while the
+# other lances destroy the farm buildings; off at 104 s, before enemy 5 reaches the plant, and 5,
+# 6 and 7 die in index order (orders 8, 9, then 15, 2, 10, 1, 20: the plant is defended).
+# ICANTHACKIT (DAT_1017f5ac) then ends the mission as a success: the autopilot cannot reach Nav
+# Theta (order 11) and the dustoff from the valley (on both sides it circles in a basin). Times
+# are real seconds; run the port with --step 0.018 and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+7.50 tap T
+7.90 tap T
+8.30 tap T
+8.90 down Left_Ctrl
+8.90 down Left_Alt
+8.90 down Left_Shift
+9.15 tap G
+9.40 tap A
+9.65 tap N
+9.90 tap K
+10.15 tap E
+10.40 tap M
+10.80 up Left_Shift
+10.80 up Left_Alt
+10.80 up Left_Ctrl
+11.00 tap T
+11.40 tap T
+11.80 tap T
+12.40 down Left_Ctrl
+12.40 down Left_Alt
+12.40 down Left_Shift
+12.65 tap G
+12.90 tap A
+13.15 tap N
+13.40 tap K
+13.65 tap E
+13.90 tap M
+14.30 up Left_Shift
+14.30 up Left_Alt
+14.30 up Left_Ctrl
+14.50 tap N
+15.00 tap N
+15.50 tap N
+16.00 tap 0
+16.40 tap A
+104.00 tap A
+104.30 tap 1
+105.50 tap T
+105.90 tap T
+106.30 tap T
+106.90 down Left_Ctrl
+106.90 down Left_Alt
+106.90 down Left_Shift
+107.15 tap G
+107.40 tap A
+107.65 tap N
+107.90 tap K
+108.15 tap E
+108.40 tap M
+108.80 up Left_Shift
+108.80 up Left_Alt
+108.80 up Left_Ctrl
+109.00 tap T
+109.40 tap T
+109.80 tap T
+110.40 down Left_Ctrl
+110.40 down Left_Alt
+110.40 down Left_Shift
+110.65 tap G
+110.90 tap A
+111.15 tap N
+111.40 tap K
+111.65 tap E
+111.90 tap M
+112.30 up Left_Shift
+112.30 up Left_Alt
+112.30 up Left_Ctrl
+112.50 tap T
+112.90 tap T
+113.30 tap T
+113.90 down Left_Ctrl
+113.90 down Left_Alt
+113.90 down Left_Shift
+114.15 tap G
+114.40 tap A
+114.65 tap N
+114.90 tap K
+115.15 tap E
+115.40 tap M
+115.80 up Left_Shift
+115.80 up Left_Alt
+115.80 up Left_Ctrl
+117.00 down Left_Ctrl
+117.00 down Left_Alt
+117.00 down Left_Shift
+117.25 tap I
+117.50 tap C
+117.75 tap A
+118.00 tap N
+118.25 tap T
+118.50 tap H
+118.75 tap A
+119.00 tap C
+119.25 tap K
+119.50 tap I
+119.75 tap T
+120.15 up Left_Shift
+120.15 up Left_Alt
+120.15 up Left_Ctrl
