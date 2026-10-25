@@ -245,7 +245,7 @@ void probe_frame() {
     const auto rd32 = [&](const u8* p) { return *reinterpret_cast<const i32*>(p); };
     const auto rd16 = [&](const u8* p) { return *reinterpret_cast<const u16*>(p); };
     const auto rdf = [&](const u8* p) { return *reinterpret_cast<const float*>(p); };
-    char line[4096]; u32 n = 0;
+    char line[8192]; u32 n = 0;
     append(line, n, sizeof line, "probe frame=");
     append_u(line, n, sizeof line, g_frame);
     append(line, n, sizeof line, " tick=");
@@ -312,6 +312,34 @@ void probe_frame() {
         append_u(line, n, sizeof line, physics ? static_cast<u32>(rd32(physics + 0x80)) : 0, 16);
         append(line, n, sizeof line, " csb="); // Object +0x2c scalar speed, raw float bits.
         append_u(line, n, sizeof line, physics ? static_cast<u32>(rd32(physics + 0x2c)) : 0xffffffffu, 16);
+        // AI flags +0x152, hostile +0x154, leader event +0x144 and the state counts of the
+        // three AIT tables at +0x11c..+0x124 (FUN_10014220), 0 for an empty slot.
+        append(line, n, sizeof line, " ai=");
+        append_u(line, n, sizeof line, rd16(rec + 0x152), 16);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, rd32(rec + 0x154));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, rd16(rec + 0x144), 16);
+        for (u32 k = 0; k < 3; ++k) {
+            const u8* table = reinterpret_cast<const u8*>(rd32(rec + 0x11c + k * 4));
+            append(line, n, sizeof line, k ? "." : "/");
+            append_u(line, n, sizeof line, table ? rd16(table) : 0u);
+        }
+        // FUN_10020b50's view of the weapons: per record of the physics object's table
+        // (+0x54, count +0xa8, 0x68 apart) the state +0x08 (-1 dead) and rounds +0x20.
+        if (physics) {
+            append(line, n, sizeof line, " wn=");
+            const i32 weapons = rd32(physics + 0xa8);
+            append_i(line, n, sizeof line, weapons);
+            const u8* records = reinterpret_cast<const u8*>(rd32(physics + 0x54));
+            for (i32 w = 0; records && w < weapons && w < 10; ++w) {
+                const u8* r = records + static_cast<u32>(w) * 0x68;
+                append(line, n, sizeof line, w ? "," : ":");
+                append_i(line, n, sizeof line, rd32(r + 0x08));
+                append(line, n, sizeof line, "/");
+                append_i(line, n, sizeof line, rd32(r + 0x20));
+            }
+        }
     }
     // Claimed navpoints: DAT_10117ef0, stride 0x54, count DAT_10180c28; owner +0x08, flags
     // +0x24 (bit 1 claimed), position +0x18.., radius +0x10 (FUN_1001cde0).

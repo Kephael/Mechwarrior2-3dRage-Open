@@ -3119,7 +3119,11 @@ void Simulation::reset_npc_combat() {
     for (std::size_t i = 0; i < units.size(); ++i) {
         npc_combat_states_[i].skill = units[i].native_skill;
         auto& slots = npc_weapon_slots_[i];
-        const auto count = std::min(units[i].loadout.weapons.size(), kNativeWeaponSlots);
+        // FUN_1003efc0 fills the MEK's records into a table of ten, the rest dead (+8 = -1);
+        // the class's init then sets the count (+0xa8): FUN_10021ff0 (class 7) none,
+        // FUN_10021b80 (class 3, turrets and dropships) all ten, so FUN_10023570 tries ten
+        // records and FUN_10020b50 calls a class-3 mover without weapons exhausted.
+        const auto count = units[i].mover_class == 7 ? 0 : std::min(units[i].loadout.weapons.size(), kNativeWeaponSlots);
         for (std::size_t w = 0; w < count; ++w) {
             const auto& hp = units[i].loadout.weapons[w];
             NativeNpcWeaponSlot slot;
@@ -3127,6 +3131,12 @@ void Simulation::reset_npc_combat() {
             slot.group = 0; // FUN_1003efc0 starts every record in group 0.
             slots.push_back(slot);
         }
+        if (units[i].mover_class == 3)
+            while (slots.size() < kNativeWeaponSlots) {
+                NativeNpcWeaponSlot dead;
+                dead.enabled = false;
+                slots.push_back(dead);
+            }
         npc_slot_locked_[i].assign(slots.size(), false);
         npc_shot_target_[i].assign(slots.size(), kAiNoTarget);
     }
@@ -4680,6 +4690,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
         auto& state = npc_combat_states_[i];
         auto& slots = npc_weapon_slots_[i];
         for (std::size_t w = 0; w < slots.size(); ++w) {
+            if (w >= unit.loadout.weapons.size()) { slots[w].enabled = false; continue; } // A dead record.
             slots[w].enabled = is_weapon_hardpoint_functional(unit.loadout.weapons[w], unit.health) &&
                 (w >= unit.damage.weapons.size() || unit.damage.weapons[w].enabled);
             if (w < unit.damage.weapons.size()) slots[w].ammo_rounds = unit.damage.weapons[w].ammo_rounds;

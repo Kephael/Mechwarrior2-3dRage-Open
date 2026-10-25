@@ -28,7 +28,9 @@ RUNS = [
     ("YELLSCN1.BWD", "yell_playthrough.script", 0.023,
      {19: 27.91, 5: 49.34, 8: 73.29, 6: 113.68, 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
       10: 281.61, 21: 281.61, 22: 281.61}, 281.61),
-    ("ORANSCN1.BWD", "oran_playthrough.script", 0.01326,
+    # Flame Tongue at 0.0135 (~2.46 ticks): at 0.01326 the autopilot's turn past the HQ
+    # turrets (175 s) falls the other way and the dustoff comes 7 s late.
+    ("ORANSCN1.BWD", "oran_playthrough.script", 0.0135,
      {5: 29.24, 8: 48.40, 1: 77.90, 15: 130.92, 2: 161.66, 4: 161.66, 9: 175.55, 14: 225.91,
       10: 254.37}, 254.37),
     ("TEALSCN1.BWD", "teal_playthrough.script", 0.01326,

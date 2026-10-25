@@ -921,7 +921,11 @@ target can be) and the destructible structures that have lost hit points (`gt=[i
 
 The second and third Clan Wolf missions, played to success on both sides with LEMMY and keys
 only, as Pyre Light was. Run the port at `--step 0.01326`, the original's ~2.4 ticks a frame
-in both missions, and the original with `--until-exit`.
+in both missions, and the original with `--until-exit`. Since 2026-10-25 Flame Tongue runs at
+`--step 0.0135`: with the HQ turrets' ten weapon records (below, "Jade Falcon campaign") the
+autopilot's turn past them at 175 s falls the other way at 0.01326, and the dustoff comes 7 s
+late, while 0.0128, 0.0130 and 0.0135 all keep every order within 1 s of the original (0.0135
+within 0.08 s, the pumping station included).
 
 **Flame Tongue** (`tools/compare/oran_playthrough.script`): destroy the Pumping Station at Nav
 Alpha (order 1, GTs 17 to 20), the Hardened HQ at Nav Beta (order 2, GTs 0 to 6), then the

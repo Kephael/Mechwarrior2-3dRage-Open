@@ -345,6 +345,7 @@ public:
     // control record (no hull motion, no jets).
     static void turret_controls(NpcMechUnit& unit, const NativeAiControls& controls);
     const NativeAiWorld& native_ai() const noexcept { return native_ai_; }
+    const std::vector<std::vector<NativeNpcWeaponSlot>>& npc_weapon_slots() const noexcept { return npc_weapon_slots_; }
     bool native_ai_bound() const noexcept { return native_ai_bound_; }
     // FUN_100422a0 muzzle of an AI unit weapon slot from its own model POFO joint.
     // DAT_10180c2c after the last designation request: 0 none, 1 designated, 2 too far, 3 already.

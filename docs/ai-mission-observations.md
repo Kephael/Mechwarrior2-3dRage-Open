@@ -203,6 +203,36 @@ Now `Simulation::index_ground_target_obstacles` sets each record on every obstac
 With this, the GREESCN1 attackers destroy the church, the suburbs and the farm buildings in
 sequence, as on the original, and mover 3 takes maneuver 10.
 
+## Weapon records of legless movers (`FUN_10021b80`, 2026-10-25)
+
+`FUN_1003efc0` fills the MEK's weapon pairs into a table of ten records at physics `+0x54`. The
+records past them stay dead: `+0x08` = -1, `+0x20` = -1. The count `+0xa8` is the MEK header's
+`+0x10`, capped at 10 (`0x1003f65e`).
+
+The mover class table at `0x10180718` holds each class's init. Two of them then overwrite the
+count:
+- **Class 3** (turrets, dropships), `FUN_10021b80`: `+0xa8` = 10 (`0x10021c14`).
+- **Class 7**, `FUN_10021ff0`: `+0xa8` = 0 (`0x10022018`).
+
+The shim's `wn=` field shows it. In PINKSCN1 each `TUR00MPL` turret has 10 records, 4 live
+and 6 dead. The RED_SCN1 dropship (`DRP00RED.MEK`, no weapon pairs) has ten dead ones.
+
+Two consequences:
+- **Exhausted weapons.** `FUN_10020b50` calls a mover exhausted when it has records and none
+  is live, so the dropship is exhausted. `FUN_10014d70` never sends an exhausted mover after
+  the enemy its own rules sighted. On the original the dropship's leader event 7 stays posted
+  and it keeps state 0.
+- **Fire attempts.** `FUN_10023570` tries a weapon `+0xa8` times per attempt.
+  `FUN_100417d0` walks only live records of the selected group.
+
+**Fixed.** The port gave both classes the MEK's count:
+- The Mirror Cage dropship had no records, so it was never exhausted. It entered state 2/3
+  when the player came within about 24 k and steered at the player with throttle and rudder.
+- The turrets tried four times per attempt instead of ten.
+
+`Simulation::reset_npc_combat` now pads class-3 movers to ten slots with dead ones and gives
+class 7 none. The port's `wn=` telemetry matches the probe.
+
 ## Evasion, rating and designation
 
 `FUN_10020d90` runs as each weapon arms (NPC trigger `FUN_10040ff0`, player group fire

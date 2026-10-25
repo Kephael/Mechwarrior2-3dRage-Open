@@ -1490,7 +1490,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         }
                         std::printf("%s\n", targets.c_str());
                     }
-                    // MW2_TRACE_AI_OBJECTS: the GT records the AI targets as 0x400 | index, once.
+                    // MW2_TRACE_AI_OBJECTS: the GT records the AI targets as 0x400 | index, once,
+                    // and each NPC unit's MEK and weapon records.
+                    if (std::getenv("MW2_TRACE_AI_OBJECTS"))
+                        for (std::size_t k = 0; k < sim.ai_manager().units().size(); ++k) {
+                            const auto& u = sim.ai_manager().units()[k];
+                            std::printf("aiunit %zu mek=%s weapons=%zu\n", k, u.spawn_record.config_str.c_str(), u.loadout.weapons.size());
+                        }
                     if (std::getenv("MW2_TRACE_AI_OBJECTS"))
                         for (std::size_t k = 0; k < world.objects.size() && k < world_scene.ground_targets.size(); ++k) {
                             const auto& o = world.objects[k];
@@ -1540,6 +1546,22 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         std::snprintf(buf, sizeof buf, " cs%g gn%d,%d", static_cast<double>(u.current_speed / kMovementTicksPerSecond),
                             static_cast<int>(u.ground_normal.x * 1000.0f), static_cast<int>(u.ground_normal.z * 1000.0f));
                         line += buf;
+                    }
+                    // As the shim's ai=: flags +0x152, hostile +0x154, event +0x144, AIT state counts.
+                    std::snprintf(buf, sizeof buf, " ai=%x/%d/%x", m.flags152, m.hostile_to_player, m.event_code);
+                    line += buf;
+                    for (std::size_t k = 0; k < m.ait.size(); ++k) {
+                        std::size_t states = 0;
+                        for (const auto& table : world.ait_tables)
+                            if (m.ait[k] > 0 && table.id == m.ait[k]) states = table.states.size();
+                        line += (k ? "." : "/") + std::to_string(states);
+                    }
+                    if (unit >= 0 && static_cast<std::size_t>(unit) < sim.npc_weapon_slots().size()) {
+                        // As the shim's wn=: the slots FUN_10020b50 sees, state (-1 dead) / rounds.
+                        const auto& slots = sim.npc_weapon_slots()[static_cast<std::size_t>(unit)];
+                        line += " wn=" + std::to_string(slots.size());
+                        for (std::size_t w = 0; w < slots.size(); ++w)
+                            line += (w ? "," : ":") + std::to_string(slots[w].enabled ? 0 : -1) + "/" + std::to_string(slots[w].ammo_rounds);
                     }
                 }
                 {   // Team alliances (FUN_10019400: team table +0x0c) and the player's team.

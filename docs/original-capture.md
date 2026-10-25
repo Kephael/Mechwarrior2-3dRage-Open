@@ -170,6 +170,10 @@ With `MW2_CIF_PROBE_GT`, `gtpos=` (2026-10-25) gives each probed record's chunk 
 after `@`, its ray-list node (chunk `+0x1c`, `FUN_10025950`): world centre `+0x34..+0x3c` and `t` type
 `+0x24`, or `@-` when the chunk has none. That centre is the position `FUN_10025970` hands the AI.
 `MW2_CIF_PROBE_OWNER=<mover>` makes `proj=` list that mover's projectiles instead of the player's.
+Each mover record also ends with `ai=flags/hostile/event/n0.n1.n2` (mover `+0x152`, `+0x154`, the
+leader event `+0x144`, and the state counts of the three AIT tables at `+0x11c..+0x124`) and
+`wn=count:state/rounds,...` (the physics record's weapon count `+0xa8` and each record's `+0x08`
+and `+0x20`, what `FUN_10020b50` reads). The port's `movers` lines carry the same two fields.
 The port's `MW2_TRACE_AI_OBJECTS=1` prints one `aiobject` line per GT record at the start: index,
 name, intact object, hit points, AI position, census radius, flags, team, `ray=` (whether the chunk
 has nodes) and the object's type, mesh count, hidden flag and parent.

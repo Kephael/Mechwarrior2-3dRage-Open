@@ -1631,6 +1631,97 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): state_listed walks the three AIT table pointers at mover +0x11c..+0x124 (count, then state/next pairs)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_7b7a698a761944bf48b0184f63a6f7c9ba4a441d8a49eca7d3312cdddc3c3ce3",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014ff0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): the team leader's think consumes its posted event (+0x144) through FUN_10014d70 first, then returns for the player's team, a team without a current order, an order type 0 or any of 0xe10."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_975aa97e57b1865ca4473409540d23e96c179b6aa310e0c8a82155d8b9716189",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014d70"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): event 7 (enemy sighted) sends the member closest in rating, or else the leader, to state 2 only if it has no 0x152 & 3 flags, is not in state 2 or 3, has weapons left (FUN_10020b50 == 0) and is hostile (+0x154)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_cb0f55d061b75b1053760ea4cce1617da5131691422fb83b877987bcaff4f87f",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014d10"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): a team's members whose +0x14 flags miss the mask: 6 (hidden, destroyed) for the event, 0x16 for the lance orders."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_97622a894cf71949fcea0d3838871d37164f5d2d6467874b75cab951c6bcaf9e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10020b50"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): weapons exhausted: the physics record has records (+0xa8 != 0) and none with +0x08 != -1 and +0x20 != 0."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5206418c6fc3f85aa4b66ed8e9cf0322c73ae7defe55c17e5bb16554035e0922",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10023570"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): the fire attempt tries the selected weapon up to +0xa8 times, advancing with FUN_100417d0(..., 1) after each failure."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5dd6f5cbc1a78f8cb3436fdeb038ee98193f3c8d3a0df4df9611747db89a5fad",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100417d0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): the next record of the selected group modulo ten whose catalog, +0x00 and +0x08 are live; with none and param 2 set, FUN_10041910 changes group."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ca14ffd07f7318786757e160822d8a07363c3cb4818a018699d4979376650b77",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10023460"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): the NPC fire attempt: skill draw, bearing within 10 degrees, a 1-in-3 draw for non-player targets, then FUN_10023570 and the FUN_100154a0 line test."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1655,6 +1746,7 @@
   "FUN_10010940 (AI probes, the aim ray, shots) tests only node +2 & 0x100 for the self selector. OBJ flag 0x800 in node word +2 is the terrain class (AMY_SCN1 and YELLSCN1 hills); the 0x800 that marks type-4 nodes is in node word +0, and type 4's callbacks return 0. The port had skipped every +2 & 0x800 obstacle, so its probes passed through hills: on YELLSCN1 the original's autopilot steers round the hill at (348800, 317500) from 27.41 s (rudder 204.8 per hit probe, FUN_10020490) and the port walked over it. Fixed 2026-10-23.",
   "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once.",
   "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity.",
-  "An NPC aims at a ground target through FUN_10025970: the chunk's ray-node centre (the mesh's bounding-box centre, 3477 units up for the GREESCN1 church), not the chunk translation at its foot. The port aimed at the foot, so from long range its shots reached the ground before the wall and the attackers stalled on structures the original destroys; a chunk without nodes (under hidden rubble) is no target at all (-8)."
+  "An NPC aims at a ground target through FUN_10025970: the chunk's ray-node centre (the mesh's bounding-box centre, 3477 units up for the GREESCN1 church), not the chunk translation at its foot. The port aimed at the foot, so from long range its shots reached the ground before the wall and the attackers stalled on structures the original destroys; a chunk without nodes (under hidden rubble) is no target at all (-8).",
+  "Class-3 movers (turrets, dropships) have ten weapon records (FUN_10021b80 sets +0xa8 = 10, the slots past the MEK's dead) and class 7 none (FUN_10021ff0). A class-3 mover without MEK weapons is therefore exhausted (FUN_10020b50) and never answers the enemy-sighted event; the port's weaponless Mirror Cage dropship had no records, entered combat and steered at the player. Turrets now also try ten records per fire attempt."
  ]
 }

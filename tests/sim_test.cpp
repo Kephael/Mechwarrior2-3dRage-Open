@@ -1,5 +1,7 @@
 #include "mech2/assets.hpp"
 #include "mech2/bwd.hpp"
+#include "mech2/chassis.hpp"
+#include "mech2/scene.hpp"
 #include "mech2/mission.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/terrain.hpp"
@@ -774,6 +776,39 @@ void test_torso_pan_write_back() {
     std::cout << "test_torso_pan_write_back: PASSED\n";
 }
 
+// FUN_10021b80 sets a class-3 mover's weapon count to ten (the records past the MEK's dead),
+// so the RED_SCN1 dropship (DRP00RED.MEK, no weapon pairs) is exhausted for FUN_10020b50 and
+// never answers the enemy-sighted event; class-3 turrets try all ten records per attempt.
+void test_legless_weapon_records(const std::string& prj_path) {
+    const auto project = mech2::Project::load(prj_path);
+    const auto find = [&](std::string_view name) {
+        for (const auto& entry : project.entries()) if (entry.filename == name) return &entry;
+        throw std::runtime_error("missing " + std::string(name));
+    };
+    const auto& mek = *find("NVA00STD.MEK");
+    const auto chassis = mech2::load_mech_chassis(project, mek);
+    mech2::Simulation sim;
+    sim.init_mech(mech2::decode_mek(project.data(mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(mech2::load_all_ait_tables(project));
+    mech2::BwdWalkOptions walk;
+    walk.player_model = chassis.model->name;
+    auto world = mech2::load_world_scene(project, *find("RED_SCN1.BWD"), 0, walk);
+    sim.bind_world_scene(&world, project);
+    sim.step(0.05f, {});
+    const auto& units = sim.ai_manager().units();
+    bool dropship = false;
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        if (units[i].spawn_record.config_str != "DRP00RED.MEK") continue;
+        const auto& slots = sim.npc_weapon_slots()[i];
+        assert(slots.size() == 10 && std::none_of(slots.begin(), slots.end(), [](const auto& s) { return s.enabled; }));
+        dropship = true;
+    }
+    assert(dropship);
+    const auto& movers = sim.native_ai().movers;
+    assert(std::any_of(movers.begin(), movers.end(), [](const auto& m) { return m.kind == 3 && m.weapons_exhausted; }));
+    std::cout << "test_legless_weapon_records: PASSED\n";
+}
+
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_torso_pan_write_back();
@@ -787,6 +822,7 @@ int main(int argc, char** argv) {
 
     if (argc >= 2) {
         test_simulation_archive(argv[1]);
+        test_legless_weapon_records(argv[1]);
     }
 
     std::cout << "All simulation tests PASSED.\n";
