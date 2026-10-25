@@ -1064,8 +1064,8 @@ both sides; hits taken are 62 and 45.
 
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
-The six cadet training courses, for both clans (`tnwNSCN1` Wolf, `tnjNSCN1` Jade Falcon), played
-to success on both sides. The original launches a course as `--mission "tnw1SCN1 -b=lwotrai"`
+The six cadet training courses played to success on both sides: all six for Jade Falcon
+(`tnjNSCN1`), and 1, 4, 5 and 6 for Clan Wolf (`tnwNSCN1`; course 2, below). The original launches a course as `--mission "tnw1SCN1 -b=lwotrai"`
 (Jade Falcon `-b=ljftrai`, the loading picture). Each course flies its own trainer from the
 mission's player record, so the port is given that MEK. Every course runs about 2.4 ticks a
 frame on the original, so the port uses `--step 0.01326`.
@@ -1073,8 +1073,8 @@ frame on the original, so the port uses `--step 0.01326`.
 | Course | Wolf trainer | Jade Falcon trainer | Script |
 |---|---|---|---|
 | 1 NAV COMPUTER | FRM00TRN | FRM00TRN | `tools/compare/tnw1_playthrough.script` |
-| 2 MECH HANDLING | FRM00TRN | FRM00TRN | in progress |
-| 3 WEAPONS USAGE | FRM01TRN | FRM01TRN | in progress |
+| 2 MECH HANDLING | FRM00TRN | FRM00TRN | `tools/compare/tnj2_playthrough.script` (Jade Falcon) |
+| 3 WEAPONS USAGE | FRM01TRN | FRM01TRN | `tools/compare/tnw3_playthrough.script` |
 | 4 HUNTING | FRM02TRN | FRM02TRN | `tools/compare/tnw4_playthrough.script` |
 | 5 INSPECTION | TBR00TRN | MDG01TRN | `tools/compare/tnw5_playthrough.script` |
 | 6 TRIAL | TBR01TRN | MDG02TRN | `tools/compare/tnw6_playthrough.script` |
@@ -1086,6 +1086,8 @@ the 'Mechs and a few order details.
 |---|---|---|---|---|
 | 1 | Wolf | 104.96 | 104.95 | 0.06 |
 | 1 | Jade Falcon | 104.97 | 104.95 | 0.06 |
+| 2 | Jade Falcon | 178.67 | 178.53 | 0.14 |
+| 3 | Jade Falcon | 278.83 | 278.84 | 0.13 (order 6 left out: 3.8) |
 | 4 | Wolf | 174.44 | 174.78 | 0.92 (a 15 s timer) |
 | 4 | Jade Falcon | 174.70 | 175.05 | 0.96 |
 | 5 | Wolf | 207.35 | 207.25 | 0.12 |
@@ -1101,6 +1103,29 @@ the port against these order times (±1 s); Debug builds run it without frames.
   than the 3,000 nav radius, so the autopilot orbits Nav Beta. On that orbit it met the
   parked instructor (below), and from Gamma it ran into the bays beside Nav Delta. At
   throttle 5 the radius is about 2,700, and the autopilot reaches Delta's bay from Gamma.
+- **2 Mech handling (Jade Falcon).** The autopilot takes Nav Alpha for the start. After GO,
+  three axis legs (north, west along z=-35200, south along x=-89600) pass outside every slalom
+  post to the Final Stretch area. A 34 s wait makes the arrival land after the 45 s good time
+  and inside the 60 s O.K. time; Jade Falcon's O.K. time needs nothing else. The autopilot then
+  takes Nav Beta - Bay 7 at throttle 5 (at full throttle it circled the bay).
+  - Clan Wolf's O.K. time also needs all five turns, so the 'Mech has to weave through the
+    gates on timed turns and diagonals. Three original runs of such scripts each went off the
+    port's line somewhere (below). The port matched the start, GO and the first gate within
+    0.1 s.
+- **3 Weapons usage.** LEMMY (no heat), then `\` for group fire once the 'Mech is powered.
+  The autopilot runs to Nav Beta.
+  - Stationary spheres: a north leg, then east along z=31400 at throttle 4 with the torso at
+    its -90 limit, firing. The pass crosses under every sphere.
+  - Moving spheres: south into Nav Gamma, then east along z=5500. Stops on the two columns'
+    lines (x=131714 and x=135100) fire up and down each column at either twist limit.
+  - Gauntlet: south to the Delta-Epsilon line (z=-7787) and the autopilot to Delta. At order
+    10 the autopilot heads for Epsilon, due west, which holds the heading at 270. The torso
+    swings between its limits 1.6 s ahead of each sphere's pass (throttle 5, then 6 after the
+    third sphere), and the swings and windows come from a rig run of the port. Then the
+    autopilot takes Mech Bay 1.
+  - The moving spheres' last kill came 3.8 s apart: it hangs on single grazing hits (a sphere
+    on a 637-tick loop that misses one volley dies a lap later). Their paths match the
+    original's within 40 units over the whole run (shim `gtpos`, port `MW2_TRACE_OBJECTS`).
 - **4 Hunting.** The autopilot runs to Nav Beta. At 90.5 s the player stops; `e` targets the
   drone and GANKEM destroys it. A 2 s Left turn to ~165 and 2.6 s at full throttle lead
   between the rocks south of Beta (objects 393226, 393232 and 393235). The autopilot then
@@ -1159,6 +1184,20 @@ state 2, `0x1001aeb1` and `0x1001aec1` zero the torso azimuth and elevation targ
 - Velvet Hammer's order 18, a lance kill whose time hangs on the limo's and lance's walks,
   moved from 204.6 to 206.6 s (original 204.74). The cheat test allows 2.5 s for that order.
 
+**Fixed: the torso pan goes back to the control record (`FUN_1001a530`).** Course 3's probes
+compared the torso ramp on both sides (shim `tw cur/target/pan`, port telemetry `twist=`).
+Swings, convergence ranges, muzzle positions and shot paths all matched. FEET_TO_TORSO (`m`)
+did not.
+- The original's controller zeroes the record's pan and raises its reset byte when the
+  centring finishes (`0x1001ac1b`), and the torso stays at the front.
+- The port only zeroed its own target. On the next update it took the held pan again, and the
+  torso swung back to the limit within a second.
+- A target past the twist limit is also written back with the pan's set byte (`0x1001ae5e`).
+  The port let the pan wind up past a sub-90 limit instead, so a later short opposite tap did
+  nothing (the twist pitfall the Flame Tongue scripts worked around).
+- Now the 104-degree centring turn and everything after it match the original within a degree.
+  Test: `sim_test` (both write-backs).
+
 **Findings that are not port bugs.**
 - **Axis lock.** A walk within about 4 degrees of an axis keeps the other coordinate exactly,
   at full speed too: each update starts the cross component from zero, and at 2.4 ticks a
@@ -1166,8 +1205,8 @@ state 2, `0x1001aeb1` and `0x1001aec1` zero the torso azimuth and elevation targ
   - The scripts use axis legs for exact lines, and keep diagonal legs more than 5 degrees off
     an axis (a 267-degree leg slid west into a slalom post).
 - **Turn noise.** A held turn key moves the heading about 1.2 degrees a frame, and the original
-  takes keys on frame boundaries, so its in-place turns land within about one frame of the
-  port's.
+  takes keys on frame boundaries, so most of its in-place turns land within a frame or two of
+  the port's (outliers below).
   - The heading also keeps moving for about 0.8 s after the key is released (the yaw
     response tail): wait before throttling up.
   - Legs between walls therefore need about 500 units of margin over 10,000 units of travel.
@@ -1184,3 +1223,24 @@ state 2, `0x1001aeb1` and `0x1001aec1` zero the torso azimuth and elevation targ
   40.0 s, exactly when a turn key went down. The key was delayed by about 0.2 s, and the turn
   came out 39 degrees instead of 57. Pick an interval whose multiples miss every scripted
   event by a second or more.
+- **Group fire pressed during startup is ignored** (both sides): `\` at 3 s left the trainer on
+  single fire. Press it once the 'Mech is powered (about 6.2 s).
+- **Single fire and 0.1 s taps.** Single fire moves to the next weapon when the trigger is
+  released. The launcher holds a tap 0.1 s, so with taps 0.1 s apart a release and the next
+  press land together, and whether a frame sees the release is frame timing. One long
+  column dwell flipped the arm on one side and not the other. Then the original fired its
+  left arm on the gauntlet's north passes, about 500 units from the port's right arm, and
+  missed every north sphere. Use group fire.
+- **Turns and frames on the original.** One 1.11 s hold turned 92 and 99 degrees in two
+  original runs (94 on the port), and a key once arrived about 0.25 s late (a 62-degree turn
+  instead of 77). Slow stretches of frames (3.6 to 4 ticks a frame) shorten turns and narrow
+  the axis lock: a 273-degree leg locked to the axis, and a 176-degree leg did not. A busy host
+  (a model server, or the shim's `nodes` probe walking the ray list) drops the original to 4 to
+  5 ticks a frame, and such runs do not compare. Timed weaving such as Clan Wolf's slalom
+  does not reproduce; axis legs well inside the lock and the autopilot do.
+- **The launcher stops the game at the end of its timeline:** 0.2 s after the last event, or
+  up to 40 s later with `--until-exit`. Keep a capture (`--interval`) past the expected end of
+  a mission, or a probe log that just ends reads as a frozen state.
+- **Marginal passes vary.** Course 3's stationary pass on single fire gave each sphere about
+  three hits for its three hit points, and two of seven original runs left one alive. Group
+  fire doubles the hits.

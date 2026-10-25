@@ -2021,6 +2021,54 @@
         }
       ],
       "notes": "0x1001ae98..0x1001aef2 (objdump): power +0xa0 != 2 calls FUN_1000bac0 and stores 0 in +0x28, +0x08 (0x1001aeb1), +0x38 and +0x18 (0x1001aec1), 1/64 in +0x48, and clears the control record's throttle and bytes; FUN_100196a0 keeps running the responses, so an unpowered 'Mech's torso returns to the front. Course 1's parked instructor: the port's arm spheres sat ~100 units off the original's until the NPC path did the same."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "FUN_1001a530 writes the torso pan back to the control record (2026-10-24)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_dff3b94e7598b854d14c2f60ae2f29b645df8686c3cdb1dc8b6f6b1e59dc6418",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1001ae5e",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_715f25f0d7a19564bf47607e1c87a971479ce2b14be09c609b5fe6967683b74c",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1001ac1b",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a297197618ce982b14a96bc0df3baea2e1de9576e25d1519995c9a6d30f7db94",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_100196a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_1c8aaf5d227da245cd9a8a2b53c5ba8ba18f71ed58f89d45290d977b13a4887e",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1003a280",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "0x1001ade8..0x1001ae62 (objdump): with no leg centring (DAT_1018482c) the torso azimuth target +0x08 is the control record's pan (0x1008de54); a target past the twist limit +0xe0 is clamped, written back to 0x1008de54 and the pan's set byte 0x1008de6b (0x1001ae5e) is raised, so FUN_10038aa0 resumes from the limit. 0x1001ac0d..0x1001ac2d: a finished centring (|+0x0c| < 1) zeroes +0x38, +0x3c, +0x08, +0x0c, DAT_1018482c and 0x1008de54 and raises the pan's reset byte 0x1008de6c (0x1001ac1b). The ramp itself is FUN_1003a280 on +0x04 (tick, target +0x08, current +0x0c, 36.2-tick duration +0x10), run from FUN_100196a0. Shim probe (tw cur/target/pan): after FEET_TO_TORSO the original's torso stays at 0 while the port's went back to the held pan (-90/+90)."
     }
   ],
   "observations": [

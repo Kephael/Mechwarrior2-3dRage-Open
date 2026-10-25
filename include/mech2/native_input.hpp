@@ -32,7 +32,7 @@ inline constexpr std::uint16_t kEyepointSlide = 0x20, kTrackDistance = 0x24, kTr
 inline constexpr std::uint16_t kPilotTiltReset = 0x32, kPilotPanReset = 0x35, kGlanceLeft = 0x36;
 inline constexpr std::uint16_t kEyepointTiltReset = 0x3c, kEyepointPanReset = 0x3f, kZoomFactorReset = 0x48;
 inline constexpr std::uint16_t kTorsoTilt = 0x50, kTorsoPan = 0x54, kThrottle = 0x58, kLegsPan = 0x60;
-inline constexpr std::uint16_t kTorsoTiltReset = 0x68, kTorsoPanReset = 0x6c, kJumpjet = 0x6d, kJetLeft = 0x6e;
+inline constexpr std::uint16_t kTorsoTiltReset = 0x68, kTorsoPanSet = 0x6b, kTorsoPanReset = 0x6c, kJumpjet = 0x6d, kJetLeft = 0x6e;
 inline constexpr std::uint16_t kJetRight = 0x6f, kJetForward = 0x70, kJetBackward = 0x71, kThrottleSet = 0x74;
 inline constexpr std::uint16_t kWeaponFire = 0x75, kWeaponCycle = 0x76, kFireGroup = 0x77, kFireGroup1 = 0x78;
 inline constexpr std::uint16_t kCycleGroup = 0x7b, kToggleGroupFire = 0x7c, kReverse = 0x7f;

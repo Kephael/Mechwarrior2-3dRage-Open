@@ -1,0 +1,26 @@
+# Cadet training course 2, MECH HANDLING, Jade Falcon (tnj2SCN1, trainer FRM00TRN) to success.
+# The autopilot runs to Nav Alpha for the start. After GO the 'Mech walks three axis legs
+# (north, west along z=-35200, south along x=-89600) outside every slalom post to the Final
+# Stretch area, arriving after the 45 s good time and inside the 60 s O.K. time: the Jade
+# Falcon course takes that alone as O.K. The autopilot then takes Nav Beta - Bay 7 at
+# throttle 5. Clan Wolf's O.K. time also needs all five turns, and its timed slalom turns vary
+# by several degrees on the original, so no script plays it reliably. Run the port with
+# --step 0.01326.
+9.00 tap 0
+9.50 tap A
+36.90 tap A
+37.00 tap 1
+40.00 down Right
+41.61 up Right
+43.41 tap 0
+43.83 tap 1
+45.33 down Left
+46.39 up Left
+48.19 tap 0
+55.22 tap 1
+90.72 down Left
+91.78 up Left
+93.58 tap 0
+100.97 tap 1
+104.00 tap 5
+104.40 tap A

@@ -25,6 +25,19 @@ RUNS = [
     ("TNJ1SCN1.BWD", "FRM00TRN.MEK", "tnw1_playthrough.script",
      {2: 42.09, 1: 47.35, 4: 60.84, 3: 66.07, 5: 82.23, 6: 97.52, 12: 97.52, 7: 104.97, 13: 104.97,
       14: 104.97}, 104.97),
+    # Jade Falcon only: Clan Wolf's O.K. time also needs all five slalom turns, which timed
+    # turns do not hold on the original (docs/gameplay-comparison.md).
+    ("TNJ2SCN1.BWD", "FRM00TRN.MEK", "tnj2_playthrough.script",
+     {24: 6.03, 2: 27.60, 1: 36.78, 3: 36.78, 5: 41.84, 6: 41.84, 25: 42.80, 7: 46.78, 8: 46.78,
+      26: 47.81, 9: 49.78, 17: 101.45, 19: 101.51, 21: 102.48, 33: 102.48, 27: 103.46, 23: 178.67,
+      34: 178.67, 35: 178.67}, 178.67),
+    # Order 6 (the moving spheres) and its followers 19 and 7 are left out: the last sphere's
+    # death hangs on single grazing hits and came 3.8 s apart.
+    ("TNJ3SCN1.BWD", "FRM01TRN.MEK", "tnw3_playthrough.script",
+     {30: 1.04, 1: 6.03, 2: 41.63, 3: 64.39, 28: 74.62, 4: 96.70, 21: 96.70, 22: 96.70, 18: 97.53,
+      5: 116.35, 32: 217.60, 31: 222.83, 8: 222.83, 9: 228.76, 10: 228.76, 23: 228.76, 24: 228.76,
+      11: 254.65, 12: 256.44, 13: 256.64, 20: 257.62, 15: 272.51, 29: 272.51, 17: 278.83, 35: 278.83,
+      36: 278.83}, 278.83),
     ("TNW4SCN1.BWD", "FRM02TRN.MEK", "tnw4_playthrough.script",
      {17: 40.82, 1: 57.75, 18: 61.73, 5: 67.63, 6: 77.63, 2: 90.35, 8: 94.69, 9: 94.69, 10: 123.09,
       3: 129.00, 11: 138.31, 4: 174.44, 19: 174.44, 20: 174.44, 16: 174.53}, 174.44),

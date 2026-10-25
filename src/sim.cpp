@@ -2251,17 +2251,36 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         // Keyboard rate controls adapt to native absolute torso targets.
         const float limit = std::max(0.0f, static_cast<float>(physics_.torso_twist_limit_deg));
         // INPUT.MAP torso_pan/torso_tilt are absolute targets in degrees (FUN_10038c60).
-        torso_yaw_target_ = std::clamp(controls.torso_pan_deg ? *controls.torso_pan_deg :
-            torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta, -limit, limit);
+        const float pan = controls.torso_pan_deg ? *controls.torso_pan_deg :
+            torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta;
+        torso_yaw_target_ = std::clamp(pan, -limit, limit);
         torso_pitch_target_ = std::clamp(controls.torso_tilt_deg ? *controls.torso_tilt_deg :
             torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta, -30.0f, 30.0f);
+        // 0x1001ae22..0x1001ae62: a target past the twist limit (+0xe0) is clamped and written
+        // back to the record's pan with its set byte (DAT_1008de6b), so the poller resumes
+        // from the limit instead of winding past it.
+        const auto write_back_pan = [&](float wanted) {
+            if (!control_record_ || wanted == torso_yaw_target_) return;
+            control_record_->set_f(native_control::kTorsoPan, torso_yaw_target_);
+            control_record_->set_b(native_control::kTorsoPanSet, 1);
+        };
+        if (controls.torso_pan_deg) write_back_pan(pan);
         if (leg_center_.active) {
             const auto centered=native_center_legs(leg_center_,state_.heading_deg,
                                                    torso_yaw_target_,state_.torso_twist_deg);
             yaw_target_=centered.yaw_target;
             torso_yaw_target_=std::clamp(centered.torso_target,-limit,limit);
+            write_back_pan(centered.torso_target);
             state_.torso_twist_deg=centered.torso_current;
-            if (centered.completed) yaw_rate_deg_=0;
+            if (centered.completed) {
+                yaw_rate_deg_=0;
+                // 0x1001ac0d..0x1001ac2d: the finished centring also zeroes the record's pan
+                // and sets its reset byte (DAT_1008de6c), so the torso stays at the centre.
+                if (control_record_) {
+                    control_record_->set_f(native_control::kTorsoPan, 0.0f);
+                    control_record_->set_b(native_control::kTorsoPanReset, 1);
+                }
+            }
         }
         incoming_heat += std::abs(throttle_) * cooling * 0.1f; // FUN_1001a530 +0x94.
         trigger_native_weapons(controls);
@@ -4356,6 +4375,11 @@ bool Simulation::emit_native_projectile(const WeaponDef& def, const WeaponHardpo
     const float range = static_cast<float>(convergence);
     const math::Vec3 aim_point{aim_origin.x + aim_direction.x * range, aim_origin.y + aim_direction.y * range,
         aim_origin.z + aim_direction.z * range};
+    if (static const bool trace = std::getenv("MW2_TRACE_SHOTS") != nullptr; trace && shooter < 0)
+        std::fprintf(stderr, "shot tick=%lld weapon=%d location=%d pos=(%.0f,%.0f) heading=%.2f twist=%.2f mount=(%.0f,%.0f,%.0f) aim=(%.0f,%.0f,%.0f) convergence=%d\n",
+            static_cast<long long>(simulation_ticks_), hp.weapon_id, hp.location, state_.pos_x, state_.pos_z,
+            state_.heading_deg, state_.torso_twist_deg, mount.x, mount.y, mount.z,
+            aim_point.x, aim_point.y, aim_point.z, convergence);
     register_projectile(spawn_native_projectile(def, hp, shooter, mount, aim_point,
         projectile_radius_[kind], age_ticks, target, random_));
     return true;

@@ -297,3 +297,23 @@ controller clears:
 `FUN_100196a0` keeps running the responses, so a 'Mech starting up or shut down turns its
 torso back to the front in about 0.6 s (0.2 s for the player and for elevation). The port's
 NPC path now does the same; before, a shut-down NPC kept the twist its search sweep had left.
+
+## The torso pan written back to the control record (2026-10-24)
+
+`FUN_1001a530` reads the player's torso azimuth target (`+0x08`) from the control record's pan
+(`0x1008de54`, the INPUT.MAP `torso_pan` axis) and writes it back in two places
+(`0x1001ade8`..`0x1001ae62`, `0x1001ac0d`..`0x1001ac2d`):
+- A target past the twist limit (`+0xe0`) is clamped. The clamped value goes back to
+  `0x1008de54`, and the pan's set byte `0x1008de6b` is raised (`0x1001ae5e`), so `FUN_10038aa0`
+  resumes from the limit.
+- When FEET_TO_TORSO's centring finishes (`|+0x0c| < 1`), it zeroes `+0x38`, `+0x3c`, the torso
+  target and current, `DAT_1018482c` and `0x1008de54`, and raises the pan's reset byte
+  `0x1008de6c` (`0x1001ac1b`). The torso stays at the centre.
+
+The ramp is `FUN_1003a280` on `+0x04`: last tick `+0x04`, target `+0x08`, current `+0x0c`, and
+duration `+0x10` (36.2 ticks for the player). `FUN_100196a0` runs it every update.
+
+The port wrote neither back. After `m` it took the held pan again on the next update, and the
+torso swung back to the limit within a second (the shim probe's `tw` cur/target/pan: the
+original stays at 0). With a twist limit under 90 the pan also wound up past the limit, so
+a later short opposite tap did nothing. `sim_test` covers both write-backs.

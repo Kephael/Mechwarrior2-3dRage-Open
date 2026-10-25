@@ -166,6 +166,18 @@ node of the ray list (`DAT_1017f6a0`'s sentinel `+0x10`, chained through `+0x10`
 installs the shim from `scratch/original-runtime/shim-build` (`build.sh`'s argument above); a build
 left in the default `scratch/shim-build` is not the one that runs.
 
+Weapons and torso (2026-10-24, always on). Each mover gets `tw cur/target/pan/tick/duration`
+and `el`: the torso azimuth ramp on the physics record (`FUN_1003a280` on `+0x04`: current
+`+0x0c`, target `+0x08`, last tick `+0x04`, duration `+0x10`) with the control record's pan
+`+0x04`, and the elevation `+0x1c`, in tenths of a degree (the tick and duration raw). The
+player's block adds `conv=range/hit`, from `FUN_10042060`'s ramps (`+0xa0` current range, `+0xb0`
+last reticle hit), and `pick=` (the reticle node `DAT_1018e95c`, its `+0x00` word and flags
+`+0x02`). Also `shotnode=x,y,z` (mover `+0x48`, the node `FUN_10042130` aims shots from) and
+`proj=x,y,z@vx,vy,vz;...`, the player's live projectiles from the pool `DAT_100875b0`
+(0x50 a record: active `+0x38`, owner `+0x40`, velocity `+0x08`, object `+0x2c`, whose node
+position `+0x60` `FUN_1000fe80` reads). The port's `MW2_TRACE_SHOTS=1` prints each player shot
+(location, position, heading, twist, muzzle, convergence point, range).
+
 A `probe pal` line is written whenever the palette state changes: the current slot
 `DAT_10182764`, the fade flag `DAT_10182768`, its target slot `DAT_10182770` and frames left
 `DAT_10182780`, the twenty PALG ids `DAT_100e4d10`, and `FUN_10063d50`'s float table

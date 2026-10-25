@@ -285,6 +285,20 @@ void probe_frame() {
         append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x58)));
         append(line, n, sizeof line, " h");
         append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x60)));
+        // Torso azimuth +0x0c and its target +0x08, elevation +0x1c (FUN_100196a0's responses),
+        // and the control record's pan +0x04. Tenths of a degree.
+        append(line, n, sizeof line, " tw");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x0c) * 10.0f) : -9999);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x08) * 10.0f) : -9999);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(rdf(controls + 0x04) * 10.0f) : -9999);
+        append(line, n, sizeof line, "/"); // The ramp's last tick +0x04 and duration +0x10.
+        append_i(line, n, sizeof line, physics ? rd32(physics + 0x04) : -9999);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x10) * 10.0f) : -9999);
+        append(line, n, sizeof line, " el");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x1c) * 10.0f) : -9999);
         append(line, n, sizeof line, " th");
         append_i(line, n, sizeof line, controls ? static_cast<i32>(rdf(controls + 0x08) * 10000.0f) : -99);
         append(line, n, sizeof line, " rd");
@@ -327,6 +341,45 @@ void probe_frame() {
         ? reinterpret_cast<const u8*>(rd32(at(0x10113e50 + static_cast<u32>(player) * 4))) : nullptr;
     const u8* prec = pmover ? reinterpret_cast<const u8*>(rd32(pmover + 0x20)) : nullptr;
     if (prec) {
+        // FUN_10042060's convergence: range ramp current +0xa0, reticle hit distance +0xb0,
+        // and the reticle pick DAT_1018e95c (a ray-list node; its +0x00 word and flags +0x02).
+        append(line, n, sizeof line, " conv=");
+        append_i(line, n, sizeof line, rd32(pmover + 0xa0));
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, rd32(pmover + 0xb0));
+        const u8* pick = reinterpret_cast<const u8*>(rd32(at(0x1018e95c)));
+        append(line, n, sizeof line, " pick=0x");
+        append_u(line, n, sizeof line, pick ? static_cast<u32>(rd16(pick)) | static_cast<u32>(rd16(pick + 2)) << 16 : 0u, 16);
+        // The shot node (mover +0x48, FUN_100422a0) and the player's live projectiles: the
+        // pool DAT_100875b0..DAT_1008ac5c, 0x50 a record (FUN_10041510): active +0x38, owner
+        // +0x40, velocity +0x08.., object +0x2c whose node position is +0x60.. (FUN_1000fe80).
+        if (const u8* node = reinterpret_cast<const u8*>(rd32(pmover + 0x48))) {
+            append(line, n, sizeof line, " shotnode=");
+            for (u32 k = 0; k < 3; ++k) {
+                if (k) append(line, n, sizeof line, ",");
+                append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x60 + k * 4)));
+            }
+        }
+        {
+            int shown = 0;
+            for (u32 a = 0x100875b0; a <= 0x1008ac5f && shown < 8; a += 0x50) {
+                const u8* pr = at(a);
+                if (rd32(pr + 0x38) != 1 || rd32(pr + 0x40) != player) continue;
+                const u8* obj = reinterpret_cast<const u8*>(rd32(pr + 0x2c));
+                if (!obj) continue;
+                append(line, n, sizeof line, shown ? ";" : " proj=");
+                for (u32 k = 0; k < 3; ++k) {
+                    if (k) append(line, n, sizeof line, ",");
+                    append_i(line, n, sizeof line, static_cast<i32>(rdf(obj + 0x60 + k * 4)));
+                }
+                append(line, n, sizeof line, "@");
+                for (u32 k = 0; k < 3; ++k) {
+                    if (k) append(line, n, sizeof line, ",");
+                    append_i(line, n, sizeof line, static_cast<i32>(rdf(pr + 0x08 + k * 4)));
+                }
+                ++shown;
+            }
+        }
         // The player's target code (mover +0xdc: index | category << 8, 0x1000 = none).
         append(line, n, sizeof line, " tgt=0x");
         const u32 target = static_cast<u32>(rd32(pmover + 0xdc));
@@ -433,6 +486,22 @@ void probe_frame() {
         append_i(line, n, sizeof line, rd32(gt + 0x08));
         append(line, n, sizeof line, "/");
         append_u(line, n, sizeof line, rd16(gt), 16);
+    }
+    // gtpos=: each probed GT's intact chunk (+0x04, records DAT_100f2340 0x7c apart) and its
+    // node (+0x20), whose world position is +0x60.. (FUN_1000fe80).
+    if (g_probe_gt_count) append(line, n, sizeof line, " gtpos=");
+    for (u32 k = 0; k < g_probe_gt_count; ++k) {
+        const u8* gt = at(0x10113f40 + g_probe_gt[k] * 0x40);
+        const i32 chunk = rd32(gt + 0x04);
+        const u8* node = chunk >= 0 && chunk < 0x402
+            ? reinterpret_cast<const u8*>(rd32(at(0x100f2340 + static_cast<u32>(chunk) * 0x7c + 0x20))) : nullptr;
+        if (k) append(line, n, sizeof line, ";");
+        append_u(line, n, sizeof line, g_probe_gt[k]);
+        append(line, n, sizeof line, ":");
+        for (u32 c = 0; c < 3; ++c) {
+            if (c) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, node ? static_cast<i32>(rdf(node + 0x60 + c * 4)) : 0);
+        }
     }
     // The ray list FUN_10010940 / FUN_10010a90 walk: DAT_1017f6a0 points at a sentinel whose
     // +0x10 is the first node, each node's +0x10 the next. Nodes centred (+0x34..+0x3c) within

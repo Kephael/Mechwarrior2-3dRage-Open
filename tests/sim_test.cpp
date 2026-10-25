@@ -737,8 +737,46 @@ void test_power_up_clears_controls() {
     assert(record.f(c::kThrottle)==1.0f); // Powered, the record is the player's again.
 }
 
+void test_torso_pan_write_back() {
+    // FUN_1001a530: a pan past the twist limit is clamped and written back to the control
+    // record with its set byte (0x1001ae22..0x1001ae62); a finished feet-to-torso centring
+    // zeroes the record's pan and sets its reset byte (0x1001ac0d..0x1001ac2d).
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::MechPhysics physics;
+    physics.torso_twist_limit_deg=60;
+    mech2::Simulation sim;
+    sim.set_mission_power_up(true);
+    sim.init_mech(loadout,physics);
+    mech2::NativeControlRecord record;
+    sim.set_control_record(&record);
+    namespace c=mech2::native_control;
+    for(int i=0;i<2000 && sim.state().power_phase!=mech2::NativePowerPhase::Active;++i) sim.step(1.0f/181.0f,{});
+    assert(sim.state().power_phase==mech2::NativePowerPhase::Active);
+    mech2::AnalogControlState in;
+    in.torso_pan_deg=90.0f;
+    record.set_f(c::kTorsoPan,90.0f);
+    sim.step(1.0f/75.0f,in);
+    assert(record.f(c::kTorsoPan)==60.0f && record.b(c::kTorsoPanSet)==1);
+    record.set_b(c::kTorsoPanSet,0);
+    in.torso_pan_deg=-40.0f;
+    record.set_f(c::kTorsoPan,-40.0f);
+    for(int i=0;i<150;++i) sim.step(1.0f/75.0f,in);
+    assert(std::abs(sim.state().torso_twist_deg+40.0f)<0.5f && record.b(c::kTorsoPanSet)==0);
+    sim.dispatch_command(mech2::CommandId::FeetToTorso);
+    bool reset=false;
+    for(int i=0;i<300 && !reset;++i) {
+        sim.step(1.0f/75.0f,in);
+        reset=record.b(c::kTorsoPanReset)==1;
+    }
+    assert(reset && record.f(c::kTorsoPan)==0.0f && std::abs(sim.state().torso_twist_deg)<1.0f);
+    std::cout << "test_torso_pan_write_back: PASSED\n";
+}
+
 int main(int argc, char** argv) {
     test_player_terminal_controller();
+    test_torso_pan_write_back();
     test_difficulty_config();
     test_cheats();
     test_commands();
