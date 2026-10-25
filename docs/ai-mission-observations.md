@@ -159,6 +159,50 @@ shot is refused when `fmod(torso + heading - bearing + 360, 360)` (constants
 `0x1017b278`, `0x1017b280` are 360) lies in the rear arc 90–270, or when a ray to
 the target strikes anything but the target.
 
+## Ground target positions (`FUN_10025970`, 2026-10-25)
+
+Every reader of a GT record's position goes through its chunk (GT `+0x04`, records at
+`DAT_100f2340`, 0x7c apart), and reads it live:
+- **`FUN_10025970`**: the chunk's ray-list node (`+0x1c`, `FUN_10025950`) world centre
+  `+0x34..+0x3c` when the chunk has one, else its geometry node's position (`+0x20`,
+  `FUN_1000fe80`: `+0x60..+0x68`), else zero.
+- **`FUN_1001d600`** (the object validator) returns -8 unless the chunk has both nodes
+  (`FUN_10025930`, `FUN_10025950`), and only then records the metrics. So a chunk unloaded
+  under a hidden one (`FUN_10025900` clears `+0x1c`) is never a target, and a failed
+  validation leaves the last metrics standing.
+
+The ray node's centre is the bounding-box centre of the chunk's first mesh, the port's
+`NativeStaticObstacle::center`. For a building that is its middle, well above the foot:
+- the GREESCN1 church: (-64795, 3477, 69328) against the translation (-64950, 0, 69258);
+- a node that answers no ray (type 4; OBJ type -1 in the port) is centred on its translation.
+
+The shim's `gtpos=` reads both nodes for all 64 probed GREESCN1 records, and the port's
+records now match them:
+- the 24 chunks under hidden rubble have neither node;
+- type 0 and 7 chunks carry their mesh centres;
+- the type-4 ones carry their translations.
+
+**Fixed.** The port gave each AI object the intact chunk's translation once at bind and
+validated every object. In GREESCN1 the enemy lances aim their torsos at their structures
+along that line:
+- **Church.** From 13.7 k units, mover 4's shots reached the ground about 1.8 k short of the
+  church's wall. The church stopped at 1 of 25 hit points, and the attacker stood there for
+  the rest of the run.
+- **Original.** Its projectiles (`MW2_CIF_PROBE_OWNER=4`) climb 13 degrees to the church's
+  middle at y 3400, and the church falls at 47 s.
+- **Flame object.** Mover 3's target `0x41f` is a task-moved object without geometry. Its stale
+  record put it 4.97 k away, so the port's attacker stood in maneuver 0. The original's
+  attacker took maneuver 10 and moved, because its record follows the object.
+
+Now `Simulation::index_ground_target_obstacles` sets each record on every obstacle rebuild:
+- the record takes the obstacle centre, or the live translation when the chunk has no
+  obstacle;
+- `NativeAiObject::ray_node` is set only for loaded chunks;
+- `validate_object` returns -8 without it.
+
+With this, the GREESCN1 attackers destroy the church, the suburbs and the farm buildings in
+sequence, as on the original, and mover 3 takes maneuver 10.
+
 ## Evasion, rating and designation
 
 `FUN_10020d90` runs as each weapon arms (NPC trigger `FUN_10040ff0`, player group fire

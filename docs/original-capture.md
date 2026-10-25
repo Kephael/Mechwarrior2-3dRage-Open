@@ -166,6 +166,14 @@ node of the ray list (`DAT_1017f6a0`'s sentinel `+0x10`, chained through `+0x10`
 installs the shim from `scratch/original-runtime/shim-build` (`build.sh`'s argument above); a build
 left in the default `scratch/shim-build` is not the one that runs.
 
+With `MW2_CIF_PROBE_GT`, `gtpos=` (2026-10-25) gives each probed record's chunk node position and,
+after `@`, its ray-list node (chunk `+0x1c`, `FUN_10025950`): world centre `+0x34..+0x3c` and `t` type
+`+0x24`, or `@-` when the chunk has none. That centre is the position `FUN_10025970` hands the AI.
+`MW2_CIF_PROBE_OWNER=<mover>` makes `proj=` list that mover's projectiles instead of the player's.
+The port's `MW2_TRACE_AI_OBJECTS=1` prints one `aiobject` line per GT record at the start: index,
+name, intact object, hit points, AI position, census radius, flags, team, `ray=` (whether the chunk
+has nodes) and the object's type, mesh count, hidden flag and parent.
+
 Weapons and torso (2026-10-24, always on). Each mover gets `tw cur/target/pan/tick/duration`
 and `el`: the torso azimuth ramp on the physics record (`FUN_1003a280` on `+0x04`: current
 `+0x0c`, target `+0x08`, last tick `+0x04`, duration `+0x10`) with the control record's pan

@@ -211,6 +211,7 @@ int validate_object(NativeAiWorld& world, NativeAiMover& m, int index, std::uint
     const bool player = m.id == world.player;
     if (!world.reticle_target && (object.flags & 0x1400) == 0 && player) return -5;
     if ((object.flags & 0x800) && player) return -5;
+    if (!object.ray_node) return -8; // FUN_10025930 / FUN_10025950 of GT +0x04.
     const float dx = object.position.x - m.position.x, dy = object.position.y - m.position.y,
         dz = object.position.z - m.position.z;
     if ((object.flags & 0x1000) == 0 && player && std::sqrt(dx * dx + dy * dy + dz * dz) > kSensorRange)

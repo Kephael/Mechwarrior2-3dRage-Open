@@ -1490,6 +1490,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                         }
                         std::printf("%s\n", targets.c_str());
                     }
+                    // MW2_TRACE_AI_OBJECTS: the GT records the AI targets as 0x400 | index, once.
+                    if (std::getenv("MW2_TRACE_AI_OBJECTS"))
+                        for (std::size_t k = 0; k < world.objects.size() && k < world_scene.ground_targets.size(); ++k) {
+                            const auto& o = world.objects[k];
+                            const auto& gt = world_scene.ground_targets[k];
+                            const auto object = std::find_if(world_scene.objects.begin(), world_scene.objects.end(),
+                                [&](const auto& so) { return so.id == gt.intact_object_id; });
+                            std::printf("aiobject %zx %s obj=%d hp=%d pos=(%.0f,%.0f,%.0f) r=%.0f flags=%x team=%d ray=%d type=%d meshes=%zu hidden=%d parent=%d%s\n", k,
+                                gt.name.c_str(), gt.intact_object_id, gt.hit_points, o.position.x, o.position.y, o.position.z,
+                                o.radius, o.flags, o.team, o.ray_node ? 1 : 0, object != world_scene.objects.end() ? object->type : -1,
+                                object != world_scene.objects.end() ? object->meshes.size() : 0,
+                                object != world_scene.objects.end() && object->hidden ? 1 : 0,
+                                object != world_scene.objects.end() ? object->parent_id : -1, o.destroyed ? " destroyed" : "");
+                        }
                 }
                 std::string line = "movers t=" + std::to_string(t * static_cast<double>(step)) + " hits_taken=" +
                     std::to_string(sim.mission_stats().player_hits_taken) + " rng=" + std::to_string(sim.random_cursor()) +

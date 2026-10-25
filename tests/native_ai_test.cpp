@@ -1213,6 +1213,15 @@ void player_targeting() {
     auto& enemy = world.movers[1];
     native_ai_cycle_target(world, enemy, 0, 8);
     check(enemy.current == 0x200, "AI movers see every live mech");
+    // FUN_1001d600 takes the chunk's ray-node centre and rejects a chunk without nodes (-8),
+    // keeping the metrics the last validation recorded.
+    world.objects[0].position = {0, 3000, 40000};
+    check(native_ai_validate(world, enemy, 0x400) && enemy.elevation > 0.0f, "an object's metrics use its record position");
+    world.objects[0].ray_node = false;
+    const float horizontal = enemy.horizontal;
+    world.objects[0].position = {0, 0, 45000};
+    check(!native_ai_validate(world, enemy, 0x400) && enemy.horizontal == horizontal && (enemy.current & 0x1000),
+        "a chunk without a ray node is no target and leaves the metrics");
     std::cout << "[PASS] FUN_1001cfd0 player targeting, sensor flags and affiliation\n";
 }
 

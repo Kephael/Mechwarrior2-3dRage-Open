@@ -83,6 +83,7 @@ u32 g_probe_gt[64];           // MW2_CIF_PROBE_GT: ground target indices whose r
 u32 g_probe_gt_count = 0;
 i32 g_probe_nodes[3];         // MW2_CIF_PROBE_NODES "x,z,r": ray-list nodes centred near (x, z).
 bool g_probe_nodes_on = false;
+i32 g_probe_owner = -1;        // MW2_CIF_PROBE_OWNER: the mover whose projectiles proj= lists (default the player).
 
 u32 length(const char* s) { u32 n = 0; while (s[n]) ++n; return n; }
 void append(char* out, u32& n, u32 cap, const char* s) { while (*s && n + 1 < cap) out[n++] = *s++; out[n] = 0; }
@@ -141,6 +142,8 @@ void read_environment() {
             while (*s >= '0' && *s <= '9') ++s;
         }
     }
+    if (GetEnvironmentVariableA("MW2_CIF_PROBE_OWNER", number, sizeof number) - 1 < sizeof number - 1)
+        g_probe_owner = static_cast<i32>(parse(number));
     if (GetEnvironmentVariableA("MW2_CIF_PRIMS", path, sizeof path) - 1 < sizeof path - 1) {
         g_prims = CreateFileA(path, 0x40000000u, 1, nullptr, 2, 0x80, nullptr);
         if (g_prims == reinterpret_cast<void*>(-1)) g_prims = nullptr;
@@ -364,7 +367,7 @@ void probe_frame() {
             int shown = 0;
             for (u32 a = 0x100875b0; a <= 0x1008ac5f && shown < 8; a += 0x50) {
                 const u8* pr = at(a);
-                if (rd32(pr + 0x38) != 1 || rd32(pr + 0x40) != player) continue;
+                if (rd32(pr + 0x38) != 1 || rd32(pr + 0x40) != (g_probe_owner >= 0 ? g_probe_owner : player)) continue;
                 const u8* obj = reinterpret_cast<const u8*>(rd32(pr + 0x2c));
                 if (!obj) continue;
                 append(line, n, sizeof line, shown ? ";" : " proj=");
@@ -501,6 +504,19 @@ void probe_frame() {
         for (u32 c = 0; c < 3; ++c) {
             if (c) append(line, n, sizeof line, ",");
             append_i(line, n, sizeof line, node ? static_cast<i32>(rdf(node + 0x60 + c * 4)) : 0);
+        }
+        // The chunk's ray-list node (+0x1c, FUN_10025950): its world centre +0x34.. and type
+        // +0x24, which FUN_10025970 returns before the node position; "@-" when there is none.
+        const u8* ray = chunk >= 0 && chunk < 0x402
+            ? reinterpret_cast<const u8*>(rd32(at(0x100f2340 + static_cast<u32>(chunk) * 0x7c + 0x1c))) : nullptr;
+        append(line, n, sizeof line, ray ? "@" : "@-");
+        for (u32 c = 0; ray && c < 3; ++c) {
+            if (c) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(rdf(ray + 0x34 + c * 4)));
+        }
+        if (ray) {
+            append(line, n, sizeof line, "t");
+            append_i(line, n, sizeof line, rd16(ray + 0x24));
         }
     }
     // The ray list FUN_10010940 / FUN_10010a90 walk: DAT_1017f6a0 points at a sentinel whose

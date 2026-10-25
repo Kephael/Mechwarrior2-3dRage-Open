@@ -1540,6 +1540,97 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (Cadet training, 2026-10-24): AI state entry: states 10 and 11 set +0x14 bit 0x10 and power +0xa0 |= 3 and zero the throttle; no torso target is written here."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8751af2d056fc2f9587351bf9c2a1b4da6ff3719aabce19ea0bdcb66ac2cd45e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001d600"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): the object validator returns -8 unless GT +0x04's chunk has a node (FUN_10025930, chunk +0x20) and a ray-list node (FUN_10025950, chunk +0x1c), then records the metrics from FUN_10025970's position, read on every call."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_97c9ebecd8a6e405277d1c29684aa1e429cfbfb3b2600251fb0b1115f3881081",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025970"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): a chunk's position: its ray node's +0x34..+0x3c world centre when chunk +0x1c is set, else FUN_1000fe80 of the node at +0x20 (+0x60..+0x68), else zero."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ca9d465b4e3a2793804dd3ec99d15b4d64dde3d1744f4bbcb0c1f22c90e58da8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025930"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): returns chunk record +0x20 (DAT_100f2340, 0x7c apart): the geometry node."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_786d5728cd0f6bdec882113275f3739ee851cd0e16a581fcf617459d257fe1c6",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025950"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): returns chunk record +0x1c: the ray-list node, cleared by FUN_10025900 when the chunk unloads."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_207a8da00575a85f174d1dab2d0025cbd515770139af88800c54c9069e313a2e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000fe80"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): a node's world position is +0x60, +0x64, +0x68."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d53c17d1bfd6dfd7fd873cb595cc7f9780980f6eb59506efb20c6eaf0c7f9c08",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100130a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): the nearest-target condition skips candidates FUN_100140d0 calls dead or FUN_100138c0 fails to validate, so an object without nodes never qualifies."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4aaa72fe323a27fd109a38342aec24c8a1b196dbc698baa013f2260587bc94a5",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014220"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (GT record positions, 2026-10-25): state_listed walks the three AIT table pointers at mover +0x11c..+0x124 (count, then state/next pairs)."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1563,6 +1654,7 @@
   "Loose BWD files (INCL id 0xfffe, e.g. userstar) open through FUN_1003e780: the bare name relative to the current directory, or prefixed by the MECHWARRIOR environment variable's path (SimMain copies getenv(\"MECHWARRIOR\") to DAT_1018df90 at 0x100090cb); a failure is logged to symlog.txt as \"Couldn't load ID=...\". The disc's USERSTAR.BWD player record holds MEK id 76 (TBR00STD) with model 31 (NOVA.BWD) under the names nova/nva00std, and the original's probe on MAROSCN1 shows TBR00STD's weapon records with the Nova's 675 clearance: GPS records load by number.",
   "FUN_10010940 (AI probes, the aim ray, shots) tests only node +2 & 0x100 for the self selector. OBJ flag 0x800 in node word +2 is the terrain class (AMY_SCN1 and YELLSCN1 hills); the 0x800 that marks type-4 nodes is in node word +0, and type 4's callbacks return 0. The port had skipped every +2 & 0x800 obstacle, so its probes passed through hills: on YELLSCN1 the original's autopilot steers round the hill at (348800, 317500) from 27.41 s (rudder 204.8 per hit probe, FUN_10020490) and the port walked over it. Fixed 2026-10-23.",
   "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once.",
-  "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity."
+  "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity.",
+  "An NPC aims at a ground target through FUN_10025970: the chunk's ray-node centre (the mesh's bounding-box centre, 3477 units up for the GREESCN1 church), not the chunk translation at its foot. The port aimed at the foot, so from long range its shots reached the ground before the wall and the attackers stalled on structures the original destroys; a chunk without nodes (under hidden rubble) is no target at all (-8)."
  ]
 }

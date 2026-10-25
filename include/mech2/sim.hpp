@@ -555,6 +555,9 @@ private:
     std::vector<NpcModel> npc_models_; // Per AI unit: its own BWD for POFO mounts.
     std::optional<Animation> player_animation_;
     std::vector<NativeStaticObstacle> native_static_obstacles_;
+    // Per GT record, its intact chunk's entry in native_static_obstacles_ (-1 for none).
+    std::vector<std::int32_t> ground_target_obstacles_;
+    std::vector<std::int32_t> ground_target_scene_objects_; // Per GT record, its intact object's scene index.
     std::int32_t collision_self_id_{};
     // FUN_100196a0 0x10019eba..0x1001a186 for the player (-1) or an NPC unit's contact.
     void contact_effects(std::int32_t unit_index, const NpcMechUnit::Contact& contact);
@@ -660,6 +663,7 @@ private:
     void pause_unloaded_chunk_tasks(); // FUN_10025260 skips the task lists of hidden chunks.
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
+    void index_ground_target_obstacles(); // ground_target_obstacles_ and the GT records' positions.
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0,
         bool volley_start = true);
     void sync_npc_scene_transforms();

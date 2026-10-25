@@ -3308,6 +3308,14 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         object.team = gt.team;
         native_ai_.objects.push_back(object);
     }
+    ground_target_scene_objects_.assign(scene.ground_targets.size(), -1);
+    for (std::size_t i = 0; i < scene.ground_targets.size(); ++i)
+        for (std::size_t k = 0; k < scene.objects.size(); ++k)
+            if (scene.objects[k].id == scene.ground_targets[i].intact_object_id) {
+                ground_target_scene_objects_[i] = static_cast<std::int32_t>(k);
+                break;
+            }
+    index_ground_target_obstacles(); // The ray-node centres replace the translations.
     std::vector<std::int32_t> identity(scene.gps_units.size());
     for (std::size_t i = 0; i < identity.size(); ++i) identity[i] = static_cast<std::int32_t>(i);
     native_orders_.load(scene.order_events, identity, native_ai_.movers[static_cast<std::size_t>(player_gps)].team);
@@ -3501,8 +3509,15 @@ void Simulation::sync_native_ai() {
         m.weapons_exhausted = !npc_weapon_slots_[i].empty() && !usable;
     }
     if (bound_scene_)
-        for (std::size_t i = 0; i < native_ai_.objects.size() && i < bound_scene_->ground_targets.size(); ++i)
+        for (std::size_t i = 0; i < native_ai_.objects.size() && i < bound_scene_->ground_targets.size(); ++i) {
             native_ai_.objects[i].destroyed = bound_scene_->ground_targets[i].destroyed;
+            // FUN_10025970 off the obstacle list: the chunk node's live translation (a task object
+            // without geometry moves without rebuilding the obstacles).
+            if (i < ground_target_obstacles_.size() && ground_target_obstacles_[i] < 0 &&
+                i < ground_target_scene_objects_.size() && ground_target_scene_objects_[i] >= 0)
+                native_ai_.objects[i].position =
+                    bound_scene_->objects[static_cast<std::size_t>(ground_target_scene_objects_[i])].world.translation;
+        }
     NativeOrderQueries queries;
     queries.target_inactive = [this](std::uint16_t t) { // FUN_1000a280
         if ((t >> 8) == 4) {
@@ -4052,6 +4067,46 @@ void Simulation::rebuild_static_obstacles() {
     std::erase_if(native_static_obstacles_, [&](const NativeStaticObstacle& o) {
         return std::any_of(chunks_.begin(), chunks_.end(), [&](const auto& c) { return c.active && c.object_id == o.object_id; });
     });
+    index_ground_target_obstacles();
+}
+
+// FUN_10025970, the position every reader of a GT record's chunk takes (FUN_1001d600's target
+// metrics among them): the chunk's ray-list node world centre (chunk +0x1c -> +0x34..+0x3c),
+// else its node's translation (+0x20 -> +0x60, FUN_1000fe80). The ray node's centre is the
+// mesh's bounding-box centre, a building's middle rather than its foot; a node that answers no
+// ray (type 4, the port's objects off the obstacle list) is centred on its translation. Every
+// loaded chunk has both nodes; a chunk under a hidden one has neither (FUN_10025900), and
+// FUN_1001d600 rejects it (-8). Moving chunks move their ray nodes, so the records follow each
+// rebuild; the sync keeps the translations of the others.
+void Simulation::index_ground_target_obstacles() {
+    ground_target_obstacles_.assign(bound_scene_ ? bound_scene_->ground_targets.size() : 0, -1);
+    if (!bound_scene_) return;
+    std::unordered_map<std::int32_t, std::int32_t> by_object;
+    for (std::size_t k = 0; k < native_static_obstacles_.size(); ++k)
+        by_object.try_emplace(native_static_obstacles_[k].object_id, static_cast<std::int32_t>(k));
+    std::unordered_map<std::int32_t, const SceneObject*> objects_by_id;
+    for (const auto& o : bound_scene_->objects) objects_by_id.emplace(o.id, &o);
+    const auto loaded = [&](std::int32_t id) {
+        auto found = objects_by_id.find(id);
+        if (found == objects_by_id.end()) return false;
+        for (std::size_t n = 0; found != objects_by_id.end() && n <= objects_by_id.size(); ++n) {
+            if (found->second->hidden) return false;
+            const auto parent = objects_by_id.find(found->second->parent_id);
+            found = parent == found || parent == objects_by_id.end() || parent->second == found->second ? objects_by_id.end() : parent;
+        }
+        return true;
+    };
+    for (std::size_t i = 0; i < ground_target_obstacles_.size(); ++i) {
+        const auto id = bound_scene_->ground_targets[i].intact_object_id;
+        const auto found = by_object.find(id);
+        if (found != by_object.end()) ground_target_obstacles_[i] = found->second;
+        if (i >= native_ai_.objects.size()) continue;
+        native_ai_.objects[i].ray_node = loaded(id);
+        if (found != by_object.end())
+            native_ai_.objects[i].position = native_static_obstacles_[static_cast<std::size_t>(found->second)].center;
+        else if (const auto object = objects_by_id.find(id); object != objects_by_id.end())
+            native_ai_.objects[i].position = object->second->world.translation;
+    }
 }
 
 std::vector<NativeStaticObstacle> Simulation::detached_part_spheres() const {
