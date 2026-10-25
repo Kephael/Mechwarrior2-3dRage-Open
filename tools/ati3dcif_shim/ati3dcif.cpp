@@ -254,6 +254,11 @@ void probe_frame() {
     append_i(line, n, sizeof line, rd32(at(0x1017f0a8)));            // DAT_1017f0a8
     append(line, n, sizeof line, " hits_taken=");
     append_u(line, n, sizeof line, rd16(at(0x10177e80 + 0x1b)));     // mission stats +0x1b
+    {   // FUN_10029b30's LOD scale: the camera's +0xa0 (PTR_DAT_101824dc), x1000.
+        const u8* camera = reinterpret_cast<const u8*>(rd32(at(0x101824dc)));
+        append(line, n, sizeof line, " lods=");
+        append_i(line, n, sizeof line, camera ? static_cast<i32>(rdf(camera + 0xa0) * 1000.0f) : -1);
+    }
     append(line, n, sizeof line, " rng=");
     append_u(line, n, sizeof line, static_cast<u32>(rd32(at(0x1018dc14))));  // FUN_1003b6f0 ring cursor
     const i32 count = rd32(at(0x101807f0));                          // DAT_101807f0
@@ -315,6 +320,8 @@ void probe_frame() {
         // AI flags +0x152, hostile +0x154, leader event +0x144 and the state counts of the
         // three AIT tables at +0x11c..+0x124 (FUN_10014220), 0 for an empty slot.
         append(line, n, sizeof line, " ai=");
+        append_i(line, n, sizeof line, rd32(rec + 0x10)); // Controller: 2 AI (FUN_100121b0 returns for 1).
+        append(line, n, sizeof line, ":");
         append_u(line, n, sizeof line, rd16(rec + 0x152), 16);
         append(line, n, sizeof line, "/");
         append_i(line, n, sizeof line, rd32(rec + 0x154));
@@ -546,6 +553,38 @@ void probe_frame() {
             append(line, n, sizeof line, "t");
             append_i(line, n, sizeof line, rd16(ray + 0x24));
         }
+        // The ray node's current WTB (+0x20, FUN_10029b30's pick from the chain at +0x1c, next
+        // at +0x0c; 0x1000df20's polygon ray reads it): L, its index in the chain and the chain
+        // length, L- when none, L? when not on the chain.
+        if (ray) {
+            const u8* head = reinterpret_cast<const u8*>(rd32(ray + 0x1c));
+            const u8* cur = reinterpret_cast<const u8*>(rd32(ray + 0x20));
+            append(line, n, sizeof line, "L");
+            i32 index = -1, levels = 0;
+            for (const u8* w = head; w && levels < 16; w = reinterpret_cast<const u8*>(rd32(w + 0x0c)), ++levels)
+                if (w == cur) index = levels;
+            if (!cur) append(line, n, sizeof line, "-");
+            else if (index < 0) append(line, n, sizeof line, "?");
+            else append_i(line, n, sizeof line, index);
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, levels);
+            // The current level's first vertex record (0x50 apart from +0x18): +0x00.. and the
+            // +0x0c.. position 0x1000df20's polygon test reads, and its first face's +0x14 normal.
+            if (cur) {
+                const u8* v0 = cur + 0x18;
+                append(line, n, sizeof line, "v");
+                for (u32 c = 0; c < 6; ++c) {
+                    append(line, n, sizeof line, c ? "," : "");
+                    append_i(line, n, sizeof line, static_cast<i32>(rdf(v0 + c * 4)));
+                }
+                const u8* f0 = cur + rd32(cur + 0x08);
+                append(line, n, sizeof line, "n");
+                for (u32 c = 0; c < 3; ++c) {
+                    append(line, n, sizeof line, c ? "," : "");
+                    append_i(line, n, sizeof line, static_cast<i32>(rdf(f0 + 0x14 + c * 4) * 100.0f));
+                }
+            }
+        }
     }
     // The ray list FUN_10010940 / FUN_10010a90 walk: DAT_1017f6a0 points at a sentinel whose
     // +0x10 is the first node, each node's +0x10 the next. Nodes centred (+0x34..+0x3c) within
@@ -570,6 +609,24 @@ void probe_frame() {
             append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x3c)));
             append(line, n, sizeof line, "/");
             append_i(line, n, sizeof line, static_cast<i32>(rdf(node + 0x40)));
+            // Kinds 2/7: the current level (+0x20 in the +0x1c chain) and whether its first
+            // vertex's +0x0c is transformed (w) or still the local +0x00 (l).
+            const i32 kind = rd32(node + 0x24);
+            if (kind == 2 || kind == 7) {
+                const u8* head = reinterpret_cast<const u8*>(rd32(node + 0x1c));
+                const u8* cur = reinterpret_cast<const u8*>(rd32(node + 0x20));
+                i32 index = -1, k = 0;
+                for (const u8* w = head; w && k < 16; w = reinterpret_cast<const u8*>(rd32(w + 0x0c)), ++k)
+                    if (w == cur) index = k;
+                append(line, n, sizeof line, "L");
+                append_i(line, n, sizeof line, index);
+                if (cur) {
+                    const u8* v0 = cur + 0x18;
+                    const bool local = rd32(v0) == rd32(v0 + 0x0c) && rd32(v0 + 4) == rd32(v0 + 0x10) &&
+                        rd32(v0 + 8) == rd32(v0 + 0x14);
+                    append(line, n, sizeof line, local ? "l" : "w");
+                }
+            }
             append(line, n, sizeof line, ";");
         }
     }

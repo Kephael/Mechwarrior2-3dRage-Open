@@ -308,8 +308,12 @@ NativeMeshRange native_mesh_level(const SceneObject& object,float depth,float ca
     const auto levels=native_mesh_levels(object);
     if(levels.empty())return {};
     if(levels.front().threshold==0.0f)return levels.front();
-    for(const auto& level:levels)if(level.threshold*camera_scale>depth)return level;
-    return levels.back();
+    // FUN_10029b30 walks the chain while threshold * scale <= depth and keeps the last level
+    // it passed (the head when even that one is farther): a level's threshold is the depth it
+    // starts at, so "_1" is the full model up to the next level's threshold.
+    auto chosen=levels.front();
+    for(const auto& level:levels){if(level.threshold*camera_scale>depth)break;chosen=level;}
+    return chosen;
 }
 std::vector<const SceneObject*> native_scene_draw_list(const Scene& scene) {
     std::vector<const SceneObject*> result;

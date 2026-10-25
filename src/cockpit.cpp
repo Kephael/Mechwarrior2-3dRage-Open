@@ -268,6 +268,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
     const auto walk=[&](std::size_t i,float depth,NativeDrawQueue& queue) {
         const auto& object=*nodes[i].object;
         const auto level=native_mesh_level(object,depth,lod_scale);
+        if(options.drawn_levels)options.drawn_levels->emplace_back(object.id,level.begin);
         for(auto m=level.begin;m<level.end;++m) {
             const auto& mesh=object.meshes[m];
             std::vector<RasterVertex3D> vertices;vertices.reserve(mesh.vertices.size());
@@ -661,6 +662,7 @@ private:
             const float lod_scale=camera_.focal_length(static_cast<float>(fb_.width()))/
                 (std::max(1.0f,render_options_.display_detail)*160.0f);
             const auto level=native_mesh_level(object,depth,lod_scale);
+            if(render_options_.drawn_levels)render_options_.drawn_levels->emplace_back(object.id,level.begin);
             for(auto m=level.begin;m<level.end;++m){
                 const auto& mesh=object.meshes[m];
                 std::vector<math::Vec3> world;world.reserve(mesh.vertices.size());

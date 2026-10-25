@@ -22,9 +22,8 @@ procedures. Their absence from procedure queries is not absence of code.
 The retained byte reads establish the wrappers: `0x1000ddf0` calls
 `FUN_1000d460` with the object's terrain root at+0x44 and first linked WTB at+0x1c;
 `0x1000df20` scans current WTB faces at+0x20 in record order and returns on
-the first successful `FUN_10010d90` test. The reconstruction uses the first
-available scene representation for kinds2/7; changing the active representation
-at runtime is outside this primitive's present interface.
+the first successful `FUN_10010d90` test. The current WTB and its positions follow the
+renderer (2026-10-25; below, "Kinds 2/7 collide with the drawn level").
 
 `FUN_10010d90` is a one-sided ray/polygon test. The dot product of ray direction
 and face normal must have its sign bit set. Signed separation from the plane
@@ -39,6 +38,46 @@ face order and one-sidedness. The native ray normalization still uses
 `native_approximate_length`; replacing it with a Euclidean unit direction
 changes diagonal contacts. The existing native extension, reflection, signed
 backing distance and collision recheck apply to polygon hits too.
+
+### Kinds 2/7 collide with the drawn level (2026-10-25)
+
+`0x1000df20` reads the node's `+0x20` WTB (no hit when it is null). `FUN_10010d90` reads the
+face normal at face `+0x14` and the position at vertex `+0x0c`. Both depend on the renderer:
+- **At creation.** `FUN_10029120` creates each level of the chain at `+0x1c`, sorted by
+  threshold, and `FUN_10029110` makes each one current. A node therefore starts on its last
+  level in file order.
+- **At draw.** `FUN_10029b30` runs for each node the draw queue draws. It picks the level by
+  camera distance and stores it at `+0x20`. When the level's `+0x10` stamp differs from the
+  node's `+0x48`, `FUN_10010060` transforms the level's vertices into `+0x0c` (`FUN_100296e0`
+  with the node's matrix).
+- **Never drawn.** A level that has never been drawn keeps its local positions in `+0x0c`.
+
+The shim's `gtpos=` shows both states in GREESCN1:
+- The far chunks are on level 2 of 3 from the first frame. Their `+0x0c` equals the local
+  `+0x00`: the church (155, 5480, -790), the plant box (569, 1985, 573).
+- The dropship beside the player is on level 0 with world positions.
+
+The sphere hint (`FUN_100299e0`) and the world bounds stay where the node stands. So an
+undrawn type-7 chunk stops nothing: its local faces lie near the world origin. In GREESCN1
+enemy 5's shots crossed the plant box (GT 0x2f) untouched and destroyed the 20-point section
+behind it (GT 0x23, a type-0 box), and the defend order failed at 170.2 s. The port tested the
+head level at world positions, stopped the shots on the 205-point box, and the plant held.
+
+`build_native_static_obstacles` now keeps every level's faces of a kind-2/7 object, in world
+and in local positions, and starts on the last level's local faces. The renderer reports each
+drawn object's level (`CockpitRenderOptions::drawn_levels`). `Simulation::record_drawn_levels`
+then makes that level current, with its world faces, through `native_select_obstacle_level`.
+
+The level pick itself was off by one in the port (`native_mesh_level`). `FUN_10029b30`
+keeps the last level whose threshold times the scale (camera `+0xa0`: 2.0 at 640 pixels) is
+at most the depth, and the head when the head's threshold is already farther. So a level's
+threshold is the depth where that level starts. The port returned the first level past the
+depth, one level coarser. With the fix, the probe's levels for the TEALSCN1 town objects
+match the original's from 100 s on (L1 at 100 s, L0 from 120 s).
+
+The port's Debug runs (`--no-render`) never draw, so every kind-2/7 object stays undrawn
+there. The same holds for a moved level: the port uses its current world positions, while the
+original keeps those of the level's last draw.
 
 ## Native normals and terrain subdivision
 

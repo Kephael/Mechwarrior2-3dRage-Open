@@ -155,7 +155,8 @@ void polygon_contacts() {
     const auto none=build_native_static_obstacles(polygon_scene(4));
     check(none.empty(),"native type4 ray callback explicitly returns zero");
     auto rotated=polygon_scene(7);rotated.objects[0].world=math::make_transform({0,90,0});
-    const auto rotated_obstacles=build_native_static_obstacles(rotated);
+    auto rotated_obstacles=build_native_static_obstacles(rotated);
+    native_select_obstacle_level(rotated_obstacles[0],0); // Drawn: its positions are world ones.
     const auto rotated_hit=native_static_collision({-10,-10,0},{0,0,-20},{0,0,-8},2,3,rotated_obstacles);
     check(rotated_hit.collided,"transformed normal selects XY projection");
     near(rotated_hit.normal,{0,0,1});
@@ -165,6 +166,30 @@ void polygon_contacts() {
     near(native_polygon_normal(reversed),{0,-1,0});
     const math::Vec3 slope[]{{0,0,0},{10,10,0},{0,0,10}};
     near(native_polygon_normal(slope),{-std::sqrt(0.5f),std::sqrt(0.5f),0});
+}
+// 0x1000df20 tests the node's current level (+0x20) at its vertices' +0x0c positions: a
+// node starts on its last level, whose positions stay local until a draw transforms them
+// (FUN_10010060 from FUN_10029b30), and a draw makes the drawn level current.
+void polygon_levels() {
+    Scene scene; auto item=object(21,7); item.meshes.assign(2,{});
+    item.meshes[0].name="sa1near_1"; item.meshes[0].flags=0x1000;
+    item.meshes[1].name="sa2far_40000"; item.meshes[1].flags=0x1000;
+    polygon(item.meshes[0],{{10,-20,-20},{10,20,-20},{10,-20,20}});
+    polygon(item.meshes[1],{{10,-20,-20},{10,20,-20},{10,-20,20}});
+    item.world=math::make_transform({0,0,0},{1000,0,0});
+    scene.objects.push_back(std::move(item));
+    auto obstacles=build_native_static_obstacles(scene);
+    check(obstacles.size()==1 && obstacles[0].level_polygons.size()==2 && obstacles[0].level==1,
+        "a node starts on its last level");
+    const auto at_world=[&]{return native_static_collision({1000,-10,-10},{20,0,0},{8,0,0},2,3,obstacles).collided;};
+    const auto at_origin=[&]{return native_static_collision({0,-10,-10},{20,0,0},{8,0,0},2,3,obstacles).collided;};
+    // Its local faces lie at the origin while the sphere hint (FUN_100299e0) and the bounds
+    // stay where the node stands, so the undrawn level stops nothing.
+    check(!at_world() && !at_origin(),"an undrawn level collides at its local positions only");
+    native_select_obstacle_level(obstacles[0],0);
+    check(obstacles[0].level==0 && at_world() && !at_origin(),"a drawn level collides where it stands");
+    native_select_obstacle_level(obstacles[0],1);
+    check(obstacles[0].level==1 && at_world(),"drawing the far level transforms it too");
 }
 Scene stair_scene() {
     Scene scene; auto item=object(30,5); item.meshes.front()={};
@@ -471,7 +496,7 @@ void point_queries() {
 }
 }
 int main(int argc,char** argv) {
-    try {spheres(); boxes(); registration(); polygon_contacts(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
+    try {spheres(); boxes(); registration(); polygon_contacts(); polygon_levels(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
         std::cout<<"collision tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

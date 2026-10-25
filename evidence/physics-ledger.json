@@ -2069,6 +2069,64 @@
         }
       ],
       "notes": "0x1001ade8..0x1001ae62 (objdump): with no leg centring (DAT_1018482c) the torso azimuth target +0x08 is the control record's pan (0x1008de54); a target past the twist limit +0xe0 is clamped, written back to 0x1008de54 and the pan's set byte 0x1008de6b (0x1001ae5e) is raised, so FUN_10038aa0 resumes from the limit. 0x1001ac0d..0x1001ac2d: a finished centring (|+0x0c| < 1) zeroes +0x38, +0x3c, +0x08, +0x0c, DAT_1018482c and 0x1008de54 and raises the pan's reset byte 0x1008de6c (0x1001ac1b). The ramp itself is FUN_1003a280 on +0x04 (tick, target +0x08, current +0x0c, 36.2-tick duration +0x10), run from FUN_100196a0. Shim probe (tw cur/target/pan): after FEET_TO_TORSO the original's torso stays at 0 while the port's went back to the held pan (-90/+90)."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Kind-2/7 polygon rays test the node's current, drawn WTB level (2026-10-25)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_4ee82480a2b0aa2a528bedbde7635a702deaf3695cb8044aac84dd3f7a5a8279",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10029b30",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_0dbfcfa26a7bb72973b12832f596f6d77be13a264e1ee616ebed3fb1284c25c3",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10029120",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_166aacdeca24b50f0148326ec35570d8a53f5408d3b8687fd77140973abaf05b",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10029110",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_950e0515512e25a36f8b6fd46fb2be534f63e73ebf494dda1b174a1b8faf7f53",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10010060",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_62cec849ac3c7088e3395cd0a2cb88904f6348c3a2adf874b0e3b8f90f9084dc",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10010d90",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "0x1000df20 (objdump, not a Ghidra procedure) takes the node's +0x20 WTB, returns no hit when it is null, and runs FUN_10010d90 over its faces (count +0x06, records +0x08 from the WTB, 0x24 apart, vertices from +0x18, 0x50 apart). FUN_10010d90 reads the face normal at +0x14 and the vertex position at +0x0c. FUN_10029120 creates each WTB level and FUN_10029110 makes it +0x20 as it is created, so a node starts on its last level in file order; FUN_10029b30, run for each node the draw queue draws, picks the level by camera distance, stores it at +0x20 and runs FUN_10010060 when the level's +0x10 stamp is not the node's +0x48: FUN_100296e0 transforms the level's vertices with the node's matrix (+0x18 -> +0x3c) into +0x0c. Shim gtpos= in GREESCN1: far chunks' ray nodes are on level 2 of 3 from the first frame with +0x0c equal to the local +0x00 (the church (155,5480,-790), the plant (569,1985,573)); the drawn dropship near the player is on level 0 with world +0x0c. Enemy 5's projectiles (MW2_CIF_PROBE_OWNER=5) cross the plant box GT 0x2f untouched and destroy GT 0x23 behind it (the defend order fails at 170.2 s); the port, which tested the head level in world positions, stopped them on 0x2f and the plant held. The level pick (0x10029b5b..0x10029b92): with a non-zero head threshold, FUN_10029b30 walks the chain while camera +0xa0 times the threshold is at most the depth (fcomp, test ah 0x41) and keeps the last level passed, the head when the head is already farther; the port's native_mesh_level returned the first level past the depth, one level coarser. After the fix the TEALSCN1 town object switches L2 -> L1 -> L0 at the original's times (probe nodes= with L and w/l). The camera scale is 2.000 on the original (probe lods=)."
     }
   ],
   "observations": [

@@ -253,6 +253,8 @@ void Simulation::bind_world_scene(Scene* scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
         native_static_obstacles_ = build_native_static_obstacles(*scene);
+        drawn_levels_.clear();
+        apply_drawn_levels();
         chunks_ = {}; // FUN_10015e10 (ZeroChunx)
         detached_parts_.clear();
         heat_sources_.clear(); // FUN_100445a0 walks the world list for class 0x10 objects.
@@ -3493,6 +3495,8 @@ void Simulation::sync_native_ai() {
     player.velocity = player_native_velocity(); // Mover +0xf4..+0xfc.
     player.vertical_velocity = player.velocity.y;
     player.destroyed = player_health_.is_destroyed();
+    player.blocked = player_blocked_;              // Physics +0xa4.
+    player.contact_mover = player_contact_mover_;  // +0x7c: FUN_100121b0's contact attack.
     // +0xdc, its validation and designation are updated by update_native_player_target().
     for (std::size_t i = 0; i < unit_mover_.size(); ++i) {
         const auto& unit = ai_.units()[i];
@@ -3834,11 +3838,8 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
             }
         }
         // FUN_100145a0: the player's own record attacks what it just hit.
-        if (proj.shooter_id < 0 && native_ai_bound_ && index < unit_mover_.size()) {
-            auto& player = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
-            player.state = 3;
-            player.target = static_cast<std::uint16_t>(unit_mover_[index] | 0x200);
-        }
+        if (proj.shooter_id < 0 && native_ai_bound_ && index < unit_mover_.size())
+            native_ai_player_attacks(native_ai_, unit_mover_[index]);
     }
     // FUN_100427b0 reaches FUN_10043310 after the damage dispatch.
     spawn_native_hit_effects(flags, point, back, proj.shooter_id);
@@ -4078,6 +4079,27 @@ void Simulation::rebuild_static_obstacles() {
         return std::any_of(chunks_.begin(), chunks_.end(), [&](const auto& c) { return c.active && c.object_id == o.object_id; });
     });
     index_ground_target_obstacles();
+    apply_drawn_levels();
+}
+
+void Simulation::apply_drawn_levels() {
+    obstacle_by_object_.clear();
+    for (std::size_t k = 0; k < native_static_obstacles_.size(); ++k) {
+        auto& obstacle = native_static_obstacles_[k];
+        obstacle_by_object_.try_emplace(obstacle.object_id, k);
+        if (const auto found = drawn_levels_.find(obstacle.object_id); found != drawn_levels_.end())
+            native_select_obstacle_level(obstacle, found->second);
+    }
+}
+
+void Simulation::record_drawn_levels(std::span<const std::pair<std::int32_t, std::size_t>> drawn) {
+    for (const auto& [id, begin] : drawn) {
+        const auto [entry, inserted] = drawn_levels_.try_emplace(id, begin);
+        if (!inserted && entry->second == begin) continue;
+        entry->second = begin;
+        if (const auto found = obstacle_by_object_.find(id); found != obstacle_by_object_.end())
+            native_select_obstacle_level(native_static_obstacles_[found->second], begin);
+    }
 }
 
 // FUN_10025970, the position every reader of a GT record's chunk takes (FUN_1001d600's target
@@ -4584,6 +4606,9 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
     if (native_ai_bound_) {
         native_ai_.elapsed = elapsed_ticks;
         sync_native_ai();
+        // FUN_10018c00 runs FUN_1001a530, and with it FUN_100121b0, for mover 0 first.
+        if (!ai_pilot_ && native_ai_.player >= 0 && static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size())
+            native_ai_think(native_ai_, native_ai_.movers[static_cast<std::size_t>(native_ai_.player)]);
     }
     const math::Vec3 player{state_.pos_x, state_.pos_y, state_.pos_z};
     for (std::size_t i = 0; i < units.size(); ++i) {

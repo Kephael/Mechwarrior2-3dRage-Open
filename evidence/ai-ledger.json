@@ -1722,6 +1722,19 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (Weapon records of legless movers, 2026-10-25): the NPC fire attempt: skill draw, bearing within 10 degrees, a 1-in-3 draw for non-player targets, then FUN_10023570 and the FUN_100154a0 line test."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d4b7855247d28b9776708a6e9ffbccae356a6ab9a0074a891668371a19f6c724",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10014290"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (The player's think, 2026-10-25): the pushed transition runs only for a state the mover's AIT tables list (FUN_10014220), so the player, with none, never takes state 2 from an event; its state 3 comes from FUN_100145a0 (objdump 0x100145a0: state 3 and target victim | 0x200 for the player), called by the projectile hit (0x10042e18) and by FUN_100121b0's contact branch (0x10012214..0x10012243)."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1747,6 +1760,7 @@
   "FEET_TO_TORSO (FUN_1001a530 at 0x1001ab14..0x1001ac7b) compensates the torso by the heading change since DAT_101808f4, which only the active centring path writes, so the first press of a mission (or one after the legs turned) applies the whole stale difference at once.",
   "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity.",
   "An NPC aims at a ground target through FUN_10025970: the chunk's ray-node centre (the mesh's bounding-box centre, 3477 units up for the GREESCN1 church), not the chunk translation at its foot. The port aimed at the foot, so from long range its shots reached the ground before the wall and the attackers stalled on structures the original destroys; a chunk without nodes (under hidden rubble) is no target at all (-8).",
-  "Class-3 movers (turrets, dropships) have ten weapon records (FUN_10021b80 sets +0xa8 = 10, the slots past the MEK's dead) and class 7 none (FUN_10021ff0). A class-3 mover without MEK weapons is therefore exhausted (FUN_10020b50) and never answers the enemy-sighted event; the port's weaponless Mirror Cage dropship had no records, entered combat and steered at the player. Turrets now also try ten records per fire attempt."
+  "Class-3 movers (turrets, dropships) have ten weapon records (FUN_10021b80 sets +0xa8 = 10, the slots past the MEK's dead) and class 7 none (FUN_10021ff0). A class-3 mover without MEK weapons is therefore exhausted (FUN_10020b50) and never answers the enemy-sighted event; the port's weaponless Mirror Cage dropship had no records, entered combat and steered at the player. Turrets now also try ten records per fire attempt.",
+  "FUN_100121b0 runs for the player (controller +0x10 is 0; it returns only for 1): as team 0's leader it consumes the lancemates' leader events (FUN_10014ff0), and a contact with an enemy mover (physics +0xa4, mover +0x7c, alliance 1) gives the player's record state 3 against it (FUN_100145a0). The port's native_ai_think returned for the player, so team 0's events stayed posted and the contact attack never happened."
  ]
 }

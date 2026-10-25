@@ -124,6 +124,9 @@ struct CockpitRenderOptions {
     NativeSkyGround* sky{};
     // FUN_100631d0 in-game overlays (MAIN_MENU), drawn over the frame when set.
     NativeOverlayState* overlays{};
+    // FUN_10029b30 makes the level it draws a node's current WTB (+0x20), which the kind-2/7
+    // polygon ray reads: each drawn object's id and its level's first mesh, when set.
+    std::vector<std::pair<std::int32_t, std::size_t>>* drawn_levels{};
 };
 
 void render_sky_and_horizon(SoftwareFramebuffer&, const CockpitCamera&,

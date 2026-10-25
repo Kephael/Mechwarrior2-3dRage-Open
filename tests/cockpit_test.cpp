@@ -201,10 +201,12 @@ void native_render_runtime_tests(){
     mech2::Mesh near;near.flags=0x1000;near.name="LOD_100";
     mech2::Mesh far=near;far.name="LOD_500";
     object.meshes={far,near};
+    // FUN_10029b30: the last level whose threshold * scale is at most the depth, else the head.
     check(mech2::native_mesh_level(object,99,1).begin==1,"LOD levels sorted by numeric suffix");
-    check(mech2::native_mesh_level(object,100,1).begin==0,"LOD equality advances to next level");
+    check(mech2::native_mesh_level(object,300,1).begin==1,"a level holds up to the next threshold");
+    check(mech2::native_mesh_level(object,500,1).begin==0,"LOD equality advances to next level");
     check(mech2::native_mesh_level(object,10000,1).begin==0,"past final LOD retains final level");
-    check(mech2::native_mesh_level(object,75,.5f).begin==0,"display detail scales LOD thresholds");
+    check(mech2::native_mesh_level(object,300,.5f).begin==0,"display detail scales LOD thresholds");
     near.name="LOD_0";object.meshes={near,far};
     check(mech2::native_mesh_level(object,10000,1).begin==0,"zero head threshold bypasses LOD traversal");
     near.flags=0;far.flags=0;object.meshes={near,far};

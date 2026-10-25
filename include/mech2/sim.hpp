@@ -346,6 +346,9 @@ public:
     static void turret_controls(NpcMechUnit& unit, const NativeAiControls& controls);
     const NativeAiWorld& native_ai() const noexcept { return native_ai_; }
     const std::vector<std::vector<NativeNpcWeaponSlot>>& npc_weapon_slots() const noexcept { return npc_weapon_slots_; }
+    // The renderer's draws of a frame (CockpitRenderOptions::drawn_levels): the kind-2/7
+    // obstacles collide with the levels drawn last, as the polygon ray reads node +0x20.
+    void record_drawn_levels(std::span<const std::pair<std::int32_t, std::size_t>> drawn);
     bool native_ai_bound() const noexcept { return native_ai_bound_; }
     // FUN_100422a0 muzzle of an AI unit weapon slot from its own model POFO joint.
     // DAT_10180c2c after the last designation request: 0 none, 1 designated, 2 too far, 3 already.
@@ -559,6 +562,9 @@ private:
     // Per GT record, its intact chunk's entry in native_static_obstacles_ (-1 for none).
     std::vector<std::int32_t> ground_target_obstacles_;
     std::vector<std::int32_t> ground_target_scene_objects_; // Per GT record, its intact object's scene index.
+    // FUN_10029b30's last draw of each object: its level's first mesh (node +0x20).
+    std::unordered_map<std::int32_t, std::size_t> drawn_levels_;
+    std::unordered_map<std::int32_t, std::size_t> obstacle_by_object_; // Object id -> native_static_obstacles_.
     std::int32_t collision_self_id_{};
     // FUN_100196a0 0x10019eba..0x1001a186 for the player (-1) or an NPC unit's contact.
     void contact_effects(std::int32_t unit_index, const NpcMechUnit::Contact& contact);
@@ -665,6 +671,7 @@ private:
     void remove_chunk(std::size_t index);                           // FUN_10015990 / FUN_10015e60
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
     void index_ground_target_obstacles(); // ground_target_obstacles_ and the GT records' positions.
+    void apply_drawn_levels(); // drawn_levels_ onto the kind-2/7 obstacles.
     void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0,
         bool volley_start = true);
     void sync_npc_scene_transforms();

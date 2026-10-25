@@ -169,9 +169,15 @@ left in the default `scratch/shim-build` is not the one that runs.
 With `MW2_CIF_PROBE_GT`, `gtpos=` (2026-10-25) gives each probed record's chunk node position and,
 after `@`, its ray-list node (chunk `+0x1c`, `FUN_10025950`): world centre `+0x34..+0x3c` and `t` type
 `+0x24`, or `@-` when the chunk has none. That centre is the position `FUN_10025970` hands the AI.
+Then `L<index>/<levels>`: the ray node's current WTB (`+0x20`) in its level chain (`+0x1c`, next
+`+0x0c`), and `v` with the level's first vertex (`+0x00..` local, `+0x0c..` the position the
+polygon ray tests) and `n` its first face's normal (`+0x14`, x100). The kind-2/7 entries of
+`nodes=` likewise end with `L<index>` and `w` (transformed by a draw) or `l` (still local), and the
+line carries `lods=`, the camera's LOD scale (`PTR_DAT_101824dc + 0xa0`, x1000).
 `MW2_CIF_PROBE_OWNER=<mover>` makes `proj=` list that mover's projectiles instead of the player's.
-Each mover record also ends with `ai=flags/hostile/event/n0.n1.n2` (mover `+0x152`, `+0x154`, the
-leader event `+0x144`, and the state counts of the three AIT tables at `+0x11c..+0x124`) and
+Each mover record also ends with `ai=controller:flags/hostile/event/n0.n1.n2` (mover `+0x10`, 0 for
+the player and 2 for AI, `+0x152`, `+0x154`, the leader event `+0x144`, and the state counts of the
+three AIT tables at `+0x11c..+0x124`) and
 `wn=count:state/rounds,...` (the physics record's weapon count `+0xa8` and each record's `+0x08`
 and `+0x20`, what `FUN_10020b50` reads). The port's `movers` lines carry the same two fields.
 The port's `MW2_TRACE_AI_OBJECTS=1` prints one `aiobject` line per GT record at the start: index,

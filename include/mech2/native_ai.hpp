@@ -193,6 +193,8 @@ void native_ai_rebuild_rules(const NativeAiWorld& world, NativeAiMover& mover);
 void native_ai_deactivate(NativeAiWorld& world, NativeAiMover& mover);
 // FUN_100138c0 / FUN_1001d840. Records metrics; returns true when valid.
 bool native_ai_validate(NativeAiWorld& world, NativeAiMover& mover, std::uint16_t target);
+// FUN_100145a0: the player's own record takes state 3 against a mover it hit or met.
+void native_ai_player_attacks(NativeAiWorld& world, std::int32_t victim);
 // FUN_1001cfd0: cycle +0xdc by step (0 resets to the first valid mech) under the
 // validator filter bits: navs reject 0xe, mechs 0x15, objects 0x23; 0x100 skips
 // unclaimed navs; 0x10000 needs objective bit 0x40; 0x20000 friendly, 0x40000 enemy.

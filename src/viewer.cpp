@@ -1241,8 +1241,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             framebuffer->begin_deferred(gpu.get());
         }
 #endif
+        std::vector<std::pair<std::int32_t, std::size_t>> drawn_levels;
+        render_options.drawn_levels = &drawn_levels;
         render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
                                    materials, planet, climate, sun, nullptr, render_options);
+        render_options.drawn_levels = nullptr;
+        sim.record_drawn_levels(drawn_levels); // The next update's kind-2/7 rays see this frame's levels.
         if (replay_renderer) {
             framebuffer->end_deferred();
             std::copy(replay_backend.frame().rgb().begin(), replay_backend.frame().rgb().end(), framebuffer->rgb().begin());
@@ -1433,6 +1437,24 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 }
                 std::printf("%s\n", line.c_str());
             }
+            // MW2_TRACE_LEVELS="x,z,r": kind-2/7 obstacles centred within r of (x, z) with their
+            // current level and whether it was drawn (w) or is still local (l), as the shim's nodes=.
+            if (static const char* spec = std::getenv("MW2_TRACE_LEVELS"); spec) {
+                float x = 0, z = 0, r = 0;
+                if (std::sscanf(spec, "%f,%f,%f", &x, &z, &r) == 3) {
+                    std::string line = "levels t=" + std::to_string(t * static_cast<double>(step)) + " ";
+                    for (const auto& o : sim.native_static_obstacles()) {
+                        if (o.level_polygons.empty()) continue;
+                        const float dx = o.center.x - x, dz = o.center.z - z;
+                        if (dx * dx + dz * dz > r * r) continue;
+                        char buf[96];
+                        std::snprintf(buf, sizeof buf, "%d@%.0f,%.0f,%.0f/%.0fL%zu%s;", static_cast<int>(o.native_type), o.center.x,
+                            o.center.y, o.center.z, o.radius, o.level, o.level_drawn[o.level] ? "w" : "l");
+                        line += buf;
+                    }
+                    std::printf("%s\n", line.c_str());
+                }
+            }
             // MW2_TRACE_NODES="x,z,r": mover part spheres centred within r of (x, z), in the
             // shim's MW2_CIF_PROBE_NODES layout (owner, centre, radius).
             if (static const char* nodes = std::getenv("MW2_TRACE_NODES"); nodes) {
@@ -1503,12 +1525,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                             const auto& gt = world_scene.ground_targets[k];
                             const auto object = std::find_if(world_scene.objects.begin(), world_scene.objects.end(),
                                 [&](const auto& so) { return so.id == gt.intact_object_id; });
-                            std::printf("aiobject %zx %s obj=%d hp=%d pos=(%.0f,%.0f,%.0f) r=%.0f flags=%x team=%d ray=%d type=%d meshes=%zu hidden=%d parent=%d%s\n", k,
+                            std::string levels;
+                            for (const auto& obstacle : sim.native_static_obstacles())
+                                if (obstacle.object_id == gt.intact_object_id) {
+                                    levels = " levels=" + std::to_string(obstacle.level_polygons.size()) + "@" + std::to_string(obstacle.level);
+                                    for (const auto& faces : obstacle.level_polygons) levels += "," + std::to_string(faces.size());
+                                }
+                            if (object != world_scene.objects.end())
+                                for (const auto& mesh : object->meshes) levels += " " + mesh.name + "/" + std::to_string(mesh.flags);
+                            std::printf("aiobject %zx %s obj=%d hp=%d pos=(%.0f,%.0f,%.0f) r=%.0f flags=%x team=%d ray=%d type=%d meshes=%zu hidden=%d parent=%d%s%s\n", k,
                                 gt.name.c_str(), gt.intact_object_id, gt.hit_points, o.position.x, o.position.y, o.position.z,
                                 o.radius, o.flags, o.team, o.ray_node ? 1 : 0, object != world_scene.objects.end() ? object->type : -1,
                                 object != world_scene.objects.end() ? object->meshes.size() : 0,
                                 object != world_scene.objects.end() && object->hidden ? 1 : 0,
-                                object != world_scene.objects.end() ? object->parent_id : -1, o.destroyed ? " destroyed" : "");
+                                object != world_scene.objects.end() ? object->parent_id : -1, o.destroyed ? " destroyed" : "", levels.c_str());
                         }
                 }
                 std::string line = "movers t=" + std::to_string(t * static_cast<double>(step)) + " hits_taken=" +
@@ -1533,7 +1563,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     const int power = m.id == world.player ? static_cast<int>(st.power_phase)
                         : unit >= 0 ? units[static_cast<std::size_t>(unit)].damage.power_state : -99;
                     const float heat = m.id == world.player ? st.current_heat : m.heat;
-                    const unsigned flags = (m.hidden ? 2u : 0u) | (m.destroyed ? 4u : 0u) | (m.flag10 ? 0x10u : 0u) | (m.designated ? 0x20u : 0u);
+                    // The probe's f: mover +0x14, the GPS sensor bits with the state bits.
+                    const unsigned flags = m.sensor_flags | (m.hidden ? 2u : 0u) | (m.destroyed ? 4u : 0u) | (m.flag10 ? 0x10u : 0u) | (m.designated ? 0x20u : 0u);
                     char buf[200];
                     std::snprintf(buf, sizeof buf, " |%d:t%d k%d f%x s%d tg%x mv%d pw%d ht%d p%d,%d,%d h%d th%d rd%d b%d", m.id, m.team, m.kind,
                         flags, static_cast<int>(static_cast<std::int16_t>(m.state)), m.target, m.maneuver, power,

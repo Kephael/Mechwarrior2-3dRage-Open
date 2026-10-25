@@ -362,6 +362,18 @@ std::optional<NativeObjectSphere> native_object_bound_sphere(const SceneObject& 
     return NativeObjectSphere{object.world.apply(center),std::sqrt(radius_squared),center};
 }
 
+void native_select_obstacle_level(NativeStaticObstacle& obstacle, std::size_t begin) {
+    for(std::size_t k=0;k<obstacle.level_begins.size();++k) {
+        if(obstacle.level_begins[k]!=begin) continue;
+        if(k!=obstacle.level || !obstacle.level_drawn[k]) {
+            obstacle.level=k;
+            obstacle.level_drawn[k]=true;
+            obstacle.polygons=obstacle.level_polygons[k];
+        }
+        return;
+    }
+}
+
 std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& scene) {
     std::vector<NativeStaticObstacle> result;
     std::unordered_set<std::int32_t> mech_ids;
@@ -421,32 +433,61 @@ std::vector<NativeStaticObstacle> build_native_static_obstacles(const Scene& sce
             obstacle.minimum={std::min(obstacle.minimum.x,world.x),std::min(obstacle.minimum.y,world.y),std::min(obstacle.minimum.z,world.z)};
             obstacle.maximum={std::max(obstacle.maximum.x,world.x),std::max(obstacle.maximum.y,world.y),std::max(obstacle.maximum.z,world.z)};
         }
-        if(obstacle.shape==NativeObstacleShape::PolygonMesh || obstacle.shape==NativeObstacleShape::Terrain) {
-            for(const auto& face:object.meshes.front().faces) {
+        // One WTB's faces in record order, transformed to the world (or left local).
+        const auto append_polygons=[&](std::vector<NativeCollisionPolygon>& out,const Mesh& mesh,bool untransformed=false) {
+            const auto place=[&](Vec3 p) {return untransformed?p:object.world.apply(p);};
+            std::vector<Vec3> points;
+            points.reserve(mesh.vertices.size());
+            for(const auto& vertex:mesh.vertices)
+                points.push_back({vertex.x*object.scale.x,vertex.y*object.scale.y,vertex.z*object.scale.z});
+            for(const auto& face:mesh.faces) {
                 if(face.indices.size()<3) continue;
                 std::vector<Vec3> local;
                 bool valid=true;
                 for(const auto index:face.indices) {
-                    if(index>=vertices.size()) {valid=false;break;}
-                    local.push_back(vertices[index]);
+                    if(index>=points.size()) {valid=false;break;}
+                    local.push_back(points[index]);
                 }
                 if(!valid) continue;
                 NativeCollisionPolygon polygon;
                 const auto local_normal=native_polygon_normal(local);
                 const auto& r=object.world.rotation;
-                polygon.normal={r[0]*local_normal.x+r[1]*local_normal.y+r[2]*local_normal.z,
+                polygon.normal=untransformed?local_normal:Vec3{r[0]*local_normal.x+r[1]*local_normal.y+r[2]*local_normal.z,
                     r[3]*local_normal.x+r[4]*local_normal.y+r[5]*local_normal.z,
                     r[6]*local_normal.x+r[7]*local_normal.y+r[8]*local_normal.z};
                 polygon.minimum={bound,bound,bound}; polygon.maximum={-bound,-bound,-bound};
                 for(const auto p:local) {
-                    const auto world=object.world.apply(p);
+                    const auto world=place(p);
                     polygon.vertices.push_back(world);
                     polygon.minimum={std::min(polygon.minimum.x,world.x),std::min(polygon.minimum.y,world.y),std::min(polygon.minimum.z,world.z)};
                     polygon.maximum={std::max(polygon.maximum.x,world.x),std::max(polygon.maximum.y,world.y),std::max(polygon.maximum.z,world.z)};
                 }
-                obstacle.polygons.push_back(std::move(polygon));
+                out.push_back(std::move(polygon));
             }
-            if(obstacle.shape==NativeObstacleShape::Terrain) {
+        };
+        if(obstacle.shape==NativeObstacleShape::PolygonMesh) {
+            // 0x1000df20 reads the current level (+0x20): every level is kept, the last
+            // created one current (FUN_10029110), until a draw picks another.
+            std::size_t last=0;
+            for(const auto& level:native_mesh_levels(object)) {
+                std::vector<NativeCollisionPolygon> faces,local;
+                for(auto m=level.begin;m<level.end;++m) {
+                    append_polygons(faces,object.meshes[m]);
+                    append_polygons(local,object.meshes[m],true);
+                }
+                if(obstacle.level_begins.empty() || level.begin>obstacle.level_begins[last])
+                    last=obstacle.level_polygons.size();
+                obstacle.level_polygons.push_back(std::move(faces));
+                obstacle.level_local_polygons.push_back(std::move(local));
+                obstacle.level_begins.push_back(level.begin);
+                obstacle.level_drawn.push_back(false);
+            }
+            obstacle.level=last;
+            if(!obstacle.level_local_polygons.empty()) obstacle.polygons=obstacle.level_local_polygons[last];
+        }
+        if(obstacle.shape==NativeObstacleShape::Terrain) {
+            append_polygons(obstacle.polygons,object.meshes.front());
+            {
                 obstacle.terrain_nodes.push_back({obstacle.minimum,obstacle.maximum,{-1,-1,-1,-1},{}});
                 for(int child=0;child<4;++child)
                     obstacle.terrain_nodes[0].children[static_cast<std::size_t>(child)]=

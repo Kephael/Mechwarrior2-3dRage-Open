@@ -233,6 +233,29 @@ Two consequences:
 `Simulation::reset_npc_combat` now pads class-3 movers to ten slots with dead ones and gives
 class 7 none. The port's `wn=` telemetry matches the probe.
 
+## The player's think (`FUN_100121b0`, 2026-10-25)
+
+`FUN_1001a530` runs `FUN_100121b0` for every mover in index order, the player (mover 0)
+first. It returns at once only for controller `+0x10` == 1. The shim's `ai=` shows 0 for the
+player and 2 for AI movers. For the player it does three things:
+- **Autopilot.** It runs the autopilot step when `DAT_1008dd9c` is set (`FUN_10013230`).
+- **Leader events.** As the team leader it runs `FUN_10014ff0`, which consumes the leader
+  event its lancemates' rules post (action 4, `FUN_10014670`). Event 7 (enemy sighted) sends
+  the closest-rated free mate after the enemy (`FUN_10014d70`).
+- **Contact attack.** Instead of the AI rules, `0x10012214..0x10012243` checks for a contact
+  this update (physics `+0xa4`) with an enemy mover (`+0x7c`, alliance 1). Then
+  `FUN_100145a0` gives the player's record state 3 against that mover, as a hit by the
+  player's own projectile does (`0x10042e18`). The assist rule (`FUN_10012a80`) then makes
+  that mover answer.
+
+The original shows these effects:
+- the event 7 on the player is consumed within seconds (RED_SCN1, 93.9 to 98.8 s);
+- the player's record goes to state 3 against a mover it met (TEALSCN1 216 s, RED_SCN1 139 s).
+
+**Fixed.** `native_ai_think` returned at once for the player, so team 0's leader events
+stayed posted and the contact rule never ran. The player's think now runs before the NPC
+loop (`Simulation::advance_npc_combat`), with its contact fields synced each update.
+
 ## Evasion, rating and designation
 
 `FUN_10020d90` runs as each weapon arms (NPC trigger `FUN_10040ff0`, player group fire

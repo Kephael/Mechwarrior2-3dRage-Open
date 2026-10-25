@@ -1767,9 +1767,24 @@ void native_ai_start_mission(NativeAiWorld& world) {
     }
 }
 
+void native_ai_player_attacks(NativeAiWorld& world, std::int32_t victim) { // FUN_100145a0
+    auto* player = mover_at(world, world.player);
+    if (!player) return;
+    player->state = 3;
+    player->target = static_cast<std::uint16_t>(victim | 0x200);
+}
+
 void native_ai_think(NativeAiWorld& world, NativeAiMover& m) {
-    if ((m.id == world.player && !world.pilot_player) || m.state == kAiInactiveState) return;
+    if (m.state == kAiInactiveState) return;
     if (leader_of(world, m.team) == m.id) lance_orders(world, m.team);
+    if (m.id == world.player && !world.pilot_player) {
+        // FUN_100121b0 for a mover that is not AI (+0x10 0, the player): after the leader's
+        // events, a contact this update (+0xa4) with an enemy mover (+0x7c, alliance 1)
+        // makes its record attack that mover.
+        if (m.blocked && m.contact_mover >= 0 && alliance_of(world, m.contact_mover) == 1)
+            native_ai_player_attacks(world, m.contact_mover);
+        return;
+    }
     if (!m.ai) return;
     if (!run_rules(world, m)) handle_state(world, m, m.state_target);
     (void)native_ai_validate(world, m, m.target);

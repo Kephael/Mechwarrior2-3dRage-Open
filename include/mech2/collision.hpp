@@ -38,7 +38,21 @@ struct NativeStaticObstacle {
     std::uint16_t location{};
     std::vector<NativeCollisionPolygon> polygons;
     std::vector<NativeCollisionTerrainNode> terrain_nodes;
+    // Kinds 2 and 7: 0x1000df20 tests the node's current WTB (+0x20), one level of the chain
+    // at +0x1c, at its vertices' +0x0c positions. FUN_10029110 makes each level current as
+    // FUN_10029120 creates it, so a node starts on its last level in file order, and
+    // FUN_10029b30 makes the level it draws current. A level's +0x0c positions are its local
+    // ones until a draw transforms them (FUN_10010060 when the level's +0x10 stamp is not
+    // the node's +0x48), so a level never drawn collides at the world origin. polygons holds
+    // level_polygons[level] once that level was drawn, else level_local_polygons[level];
+    // level_begins are the levels' first meshes.
+    std::vector<std::vector<NativeCollisionPolygon>> level_polygons, level_local_polygons;
+    std::vector<std::size_t> level_begins;
+    std::vector<bool> level_drawn;
+    std::size_t level{};
 };
+// FUN_10029b30: the object drew its level starting at mesh `begin`; kinds 2/7 collide with it.
+void native_select_obstacle_level(NativeStaticObstacle& obstacle, std::size_t begin);
 
 struct NativeCollisionResult {
     bool collided{};
