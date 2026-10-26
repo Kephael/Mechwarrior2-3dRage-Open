@@ -632,12 +632,28 @@ std::int32_t native_detached_part_contact(Vec3 position, float mover_radius,
     return -1;
 }
 
-NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
+namespace {
+NativeWorldRayHit scan_ray(Vec3 from, Vec3 direction, float ray_length,
+    std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
+    std::int32_t self) noexcept;
+}
+
+float native_ray_length(Vec3 delta, NativeRayLength setup) noexcept {
+    return setup==NativeRayLength::Exact ? std::sqrt(dot(delta,delta)) : length(delta);
+}
+
+NativeWorldRayHit native_world_ray_along(Vec3 from, Vec3 direction, float ray_length,
     std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
     std::int32_t self) noexcept {
+    return scan_ray(from,direction,ray_length,first,second,self);
+}
+
+NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
+    std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
+    std::int32_t self, NativeRayLength setup) noexcept {
     NativeWorldRayHit result;
     const auto delta=sub(to,from);
-    const float ray_length=length(delta);
+    const float ray_length=native_ray_length(delta,setup);
     if(ray_length<=0) {
         // FUN_10010890 chooses one strictly nearest enclosing sphere, before
         // FUN_10010900 dispatches the point callback. It does not apply self
@@ -657,7 +673,14 @@ NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
         if(result.object) result.hit=point_callback(*result.object,from);
         return result;
     }
-    const auto direction=scale(delta,1.0f/ray_length);
+    return scan_ray(from,scale(delta,1.0f/ray_length),ray_length,first,second,self);
+}
+
+namespace {
+NativeWorldRayHit scan_ray(Vec3 from, Vec3 direction, float ray_length,
+    std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
+    std::int32_t self) noexcept {
+    NativeWorldRayHit result;
     float best=3.4e38f;
     for(const auto list:{first,second})
     for(std::size_t i=0;i<list.size();++i) {
@@ -699,6 +722,7 @@ NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
         best=hit; result={true,i,&obstacle,hit,normal};
     }
     return result;
+}
 }
 
 NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,

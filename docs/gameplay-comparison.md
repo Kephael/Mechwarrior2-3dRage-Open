@@ -1177,7 +1177,7 @@ frame on Bone Machine, 4.6 on Trial 1, 2.3 on Bouk Obelisk.
 |---|---|---|---|---|---|
 | FUCHSCN1 Bone Machine | `tools/compare/fuch_playthrough.script` | 0.01557 | 133.12 | 133.01 | 0.11 |
 | CINDSCN1 Trial 1 | `tools/compare/cind_playthrough.script` | 0.0253 | 52.84 | 52.70 | 0.14 |
-| RUSTSCN1 Bouk Obelisk | `tools/compare/rust_playthrough.script` | 0.0133 | 188.03 | 187.96 | 0.13 (orders 9 and 15: 0.90) |
+| RUSTSCN1 Bouk Obelisk | `tools/compare/rust_playthrough.script` | 0.0134 | 188.03 | 187.96 | 0.09 |
 
 `original_falcon_playthroughs` replays them with the first three. The results files and
 debriefs agree (Bone Machine 8250 honor, Trial 1 5250, Bouk Obelisk 2750 with the lancemate's
@@ -1202,8 +1202,10 @@ debriefs agree (Bone Machine 8250 honor, Trial 1 5250, Bouk Obelisk 2750 with th
   script destroys lancemate 2, runs the autopilot through the navs, kills groups 1 and 2 when
   they deploy at Nav group 5 (91 s) and group 4 at 162 s with the autopilot off (its nav is
   what NEXT_TARGET steps from), and the escort and the player reach Nav Phi. The escort's walk
-  starts where its fight with enemy 7 left it, 6.9k further back in the port, so its arrival
-  (orders 15 and 9) comes 0.9 s later.
+  starts where its fight with enemy 7 left it. That had been 6.9k further back in the port,
+  so its arrival (orders 15 and 9) came 0.9 s later. Since the AI's aim ray took
+  `FUN_1000b670`'s exact setup (2026-10-26), it arrives at 172.05 s against 172.08 at steps
+  0.0130 to 0.0135, except 0.0133 (176.4 s). The test runs 0.0134.
 
   In an earlier run without the kills the escort died at 205 s on the original and 299 s on the
   port: the attackers' routes are combat chaos (in the port enemy 3 lost a leg at 110 s and
@@ -1332,6 +1334,50 @@ The fix moves two steps, each still at the original's measured cadence:
   order 4 came at 209.83 s against 205.07. Order 6 moves between 112.6 and 115.1 s across
   steps 0.0225 to 0.0235, and an earlier second original run missed it.
 
+**Mirror Cage's hits, continued (2026-10-26).** The shim's `MW2_CIF_SHOTS` log
+(`docs/original-capture.md`) pairs every projectile with its end. Five more original runs
+with it put the player's hits at 23 to 47 by 130 s, so over eleven runs the original
+ranges 3 to 47 (median 26) by 130 s and 13 to 58 (median 38) by 160 s. The six earlier runs
+had been the low end. Per shot, with the port's `MW2_FIRE_TRACE` lines beside it:
+- **Aim convergence.** When mover 4 fires inside 30k, the original's aim-ray hit `+0xb0` is
+  fresh (390 to 810 units short of the player's centre) on 77 to 95% of shots. The port's
+  was on 16 to 78%, because its aim ray took the approximate two-point setup.
+  `FUN_100421a0` builds that ray with `FUN_1000b670` and never rescales it
+  (`docs/physics-collision-observations.md`). Fixed: 64 to 98% after.
+- **Maneuver 2.** It ends the same way on both sides. The table distance's sawtooth jumps up
+  while the bearing to the target grows and down while it falls, and only a downward jump
+  reads as a closing burst. Long episodes happen in both: five over 20 s in the original's
+  22 episodes (orig-5: 42.5 s, 30.6k to 10.5k, 36 hits), seven in the port's 35.
+- **Frame lengths.** The original's frames run 0 to 5 ticks (2.6, 2.2, 27, 52, 15.5 and
+  0.3%). The port's fixed step gives only 2 and 3. `MW2_STEP_JITTER=0.7` moves each update by
+  the change of a uniform offset in [-0.7, 0.7] ticks, which reproduces that spread with the
+  clock held to the script. It did not change the hits.
+- Mover 4's time within 20k and 12k, its shots a second within 20k and its hits per shot
+  spread as widely in the original as in the port.
+
+Before the fix, 17 port runs (nine steps and eight jittered) had medians of 40 by 130 s and
+53 by 160 s, with p = 0.05 and 0.02 against the eleven. After it, eight jittered runs at 0.0152
+gave 12 to 60 by 130 s (median 38) and 19 to 73 by 160 s (median 49.5), with p = 0.28 and
+0.12. The medians barely moved: most of the earlier gap was the six runs' small sample. What
+remains is inside the fight's spread.
+
+The fix moves three playthrough steps, each within the original's measured cadence:
+- **Yellow Box, back to 0.023.** Every order is within 0.54 s, and the success lands at the
+  original's 281.61 s. Order 6 is a fight's: 111.1 to 116.1 s across steps 0.0224 to 0.0234.
+- **Bouk Obelisk, 0.0133 to 0.0134** (above). Orders 9 and 15 are back at the 1 s tolerance.
+- **Training course 3 (Jade Falcon), 0.01326 to 0.0133.** The stationary spheres (y 1000,
+  radius 301) sit above the level aim ray (690 to 734 high with the gait), which grazes their
+  bottoms over a chord of about 160 units, 0.16 s at throttle 4. Three hits per sphere are
+  therefore marginal on the original too:
+  - An original run on 2026-10-26 killed nine (27 hits from 420 shots), missed order 4 and
+    failed order 21 at 125 s.
+  - At 0.01326 the port now does the same (25 hits from 422 shots, order 21 failed at
+    127.7 s).
+  - At 0.0132 and 0.0133 it takes the successful run's branch: at 0.0133 every order is
+    within 0.12 s.
+  - The old port had passed only because its aim ray never converged, so the shots flew
+    toward the 50000 default.
+
 The changed fight also reached a damage bug. Marauder's Debug playthrough had a second bin of
 one ammo explode into a critical list that the first bin's zone destruction had emptied, and
 the port indexed slot 8 of it (`docs/physics-power-observations.md`). Release had written past
@@ -1343,7 +1389,8 @@ The six cadet training courses played to success on both sides: all six for Jade
 (`tnjNSCN1`), and 1, 4, 5 and 6 for Clan Wolf (`tnwNSCN1`; course 2, below). The original launches a course as `--mission "tnw1SCN1 -b=lwotrai"`
 (Jade Falcon `-b=ljftrai`, the loading picture). Each course flies its own trainer from the
 mission's player record, so the port is given that MEK. Every course runs about 2.4 ticks a
-frame on the original, so the port uses `--step 0.01326`.
+frame on the original, so the port uses `--step 0.01326`; course 3 runs at 0.0133 ("Mirror Cage's
+hits, continued").
 
 | Course | Wolf trainer | Jade Falcon trainer | Script |
 |---|---|---|---|

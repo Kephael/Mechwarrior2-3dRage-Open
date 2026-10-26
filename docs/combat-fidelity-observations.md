@@ -93,7 +93,9 @@ yaw and torso elevation `+0x1c`, positive down), and `FUN_10042120` cuts it at t
 convergence distance `+0xa0`. The direction is approximate-normalized (`FUN_1002f560`).
 `FUN_10042060` maintains that distance with two `FUN_1003a1e0` integer interpolators
 that `FUN_10018de0` starts at 50000 units: `+0xa8` (20 s, 3620 ticks) and `+0x98`
-(0.2 s, 36 ticks). It casts the aim ray 150000 units through `FUN_10010940`; a hit
+(0.2 s, 36 ticks). It casts the aim ray 150000 units through `FUN_10010940`. `FUN_1000b670`
+built the ray from its unit direction and length, so the sphere hints are exact, not scaled
+by the approximate magnitude (`docs/physics-collision-observations.md`). A hit
 object with flags `& 0x300` (mech part or GT) sets `+0xb0` to max(distance, 2000), and
 `+0xa0` then eases toward it. Integer steps truncate toward zero, so a slow change can
 stall while the tick is still stamped. `FUN_100196a0` runs this for the player every

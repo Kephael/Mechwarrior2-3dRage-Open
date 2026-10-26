@@ -559,3 +559,19 @@ Fewer of the original's zero draws reach the line test (0.45 against 0.56), and 
 pass it (0.54 against 0.70). Each of the original's ratios spreads widely over its runs (0.21 to
 0.66 and 0.39 to 0.72), and neither difference is significant on these samples. The remaining
 excess (median 40 hits by 130 s against 18) is left open.
+
+Which way the steps go decides whether they end the maneuver (2026-10-26). In both games the
+error of `+0xc0` against the Euclidean distance is a sawtooth of about ±20 at 12k to 18k. While
+the bearing to the target grows it drifts down and jumps up by about 40. While the bearing
+falls it does the reverse, and only then does a jump read as closing speed. Examples:
+- Original run orig-1: from 82.5 s mover 4's maneuver 2 saw only upward jumps for 13.6 s. It
+  ended at 96.078 s on the first downward one (-48 in a 2-tick frame, rate 24, end distance
+  24.9k).
+- Port run pj-5: the bearing rose from 280 to 313 degrees for 49.5 s and the maneuver
+  never ended on a jump.
+
+`MW2_CLOSE_TRACE=1` prints the port's maneuver 2/3 test each update:
+`close now= m= man= el= hz= last= end= done= target= d=dx,dz`. The original's per-frame probe
+gives the same numbers from `hz=` and the tick. With eleven original runs the excess above
+mostly went away; most of it had been the six runs' small sample (`docs/gameplay-comparison.md`,
+"Mirror Cage's hits, continued").

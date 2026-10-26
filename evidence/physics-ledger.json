@@ -2231,6 +2231,84 @@
         }
       ],
       "notes": "FUN_10016bc0's ammo branch walks every ammo record matching the slot's ID. When a bin's explosion takes the zone's internal structure below zero, it zeroes the slot in the zone's fixed 12-entry list (iVar7 + 0xc + slot * 2) and calls FUN_10016a50, whose cascade removes every critical slot. A second matching bin then explodes into the emptied list, and LAB_10017534's shift decrements the count again. The port's critical list is a vector; native_component_critical now checks the slot against its size before zeroing it (the Debug Marauder playthrough indexed slot 8 of an empty list). Summarised in docs/physics-power-observations.md."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Ray setups: the aim ray and long projectile steps (2026-10-26)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_678a20a2fc4e3ccd9b93191ac0482c96d23bbdcf5edcdc7b2ea6183e6cce0fa4",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1000b670",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_429cdd9f541fd043e18cfe30a883feb8736469f2e1ba631be39bc163827a58ca",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1000b600",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_c1c1446f6def558580bbebfff0704153cf64ee155e60ac801ae55f7a89894a5c",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1000b700",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_1a8a8a7251c6eeb86c300513beb771ce26b9120f1c9802845f16ea0c44f48d97",
+          "operation": "read_function_instructions",
+          "selector": "FUN_1000b7d0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_a819685b4139acd4261d30e83cd69381db26ae8f63de42f3728017ac0eefc933",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_100421a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_7413081a1ba7c9f0608fb39e0ed13f30f88787f3114974f8ed9553e2361ba4c4",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10042060",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_e04d26c29add80346ffcc23a986dd1e01175271920f14dcab3a40ef2aa77a187",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_100427b0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "A ray record keeps start +0x00, end +0x0c, delta +0x18, direction +0x24, length +0x30 and a set-up flag +0x34. FUN_1000b600 (two points) leaves the flag 0, so FUN_10010940's FUN_1000b700 runs FUN_1000b720, which divides by FUN_1002f390's approximate magnitude. FUN_1000b670 (FUN_100421a0's aim ray, unit direction times 150000) stores the direction and length and sets the flag to 1, so its sphere hints are exact; FUN_10042060's convergence therefore finds a target from any range. FUN_100427b0 sets a projectile step up with FUN_1000b720 when FUN_1002f390 puts it within 3000 and with FUN_1000b7d0 (square root, flag 2) beyond. The port sent every ray through the approximate setup; native_world_ray_along now serves the aim ray and NativeRayLength::Exact the long steps. Summarised in docs/physics-collision-observations.md."
     }
   ],
   "observations": [

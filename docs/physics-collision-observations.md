@@ -88,11 +88,21 @@ test becomes `(k^2 - 1) L < k r`, failing for diagonal rays (`k > 1`) beyond abo
 `7 r`. Mover part spheres (100..500 units) are therefore hit only from a few thousand
 units; the port's `broadphase_distance` takes `native_approximate_length` and
 reproduces this (a one-part harness misses the Mad Dog's 469-unit torso sphere from
-8600 units and finds it from 3400). Projectile steps are short segments and
-unaffected. Consequences: `FUN_100154a0`'s fire line test and `FUN_10020360`'s hidden
-target test rarely see anything at range, and `FUN_10042060`'s 150000-unit aim ray
-only converges on a target inside a few radii, so arm-mounted shots use the 50000
-default beyond that. Kept as native behaviour.
+8600 units and finds it from 3400). Consequence: `FUN_100154a0`'s fire line test and
+`FUN_10020360`'s hidden target test rarely see anything at range. Kept as native behaviour.
+
+Only rays built from two points (`FUN_1000b600`) take that setup. Corrected 2026-10-26:
+- `FUN_100421a0`'s aim ray is built by `FUN_1000b670` from the unit direction and the
+  150000 length. It stores both and sets `+0x34`, so `FUN_1000b700` never calls
+  `FUN_1000b720` and the hint is exact. `FUN_10042060` therefore converges on a target
+  from any range. The shim's `MW2_CIF_SHOTS` log on Mirror Cage shows it: mover 4's `+0xb0`
+  was a fresh hit 390 to 810 units short of the player's centre on 77 to 95% of its shots
+  inside 30k, over five runs. The port had sent the aim ray through the approximate setup,
+  which caught the player on 16 to 78%. It now uses `native_world_ray_along`.
+- `FUN_100427b0` sets a projectile step up with `FUN_1000b720` only when `FUN_1002f390`
+  puts it within 3000. A longer step takes `FUN_1000b7d0`, which divides by the square
+  root (and sets `+0x34` to 2). The port passes `NativeRayLength::Exact` for those steps,
+  and uses the same length for the hit point and the point 100 units back.
 
 With native ray lengthL and directiond, extend by
 `E=(1-abs(d.y))*mover_radius+abs(d.y)*ground_clearance`. This extends the ray,

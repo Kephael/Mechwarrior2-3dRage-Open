@@ -793,9 +793,17 @@ void run_maneuver(NativeAiWorld& world, NativeAiMover& m, std::uint16_t target, 
         (void)native_ai_validate(world, m, target);
         const float relative = approach(world, m, 5500.0f);
         fire(world, m, relative);
+        const float last = m.last_horizontal;
         float scale = closing_rate(world, m, elapsed) * 0.12987013f;
         if (scale < 1.0f) scale = 1.0f;
         done = m.horizontal <= scale * 8000.0f;
+        if (static const bool trace = std::getenv("MW2_CLOSE_TRACE") != nullptr; trace) {
+            const auto* victim = mover_at(world, target & 0xff);
+            const math::Vec3 to = victim && (target & 0xf00) == 0x200 ? victim->position : m.position;
+            std::fprintf(stderr, "close now=%lld m=%d man=%d el=%d hz=%.1f last=%.1f end=%.0f done=%d target=0x%x d=%.1f,%.1f\n",
+                static_cast<long long>(world.now), m.id, m.maneuver, elapsed, m.horizontal, last, scale * 8000.0f,
+                done ? 1 : 0, static_cast<unsigned>(target), to.x - m.position.x, to.z - m.position.z);
+        }
         turn_jump(world, m);
         if (m.maneuver == 3) {
             if (!obstacle(world, m)) m.controls.rudder += static_cast<float>(m.value_180 * 0x1c2);

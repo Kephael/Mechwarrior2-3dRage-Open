@@ -2199,6 +2199,162 @@
     "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_100154a0's line test (back arc, then FUN_10010940 from the mover to the validated target position) and FUN_10023570's weapon choice have the port's structure."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2924e6802fecdfbdf7afbaf4b96b1092301855156e7cc861709e3f882bf63453",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10041510"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_10041510 takes the first free DAT_100875b0 slot of the weapon's kind (0xaf records, 0x50 apart), runs FUN_10042060 for a non-player shooter, fills kind +0x00, flags +0x04, age +0x20, life +0x24, target +0x30/+0x34, shooter +0x40, damage +0x44, heat +0x48, and calls FUN_10042310 at 0x10041763 with the node +0x2c."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4a17c938dedef6fe70f999758d231b1b24c916eec77dd6474546be6c25be32ee",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10042310"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_10042310 (fastcall, four stack arguments, ret 0x10) places the node at the muzzle plus the kind-3/4 spread and steps it two radii along the direction; the shim's shot hook logs after it returns."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_28bad34128c58fa9e6fa13edd61ccba7f633c0162e56d7b1ff5caad2d0edc894",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10043310"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_10043310 (ECX the slot, EDX 1 for an impact, six stack arguments, ret 0x18) removes the node, reads the flags and clears the slot through FUN_10042620 before the impact effect, so the shim's pend hook logs before the call."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a336f9de0be9c96a3816928a2f859738fd5a7662c602ab987e101efa05fed9ca",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10042620"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_10042620 zeroes the slot and sets its flags +0x04 to -1."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_0d2feac28cbaea02ab6b71a6089b92de0ef64ba9b71304cb8a51297966070251",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10043310"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra call references; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_100427b0 is the only caller (0x10042f76 impact, 0x10042fad expiry)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_7a5a57f3695f49eaf1added546350ba2cd986460c4ad8eefdcf46d819ccf11dc",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10041510"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra call references; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): FUN_10040ff0 is the only caller."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a7ec2d5859c05a27de24f0567fd49d0edeb8b25c4c20660101068342ead4c6f1",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x100875e8"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra data references; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): the slot's +0x38 in-use word is written 1 by FUN_10041510 and 0 by FUN_10042620; FUN_10042700 steps every slot with it set and +0x2c nonzero."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b776e67823a020f34a7740d8ed20367c9d93486d9c9d6393be94b63fe2379d1a",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100422a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): the muzzle is the weapon system's +0x48 node position (FUN_1000fe80)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f55af8f6a3abf53d550d1d50ef3437f3bc722141fe3ebe4423eda688b3237386",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10042220"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): the aim direction is (0,0,1) through the +0x44 node's angles with the pitch replaced by the torso elevation (physics +0x1c)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4b7f2264326b8dfd4daed0af6275ba5167c5ec08115d4ce6b5f9e6763db1b887",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10042130"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/original-capture.md (MW2_CIF_SHOTS) and docs/gameplay-comparison.md (Mirror Cage's hits, continued, 2026-10-26): the projectile direction is the aim ray's point at +0xa0 (FUN_10042120) minus the muzzle."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_84eba724f9e1e0fca79ce0eba39ae705bf91541d6f6d2337e21e8a6eb35cc859",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10020bc0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary (x87 body garbled; read with the objdump listing); summarised in docs/ai-mission-observations.md: FUN_10020bc0 returns (+0x19a - +0xc0) / DAT_1017ef9c and stores +0xc0 in +0x19a, or returns 0 without storing on a 0-tick frame, as the port's closing_rate."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2f96aa1e5a04374107847dc321fb726e76bfe78d436949a6a2c5d1ed1b905636",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100207b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/physics-collision-observations.md: FUN_100207b0 builds the AI's obstacle probe rays with FUN_1000b600 (two points), so they take FUN_1000b720's approximate setup in FUN_10010940, as the port's native_ai_ray does."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -2231,6 +2387,7 @@
   "The TSK emitter update (FUN_10031ac0) runs once per frame from the task handler; the port ran it from Simulation::dispatch_native_sounds, which the step, the rendered frame and the headless audio record each call, so an emitter in range drew FUN_10031a50 three times an update (UMBESCN1: 8015 draws by 30.9 s against the original's 2635). Simulation::update_sound_emitters now runs once from the step.",
   "TSK type 4 emitters run from their chunk's task list: FUN_10025260 skips hidden chunks and FUN_10008c10 runs each task every TSK period word (PINKSCN1's sound on object 1376258: 20 ticks). The port updated every emitter every step: Silent Thunder drew 2841 times by tick 10000 against the original's 1612, and Yellow Box, Flame Tongue and Silent Thunder each had an order 1.1 to 4 s off. With the period and hidden gates the draws follow the original's window by window and those orders return within 0.54 s.",
   "A TSK type 4 task gets an emitter only when its object is in the load's chunk table when the TSK is read (FUN_1000f370 init, FUN_10024c10 at 0x1003cefe): OBJs with a representation inside a BLK and GT objects, the table emptied at each top-level BLK and freed after the load. A scan of every *SCN1 scene found 167 sound tasks on chunks and 4 off the table, BRONSCN1's helicopter units (a GPS model root). The port gave those four emitters; it now keeps the chunk flag per task record and gives none. No shipped sound task sits on a chunk whose geometry is ever null while visible, so the handler's null-geometry stop never fires.",
-  "The AI's target metrics are FUN_1001dc40's heading-table values, not Euclidean ones: Mirror Cage's per-frame +0xc0 for mover 4 matched native_bearing within 2 units on 2975 of 2998 frames (sqrt: 17.8 off on average). Its steps as the bearing crosses the table read as closing-speed bursts in FUN_10020bc0, which end maneuvers 2 and 3 at 20k to 30k; with smooth distances the port's mover 4 charged to 8k for 25 to 46 s and the player took about twice the original's hits. set_metrics now takes native_bearing; mover 4's time within 20k matches, its hit rate there is still higher (0.79 against 0.29 a second), left open."
+  "The AI's target metrics are FUN_1001dc40's heading-table values, not Euclidean ones: Mirror Cage's per-frame +0xc0 for mover 4 matched native_bearing within 2 units on 2975 of 2998 frames (sqrt: 17.8 off on average). Its steps as the bearing crosses the table read as closing-speed bursts in FUN_10020bc0, which end maneuvers 2 and 3 at 20k to 30k; with smooth distances the port's mover 4 charged to 8k for 25 to 46 s and the player took about twice the original's hits. set_metrics now takes native_bearing; mover 4's time within 20k matches, its hit rate there is still higher (0.79 against 0.29 a second), left open.",
+  "FUN_100421a0's 150000-unit aim ray is FUN_1000b670's (unit direction and length stored, set-up flag 1), not a two-point ray, so FUN_10010940 never scales its sphere hints by FUN_1002f390's approximate magnitude. The shim's MW2_CIF_SHOTS log on Mirror Cage showed the original's mover 4 converging (+0xb0 a fresh hit 390 to 810 short of the player's centre) on 77 to 95% of its shots inside 30k over five runs; the port's approximate setup caught the player on 16 to 78%. native_aim_hit now takes native_world_ray_along (64 to 98% after), and FUN_100427b0's steps over 3000 the square-root setup (FUN_1000b7d0). With eleven original runs and eight frame-jittered port runs the player's hits by 130 s (medians 26 and 38) and 160 s (38 and 49.5) no longer differ significantly (rank test p = 0.28 and 0.12)."
  ]
 }

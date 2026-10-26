@@ -164,10 +164,22 @@ struct NativeWorldRayHit {
 // path supplies no ray normal; object may be nonnull even when hit is false.
 NativeWorldRayHit native_world_ray(math::Vec3 from, math::Vec3 to,
     std::span<const NativeStaticObstacle> obstacles, std::int32_t self) noexcept;
+// How a two-point ray record gets its length +0x30 and direction +0x24: FUN_1000b720 (the
+// lazy setup FUN_10010940 runs through FUN_1000b700) divides by the approximate magnitude
+// FUN_1002f390; FUN_1000b7d0, which FUN_100427b0 takes for a step longer than 3000, by the
+// square root.
+enum class NativeRayLength { Approximate, Exact };
 // The same scan over two lists in order: newest registrations (mech parts) first.
 NativeWorldRayHit native_world_ray(math::Vec3 from, math::Vec3 to,
     std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
+    std::int32_t self, NativeRayLength setup = NativeRayLength::Approximate) noexcept;
+// A ray FUN_1000b670 sets up from a unit direction and a length (FUN_100421a0's aim ray, 150000
+// units): its +0x30 is that length and +0x34 is set, so no approximate magnitude enters.
+NativeWorldRayHit native_world_ray_along(math::Vec3 from, math::Vec3 direction, float length,
+    std::span<const NativeStaticObstacle> first, std::span<const NativeStaticObstacle> second,
     std::int32_t self) noexcept;
+// The length a two-point ray of this setup divides by.
+float native_ray_length(math::Vec3 delta, NativeRayLength setup) noexcept;
 
 // FUN_10020780: a ground-capable kind (0x1017f730 row nonnull: kinds 0 and 5)
 // with normal Y above bitfloat(0x3f441892), or an object flag byte of 0x5x.

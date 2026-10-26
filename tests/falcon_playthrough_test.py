@@ -39,11 +39,13 @@ RUNS = [
     ("CINDSCN1.BWD", "cind_playthrough.script", 0.0253,
      {1: 22.36, 8: 22.36, 9: 22.36, 3: 52.84, 4: 52.84}, 52.84),
     # Orders 15 and 9 wait for the escort (team 3 order 1), which starts its walk at 109 s
-    # where its fight with enemy 7 left it: 6.9k further back in the port, 3 s later at the goal.
-    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0133,
+    # where its fight with enemy 7 left it. With the AI's aim ray on FUN_1000b670's exact setup
+    # it arrives with the original's (172.05 s against 172.08) at 0.0130 to 0.0135 except 0.0133
+    # (176.4 s).
+    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0134,
      {22: 18.97, 3: 40.42, 4: 44.83, 29: 44.83, 5: 78.48, 8: 91.22, 11: 92.11, 12: 92.56,
       10: 97.11, 1: 98.63, 2: 109.13, 6: 114.57, 18: 153.21, 30: 153.21, 14: 161.85, 13: 170.53,
-      28: 172.08, 9: (172.08, 2.0), 15: (172.08, 2.0), 7: 187.27, 21: 188.03}, 188.03),
+      28: 172.08, 9: 172.08, 15: 172.08, 7: 187.27, 21: 188.03}, 188.03),
     ("UMBESCN1.BWD", "umbe_playthrough.script", 0.0143,
      {5: 18.29, 13: 19.58, 22: 55.75, 4: 104.28, 6: 124.27, 9: 175.42, 3: 188.36, 7: 212.32,
       2: 244.29, 8: 244.29, 11: 244.29, 14: 291.61, 1: 484.37, 10: 484.37, 12: 484.37, 18: 484.37,

@@ -1690,8 +1690,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 }
             }
             bool framed = false;
+            // MW2_STEP_JITTER=<ticks>: each update's length moves by the change in a uniform
+            // offset in [-ticks, ticks] (seed MW2_STEP_SEED), so updates vary as the original's
+            // frames do (0 to 5 ticks) while the clock stays within the offset of t * step.
+            float frame_step = game_step;
+            if (static const float jitter = std::getenv("MW2_STEP_JITTER") ? std::stof(std::getenv("MW2_STEP_JITTER")) : 0.0f;
+                jitter > 0.0f) {
+                static std::uint32_t seed = std::getenv("MW2_STEP_SEED") ? static_cast<std::uint32_t>(std::stoul(std::getenv("MW2_STEP_SEED"))) : 1u;
+                static float previous = 0.0f;
+                seed = seed * 1664525u + 1013904223u;
+                const float offset = (static_cast<float>(seed >> 8) / 16777216.0f * 2.0f - 1.0f) * jitter;
+                frame_step = std::max(0.0f, game_step + (offset - previous) / kMovementTicksPerSecond);
+                previous = offset;
+            }
             if (input) { // FUN_10038c60 before the update, as in the interactive loop.
-                input->poll(sim.pending_elapsed_ticks(game_step), sim.native_overlays().input_enabled);
+                input->poll(sim.pending_elapsed_ticks(frame_step), sim.native_overlays().input_enabled);
                 // The polled key word goes to the menu, else through GAMEKEY.MAP to FUN_100360a0.
                 std::uint16_t word = input->key_word();
                 if (word != 0 && native_menu_key(sim.native_overlays(), word)) word = 0;
@@ -1702,7 +1715,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 for (const auto command : input->record_commands()) sim.dispatch_command(command);
                 controls = input->controls();
             }
-            sim.step(game_step, controls);
+            sim.step(frame_step, controls);
             if (loopback) loopback->frame(sim);
             else if (!framed) (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
             advance_palette();

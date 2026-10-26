@@ -270,6 +270,24 @@ contact mover `+0x7c` (`FUN_100210d0`'s blocked test). With `MW2_CIF_PROBE_EVERY
 samples every frame, which shows `+0xc0`'s steps as the bearing crosses the heading table
 (`docs/ai-mission-observations.md`, "Target metrics through the heading table").
 
+With `MW2_CIF_SHOTS=1`, every projectile's launch and end go to the same log (2026-10-26):
+- `shot f= tick= m= p= k= dmg= tgt= range= from=x,y,z dir=x,y,z sp= player=x,y,z [tpos=x,y,z]`
+  comes after `FUN_10042310` returns to `FUN_10041510` (`0x10041763`). It gives the shooter
+  (the weapon system's `+0x04`) and the projectile's slot in `DAT_100875b0`, found by its node
+  `+0x2c`. Then the slot's kind `+0x00`, damage `+0x44` (float bits) and target `+0x34` /
+  `+0x30`, and the shooter's aim-ray hit `+0xb0` that `FUN_10042060` left. Then the node's
+  start `+0x30..` after the two-radius step, the direction times 10000, the spread flag, and
+  the player's and the target mover's positions.
+- `pend f= tick= p= hit= k= fl= sh= v= age= at=x,y,z` comes before `FUN_10043310` clears the
+  slot (`0x10042f76` an impact, `0x10042fad` an expiry). `fl=` is the slot's flags `+0x04`:
+  0x100 a mech, 0x200 a target, 0x400 the ground or a world object. `v=` is the victim mover,
+  which the post-call hook on `FUN_100145a0` (`0x10042e18`) captures.
+
+The port prints `launch tick= m= wpn= k= range= from=(..) dir=(..) player=(..)`, and `end` /
+`expire` lines with the shooter's and victim's movers (`sm=`, `vm=`), under
+`MW2_FIRE_TRACE=1`; its `fire` line carries `hit=`, the aim-ray hit. Ticks are game ticks on
+both sides.
+
 The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
 from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the
 line test).

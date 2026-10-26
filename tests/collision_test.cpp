@@ -494,6 +494,28 @@ void world_rays() {
     check(!native_world_ray({0,50,0},{0,50,0},list,-1).hit,"point outside all registered spheres");
 }
 
+void ray_setups() {
+    // FUN_100421a0's aim ray (FUN_1000b670) keeps its unit direction and its 150000 length. A
+    // two-point ray FUN_10010940 sets up through FUN_1000b720 divides by FUN_1002f390's
+    // magnitude, 1.2% long 25 degrees off an axis, so the projection falls short and a part
+    // sphere 22000 out drops out of the perpendicular test although the line passes 199 from
+    // its centre. FUN_1000b7d0 (projectile steps over 3000) divides by the square root.
+    const float yaw=25.0f*3.14159265f/180.0f;
+    const math::Vec3 direction{std::cos(yaw),0,std::sin(yaw)};
+    auto part=sphere(1,{direction.x*22000-direction.z*199,0,direction.z*22000+direction.x*199},472);
+    part.native_type=6; part.flags=0x100; part.owner=0;
+    const std::span<const NativeStaticObstacle> parts(&part,1);
+    const math::Vec3 end{direction.x*150000,0,direction.z*150000};
+    check(!native_world_ray({},end,parts,{},4).hit,"approximate setup misses the far part");
+    const auto aim=native_world_ray_along({},direction,150000,parts,{},4);
+    check(aim.hit && aim.object==&part && std::abs(aim.distance-(22000-472))<1,"aim ray hits at projection - radius");
+    const auto exact=native_world_ray({},end,parts,{},4,NativeRayLength::Exact);
+    check(exact.hit && std::abs(exact.distance-aim.distance)<1,"square-root setup matches the aim ray");
+    check(std::abs(native_ray_length(end,NativeRayLength::Exact)-150000)<0.1f &&
+        std::abs(native_ray_length(end,NativeRayLength::Approximate)-150000*(direction.x+0.25f*direction.z))<1,
+        "the two lengths");
+}
+
 void point_queries() {
     auto part=sphere(1,{0,0,0},10); part.native_type=6; part.flags=0x100; part.owner=3;
     check(native_world_ray({},{},{&part,1},3).hit,"point query includes own parts");
@@ -522,7 +544,7 @@ void point_queries() {
 }
 }
 int main(int argc,char** argv) {
-    try {spheres(); boxes(); registration(); polygon_contacts(); polygon_levels(); terrain_contacts(); ground_selection(); shared_face_normal(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
+    try {spheres(); boxes(); registration(); polygon_contacts(); polygon_levels(); terrain_contacts(); ground_selection(); shared_face_normal(); step_acceptance(); bound_sphere_rays(); world_rays(); ray_setups(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
         std::cout<<"collision tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

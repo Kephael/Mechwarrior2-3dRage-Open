@@ -2508,9 +2508,10 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         const math::Vec3 next_pos = proj.position;
         if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace && !proj.active && proj.shooter_id >= 0) {
             const float dx = proj.position.x - state_.pos_x, dy = proj.position.y - state_.pos_y, dz = proj.position.z - state_.pos_z;
-            std::fprintf(stderr, "expire tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) dplayer=%.0f\n",
+            std::fprintf(stderr, "expire tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) dplayer=%.0f sm=%d\n",
                 static_cast<long long>(simulation_ticks_), proj.shooter_id, proj.weapon_id,
-                proj.position.x, proj.position.y, proj.position.z, std::sqrt(dx * dx + dy * dy + dz * dz));
+                proj.position.x, proj.position.y, proj.position.z, std::sqrt(dx * dx + dy * dy + dz * dz),
+                attacker_mover(proj.shooter_id));
         }
 
         // Bound missions use the native FUN_100427b0 ray dispatch. Without a player
@@ -3761,14 +3762,18 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
                  ai_.units()[static_cast<std::size_t>(proj.target_id)].is_alive())
             forced_victim = proj.target_id;
     }
+    // FUN_100427b0 sets the step's ray up with FUN_1000b720 (the approximate magnitude) when
+    // FUN_1002f390 puts the step within 3000, else with FUN_1000b7d0 (the square root).
+    const math::Vec3 step{to.x - from.x, to.y - from.y, to.z - from.z};
+    const auto setup = native_approximate_length(step) <= 3000.0f ? NativeRayLength::Approximate : NativeRayLength::Exact;
     if (forced_victim != -2) {
         point = from;
     } else {
-        const auto hit = native_world_ray(from, to, native_mover_parts_, native_static_obstacles_, shooter);
+        const auto hit = native_world_ray(from, to, native_mover_parts_, native_static_obstacles_, shooter, setup);
         if (hit.hit) {
             object = hit.object;
-            const auto direction = math::Vec3{to.x - from.x, to.y - from.y, to.z - from.z};
-            const float length = native_approximate_length(direction);
+            const auto direction = step;
+            const float length = native_ray_length(step, setup);
             point = length > 0 ? math::Vec3{from.x + direction.x * hit.distance / length,
                 from.y + direction.y * hit.distance / length, from.z + direction.z * hit.distance / length} : from;
         } else if (to.y < 0.0f) {
@@ -3783,16 +3788,18 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
     }
     proj.active = false;
     if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace)
-        std::fprintf(stderr, "end tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) victim=%d type=%d obj=%d flags=0x%x\n",
+        std::fprintf(stderr, "end tick=%lld shooter=%d wpn=%zu at=(%.0f,%.0f,%.0f) victim=%d type=%d obj=%d flags=0x%x sm=%d vm=%d\n",
             static_cast<long long>(simulation_ticks_), proj.shooter_id, proj.weapon_id, point.x, point.y, point.z,
             object ? victim_of(object->owner) : forced_victim, object ? object->native_type : -1,
-            object ? object->object_id : -1, object ? object->flags : 0u);
+            object ? object->object_id : -1, object ? object->flags : 0u, attacker_mover(proj.shooter_id),
+            (object ? victim_of(object->owner) : forced_victim) >= -1
+                ? attacker_mover(object ? victim_of(object->owner) : forced_victim) : -2);
     const auto* weapon = find_weapon_by_id(proj.weapon_id);
     // Effect points: the hit and 100 units back along the native-normalized ray.
     math::Vec3 back = point;
     {
-        const math::Vec3 d{to.x - from.x, to.y - from.y, to.z - from.z};
-        const float length = native_approximate_length(d);
+        const math::Vec3 d = step;
+        const float length = native_ray_length(d, setup);
         if (length > 0) back = {point.x - d.x / length * 100.0f, point.y - d.y / length * 100.0f,
                                 point.z - d.z / length * 100.0f};
         if (forced_victim != -2) back = point;
@@ -4455,10 +4462,11 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
             const float h = static_cast<float>(physics_.ground_clearance);
             const math::Vec3 d{state_.pos_x - origin.x, state_.pos_y - h * 0.5f - origin.y, state_.pos_z - origin.z};
             const float horizontal = std::sqrt(d.x * d.x + d.z * d.z);
-            std::fprintf(stderr, "fire tick=%lld unit=%zu slot=%zu emitted=%d origin=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f conv=%d dist=%.0f need_yaw=%.1f need_elev=%.1f tgt=0x%x\n",
+            std::fprintf(stderr, "fire tick=%lld unit=%zu slot=%zu emitted=%d origin=(%.0f,%.0f,%.0f) yaw=%.1f pitch=%.1f conv=%d hit=%d dist=%.0f need_yaw=%.1f need_elev=%.1f tgt=0x%x\n",
                 static_cast<long long>(simulation_ticks_), unit_index, slot_index, emitted ? 1 : 0, origin.x, origin.y, origin.z,
                 unit.heading_deg + unit.torso_twist_deg, state.torso_elevation,
                 unit_index < npc_convergence_.size() ? npc_convergence_[unit_index].range.current : 50000,
+                unit_index < npc_convergence_.size() ? npc_convergence_[unit_index].hit.current : 50000,
                 std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), native_heading_degrees(d.x, d.z), native_heading_degrees(d.y, horizontal),
                 static_cast<unsigned>(npc_shot_target_[unit_index][slot_index]));
         }
@@ -4483,9 +4491,9 @@ bool Simulation::native_pool_free(std::size_t kind) const {
 
 std::optional<float> Simulation::native_aim_hit(const math::Vec3& origin, const math::Vec3& direction,
     std::int32_t self, std::uint16_t* picked) const {
-    const math::Vec3 end{origin.x + direction.x * 150000.0f, origin.y + direction.y * 150000.0f,
-        origin.z + direction.z * 150000.0f};
-    const auto hit = native_world_ray(origin, end, native_mover_parts_, native_static_obstacles_, self);
+    // FUN_1000b670 sets the ray up from the unit direction and 150000: no approximate magnitude.
+    const auto hit = native_world_ray_along(origin, direction, 150000.0f, native_mover_parts_,
+        native_static_obstacles_, self);
     if (!hit.hit || !hit.object) return std::nullopt;
     std::uint16_t code = 0;
     if ((hit.object->flags & 0x100u) && hit.object->owner >= 0) {
@@ -4515,8 +4523,18 @@ bool Simulation::emit_native_projectile(const WeaponDef& def, const WeaponHardpo
             static_cast<long long>(simulation_ticks_), hp.weapon_id, hp.location, state_.pos_x, state_.pos_z,
             state_.heading_deg, state_.torso_twist_deg, mount.x, mount.y, mount.z,
             aim_point.x, aim_point.y, aim_point.z, convergence);
-    register_projectile(spawn_native_projectile(def, hp, shooter, mount, aim_point,
-        projectile_radius_[kind], age_ticks, target, random_));
+    auto proj = spawn_native_projectile(def, hp, shooter, mount, aim_point, projectile_radius_[kind], age_ticks,
+        target, random_);
+    if (static const bool trace = std::getenv("MW2_FIRE_TRACE") != nullptr; trace) {
+        // As the shim's MW2_CIF_SHOTS launch line: the start after FUN_1000fef0 and the direction.
+        const float speed = native_approximate_length(proj.velocity);
+        std::fprintf(stderr, "launch tick=%lld m=%d wpn=%d k=%zu range=%d from=(%.0f,%.0f,%.0f) dir=(%.0f,%.0f,%.0f) player=(%.0f,%.0f,%.0f)\n",
+            static_cast<long long>(simulation_ticks_), attacker_mover(shooter), hp.weapon_id, kind, convergence,
+            proj.position.x, proj.position.y, proj.position.z,
+            speed > 0 ? proj.velocity.x / speed * 10000.0f : 0.0f, speed > 0 ? proj.velocity.y / speed * 10000.0f : 0.0f,
+            speed > 0 ? proj.velocity.z / speed * 10000.0f : 0.0f, state_.pos_x, state_.pos_y, state_.pos_z);
+    }
+    register_projectile(std::move(proj));
     return true;
 }
 

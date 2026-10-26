@@ -973,8 +973,10 @@ extern "C" void __cdecl rng_record(u32 caller, u32 bound, u32 esi) {
 // calls the original function with the same registers and stack arguments, then logs the
 // result with ECX, EDX and the arguments. Used for FUN_10020940 (the avoidance side) at
 // 0x100205bf and FUN_100154a0 (the fire line) at 0x10023514.
-enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3, kCallThrottle = 4, kCallTransition = 5 };
-u8 g_call_trampolines[14][96];
+enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3, kCallThrottle = 4, kCallTransition = 5,
+                     kCallShot = 6, kCallMechHit = 7 };
+u8 g_call_trampolines[18][96];
+i32 g_mech_hit_victim = -1;  // FUN_100145a0's victim, for the projectile end that follows.
 
 i32 mover_of(const u8* base, u32 pointer) {
     const i32 movers = mw2_i32(base, 0x101807f0);
@@ -988,8 +990,73 @@ i32 mover_of(const u8* base, u32 pointer) {
 extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
     const u8* base = mw2_base();
     if (!base) return;
-    char line[200]; u32 n = 0;
+    char line[400]; u32 n = 0;
     const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+    const auto rec_at = [&](i32 mover) {
+        return mover >= 0 && mover < 64 ? reinterpret_cast<const u8*>(mw2_i32(base, 0x10113e50 + static_cast<u32>(mover) * 4)) : nullptr;
+    };
+    const auto put_pos = [&](const char* label, const u8* rec) {
+        append(line, n, sizeof line, label);
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, rec ? static_cast<i32>(*reinterpret_cast<const float*>(rec + 0x50 + 4 * k)) : 0);
+        }
+    };
+    if (tag == kCallShot) {
+        // FUN_10042310 from FUN_10041510 (0x10041763): ECX the shooter's weapon system (+0x04 the
+        // mover, +0xb0 the aim range FUN_10042060 left), EDX the projectile node, args the
+        // direction and the spread flag. The projectile is the 0x50-byte record of
+        // DAT_100875b0 whose node +0x2c is EDX: kind +0x00, damage +0x44, target +0x30 / +0x34.
+        // Then the node's start +0x30.., and the player's and the target mover's positions.
+        const u8* shooter = reinterpret_cast<const u8*>(frame[0]);
+        i32 slot = -1;
+        for (u32 k = 0; k < 0xaf; ++k)
+            if (static_cast<u32>(mw2_i32(base, 0x100875b0 + k * 0x50 + 0x2c)) == frame[1]) slot = static_cast<i32>(k);
+        const u32 record = 0x100875b0u + static_cast<u32>(slot < 0 ? 0 : slot) * 0x50u;
+        const u8* node = reinterpret_cast<const u8*>(frame[1]);
+        append(line, n, sizeof line, "shot f=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " m=");
+        append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(shooter + 4));
+        append(line, n, sizeof line, " p=");
+        append_i(line, n, sizeof line, slot);
+        append(line, n, sizeof line, " k=");
+        append_i(line, n, sizeof line, mw2_i32(base, record));
+        append(line, n, sizeof line, " dmg=");
+        append_i(line, n, sizeof line, mw2_i32(base, record + 0x44));
+        append(line, n, sizeof line, " tgt=");
+        append_u(line, n, sizeof line, static_cast<u32>(mw2_i32(base, record + 0x34)), 16);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, mw2_i32(base, record + 0x30));
+        append(line, n, sizeof line, " range=");
+        append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(shooter + 0xb0));
+        append(line, n, sizeof line, " from=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(node + 0x30 + 4 * k)));
+        }
+        append(line, n, sizeof line, " dir=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, static_cast<i32>(__builtin_bit_cast(float, frame[3 + k]) * 10000.0f));
+        }
+        append(line, n, sizeof line, " sp=");
+        append_i(line, n, sizeof line, static_cast<i32>(frame[6]));
+        put_pos(" player=", rec_at(mw2_i32(base, 0x1017f0a8)));
+        if ((mw2_i32(base, record + 0x34) & 0xf00) == 0x200) put_pos(" tpos=", rec_at(mw2_i32(base, record + 0x30)));
+        append(line, n, sizeof line, "\n");
+        if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+        for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+        (void)result;
+        return;
+    }
+    if (tag == kCallMechHit) {  // FUN_100145a0 at 0x10042e18: ECX the shooter, EDX the victim.
+        g_mech_hit_victim = static_cast<i32>(frame[1]);
+        (void)result;
+        return;
+    }
     if (tag == kCallTransition) {
         // FUN_10014290 (ECX the mover record, EDX the state, then the target and push flag):
         // the call site, the requested state and target, then the state +0x14a and target
@@ -1108,6 +1175,75 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
     for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
 }
 
+// A hook that logs before the call: the CALL rel32 at the site goes to a trampoline that
+// passes its PUSHAD block (EDI, ESI, EBP, ESP, EBX, EDX, ECX, EAX, then the return address and
+// the stack arguments) to pre_record and jumps on to the original function.
+enum PreTag : u32 { kPreEnd = 1 };
+
+extern "C" void __cdecl pre_record(u32 tag, const u32* regs) {
+    const u8* base = mw2_base();
+    if (!base || tag != kPreEnd) return;
+    // FUN_10043310 from FUN_100427b0 (0x10042f76 hit, 0x10042fad expiry): ECX the projectile,
+    // EDX 1 for an impact, the args the impact point. The record still holds kind +0x00, flags
+    // +0x04 (0x100 a mech, 0x200 a target, 0x400 the ground), age +0x20, life +0x24, shooter +0x40.
+    const u32 record = 0x100875b0u + regs[6] * 0x50u;
+    const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+    char line[200]; u32 n = 0;
+    append(line, n, sizeof line, "pend f=");
+    append_u(line, n, sizeof line, g_frame);
+    append(line, n, sizeof line, " tick=");
+    append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+    append(line, n, sizeof line, " p=");
+    append_i(line, n, sizeof line, static_cast<i32>(regs[6]));
+    append(line, n, sizeof line, " hit=");
+    append_i(line, n, sizeof line, static_cast<i32>(regs[5]));
+    append(line, n, sizeof line, " k=");
+    append_i(line, n, sizeof line, mw2_i32(base, record));
+    append(line, n, sizeof line, " fl=");
+    append_u(line, n, sizeof line, static_cast<u32>(mw2_i32(base, record + 0x04)), 16);
+    append(line, n, sizeof line, " sh=");
+    append_i(line, n, sizeof line, mw2_i32(base, record + 0x40));
+    append(line, n, sizeof line, " v=");
+    append_i(line, n, sizeof line, (mw2_i32(base, record + 0x04) & 0x100) ? g_mech_hit_victim : -1);
+    append(line, n, sizeof line, " age=");
+    append_i(line, n, sizeof line, mw2_i32(base, record + 0x20));
+    append(line, n, sizeof line, " at=");
+    for (u32 k = 0; k < 3; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, f(regs[9 + k]));
+    }
+    append(line, n, sizeof line, "\n");
+    g_mech_hit_victim = -1;
+    if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+    for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+}
+
+u8 g_pre_trampolines[2][32];
+
+bool install_pre_hook(u8* base, u32 site_va, PreTag tag, u8* t) {
+    u8* site = base + (site_va - 0x10000000u);
+    if (site[0] != 0xe8) return false;
+    i32 rel = 0;
+    for (int i = 0; i < 4; ++i) rel |= static_cast<i32>(site[1 + i]) << (8 * i);
+    const u32 target = reinterpret_cast<u32>(site + 5) + static_cast<u32>(rel);
+    u32 k = 0;
+    const auto put = [&](u8 b) { t[k++] = b; };
+    const auto put32 = [&](u32 v) { for (int i = 0; i < 4; ++i) put(static_cast<u8>(v >> (8 * i))); };
+    put(0x60);                                              // PUSHAD
+    put(0x54);                                              // PUSH ESP (the PUSHAD block)
+    put(0x68); put32(tag);                                  // PUSH tag
+    put(0xb8); put32(reinterpret_cast<u32>(&pre_record)); put(0xff); put(0xd0);
+    put(0x83); put(0xc4); put(0x08);                        // ADD ESP, 8
+    put(0x61);                                              // POPAD
+    put(0x68); put32(target); put(0xc3);                    // PUSH the original; RET
+    u32 old = 0;
+    if (!VirtualProtect(t, 32, 0x40, &old) || !VirtualProtect(site, 5, 0x40, &old)) return false;
+    const u32 jump = reinterpret_cast<u32>(t) - reinterpret_cast<u32>(site + 5);
+    for (int i = 0; i < 4; ++i) site[1 + i] = static_cast<u8>(jump >> (8 * i));
+    VirtualProtect(site, 5, old, &old);
+    return true;
+}
+
 bool install_call_hook(u8* base, u32 site_va, u32 args, CallTag tag, u8* t) {
     u8* site = base + (site_va - 0x10000000u);
     if (site[0] != 0xe8) return false;
@@ -1198,6 +1334,14 @@ void install_rng_trace() {
         for (u32 k = 0; k < 9; ++k)
             if (mask & (1u << k))
                 (void)install_call_hook(base, sites[k], 2, kCallTransition, g_call_trampolines[5 + k]);
+    }
+    // MW2_CIF_SHOTS=1: each projectile's launch (FUN_10042310 in FUN_10041510), each mech hit's
+    // victim (FUN_100145a0) and each projectile's end (FUN_10043310, before it clears the record).
+    if (GetEnvironmentVariableA("MW2_CIF_SHOTS", flag, sizeof flag) - 1 < sizeof flag - 1) {
+        (void)install_call_hook(base, 0x10041763, 4, kCallShot, g_call_trampolines[14]);
+        (void)install_call_hook(base, 0x10042e18, 0, kCallMechHit, g_call_trampolines[15]);
+        (void)install_pre_hook(base, 0x10042f76, kPreEnd, g_pre_trampolines[0]);
+        (void)install_pre_hook(base, 0x10042fad, kPreEnd, g_pre_trampolines[1]);
     }
 }
 
