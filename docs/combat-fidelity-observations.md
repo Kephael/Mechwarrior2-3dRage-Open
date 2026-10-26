@@ -167,7 +167,10 @@ RESET_TARGETTING is `FUN_1001d1b0` (set `0x1000`).
 reset starts at mech 0. Validator filters: navpoints reject `0xe`, mechs `0x15`, objects
 `0x23`; `0x100` skips unclaimed navpoints; `0x10000` needs objective bit `0x40`;
 `0x20000`/`0x40000` require alliance 0/1 (`FUN_10019400` for mechs, the STAR team
-alliance; `FUN_10019420` for objects, the GT `AFFL` team or 2 when none). Only the
+alliance; `FUN_10019420` for objects, `DAT_10113e30[AFFL]` or 2 when none: the GT's
+`AFFL` value is an affiliation, not a team, and `FUN_100408e0` maps each STAR record's
+affiliation word (`+0`) to its alliance (`+4`), so a Jade Falcon mission's Falcon objects
+are friendly; see "Object affiliations" below). Only the
 player's own queries see the sensor gates (`FUN_1001d380`, `FUN_1001d600`): a target
 needs `+0x14 & 0x1400` unless `DAT_10180c30` is set, is rejected with `0x800`, and lies
 within 175000 units unless `0x1000` is set; powered-down mechs (`+0x14 & 0x10`) are
@@ -522,3 +525,24 @@ The discrete target-at-reticle command also now uses mode-0's positive-down pitc
 sign. Its two-target regression selects the lower target at +30 degrees and the
 upper target at -30 degrees; this validates the command adapter's direction,
 not the still-partial native sensor selection policy.
+
+## Object affiliations (2026-10-25)
+
+A GT object's team (`+0x0c`) is the raw `AFFL` value in force when its chunk loads
+(`FUN_1003bb70`, its `AFFL` local stored into the GT record). `AFFL` names a clan: 0 Clan Wolf, 1
+Jade Falcon (the disc's documents hold only those two). The object's alliance is not the
+alliance of the team with that number: `FUN_10019420` reads `DAT_10113e30[team]`, and
+`FUN_100408e0` fills that table from the STAR records, `DAT_10113e30[record +0] = record +4`,
+the last record with an affiliation winning. The table follows the 16-team table at
+`0x10113ab0` in uninitialised data, eight entries before `0x10113e50`, and a mission never
+clears it.
+
+In a Clan Wolf mission the player's team is record `{0, 0}` and the others `{1, 1}`, so the
+table matches the team alliances and nothing changes. A Jade Falcon mission reverses the
+records (`{1, 0}` for the player, `{0, 1}` for the enemy): Falcon objects (`AFFL` 1) are
+friendly and Wolf ones enemy. The port took `teams[AFFL].alliance`, which put every Falcon
+object on the enemy side. FUCHSCN1 (Bone Machine) showed it in the mission-start census
+(`FUN_1003d450`): the original counted the 34 firebase objects as friendly (`+0x3e`) and
+the Wolf dropship's two as enemy (`+0x42`); the port the reverse. The same lookup feeds the
+validators' `0x20000`/`0x40000` filters (`FUN_1001d600`), the HUD target colour and the
+object-kill statistics.

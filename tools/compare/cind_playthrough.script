@@ -1,0 +1,29 @@
+# CINDSCN1 (Trial 1, Jade Falcon 5) to mission success with LEMMY and GANKEM. One press of t
+# targets the trial Hellbringer (mover 1; the five spectators on their platforms never deploy)
+# and GANKEM destroys it at 22 s, before the fight (order 1). The 30 s defend order 3 then
+# succeeds and its script order 4 ends the mission. Times are real seconds; run the port with
+# --step 0.0253 (the original's ~4.6 ticks a frame) and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+20.00 tap T
+20.60 down Left_Ctrl
+20.60 down Left_Alt
+20.60 down Left_Shift
+20.85 tap G
+21.10 tap A
+21.35 tap N
+21.60 tap K
+21.85 tap E
+22.10 tap M
+22.50 up Left_Shift
+22.50 up Left_Alt
+22.50 up Left_Ctrl

@@ -46,6 +46,7 @@ struct NativeAiObject {              // DAT_10113f40, stride 0x40 (GT records).
 
 struct NativeAiTeam {                // DAT_10113ab0, stride 0x38.
     std::int32_t leader{-1};
+    std::int32_t affiliation{};      // +0x08, from STAR record +0: the clan (0 Wolf, 1 Jade Falcon).
     std::int32_t formation{-1};       // +0x14, FTBL index.
     std::int32_t alliance{};         // +0x10, from STAR record +4.
     std::vector<std::int32_t> members;
@@ -155,6 +156,10 @@ struct NativeAiWorld {
     // DAT_1017ffa4 (the lairdo code): set 0x4200 also takes the player's friends (alliance 0).
     bool any_target{};
     std::vector<NativeAiTeam> teams;
+    // DAT_10113e30, indexed by an affiliation (AFFL, STAR +0): the alliance of the last STAR
+    // record with it (FUN_100408e0). Objects take their alliance from here (FUN_10019420),
+    // movers from their team. The table is zero until a record names the affiliation.
+    std::array<std::int32_t, 8> affiliation_alliance{};
     std::vector<NativeAiNav> navs;
     std::vector<NativeAiObject> objects;
     std::span<const AitTable> ait_tables;  // AIT ID n is the table whose id is n.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Asset-gated Jade Falcon campaign playthroughs: the first three missions of clan 1's campaign
-(0x10078bc0: PINKSCN1 Silent Thunder, GREESCN1 Arkham Bridge, RED_SCN1 Mirror Cage), played to
-success on the original by the scripts in tools/compare under run_original_script.py, play to
-success on the port too, with the team 0 orders completing within a second of the original's
-times (docs/gameplay-comparison.md, "Jade Falcon campaign"). The harness is the cheat
-playthroughs' (tests/cheat_playthrough_test.py): the game directory's USERSTAR.BWD, each scripted
-update --step real seconds. The three missions run about 5 ticks a frame on the original."""
+"""Asset-gated Jade Falcon campaign playthroughs: the first six missions of clan 1's campaign
+(0x10078bc0: PINKSCN1 Silent Thunder, GREESCN1 Arkham Bridge, RED_SCN1 Mirror Cage, FUCHSCN1
+Bone Machine, CINDSCN1 Trial 1, RUSTSCN1 Bouk Obelisk), played to success on the original by the
+scripts in tools/compare under run_original_script.py, play to success on the port too, with the
+team 0 orders completing within a second of the original's times (docs/gameplay-comparison.md,
+"Jade Falcon campaign"). The harness is the cheat playthroughs' (tests/cheat_playthrough_test.py):
+the game directory's USERSTAR.BWD, each scripted update --step real seconds, the original's
+measured frame step for each mission (2.3 to 4.6 ticks a frame)."""
 from pathlib import Path
 import sys
 import tempfile
@@ -27,6 +28,17 @@ RUNS = [
       10: 115.66, 20: 115.66}, 120.00),
     ("RED_SCN1.BWD", "red_playthrough.script", 0.0152,
      {13: 35.48, 12: 82.63, 1: 129.72, 14: 129.72, 7: 135.01, 8: 166.60}, 166.60),
+    ("FUCHSCN1.BWD", "fuch_playthrough.script", 0.01557,
+     {2: 11.07, 3: 102.09, 13: 114.68, 1: 133.12, 4: 133.12, 6: 133.12, 7: 133.12, 12: 133.12,
+      11: 134.35}, 133.12),
+    ("CINDSCN1.BWD", "cind_playthrough.script", 0.0253,
+     {1: 22.36, 8: 22.36, 9: 22.36, 3: 52.84, 4: 52.84}, 52.84),
+    # Orders 15 and 9 wait for the escort (team 3 order 1), which starts its walk at 109 s
+    # where its fight with enemy 7 left it: 6.9k further back in the port, 3 s later at the goal.
+    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0133,
+     {22: 18.97, 3: 40.42, 4: 44.83, 29: 44.83, 5: 78.48, 8: 91.22, 11: 92.11, 12: 92.56,
+      10: 97.11, 1: 98.63, 2: 109.13, 6: 114.57, 18: 153.21, 30: 153.21, 14: 161.85, 13: 170.53,
+      28: 172.08, 9: (172.08, 2.0), 15: (172.08, 2.0), 7: 187.27, 21: 188.03}, 188.03),
 ]
 
 

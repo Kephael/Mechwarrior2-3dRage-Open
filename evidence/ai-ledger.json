@@ -1735,6 +1735,45 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/ai-mission-observations.md (The player's think, 2026-10-25): the pushed transition runs only for a state the mover's AIT tables list (FUN_10014220), so the player, with none, never takes state 2 from an event; its state 3 comes from FUN_100145a0 (objdump 0x100145a0: state 3 and target victim | 0x200 for the player), called by the projectile hit (0x10042e18) and by FUN_100121b0's contact branch (0x10012214..0x10012243)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_db28bda4b736532a3c304fe245d09f6899159a3ae77f1f6f33ac897caefaf2f8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100408e0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/combat-fidelity-observations.md (Object affiliations, 2026-10-25): for each 0x18-byte STAR record FUN_100408e0 stores record +0 at the team's +0x04 (DAT_10113ab8), record +4 (alliance) at +0x0c, and DAT_10113e30[record +0] = record +4."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_245508c707b0a1a206357f82a7b5ea608ede2359a4cd1a27ab8d7734c04c6f66",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10019420"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/combat-fidelity-observations.md (Object affiliations, 2026-10-25): an object's alliance is 2 for a negative GT team (record +0x0c, DAT_10113f4c) and DAT_10113e30[team] otherwise, not the alliance of the team with that index."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d5d9c71eb6e34d12bb7700e2242b0792050a448c876b32c0467d13296bcbf610",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003d450"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/combat-fidelity-observations.md (Object affiliations, 2026-10-25): the mission-start census counts objects by FUN_10019420 alliance into +0x3e (0), +0x42 (1) and +0x40 (2); FUCHSCN1's original MW2CAR.CFG has 34 friendly and 2 enemy objects."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1761,6 +1800,7 @@
   "The player's autopilot walk (FUN_10016010, FUN_10020490) restores and saves the throttle in +0x180 only on frames without the walk, and the edge-only branch writes +0x180 for the player, so a walk begun with the autopilot zeroes the throttle every probe frame; the probe length is FUN_1002f390's approximate length of the velocity.",
   "An NPC aims at a ground target through FUN_10025970: the chunk's ray-node centre (the mesh's bounding-box centre, 3477 units up for the GREESCN1 church), not the chunk translation at its foot. The port aimed at the foot, so from long range its shots reached the ground before the wall and the attackers stalled on structures the original destroys; a chunk without nodes (under hidden rubble) is no target at all (-8).",
   "Class-3 movers (turrets, dropships) have ten weapon records (FUN_10021b80 sets +0xa8 = 10, the slots past the MEK's dead) and class 7 none (FUN_10021ff0). A class-3 mover without MEK weapons is therefore exhausted (FUN_10020b50) and never answers the enemy-sighted event; the port's weaponless Mirror Cage dropship had no records, entered combat and steered at the player. Turrets now also try ten records per fire attempt.",
-  "FUN_100121b0 runs for the player (controller +0x10 is 0; it returns only for 1): as team 0's leader it consumes the lancemates' leader events (FUN_10014ff0), and a contact with an enemy mover (physics +0xa4, mover +0x7c, alliance 1) gives the player's record state 3 against it (FUN_100145a0). The port's native_ai_think returned for the player, so team 0's events stayed posted and the contact attack never happened."
+  "FUN_100121b0 runs for the player (controller +0x10 is 0; it returns only for 1): as team 0's leader it consumes the lancemates' leader events (FUN_10014ff0), and a contact with an enemy mover (physics +0xa4, mover +0x7c, alliance 1) gives the player's record state 3 against it (FUN_100145a0). The port's native_ai_think returned for the player, so team 0's events stayed posted and the contact attack never happened.",
+  "GT objects take their team from AFFL, a clan id (0 Wolf, 1 Jade Falcon), and FUN_10019420 maps it through DAT_10113e30, which FUN_100408e0 fills from each STAR record's affiliation word (+0) and alliance (+4). The port used teams[AFFL].alliance, which matches only in Clan Wolf missions; in Jade Falcon missions every Falcon object was an enemy and every Wolf object a friend (FUCHSCN1 census reversed; also the 0x20000/0x40000 validator filters, the HUD target colour and the object-kill statistics)."
  ]
 }

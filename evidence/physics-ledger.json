@@ -2127,6 +2127,24 @@
         }
       ],
       "notes": "0x1000df20 (objdump, not a Ghidra procedure) takes the node's +0x20 WTB, returns no hit when it is null, and runs FUN_10010d90 over its faces (count +0x06, records +0x08 from the WTB, 0x24 apart, vertices from +0x18, 0x50 apart). FUN_10010d90 reads the face normal at +0x14 and the vertex position at +0x0c. FUN_10029120 creates each WTB level and FUN_10029110 makes it +0x20 as it is created, so a node starts on its last level in file order; FUN_10029b30, run for each node the draw queue draws, picks the level by camera distance, stores it at +0x20 and runs FUN_10010060 when the level's +0x10 stamp is not the node's +0x48: FUN_100296e0 transforms the level's vertices with the node's matrix (+0x18 -> +0x3c) into +0x0c. Shim gtpos= in GREESCN1: far chunks' ray nodes are on level 2 of 3 from the first frame with +0x0c equal to the local +0x00 (the church (155,5480,-790), the plant (569,1985,573)); the drawn dropship near the player is on level 0 with world +0x0c. Enemy 5's projectiles (MW2_CIF_PROBE_OWNER=5) cross the plant box GT 0x2f untouched and destroy GT 0x23 behind it (the defend order fails at 170.2 s); the port, which tested the head level in world positions, stopped them on 0x2f and the plant held. The level pick (0x10029b5b..0x10029b92): with a non-zero head threshold, FUN_10029b30 walks the chain while camera +0xa0 times the threshold is at most the depth (fcomp, test ah 0x41) and keeps the last level passed, the head when the head is already farther; the port's native_mesh_level returned the first level past the depth, one level coarser. After the fix the TEALSCN1 town object switches L2 -> L1 -> L0 at the original's times (probe nodes= with L and w/l). The camera scale is 2.000 on the original (probe lods=)."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "LEMMY/FLYGIRL jump pack and the airborne yaw under the autopilot (2026-10-25)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_efd39e97f50f1125e804a85a334239702e9370c93965913677f81ba84fc7a79c",
+          "operation": "read_bytes",
+          "selector": "0x1017b3e0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "objdump: FUN_1001a530 0x1001a93a..0x1001a971 tests fuel (+0xc0) == -2 and the control record's +0x44 byte, then stores fuel 0x712, jet count (+0xc4) 3 and thrust (+0xec) DAT_1017ede0 * DAT_1017b3e0 (bytes 00 00 40 40, 3.0). The player's record is 0x1008de50 (+0x1d jump demand is 0x1008de6d), and its +0x44 is DAT_1008de94, set to 1 by LEMMY (0x100359cf) and FLYGIRL (0x10035ae3). 0x1001aafb..0x1001ab05: an airborne mech clears its yaw target +0x38 only when the autopilot flag +0xbc is 0. Runtime: RUSTSCN1 with LEMMY and a 1.5 s J hold, the original's player (TBR00STD loadout, no jets) turns on its jets on lancemate 2's back and keeps turning at -14 deg/s afterwards; summarised in docs/physics-jump-controls-observations.md."
     }
   ],
   "observations": [

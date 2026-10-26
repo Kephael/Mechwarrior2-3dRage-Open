@@ -153,9 +153,11 @@ void set_metrics(NativeAiMover& m, const math::Vec3& target) {
 constexpr float kSensorRange = 175000.0f; // bitfloat(0x482ae600)
 
 std::int32_t object_alliance(const NativeAiWorld& world, std::int32_t index) {
+    // FUN_10019420: the object's AFFL team names an affiliation, not a team.
     const auto& object = world.objects[static_cast<std::size_t>(index)];
-    if (object.team < 0 || static_cast<std::size_t>(object.team) >= world.teams.size()) return 2;
-    return world.teams[static_cast<std::size_t>(object.team)].alliance;
+    if (object.team < 0) return 2;
+    if (static_cast<std::size_t>(object.team) >= world.affiliation_alliance.size()) return 0;
+    return world.affiliation_alliance[static_cast<std::size_t>(object.team)];
 }
 
 // FUN_1001d1d0.

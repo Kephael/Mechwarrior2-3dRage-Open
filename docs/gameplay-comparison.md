@@ -1166,6 +1166,68 @@ scale); `L`/`w`/`l` on the kind-2/7 entries of `nodes=`; `MW2_CIF_PROBE_OWNER`. 
 `MW2_TRACE_AI_OBJECTS=1` (GT records with levels, NPC MEKs) and `MW2_TRACE_LEVELS=x,z,r`; the
 `movers` lines carry the probe's `f` (with the sensor bits), `ai=` and `wn=`.
 
+## Jade Falcon campaign: Bone Machine, Trial 1, Bouk Obelisk (2026-10-25)
+
+Missions 4 to 6 of clan 1's campaign (`0x10078bc0[1][3..5]`: FUCHSCN1, CINDSCN1, RUSTSCN1)
+played to success on both sides, launched like the first three (`--mission fuchscn1` and so on,
+the game directory's USERSTAR.BWD). Each runs at its own cadence on the original: 2.8 ticks a
+frame on Bone Machine, 4.6 on Trial 1, 2.3 on Bouk Obelisk.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|---|
+| FUCHSCN1 Bone Machine | `tools/compare/fuch_playthrough.script` | 0.01557 | 133.12 | 133.01 | 0.11 |
+| CINDSCN1 Trial 1 | `tools/compare/cind_playthrough.script` | 0.0253 | 52.84 | 52.70 | 0.14 |
+| RUSTSCN1 Bouk Obelisk | `tools/compare/rust_playthrough.script` | 0.0133 | 188.03 | 187.96 | 0.13 (orders 9 and 15: 0.90) |
+
+`original_falcon_playthroughs` replays them with the first three. The results files and
+debriefs agree (Bone Machine 8250 honor, Trial 1 5250, Bouk Obelisk 2750 with the lancemate's
+-4000); only Bouk Obelisk's one hit on the player differs (1 against 0).
+
+- **Bone Machine.** Defend the firebase at Nav Gamma against four groups that deploy on their
+  own timers (orders on every team matched the original to the second in an autopilot-only
+  run). NEXT_TARGET reaches only deployed movers (object `+0x14` without 0x10) within 175k, and
+  the allied turrets 8 to 11 are in the cycle. Killing team 2 releases team 5 (its order 4
+  waits on team 0's order 3), and team 5 then attacks the turrets: in one original run it
+  destroyed turret 9 at 163.9 s and the cycle landed one 'Mech further on. The script kills it
+  as it deploys, and team 3 once it walks into range (it deploys 176k away). The fourth group's
+  death fires order 6, which marks the 500 s defend order succeeded.
+- **Trial 1.** The trial Hellbringer (HLB01STD) dies to GANKEM at 22 s; the 30 s defend order
+  and its script end the mission. Left to fight, the Hellbringer's LRM 20 fired once in one
+  original run and in none of 200 s in another, nor in the port's: its pick draws RNG(29)
+  (`FUN_10023570`, a 14 s recycle). The autocannon and machine guns fired about as often on
+  both sides (7 autocannon rounds in 200 s on the original, 7 to 9 in the port's two runs).
+- **Bouk Obelisk.** The start puts the player on lancemate 2's back: both GPS positions are
+  (20000, -8000). A mover contact is ground only in network play, so on both sides the player
+  stays there, unable to walk or turn; jumping turns it but does not lift it free (below). The
+  script destroys lancemate 2, runs the autopilot through the navs, kills groups 1 and 2 when
+  they deploy at Nav group 5 (91 s) and group 4 at 162 s with the autopilot off (its nav is
+  what NEXT_TARGET steps from), and the escort and the player reach Nav Phi. The escort's walk
+  starts where its fight with enemy 7 left it, 6.9k further back in the port, so its arrival
+  (orders 15 and 9) comes 0.9 s later.
+
+  In an earlier run without the kills the escort died at 205 s on the original and 299 s on the
+  port: the attackers' routes are combat chaos (in the port enemy 3 lost a leg at 110 s and
+  stood still for the rest of the run).
+
+**Port bugs found and fixed by these runs:**
+1. **Object alliances in Jade Falcon missions** (`docs/combat-fidelity-observations.md`,
+   "Object affiliations"). A GT object's team is its `AFFL` clan, and `FUN_10019420` maps it
+   through `DAT_10113e30`, filled from the STAR records' affiliation words (`FUN_100408e0`). The
+   port took the alliance of the team with that number, right only when the player is Clan
+   Wolf. Bone Machine's census showed it: 34 firebase objects friendly on the original,
+   enemy in the port. The same lookup feeds the AI validators' alliance filters, the HUD
+   target colour and the object kill statistics.
+2. **LEMMY's jets** (`docs/physics-jump-controls-observations.md`). LEMMY and FLYGIRL set the
+   player's control `+0x44` (`DAT_1008de94`), and `FUN_1001a530` then gives a mech without
+   jets a three-jet pack. The disc's USERSTAR.BWD player carries the jetless TBR00STD loadout:
+   on Bouk Obelisk the original's player turned on its jets on lancemate 2's back, the
+   port's did nothing.
+3. **Airborne yaw under the autopilot.** Airborne, `FUN_1001a530` clears the yaw target only
+   with the autopilot off. After that jump the original's player kept turning at -14
+   degrees/s for half a minute; the port's stopped. The port's jump starts 0.1 s earlier than
+   the launcher's keystroke reaches the original, so it ends a few degrees further round and
+   its leftover rate differs, and in the port the player later slid off the lancemate.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

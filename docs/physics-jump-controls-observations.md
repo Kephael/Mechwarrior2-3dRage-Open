@@ -45,6 +45,26 @@ of the negative-MEK sentinel is unresolved; it is not treated as infinite fuel.
 At the established 181 native ticks/second, a positive tank holds ten seconds
 of fuel consumption, but consumption ordering affects the final update.
 
+## Cheat jump pack (2026-10-25)
+
+Before the fuel logic, `FUN_1001a530` (`0x1001a93a..0x1001a971`) checks a mech whose fuel
+is -2 (no jets installed, or every jet destroyed): if its control record's byte `+0x44` is
+set, the controller installs fuel `0x712`, three jets and a thrust coefficient of
+`DAT_1017ede0 * 3.0` (`DAT_1017b3e0`), three native gravities. The player's control record
+is `0x1008de50` (jump demand `+0x1d` is `0x1008de6d`), so the byte is `DAT_1008de94`, which
+the LEMMY (`0x100359cf`) and FLYGIRL (`0x10035ae3`) cheats set to 1 and nothing clears. So
+LEMMY's "& Jets" is literal: on RUSTSCN1 the disc's USERSTAR.BWD player (the TBR00STD
+loadout, no jets) turns on its jets in the original but did nothing in the port.
+
+## Airborne yaw under the autopilot
+
+Outside the jump branch, an airborne mech (object `+0x80 & 4`, or object `+0x14` bit 0)
+clears its yaw target `+0x38` only when the autopilot flag `+0xbc` is 0
+(`0x1001aafb..0x1001ab05`). Under the autopilot the target keeps its last value: a player
+standing on another mover's back after a jump keeps turning at the jump's last rate. On
+RUSTSCN1, where the start puts the player on lancemate 2, the original's player turns at
+-14 degrees/s for half a minute after a 1.5 s jump. The port cleared the target.
+
 ## Controller ordering
 
 `FUN_1001a530` uses input byte `+0x1d` as held jump demand. For nonnegative

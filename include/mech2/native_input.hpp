@@ -16,7 +16,7 @@ namespace mech2 {
 // The player's control record, 0x1008de00..0x1008de93. INPUT.MAP actions write it (analog
 // targets are floats, the rest bytes); FUN_10018d6b points the player's controller at
 // 0x1008de50 (+0x00 torso_tilt, +0x04 torso_pan, +0x08 throttle, +0x10 legs_pan_delta).
-inline constexpr std::size_t kNativeControlRecordSize = 0x94;
+inline constexpr std::size_t kNativeControlRecordSize = 0x95;
 struct NativeControlRecord {
     std::array<std::uint8_t, kNativeControlRecordSize> bytes{};
     [[nodiscard]] float f(std::uint16_t offset) const noexcept;
@@ -37,6 +37,9 @@ inline constexpr std::uint16_t kJetRight = 0x6f, kJetForward = 0x70, kJetBackwar
 inline constexpr std::uint16_t kWeaponFire = 0x75, kWeaponCycle = 0x76, kFireGroup = 0x77, kFireGroup1 = 0x78;
 inline constexpr std::uint16_t kCycleGroup = 0x7b, kToggleGroupFire = 0x7c, kReverse = 0x7f;
 inline constexpr std::uint16_t kAdvanceNav = 0x80, kInspectTarget = 0x8a, kSelfDestruct = 0x93;
+// DAT_1008de94, the player's control +0x44: LEMMY and FLYGIRL set it, and FUN_1001a530 then
+// gives a mech without jets (fuel -2) a three-jet pack.
+inline constexpr std::uint16_t kJetPack = 0x94;
 } // namespace native_control
 
 // FUN_10036440's writes to the control record (throttle presets, reverse, weapon, inspect,

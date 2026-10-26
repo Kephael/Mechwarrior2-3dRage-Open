@@ -520,12 +520,12 @@ in font 1 for 0x16a ticks unless noted. `FUN_1001dac0` reads the player mech's t
 | Code | Effect |
 | --- | --- |
 | blorb | MW2DIF +1 invulnerability toggle |
-| lemmy | +1 = 1, +0 = 1, +4 = 0, and infinite jump fuel (`DAT_101808c8`) |
+| lemmy | +1 = 1, +0 = 1, +4 = 0, infinite jump fuel (`DAT_101808c8`) and `DAT_1008de94` = 1: a mech without jets gets a jump pack (`FUN_1001a530`, [jump controls](physics-jump-controls-observations.md)) |
 | cia | +0 unlimited ammo toggle |
 | coldmiser | +4 heat tracking toggle |
 | dei | "F E I F" |
 | enolagay | `FUN_10044750` nukes the target: effect 0x16, a palette flash (`FUN_1002a970(0x12, ticks, 2)`), and `FUN_10044860` grows a sphere 200 per tick that burns 0.0625 per tick |
-| flygirl | "Jumpjets"; `DAT_1008de94` has no reader |
+| flygirl | "Jumpjets"; sets `DAT_1008de94` (the player's control +0x44, below) |
 | front | `DAT_1011cad0`: the rear view looks forward |
 | fuck, shit | "Freebirth vulgarity will not be tolerated!" |
 | gankem | `FUN_10016690` destroys the target |

@@ -1159,6 +1159,8 @@ void player_targeting() {
     world.teams.resize(2);
     world.teams[0].alliance = 0;
     world.teams[1].alliance = 1;
+    world.affiliation_alliance[0] = 0; // A Clan Wolf mission's STAR records (FUN_100408e0).
+    world.affiliation_alliance[1] = 1;
     world.player = 0;
     const auto add = [&](std::int32_t team, float z, std::uint16_t sensor) {
         NativeAiMover m;
@@ -1190,6 +1192,12 @@ void player_targeting() {
         check(player.current == code, "cycling skips invisible, masked, out-of-range and navpoint targets");
     }
     check(native_ai_alliance(world, 0x400) == 1 && native_ai_alliance(world, 0x203) == 0, "FUN_10019400/10019420");
+    // A Jade Falcon mission's player team has affiliation 1: its AFFL 1 objects (FUCHSCN1's
+    // firebase) are friendly and the Wolf ones enemy, whatever team 1's alliance is.
+    world.affiliation_alliance = {1, 0};
+    check(native_ai_alliance(world, 0x400) == 0 && native_ai_alliance(world, 0x201) == 1,
+          "FUN_10019420 maps the object's affiliation through DAT_10113e30");
+    world.affiliation_alliance = {0, 1};
     world.objects[0].team = -1;
     check(native_ai_alliance(world, 0x400) == 2, "an object without AFFL is neutral");
     native_ai_cycle_target(world, player, 1, 0x20008);

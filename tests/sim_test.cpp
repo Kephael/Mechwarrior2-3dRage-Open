@@ -4,6 +4,8 @@
 #include "mech2/scene.hpp"
 #include "mech2/mission.hpp"
 #include "mech2/sim.hpp"
+#include "mech2/jump_controls.hpp"
+#include "mech2/vertical.hpp"
 #include "mech2/terrain.hpp"
 #include "mech2/weapons.hpp"
 
@@ -739,6 +741,28 @@ void test_power_up_clears_controls() {
     assert(record.f(c::kThrottle)==1.0f); // Powered, the record is the player's again.
 }
 
+void test_lemmy_jump_pack() {
+    // LEMMY (0x100359cf) and FLYGIRL set DAT_1008de94, the player's control +0x44; then
+    // FUN_1001a530 (0x1001a93a) gives a mech without jets (fuel -2) fuel 0x712, three jets
+    // and three gravities of thrust.
+    mech2::MechLoadout loadout;
+    loadout.tonnage=75;loadout.walk_mp=5;loadout.heat_sinks=15;
+    loadout.armor.fill(10);loadout.internal_structure.fill(10);
+    mech2::Simulation sim;
+    sim.init_mech(loadout,{});
+    mech2::NativeControlRecord record;
+    sim.set_control_record(&record);
+    namespace c=mech2::native_control;
+    sim.step(1.0f/181.0f,{});
+    assert(sim.state().jump.fuel_ticks==-2);
+    for(const char ch:std::string_view("lemmy")) (void)sim.native_frame(static_cast<std::uint16_t>(0x700|ch),mech2::CommandId::Unknown);
+    assert(record.b(c::kJetPack)==1);
+    sim.step(1.0f/181.0f,{});
+    assert(sim.state().jump.fuel_ticks==mech2::kNativeJumpFuelCapacity && sim.state().jump.jet_count==3);
+    assert(std::abs(sim.state().jump.vertical_acceleration-mech2::native_vertical_gravity(1.0f)*3.0f)<1e-7f);
+    std::cout << "test_lemmy_jump_pack: PASSED\n";
+}
+
 void test_torso_pan_write_back() {
     // FUN_1001a530: a pan past the twist limit is clamped and written back to the control
     // record with its set byte (0x1001ae22..0x1001ae62); a finished feet-to-torso centring
@@ -812,6 +836,7 @@ void test_legless_weapon_records(const std::string& prj_path) {
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_torso_pan_write_back();
+    test_lemmy_jump_pack();
     test_difficulty_config();
     test_cheats();
     test_commands();

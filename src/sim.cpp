@@ -2143,6 +2143,14 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     override_requested_ = false;
     state_.shutdown = thermal_power_.shutdown;
     const bool controller_powered = !native_damage_.controller_stopped && native_power_is_active(thermal_power_);
+    // FUN_1001a530 (0x1001a94a): a mech without jets (fuel -2, also once every jet is
+    // destroyed) whose control +0x44 is set gets full fuel, three jets and three gravities.
+    if (state_.jump.fuel_ticks == -2 && control_record_ && control_record_->b(native_control::kJetPack)) {
+        state_.jump.fuel_ticks = kNativeJumpFuelCapacity;
+        state_.jump.jet_count = 3;
+        state_.jump.vertical_acceleration =
+            native_vertical_gravity(planet_.gravity > 0.0f ? planet_.gravity : 1.0f) * 3.0f;
+    }
     const auto jump = native_jump_controls(state_.jump, jump_held, controller_powered,
                                            elapsed_ticks, controls.rudder, infinite_jump_fuel_); // 0x1001a99d
     if (jump.thrusting) { // 0x1001aa29: the controller clears object +0x80 bits 2 and 0.
@@ -2246,8 +2254,11 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             gait_.speed_gate(), jump.commanded, masc_.enabled);
         speed_target_ = speed.target * kMovementTicksPerSecond;
         if (speed.extend_response) speed_response_seconds_ = kSpeedGateResponseSeconds;
+        // 0x1001aafb: airborne, the yaw target (+0x38) is cleared only with the autopilot off
+        // (+0xbc); under the autopilot it keeps its last value, so a player that jumped on
+        // a mover's back keeps turning at the jump's last rate.
         yaw_target_ = jump.commanded ? jump.yaw_target_deg_per_second :
-            (state_.airborne ? 0.0f : native_ground_yaw_rate(
+            (state_.airborne ? (autopilot_ != 0 ? yaw_target_ : 0.0f) : native_ground_yaw_rate(
                 state_.current_speed / kMovementTicksPerSecond,
                 std::clamp(controls.rudder, -1.0f, 1.0f)));
         // Keyboard rate controls adapt to native absolute torso targets.
@@ -2774,6 +2785,7 @@ void Simulation::apply_cheat(NativeCheat cheat) {
         return;
     case NativeCheat::Lemmy:
         infinite_jump_fuel_ = true;
+        if (control_record_) control_record_->set_b(native_control::kJetPack, 1); // 0x100359cf
         config[1] = 1; config[0] = 1; config[4] = 0;
         set_difficulty_config(config);
         say("Invulnerable, Lot's o' Ammo, No Heat, & Jets");
@@ -2795,7 +2807,10 @@ void Simulation::apply_cheat(NativeCheat cheat) {
         nuke_mover(mover);
         return;
     }
-    case NativeCheat::Flygirl: say("Jumpjets"); return; // DAT_1008de94 has no reader.
+    case NativeCheat::Flygirl: // 0x10035ae3
+        if (control_record_) control_record_->set_b(native_control::kJetPack, 1);
+        say("Jumpjets");
+        return;
     case NativeCheat::Front:
         forward_rear_view_ = !forward_rear_view_;
         say(forward_rear_view_ ? "forward view instead of rear ON" : "forward view instead of rear OFF");
@@ -3213,7 +3228,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     for (const auto& event : scene.order_events) has_orders = has_orders || event.kind == SceneOrderEvent::Kind::Mtbl;
     if (player_gps < 0 || !has_orders) return;
 
-    // STAR records define teams (alliance at +4, formation name at +8).
+    // STAR records define teams (affiliation at +0, alliance at +4, formation name at +8).
     auto upper = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return text; };
     const auto player_team = static_cast<std::size_t>(scene.gps_units[static_cast<std::size_t>(player_gps)].star_id); // DAT_101807f8
     for (const auto& event : scene.order_events) {
@@ -3221,8 +3236,14 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         for (std::size_t off = 0; off + 24 <= event.payload.size(); off += 24) {
             const auto record = native_ai_.teams.size();
             NativeAiTeam team;
+            team.affiliation = static_cast<std::int32_t>(event.payload[off] | event.payload[off + 1] << 8 |
+                event.payload[off + 2] << 16 | static_cast<std::uint32_t>(event.payload[off + 3]) << 24);
             team.alliance = static_cast<std::int32_t>(event.payload[off + 4] | event.payload[off + 5] << 8 |
                 event.payload[off + 6] << 16 | static_cast<std::uint32_t>(event.payload[off + 7]) << 24);
+            // FUN_100408e0: DAT_10113e30[affiliation] = alliance. Jade Falcon missions give the
+            // player's team affiliation 1, so their Wolf objects (AFFL 0) are the enemy's.
+            if (team.affiliation >= 0 && static_cast<std::size_t>(team.affiliation) < native_ai_.affiliation_alliance.size())
+                native_ai_.affiliation_alliance[static_cast<std::size_t>(team.affiliation)] = team.alliance;
             std::string name;
             for (std::size_t c = off + 8; c < off + 24 && event.payload[c] != 0; ++c) name += static_cast<char>(event.payload[c]);
             // FUN_100408e0: the -OF= name for the player's record, -OE= for every other one.
