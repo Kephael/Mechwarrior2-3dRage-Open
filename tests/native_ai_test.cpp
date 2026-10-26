@@ -3,6 +3,7 @@
 #include "mech2/chassis.hpp"
 #include "mech2/collision.hpp"
 #include "mech2/native_ai.hpp"
+#include "mech2/native_camera.hpp"
 #include "mech2/native_metric.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/weapons.hpp"
@@ -1230,6 +1231,16 @@ void player_targeting() {
     world.objects[0].position = {0, 0, 45000};
     check(!native_ai_validate(world, enemy, 0x400) && enemy.horizontal == horizontal && (enemy.current & 0x1000),
         "a chunk without a ray node is no target and leaves the metrics");
+    // FUN_1001d380 records FUN_1001dc40's table metrics: the horizontal distance is the larger
+    // axis over the table sine of the quantized bearing. Mirror Cage's +0xc0 matched it within
+    // 2 units on 2975 of 2998 probed frames, where the Euclidean length was 17.8 off on average.
+    world.movers[0].position = {-50339.0f, 675.0f, 48220.0f};
+    enemy.position = {-33280.0f, 480.0f, 35315.0f};
+    check(native_ai_validate(world, enemy, 0x200), "the enemy validates the player");
+    const auto table = native_bearing(-17059.0f, 195.0f, 12905.0f);
+    check(enemy.horizontal == table.horizontal && enemy.distance == table.distance &&
+              std::fabs(enemy.horizontal - std::hypot(17059.0f, 12905.0f)) > 3.0f,
+        "target metrics come from the heading table, not the Euclidean length");
     std::cout << "[PASS] FUN_1001cfd0 player targeting, sensor flags and affiliation\n";
 }
 

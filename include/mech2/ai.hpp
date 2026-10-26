@@ -142,6 +142,9 @@ struct SceneTask {
     std::uint16_t param2{0}; // secondary flags
     std::int32_t object_id{0};
     std::string raw_descriptor;
+    // On its chunk's task list (Scene::TaskRecord::chunk). A type 4 task off the list has no
+    // emitter (FUN_1000f370 init fails on FUN_10024c10 = -1), and only listed tasks pause.
+    bool chunk{true};
 
     // Type 0: Continuous Euler rotation
     math::Vec3 rotation_degrees{};

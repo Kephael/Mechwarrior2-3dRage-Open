@@ -1905,6 +1905,300 @@
     "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25): the emitter's object is &chunk + 0x1c (FUN_10024cb0, the geometry), FUN_100295d0 reads its node at +0x18, FUN_10024c10 finds the chunk (-1 means no emitter) and FUN_10031d00 releases the file sample."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_bcac0834af286219591d83cb6afdf4b04448fff35a02d17f9571b0be507bd25d",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1000f370",
+     "0x10024c10",
+     "0x10024cb0",
+     "0x10031d00",
+     "0x100295d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): FUN_1000f370 (the TSK type 4 handler) mode 0 parses the descriptor, looks the object up with FUN_10024c10 and returns 0 (no emitter) on -1; mode 1 stops the emitter and returns 0 when its chunk geometry or enabled word is 0; FUN_10024c10 returns the last matching chunk of DAT_10181e2c/DAT_10181e28."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a166a3ce87da8f55ae6c8f491278d1fae4c718935e51171625cb6468488fc8de",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10024dc0",
+     "0x10025080",
+     "0x10008ac0",
+     "0x10025230",
+     "0x10040ac0",
+     "0x10040aa0",
+     "0x100251d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): BLK (FUN_10024dc0) empties the id table at nesting depth 0; FUN_10040ac0 registers an OBJ as a chunk only inside a BLK and with a representation; FUN_10008ac0 runs a new task's handler at once with mode 0 (ecx) and frees the task when it returns 0."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_62fea087b806d9156fe5c25ae73c417205d9f0e47b81990685c35d85bf0bdf3c",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10008c10",
+     "0x10025260",
+     "0x10031ac0",
+     "0x10025900",
+     "0x10025350"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): FUN_10025350 sets a destroyed GT chunk's flags to 0xa00 (destroyed and hidden), so FUN_10025260 skips its task list and its emitter's sample is never stopped; FUN_10008c10 frees a task whose handler returns 0."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_03bb16ea7d262d03f4e000ac065cf595b1eac23d706036e6d1bb2a027cf072b5",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10025a10",
+     "0x10025170",
+     "0x100254e0",
+     "0x10025620",
+     "0x10008b40"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): FUN_10025170 clears a freed chunk's task list without calling the handlers; FUN_10025620 leaves the geometry null for a chunk without a representation or a flag 0x8000 GT piece it cannot load; FUN_10008b40 calls the handler's cleanup mode when it frees a task."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5100a68bb341189d5f4ff7598800ad1aa8fd532067c59d7c28371b61e99684df",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100409b0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): GPS loads its unit's BWD at once through FUN_1003bb70, so a unit's TSK chunks resolve against the chunk table of the BLK before it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_c760a42de1bf882abfed1791d7e318d6b77976973ec00ad8019b6fc67c040f60",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025070"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): ELSB's handler FUN_10025070 is empty."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_23694740ac33213fb8c3b14de3a2b25ffa115f98039c290ae6ab5d3b226020fd",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10181e2c"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): the id table DAT_10181e2c is written only by FUN_100249b0 (allocation), FUN_10024ac0 (freed after the load, 0x1003d407) and FUN_10024c50."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_310a3a89e443fa81ff10b292ad8ef7e63950988ae4f1099a3750a05ce69e190d",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x1011143c"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/audio-observations.md (One emitter update per frame, 2026-10-25; Which tasks get an emitter, 2026-10-26): the id count DAT_1011143c is reset by FUN_10024ac0 and by a depth-0 BLK, and raised only by FUN_10024c50."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_42f9c056d0c45c37eb7eadc1fd621d92bcb4ff67f9059cca3a5c8b78d1a5555d",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001dc40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001dc40 returns the FUN_1002f180 table bearing, the horizontal distance as the larger axis over the FUN_1002f090 table sine of that bearing, the table elevation over it and the slant distance over the elevation's table cosine."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_feb3ae5290eb8f842a4db53f522967dc36e4ef2326cda4d7fcfb4890af640758",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001d380"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001d380 stores FUN_1001dc40's outputs for a mover target: +0xd4 bearing, +0xc4 slant, +0xc0 horizontal, +0xd8 elevation, and the target position at +0xc8."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_53f93dda306052a8c8b6f71b8ad071b701014fa92c816ac59535aca063d01ba9",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001d840"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001d840 validates +0xdc through FUN_1001d1d0 (navs), FUN_1001d380 (movers) or FUN_1001d600 (objects)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_d98e3c67d3964b71a1839c9fbe10f643105963cdbe2d076de5fb0d33a8eb7e96",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001fdc0",
+     "0x1001f560",
+     "0x1001ed10"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001fdc0 (maneuvers 2 and 3) ends when +0xc0 <= max(FUN_10020bc0 * 0.12987013, 1) * 8000; FUN_1001f560 gives it the default 0x235a-tick timer; FUN_1001ed10 also ends a maneuver on a contact (FUN_100210d0), the timer or a request."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_9781bf8576ce58ac1e56f44827ad6e4cad35857badb056d84a34f0da81c4bd15",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10020bc0",
+     "0x10020c20",
+     "0x1001f530",
+     "0x10013950"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_10020bc0's closing rate is (+0x19a - +0xc0) / DAT_1017ef9c and stores +0xc0 in +0x19a; the frame's change over the frame's ticks, so a table step in +0xc0 reads as a burst of closing speed."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_6cf809095d78153d3f4d860b8bc2b5640b9a7a4beadb71955dcfd5e9a94e94cd",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001f330",
+     "0x10020360"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001f300 picks a maneuver from the kind's table (DAT_10112468 + kind * 8, jump-capable DAT_101124b0) as the port does."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5e4be65ccbbc44c0e95bc5f811361a73dd7f66e3e96914bc5b9829db5f2e54ff",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1001f24e"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_1001f100 fills the maneuver table descriptors once (mech rows at 0x10181170, 13 and 7; jump-capable 0x101812a8); the rows in MW2.DLL's .data match the port's tables."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2bd168c9e43c5c9bf9e78ec5419eb3889504174a756e55508b2b08e2d1a45df2",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100210d0",
+     "0x10020b50"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_100210d0 reports a contact (+0xa4) unless the control hold, the jet lock or maneuver 10 applies; FUN_10020b50 is the weapons-exhausted test."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100196a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_100196a0 keeps the first FUN_1000bd50 call's contact counter and clears it for a contact normal y of at least 0.7071 within -10000 to 1000 of the ground."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_6a5c3c8279b306f731ba7fa1f8253f1662b8e25dbfd7b9c4bd932475c56772cb",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10023460",
+     "0x100138c0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_10023460's fire attempt revalidates the record's +0x14e target (FUN_100138c0) before choosing a weapon, rewriting +0xc0 for it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_54da91ae55cfb9592aec1500a96e32d9e4c87635219a3470a44996f163b7ccfe",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100154a0",
+     "0x10023570"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped binary; summarised in docs/ai-mission-observations.md (Target metrics through the heading table, 2026-10-26): FUN_100154a0's line test (back arc, then FUN_10010940 from the mover to the validated target position) and FUN_10023570's weapon choice have the port's structure."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -1935,6 +2229,8 @@
   "GT objects take their team from AFFL, a clan id (0 Wolf, 1 Jade Falcon), and FUN_10019420 maps it through DAT_10113e30, which FUN_100408e0 fills from each STAR record's affiliation word (+0) and alliance (+4). The port used teams[AFFL].alliance, which matches only in Clan Wolf missions; in Jade Falcon missions every Falcon object was an enemy and every Wolf object a friend (FUCHSCN1 census reversed; also the 0x20000/0x40000 validator filters, the HUD target colour and the object-kill statistics).",
   "Condition 3 with parameter 0 (FUN_10012fe0, 0x10012ff8..0x10013003) multiplies the engagement range by 0.01f on the x87 stack and truncates: a 22000 navpoint radius gives 219 (a 21900 limit). The port multiplied in float (220.0, 22000), so its rule fired before the approach throttle had dropped to 0 inside 22000; on UMBESCN1 the team 4 follower then cycled between states 5 and 8 at throttle 0.0125 and flew on, where the original's hovers at throttle 0 (shim MW2_CIF_TRANSITION, tick 8392 against the port's 8393 after the fix).",
   "The TSK emitter update (FUN_10031ac0) runs once per frame from the task handler; the port ran it from Simulation::dispatch_native_sounds, which the step, the rendered frame and the headless audio record each call, so an emitter in range drew FUN_10031a50 three times an update (UMBESCN1: 8015 draws by 30.9 s against the original's 2635). Simulation::update_sound_emitters now runs once from the step.",
-  "TSK type 4 emitters run from their chunk's task list: FUN_10025260 skips hidden chunks and FUN_10008c10 runs each task every TSK period word (PINKSCN1's sound on object 1376258: 20 ticks). The port updated every emitter every step: Silent Thunder drew 2841 times by tick 10000 against the original's 1612, and Yellow Box, Flame Tongue and Silent Thunder each had an order 1.1 to 4 s off. With the period and hidden gates the draws follow the original's window by window and those orders return within 0.54 s."
+  "TSK type 4 emitters run from their chunk's task list: FUN_10025260 skips hidden chunks and FUN_10008c10 runs each task every TSK period word (PINKSCN1's sound on object 1376258: 20 ticks). The port updated every emitter every step: Silent Thunder drew 2841 times by tick 10000 against the original's 1612, and Yellow Box, Flame Tongue and Silent Thunder each had an order 1.1 to 4 s off. With the period and hidden gates the draws follow the original's window by window and those orders return within 0.54 s.",
+  "A TSK type 4 task gets an emitter only when its object is in the load's chunk table when the TSK is read (FUN_1000f370 init, FUN_10024c10 at 0x1003cefe): OBJs with a representation inside a BLK and GT objects, the table emptied at each top-level BLK and freed after the load. A scan of every *SCN1 scene found 167 sound tasks on chunks and 4 off the table, BRONSCN1's helicopter units (a GPS model root). The port gave those four emitters; it now keeps the chunk flag per task record and gives none. No shipped sound task sits on a chunk whose geometry is ever null while visible, so the handler's null-geometry stop never fires.",
+  "The AI's target metrics are FUN_1001dc40's heading-table values, not Euclidean ones: Mirror Cage's per-frame +0xc0 for mover 4 matched native_bearing within 2 units on 2975 of 2998 frames (sqrt: 17.8 off on average). Its steps as the bearing crosses the table read as closing-speed bursts in FUN_10020bc0, which end maneuvers 2 and 3 at 20k to 30k; with smooth distances the port's mover 4 charged to 8k for 25 to 46 s and the player took about twice the original's hits. set_metrics now takes native_bearing; mover 4's time within 20k matches, its hit rate there is still higher (0.79 against 0.29 a second), left open."
  ]
 }

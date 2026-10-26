@@ -186,6 +186,17 @@ void test_ammo_selection_and_explosion() {
           !state.weapons[0].enabled && !state.weapons[1].enabled && state.jump.fuel_ticks == -2,
           "negative torso explosion strips criticals, disables weapons/jets, cascades arm");
     check(!result.destroyed, "side torso loss alone is nonterminal");
+
+    // Two bins of one ammo: the first bin's explosion destroys the zone, whose cascade empties
+    // its critical list before the second bin explodes (Marauder's playthrough, slot 8).
+    state = mech();
+    state.weapons = {{1001, 10, 400, 1, true}};
+    state.ammo = {{11001, 0, 200, 1.0f}, {11001, 0, 200, 1.0f}};
+    state.zones[1].critical_slots = {5800, 5800, 11001};
+    state.zones[1].internal_structure = 50;
+    result = mech2::native_component_critical(state, 2, 2, random);
+    check(state.zones[1].critical_slots.empty() && state.ammo[0].rounds == 0 && state.ammo[1].rounds == 0,
+          "a second bin of the same ammo explodes into the emptied list");
 }
 
 void test_destruction_and_damage() {

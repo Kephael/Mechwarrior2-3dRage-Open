@@ -453,7 +453,7 @@ void SceneTaskRunner::step(float dt_seconds, math::Vec3 listener_pos) {
 
     for (std::size_t i = 0; i < tasks_.size(); ++i) {
         const auto& task = tasks_[i];
-        if (paused_.contains(task.object_id)) continue;
+        if (task.chunk && paused_.contains(task.object_id)) continue;
         task_timers_[i] += dt_seconds;
         const float elapsed = task_timers_[i];
         auto& st = get_or_create_state(task.object_id);

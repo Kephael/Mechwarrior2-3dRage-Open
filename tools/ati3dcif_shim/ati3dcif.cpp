@@ -327,6 +327,13 @@ void probe_frame() {
         append_u(line, n, sizeof line, static_cast<u32>(rd32(rec + 0xdc)) & 0xffffu, 16);
         append(line, n, sizeof line, "/");
         append_u(line, n, sizeof line, rd16(rec + 0x14c), 16);
+        // FUN_100210d0's contact: the physics object's counter +0xa4 and the mover it met (+0x7c).
+        if (physics) {
+            append(line, n, sizeof line, " ct=");
+            append_i(line, n, sizeof line, rd32(physics + 0xa4));
+            append(line, n, sizeof line, "/");
+            append_i(line, n, sizeof line, rd32(rec + 0x7c));
+        }
         append(line, n, sizeof line, " ai=");
         append_i(line, n, sizeof line, rd32(rec + 0x10)); // Controller: 2 AI (FUN_100121b0 returns for 1).
         append(line, n, sizeof line, ":");

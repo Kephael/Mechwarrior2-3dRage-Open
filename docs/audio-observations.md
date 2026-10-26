@@ -218,9 +218,49 @@ two scheduler gates apply as well:
 Most type 4 records have period 0, but Silent Thunder's sound on object 1376258 has 20, and the
 port drew for it every update: 2841 draws by tick 10000 against the original's 1612. With both
 gates the counts follow the original's window by window (1368 against 1321 at ticks 12000 to
-14000). The handler also stops the emitter when the chunk's geometry (`+0x1c`, which
-`FUN_10024cb0` points at) is gone, and creates none for an object outside the chunk table
-(`FUN_10024c10` = -1); the port, which keeps no chunk table, has neither check.
+14000). The handler's two other checks are in the next section.
+
+## Which tasks get an emitter (2026-10-26)
+
+`FUN_10008ac0` runs a new task's handler at once, in mode 0 (`ecx`), and frees the task when it
+returns 0. In mode 0, `FUN_1000f370` resolves the descriptor's object (`atoi`, then
+`FUN_10040aa0`) with `FUN_10024c10` and returns 0 on -1, so that task has no emitter. The
+lookup runs while the TSK chunk is read, against the load's chunk id table
+(`DAT_10181e2c`/`DAT_10181e28`, `docs/scene-observations.md`):
+- An OBJ with a representation inside a BLK (`FUN_10040ac0` -> `FUN_10024cc0`) enters the table,
+  as do both OBJs of a GT (`0x1003c95a`).
+- A BLK at nesting depth 0 empties it (`FUN_10024dc0`), and `FUN_10024ac0` frees it after the
+  load.
+
+The loader's own lookup at `0x1003cefe` is the same one. A hit puts the task on the chunk's list
+(`FUN_10025230`); a miss puts it on the global list `DAT_1017f0a0`, which hiding never pauses.
+
+A scan of every `*SCN1` scene in `MW2.PRJ` (training included) resolved every TSK chunk this
+way:
+
+| Task type | On a GT chunk | On another chunk | Off the table |
+|---|---|---|---|
+| 0, 1, 2, 5 (world) | 863 | 903 | 0 |
+| 3 (unit models, GPS) | 0 | 0 | 5691 |
+| 4 (sound) | 96 | 71 | 4 |
+
+The four sound tasks off the table are BRONSCN1's helicopter units (AIRCRFTD/AIRCRFTE): each
+unit model gives its root a `helicptr` emitter, and a unit model is never a chunk. The original
+plays no rotor sound for them; the port gave them emitters, which drew `FUN_10031a50` in range
+(150000). `Scene::TaskRecord::chunk` now records the load-time lookup. `SceneTask::chunk` carries
+it, so an unlisted sound task gets no emitter and an unlisted task never pauses. `MW2_SOUND_TRACE`
+prints each emitter as it is made: BRONSCN1 now has 18 emitters, not 22.
+
+In mode 1 the handler stops the emitter and returns 0 when the chunk's geometry (`+0x1c`, which
+`FUN_10024cb0` points at) is null or the enabled word is 0:
+- `FUN_10025620` leaves the geometry null for a chunk without a representation (one only a GT
+  allocated) and for a flag 0x8000 GT piece it cannot load. No shipped sound task sits on
+  either, so that stop never fires.
+- A destroyed GT chunk is marked 0xa00 (`FUN_10025350`: destroyed and hidden), so `FUN_10025260`
+  skips its list rather than stopping the emitter. Its looping sample plays on at its last
+  volume, as the port's does (`FUN_10031d00` is called only from the handler).
+- A piece detached into flying parts frees its chunk (`FUN_10025170`), which drops the task list
+  without calling the handlers.
 
 ## mw2snd.cfg write-back and the slider previews
 

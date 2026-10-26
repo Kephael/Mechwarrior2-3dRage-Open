@@ -521,3 +521,41 @@ update (the rule, then `FUN_10014ff0` assigning it back), so whatever throttle t
 left is what it keeps: 0 in the original, where it hovers at its formation point, and 0.0125
 in the port, where it flew on and climbed. The shim's `MW2_CIF_TRANSITION` log of every
 `FUN_10014290` call shows the cycle from tick 8392 with throttle 0 (the port's starts at 8393).
+
+## Target metrics through the heading table (2026-10-26)
+
+`FUN_1001d1d0` (navs), `FUN_1001d380` (movers) and `FUN_1001d600` (objects) record the metrics
+`FUN_1001dc40` returns, not the Euclidean ones:
+- +0xd4 is the table bearing (`FUN_1002f180`).
+- +0xc0, the horizontal distance, is the larger axis divided by the table sine (`FUN_1002f090`)
+  of that quantized bearing.
+- +0xd8 is the table elevation over that horizontal.
+- +0xc4, the slant distance, is the horizontal over the table cosine of the elevation.
+
+The port took `sqrt` lengths. The shim's per-frame `hz=` field on Mirror Cage shows the
+difference. Between 141.5 and 141.9 s mover 4's +0xc0 to the player rose about 23 a frame while
+the Euclidean distance rose about 10, and it fell back 55 to 69 units every six frames or so, as
+the bearing crossed a table step. `native_bearing` reproduces +0xc0 within 2 units on 2975 of
+2998 frames, where `sqrt` is 17.8 off on average.
+
+The snaps matter to `FUN_10020bc0`, the closing rate of maneuvers 2 and 3 (`FUN_1001fdc0`).
+It divides the frame's change in +0xc0 by the frame's ticks. A 69-unit fall over a 2-tick frame
+reads 34.5 a tick, which puts the end distance at `34.5 * 0.12987 * 8000` = 35.8k, so mover 4's
+weave ended at 28.9k after 2.3 s.
+
+With smooth distances the port's maneuver 2 ran 25 to 46 s, all the way in to 8k, in five of
+eight Mirror Cage runs. That put mover 4 within 20k of the player for longer and gave the
+player about twice the original's hits (port median 54 by 160 s over 19 steps, original 25.5
+over six runs). The original's maneuver 2 lasted at most 12 s, or
+until the order change at 129.7 s. `set_metrics` now takes `native_bearing`.
+
+Hits on the player in 60 to 160 s on Mirror Cage after the change, against the six original
+runs of the current script:
+- Time with mover 4 within 20k: median 40 s over seven port steps, 34 s in the original.
+- Hits while within 20k: 0.79 a second against 0.29.
+
+Mover 4's fire attempts and their zero draws match (about 500 and 25% in 100 s on both sides).
+Fewer of the original's zero draws reach the line test (0.45 against 0.56), and fewer of those
+pass it (0.54 against 0.70). Each of the original's ratios spreads widely over its runs (0.21 to
+0.66 and 0.39 to 0.72), and neither difference is significant on these samples. The remaining
+excess (median 40 hits by 130 s against 18) is left open.

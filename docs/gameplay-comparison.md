@@ -1293,6 +1293,50 @@ Mirror Cage's dustoff (order 8) comes 1.0 s early, from fix 1. A second original
 165.13 s (the first 166.60), and its player took 26 hits by 130 s against the first run's 3, so
 `original_falcon_playthroughs` allows 1.5 s there.
 
+## Open issues: emitter lookups and Mirror Cage's fight (2026-10-26)
+
+**Sound tasks off the chunk table.** The original makes an emitter only for a TSK whose object
+was in the load's chunk table when the TSK was read (`docs/audio-observations.md`, "Which
+tasks get an emitter"). A scan of every scene found four tasks that miss it: BRONSCN1's
+helicopter units, where each unit model puts a 150000-range `helicptr` emitter on its root. The
+port gave them emitters (22 on Bronze, now 18). No shipped sound task sits on a chunk whose
+geometry is ever null while visible, so the handler's other stop never fires.
+
+**Mirror Cage's hits.** Six original runs of the current script (one probing every frame) put
+18 hits on the player by 130 s at the median (3 to 40) and 25.5 by 160 s. Nineteen port steps
+from 0.0144 to 0.0158 gave 42 and 54. The original kept its orders steady:
+- 1 and 14 at 129.64 to 129.72 s;
+- 7 at 134.97 to 135.07 s;
+- 8 at 164.75 to 166.60 s, mean 165.43.
+
+Across the port steps:
+- 4 of 18 missed the Dropship. In the miss examined (step 0.0148, with the fix below), the
+  autopilot's avoidance turned the walk and the reticle shot met nothing.
+- Two dustoffs came 1.6 and 3.0 s after the original's mean, and three had not come by 175 s.
+
+The cause found is the AI's target metrics (`docs/ai-mission-observations.md`, "Target metrics
+through the heading table"). The original's horizontal distance steps as the bearing crosses
+the heading table. Its maneuvers 2 and 3 read those steps as closing speed and end at 20k to
+30k, where the port's smooth distance kept mover 4 charging to 8k for 25 to 46 s. With the
+table metrics, mover 4's time within 20k of the player matches (median 40 s against 34), but
+its hits there do not (0.79 a second against 0.29), and the player still takes about twice the
+hits by 130 s. That is left open: no single stage of the fire path differs significantly on
+these samples. The probe's new `ct=` field showed that contacts (`FUN_100210d0`) end almost no
+maneuvers in the original (one frame for mover 4 in 175 s).
+
+The fix moves two steps, each still at the original's measured cadence:
+- **Mirror Cage, 0.0152 to 0.0154** (2.8 ticks a frame). At 0.0152, mover 6 closed on the
+  player at Nav Zeta. The player's record turned to attack it, and order 7 came at 142.5 s.
+  The dustoff is now checked against the six runs' mean, 165.43 s (±1.5).
+- **Yellow Box, 0.023 to 0.0228** (4.15 ticks; the original ran 3.6 to 4.8 there). At 0.023,
+  order 4 came at 209.83 s against 205.07. Order 6 moves between 112.6 and 115.1 s across
+  steps 0.0225 to 0.0235, and an earlier second original run missed it.
+
+The changed fight also reached a damage bug. Marauder's Debug playthrough had a second bin of
+one ammo explode into a critical list that the first bin's zone destruction had emptied, and
+the port indexed slot 8 of it (`docs/physics-power-observations.md`). Release had written past
+the vector's end without visible effect.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

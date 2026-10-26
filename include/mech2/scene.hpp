@@ -152,6 +152,9 @@ struct Scene {
     struct TaskRecord {
         std::int64_t object_base{};
         std::vector<std::uint8_t> payload;
+        // FUN_10024c10 found the object in the load's chunk table (0x1003cefe): the task runs
+        // from its chunk's list (FUN_10025230), else from the global list DAT_1017f0a0.
+        bool chunk{};
     };
     std::vector<TaskRecord> task_records;
     std::vector<FtblFormation> formations;

@@ -244,7 +244,9 @@ NativeDamageResult native_component_critical(NativeDamageState& state,
                 zone.internal_structure -= damage;
                 if (std::signbit(zone.internal_structure)) {
                     zone.internal_structure = 0.0f;
-                    zone.critical_slots[slot] = 0;
+                    // A second bin of the same ammo meets the list the first bin's zone cascade
+                    // emptied; FUN_10016bc0 writes into its fixed 12-entry array past the count.
+                    if (slot < zone.critical_slots.size()) zone.critical_slots[slot] = 0;
                     // Do not apply this ammo bin again in recursive silent removal.
                     // Native avoids it by replacing the selected slot with zero.
                     append(out, native_destroy_zone(state, zone_number, random, context));

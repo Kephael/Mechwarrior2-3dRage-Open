@@ -2,6 +2,7 @@
 
 #include "mech2/npc_combat.hpp"
 #include "mech2/native_metric.hpp"
+#include "mech2/native_camera.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -140,14 +141,16 @@ bool target_dead(const NativeAiWorld& world, std::uint16_t target, int flags) {
 
 math::Vec3 nav_position(const NativeAiWorld& world, std::size_t index) { return world.navs[index].position; }
 
+// FUN_1001dc40, as FUN_1001d1d0/FUN_1001d380/FUN_1001d600 record it: the horizontal distance
+// (+0xc0) is the larger axis over the table sine of the quantized bearing, not the Euclidean
+// length. It runs up to ~0.2% off and snaps back each time the bearing crosses a table step, and
+// FUN_10020bc0's closing rate reads those snaps: maneuvers 2 and 3 end far from 8000.
 void set_metrics(NativeAiMover& m, const math::Vec3& target) {
-    const float dx = target.x - m.position.x;
-    const float dy = target.y - m.position.y;
-    const float dz = target.z - m.position.z;
-    m.horizontal = std::sqrt(dx * dx + dz * dz);
-    m.distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-    m.bearing = native_heading_degrees(dx, dz);
-    m.elevation = native_heading_degrees(dy, m.horizontal);
+    const auto metrics = native_bearing(target.x - m.position.x, target.y - m.position.y, target.z - m.position.z);
+    m.horizontal = metrics.horizontal;
+    m.distance = metrics.distance;
+    m.bearing = metrics.bearing;
+    m.elevation = metrics.elevation;
 }
 
 constexpr float kSensorRange = 175000.0f; // bitfloat(0x482ae600)

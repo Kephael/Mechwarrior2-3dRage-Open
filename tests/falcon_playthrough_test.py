@@ -27,10 +27,12 @@ RUNS = [
     ("GREESCN1.BWD", "gree_playthrough.script", 0.018,
      {4: 10.58, 5: 14.07, 6: 14.07, 3: 23.26, 8: 108.56, 9: 115.66, 2: 115.66, 15: 115.66, 1: 115.66,
       10: 115.66, 20: 115.66}, 120.00),
-    # Order 8, the dustoff, came at 166.60 and 165.13 s in two original runs, whose fights
-    # differ too (3 and 26 hits on the player by 130 s).
-    ("RED_SCN1.BWD", "red_playthrough.script", 0.0152,
-     {13: 35.48, 12: 82.63, 1: 129.72, 14: 129.72, 7: 135.01, 8: (166.60, 1.5)}, (166.60, 1.5)),
+    # Order 8, the dustoff, came at 164.75 to 166.60 s in six original runs (mean 165.43), whose
+    # fights differ too (3 to 40 hits on the player by 130 s). The step is the original's 2.8
+    # ticks a frame; at 0.0152 mover 6 now closes on the player at Nav Zeta, the player's record
+    # turns to attack it and order 7 comes at 142.5 s (134.97 to 135.07 in every original run).
+    ("RED_SCN1.BWD", "red_playthrough.script", 0.0154,
+     {13: 35.48, 12: 82.63, 1: 129.72, 14: 129.72, 7: 135.01, 8: (165.43, 1.5)}, (165.43, 1.5)),
     ("FUCHSCN1.BWD", "fuch_playthrough.script", 0.01557,
      {2: 11.07, 3: 102.09, 13: 114.68, 1: 133.12, 4: 133.12, 6: 133.12, 7: 133.12, 12: 133.12,
       11: 134.35}, 133.12),

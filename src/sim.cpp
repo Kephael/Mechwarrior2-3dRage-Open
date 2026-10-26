@@ -3051,15 +3051,21 @@ void Simulation::update_sound_emitters() {
     // One record per TSK type 4 task in task order. FUN_10025260 runs a chunk's list only while
     // the chunk is not hidden (+0x0c & 0x800), and FUN_10008c10 runs a task once its due tick
     // comes round, then sets it the TSK period word ahead (PINKSCN1's 1376258 sound: 20 ticks).
+    // A task whose object was not in the load's chunk table has no emitter: FUN_1000f370's
+    // init returns 0 and FUN_10008ac0 drops it (BRONSCN1's helicopter units).
+    static const bool trace = std::getenv("MW2_SOUND_TRACE") != nullptr;
     std::size_t index = 0;
     for (const auto& task : tasks_.tasks()) {
-        if (task.type != SceneTaskType::PositionalSound) continue;
+        if (task.type != SceneTaskType::PositionalSound || !task.chunk) continue;
         if (index == sound_emitters_.size()) {
             NativeSoundEmitter emitter;
             emitter.max_distance = static_cast<std::int32_t>(task.max_sound_distance) * 100;
             emitter.object = task.object_id;
             emitter.enabled = task.sound_loop; // The third "%d" field.
             emitter.sound = sound_runtime_->sound_id(task.sound_name);
+            if (trace)
+                std::fprintf(stderr, "emitter object=%d sound=%s(%d) range=%d enabled=%d period=%u\n", emitter.object,
+                    task.sound_name.c_str(), emitter.sound, emitter.max_distance, emitter.enabled, task.param1);
             sound_emitters_.push_back(emitter);
             sound_emitter_due_.push_back(simulation_ticks_); // FUN_10008ac0: due at once.
         }

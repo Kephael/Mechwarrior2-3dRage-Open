@@ -265,7 +265,10 @@ state transition, log `trn f= tick= m= at= req=state/target push= now=state/targ
 the call site, the request, then the state `+0x14a` and target `+0x14e` it left and the
 control throttle (times 10000) and rudder. The port's `MW2_AI_TRACE=1` prints its transitions
 as `ai now= mover= state a -> b target=`. The probe's `hz=` carries `+0xc0`, `+0xdc` and
-`+0x14c` per mover.
+`+0x14c` per mover, and `ct=` the physics object's contact counter `+0xa4` and the record's
+contact mover `+0x7c` (`FUN_100210d0`'s blocked test). With `MW2_CIF_PROBE_EVERY=1` the probe
+samples every frame, which shows `+0xc0`'s steps as the bearing crosses the heading table
+(`docs/ai-mission-observations.md`, "Target metrics through the heading table").
 
 The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
 from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the

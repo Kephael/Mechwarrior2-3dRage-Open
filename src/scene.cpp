@@ -6,6 +6,7 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <set>
@@ -701,6 +702,17 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         math::Vec3 trans{0.0F,0.0F,0.0F};
     } pending_blkx;
     std::vector<math::Transform> blk_stack;
+    // The load's chunk table (DAT_10181e2c ids, FUN_10024c10 finds the last match). An OBJ with a
+    // representation inside a BLK (FUN_10040ac0 -> FUN_10024cc0) and both OBJs of a GT
+    // (0x1003c95a) enter it through FUN_10024c50, up to 0x402 chunk records (DAT_10181e3c); a
+    // top-level BLK empties it (FUN_10024dc0) and FUN_10024ac0 frees it after the load.
+    std::vector<std::int32_t> chunk_ids;
+    std::size_t chunk_records=0;
+    const auto register_chunk=[&](std::int32_t id) {
+        if(std::find(chunk_ids.begin(),chunk_ids.end(),id)!=chunk_ids.end()||chunk_records>=0x402)return;
+        ++chunk_records;
+        chunk_ids.push_back(id);
+    };
     std::vector<std::string> substitutions;
     std::size_t substitution_index=0;
     bool have_substitutions=false;
@@ -870,6 +882,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 pending_blkx.trans=vector(b,24);
                 continue;
             }
+            if(chunk.tag=="BLK"&&blk_stack.empty())chunk_ids.clear();
             if(chunk.tag=="BLK"&&b.size()>=24) {
                 const float cx=static_cast<float>(i32(b,0))+static_cast<float>(i32(b,12))*0.5F;
                 const float cy=static_cast<float>(i32(b,4))+static_cast<float>(i32(b,16))*0.5F;
@@ -941,6 +954,10 @@ Scene load_world_scene(const Project& project,const Entry& entry,
                 sgt.raw_destroyed_id=gt.destroyed_object_id;
                 sgt.intact_object_id=(gt.intact_object_id>=0)?mapped(base,gt.intact_object_id):-1;
                 sgt.destroyed_object_id=(gt.destroyed_object_id>=0)?mapped(base,gt.destroyed_object_id):-1;
+                if(gt.intact_object_id!=-1) { // 0x1003c94b: no intact OBJ, no chunks at all.
+                    register_chunk(mapped(base,gt.intact_object_id));
+                    if(gt.destroyed_object_id!=-1)register_chunk(mapped(base,gt.destroyed_object_id));
+                }
                 sgt.hit_points=gt.hit_points;
                 sgt.flags=b.size()>=0x16?u16(b,0x14):0;       // GT runtime +0x00 (0x1003c8f7).
                 sgt.team=affiliation;                        // GT runtime +0x0c.
@@ -990,10 +1007,21 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             }
             if(in_reps&&current_rep!=target_rep)continue;
             if(chunk.tag!="OBJ") {
+                const auto records=result.task_records.size();
                 parse_scene_control_chunk(chunk,base,result);
+                if(result.task_records.size()>records) {
+                    // 0x1003cefe: atoi of the descriptor's object field, -1 without one.
+                    const auto descriptor=cstr(b.subspan(6));
+                    const auto semi=descriptor.find(';');
+                    const auto id=semi==std::string::npos ? -1
+                        : mapped(base,static_cast<std::int16_t>(std::atoi(descriptor.substr(0,semi).c_str())));
+                    result.task_records.back().chunk=id!=-1&&
+                        std::find(chunk_ids.begin(),chunk_ids.end(),id)!=chunk_ids.end();
+                }
                 continue;
             }
             if(b.size()<52)continue;
+            if(!blk_stack.empty()&&i16(b,48)!=-1)register_chunk(mapped(base,i16(b,0)));
             SceneObject object;
             object.raw_id=i16(b,0);
             object.raw_parent_id=i16(b,2);

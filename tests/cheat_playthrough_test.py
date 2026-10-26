@@ -25,7 +25,10 @@ RUNS = [
     ("MAROSCN1.BWD", "maro_playthrough.script", 0.05,
      {15: 41.85, 1: 43.73, 17: 47.30, 2: 120.70, 3: 122.66, 18: (204.74, 2.5), 4: 270.65, 5: 276.66,
       12: 278.55, 6: 304.91, 10: 304.91}, 304.91),
-    ("YELLSCN1.BWD", "yell_playthrough.script", 0.023,
+    # Yellow Box at 0.0228 (~4.15 ticks; the original ran 3.6 to 4.8 there): with the AI's table
+    # metrics (FUN_1001dc40), order 4 comes 4.8 s late at 0.023. Order 6 moves between 112.6 and
+    # 115.1 s across nearby steps, and a second original run missed it.
+    ("YELLSCN1.BWD", "yell_playthrough.script", 0.0228,
      {19: 27.91, 5: 49.34, 8: 73.29, 6: 113.68, 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
       10: 281.61, 21: 281.61, 22: 281.61}, 281.61),
     # Flame Tongue at 0.0135 (~2.46 ticks): at 0.01326 the autopilot's turn past the HQ

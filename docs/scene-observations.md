@@ -145,6 +145,13 @@ How records are created and marked:
   `FUN_100252e0` then marks the intact chunk as a GT, records its rubble and object, and hides
   the rubble (0x800).
 
+The id table that finds a record by object (`DAT_10181e2c` ids, `DAT_10181e28` records,
+`FUN_10024c10`, last match) lives only during the load. `FUN_100249b0` allocates it, a BLK at
+nesting depth 0 empties it (`FUN_10024dc0`), and `FUN_10024ac0` frees it once `FUN_1003bb70`
+returns (`0x1003d407`). A TSK chunk therefore finds an object of the current top-level BLK, or of
+the one just closed (`docs/audio-observations.md`, "Which tasks get an emitter"); the port keeps
+that lookup per task record (`Scene::TaskRecord::chunk`).
+
 `FUN_100254e0` makes one pass over the chunk records:
 - **Destruction:** a child whose parent is destroyed (0x200) goes through `FUN_10025350`. Only
   GT chunks act on it: the record's +0 gets bit 4 and +4 = -1, the intact geometry is freed

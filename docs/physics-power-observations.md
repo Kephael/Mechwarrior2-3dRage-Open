@@ -120,6 +120,14 @@ If no eligible ammo is found, it calls `FUN_10016690`. The global
 `AmmoExplosion` decision is a request to perform this selection, not damage
 to a random zone or every ammo bin.
 
+`FUN_10016bc0` walks every ammo record whose ID matches the slot, not just the first. When a
+bin's explosion takes the zone's internal structure below zero, it zeroes the slot in the
+zone's fixed 12-entry list and destroys the zone (`FUN_10016a50`), whose cascade removes every
+critical slot. A second bin of the same ammo then explodes into that emptied list. Its zeroing
+lands past the count in the fixed array, and the closing shift leaves the count at -1. The
+port's critical list is a vector, so the zeroing now checks the slot against its size. The
+Debug Marauder playthrough indexed slot 8 of an empty list there (2026-10-26).
+
 `FUN_10016690` rechecks player immunity and inactive/dead flags, sets object
 flags `0x6`, normally sets native state 4, and updates scoring, groups, sound,
 targeting and multiplayer bookkeeping. Full destruction and ammo critical

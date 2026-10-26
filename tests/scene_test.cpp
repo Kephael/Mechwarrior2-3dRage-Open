@@ -266,6 +266,16 @@ void corpus(const std::filesystem::path& path) {
     check(bridge,"AMY_ARE2's drawbridge task is collected with its document's object base");
     check(std::any_of(amy_world.objects.begin(),amy_world.objects.end(),
               [](const auto& o){return o.id==0x90002;}),"object 0x90002 exists");
+    check(std::all_of(amy_world.task_records.begin(),amy_world.task_records.end(),
+              [](const auto& r){return r.chunk;}),"AMY_SCN1's world tasks find their chunks");
+    // 0x1003cefe: a TSK whose object is not in the load's chunk table goes on the global list,
+    // where FUN_1000f370's init fails. BRONSCN1's four helicopter units carry a type 4 task on
+    // their GPS model's root, which is no chunk; its other 18 sound tasks sit inside BLKs.
+    const auto bron=mech2::load_world_scene(project,entry(project,"BRONSCN1.BWD"),0);
+    int listed=0,unlisted=0;
+    for(const auto& record:bron.task_records)
+        if(record.payload.size()>=2&&record.payload[0]==4&&record.payload[1]==0) (record.chunk?listed:unlisted)++;
+    check(listed==18&&unlisted==4,"BRONSCN1: 18 sound tasks on chunks, 4 helicopter tasks off the table");
 
     // WARHAWK.BWD's root is its own parent; TURRETB.BWD's fourth OBJ group repeats REPR 2.
     const auto warhawk=mech2::load_scene(project,entry(project,"WARHAWK.BWD"));

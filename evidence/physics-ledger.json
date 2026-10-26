@@ -2213,6 +2213,24 @@
         }
       ],
       "notes": "FUN_100105e0 and FUN_10010750 copy DAT_1017f788..f790 to the selected normal DAT_1017f794..f79c for each surface they choose. Writers: FUN_1000da80 (box ray, an axis on an accepted hit), FUN_10010d90 (polygon ray, objdump 0x10010f01 on an accepted face; FUN_1000d460's terrain leaves use it), FUN_1000d960 (box height, objdump 0x1000d99a: up), FUN_10010550 (plane solve; callers FUN_1000d280, FUN_1000d6f0, FUN_1000dd10), FUN_1000de20 (kind-2 point test). FUN_100196a0's slope term (objdump 0x1001a2a5..0x1001a337) reads the selected normal. Runtime: the shim's MW2_CIF_GROUND log of TAN_SCN1 (auto.script) gives lancemate 1, on an empty terrain leaf, the face the player's reticle ray hit just before, frame by frame; its speed becomes 1e-7 and it turns in place under zero throttle from 10.8 s. Summarised in docs/physics-terrain-contact-observations.md (The shared face normal)."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Two bins of one ammo after a zone-destroying explosion (2026-10-26)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_087e8adef3492279e37d924aa8722281375bddb2792f54d412b648d4f9e93546",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_10016bc0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_10016bc0's ammo branch walks every ammo record matching the slot's ID. When a bin's explosion takes the zone's internal structure below zero, it zeroes the slot in the zone's fixed 12-entry list (iVar7 + 0xc + slot * 2) and calls FUN_10016a50, whose cascade removes every critical slot. A second matching bin then explodes into the emptied list, and LAB_10017534's shift decrements the count again. The port's critical list is a vector; native_component_critical now checks the slot against its size before zeroing it (the Debug Marauder playthrough indexed slot 8 of an empty list). Summarised in docs/physics-power-observations.md."
     }
   ],
   "observations": [

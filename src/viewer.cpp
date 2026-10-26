@@ -994,6 +994,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         for (const auto& record : world_scene.task_records) {
             auto task = parse_tsk_chunk(std::span<const std::uint8_t>(record.payload));
             task.object_id = static_cast<std::int32_t>(record.object_base + static_cast<std::int16_t>(task.object_id));
+            task.chunk = record.chunk;
             tasks.push_back(std::move(task));
         }
         sim.task_runner().load_tasks(std::move(tasks));
