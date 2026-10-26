@@ -53,7 +53,8 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
     for(std::size_t i=0;i<units.size();++i) if(units[i].physics_bound) order.push_back(i);
     std::sort(order.begin(),order.end(),[&](auto a,auto b){return units[a].unit_id<units[b].unit_id;});
     const float dt=static_cast<float>(elapsed_ticks)/kMovementTicksPerSecond;
-    Vec3 scratch_normal{};
+    // DAT_1017f788: the face normal the previous queries left, the player's reticle ray included.
+    Vec3& scratch_normal=native_shared_face_normal();
     const auto shatter_wreck=[&](std::uint32_t id) {
         events.push_back({id,{NativeDamageEventKind::VisualEffectRequested,0,0,0,0,0x1000cc40u}});
         if(!shatter || !shatter(static_cast<std::int32_t>(id))) return;
@@ -152,7 +153,6 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
                     collision.normal.x,collision.normal.y,collision.normal.z,collision.velocity.x,collision.velocity.y,
                     collision.velocity.z,second.collided?1:0,second.object_id);
             unit.position=collision.position;unit.native_velocity=collision.velocity;
-            scratch_normal=collision.normal;
             if(unit.damage.power_state==4) {
                 // 0x10019ea4: FUN_1000cc40, then +0x78 = 1 and a return before the position is
                 // committed (0x1001a350); the response velocity (+0xf4) is already stored.
@@ -170,6 +170,12 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         const auto ground=native_ground_sample(unit.position.x,unit.position.z,unit.position.y,
             obstacles,{0,0,0},&scratch_normal);
         unit.ground_normal=ground.normal;
+        // MW2_TRACE_GROUND: each selection with the normal it took, as the shim's "gnd" lines.
+        if(static const bool trace=std::getenv("MW2_TRACE_GROUND")!=nullptr;trace)
+            std::fprintf(stderr,"gnd unit=%u q=%.0f,%.0f,%.0f sel=%d,%d,%d scr=%d,%d,%d\n",unit.unit_id,unit.position.x,
+                unit.position.y,unit.position.z,static_cast<int>(ground.normal.x*1000),static_cast<int>(ground.normal.y*1000),
+                static_cast<int>(ground.normal.z*1000),static_cast<int>(scratch_normal.x*1000),
+                static_cast<int>(scratch_normal.y*1000),static_cast<int>(scratch_normal.z*1000));
         if(collision.collided)
             // FUN_100196a0's local_60: the effects go to the last mover met in either call, else
             // to the first call's obstacle (local_50).

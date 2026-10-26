@@ -5,6 +5,7 @@
 #include "mech2/weapons.hpp"
 
 #include <array>
+#include <functional>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -92,6 +93,9 @@ struct NativeNpcFireInput {
     float horizontal_distance{};    // Object +0xc0.
     bool target_is_player{true};
     bool clear_line{true};          // FUN_100154a0, tested after the weapon pick when +0x19e & 0x10.
+    // When set, FUN_100154a0 itself: called only when the attempt reaches the line test, as the
+    // original casts that ray only then (its hits write the shared face normal, DAT_1017f788).
+    std::function<bool()> line_test;
 };
 
 // FUN_10023460. Returns true when it set the trigger; always writes torso commands.

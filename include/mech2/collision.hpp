@@ -105,6 +105,14 @@ TerrainSampleResult native_ground_sample(
     std::span<const NativeStaticObstacle> obstacles,
     math::Vec3 previous_normal={0,1,0},math::Vec3* scratch_normal=nullptr) noexcept;
 
+// DAT_1017f788, the face normal the last world query left: every accepted box ray
+// (FUN_1000da80, an axis), polygon or terrain ray (FUN_10010d90), box height (FUN_1000d960,
+// up) and terrain or polygon face found by a height or point test (FUN_10010550, FUN_1000de20)
+// writes it, and FUN_100105e0 takes it for the surface it selects. A terrain leaf without a
+// containing face writes nothing, so a mech standing there takes the normal of whatever query
+// ran last, the player's reticle ray included. Pass it as native_ground_sample's scratch.
+[[nodiscard]] math::Vec3& native_shared_face_normal() noexcept;
+
 enum class NativeGroundContactKind { SolidCollision, StepSupport, SpecialMoverSupport };
 
 // FUN_100196a0 after collision recheck and height sampling. StepSupport clears

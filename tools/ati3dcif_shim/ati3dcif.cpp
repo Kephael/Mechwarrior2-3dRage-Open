@@ -489,6 +489,18 @@ void probe_frame() {
     const i32 team = rd32(at(0x101807f8));
     append(line, n, sizeof line, " team=");
     append_i(line, n, sizeof line, team);
+    // The shared face normal DAT_1017f788 (written by every box ray, box height and terrain face
+    // query) and the selected ground normal DAT_1017f794 (FUN_100105e0), times 1000.
+    append(line, n, sizeof line, " scr=");
+    for (u32 k = 0; k < 3; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(at(0x1017f788 + 4 * k)) * 1000.0f));
+    }
+    append(line, n, sizeof line, " gsel=");
+    for (u32 k = 0; k < 3; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(at(0x1017f794 + 4 * k)) * 1000.0f));
+    }
     append(line, n, sizeof line, " tal="); // Team table 0x10113ab4 (0x38 each): +0x0c alliance (FUN_10019400).
     for (u32 k = 0; k < 8; ++k) {
         if (k) append(line, n, sizeof line, ",");
@@ -946,8 +958,8 @@ extern "C" void __cdecl rng_record(u32 caller, u32 bound, u32 esi) {
 // calls the original function with the same registers and stack arguments, then logs the
 // result with ECX, EDX and the arguments. Used for FUN_10020940 (the avoidance side) at
 // 0x100205bf and FUN_100154a0 (the fire line) at 0x10023514.
-enum CallTag : u32 { kCallSide = 1, kCallLine = 2 };
-u8 g_call_trampolines[2][96];
+enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3 };
+u8 g_call_trampolines[4][96];
 
 i32 mover_of(const u8* base, u32 pointer) {
     const i32 movers = mw2_i32(base, 0x101807f0);
@@ -963,6 +975,32 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
     if (!base) return;
     char line[200]; u32 n = 0;
     const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+    if (tag == kCallGround) {
+        // FUN_100196a0's ground selection (FUN_100105e0, 0x10019ee3 / 0x1001a16f): the mover
+        // from ESI (the PUSHAD block below the frame), the query point, then the selected
+        // normal DAT_1017f794 and the shared face normal DAT_1017f788 it left, times 1000.
+        const auto g = [&](u32 va) { return static_cast<i32>(*reinterpret_cast<const float*>(base + (va - 0x10000000u)) * 1000.0f); };
+        append(line, n, sizeof line, "gnd f=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " m=");
+        append_i(line, n, sizeof line, mover_of(base, frame[-7]));
+        append(line, n, sizeof line, " q=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, f(frame[3 + k]));
+        }
+        append(line, n, sizeof line, " sel=");
+        for (u32 k = 0; k < 3; ++k) { if (k) append(line, n, sizeof line, ","); append_i(line, n, sizeof line, g(0x1017f794 + 4 * k)); }
+        append(line, n, sizeof line, " scr=");
+        for (u32 k = 0; k < 3; ++k) { if (k) append(line, n, sizeof line, ","); append_i(line, n, sizeof line, g(0x1017f788 + 4 * k)); }
+        append(line, n, sizeof line, "\n");
+        if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+        for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+        (void)result;
+        return;
+    }
     append(line, n, sizeof line, tag == kCallSide ? "side f=" : "line f=");
     append_u(line, n, sizeof line, g_frame);
     append(line, n, sizeof line, " tick=");
@@ -1063,6 +1101,12 @@ void install_rng_trace() {
     VirtualProtect(entry, 8, old, &old);
     (void)install_call_hook(base, 0x100205bf, 3, kCallSide, g_call_trampolines[0]);
     (void)install_call_hook(base, 0x10023514, 0, kCallLine, g_call_trampolines[1]);
+    // MW2_CIF_GROUND=1: also each mover's ground selection in FUN_100196a0.
+    char flag[8];
+    if (GetEnvironmentVariableA("MW2_CIF_GROUND", flag, sizeof flag) - 1 < sizeof flag - 1) {
+        (void)install_call_hook(base, 0x10019ee3, 3, kCallGround, g_call_trampolines[2]);
+        (void)install_call_hook(base, 0x1001a16f, 3, kCallGround, g_call_trampolines[3]);
+    }
 }
 
 // ---- Pixel formats ----------------------------------------------------------

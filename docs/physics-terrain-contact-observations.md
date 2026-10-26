@@ -194,8 +194,49 @@ distinction. Without it, scratch state initializes from the previous selected
 normal. `FUN_100196a0` explicitly clears the selected normal before height
 sampling, so its caller passes a zero previous normal, while preserving separate
 scratch state from ray/point queries. No selected surface preserves the supplied
-selected normal. Callers that omit scratch state do not reproduce unrelated
-query side effects when an empty leaf inherits the last scratch face normal.
+selected normal.
+
+### The shared face normal (2026-10-25)
+
+The scratch is one global, `DAT_1017f788..f790`, shared by every world query; the port's
+is `native_shared_face_normal()`, which the player's and the NPCs' ground samples pass.
+Its writers:
+- `FUN_1000da80`, the box ray (types 0 and 1): an accepted hit stores the entry face's axis,
+  +1 or -1 against the ray's direction on that axis (`0x1000dc05..0x1000dc73`);
+- `FUN_10010d90`, the polygon ray (kinds 2 and 7, and every terrain leaf through
+  `FUN_1000d460`): an accepted face stores its normal (`0x10010f01`);
+- `FUN_1000d960`, the type-0 box height: (0, 1, 0) inside the box (`0x1000d99a`);
+- `FUN_10010550`, the plane solve behind the terrain height (`FUN_1000d6f0`), the terrain
+  point test (`FUN_1000d280`) and the polygon point test (`FUN_1000dd10`);
+- `FUN_1000de20`, the kind-2 point test (`0x1000de9e`).
+
+`FUN_100105e0` and `FUN_10010750` copy it to the selected normal (`DAT_1017f794`) for the
+surface they choose, even when that surface wrote nothing. A terrain leaf without a
+containing face is such a surface (height 0), so a mech standing there takes the normal of
+whatever query ran last, and the slope term (`0x1001a2a5..0x1001a337`: gravity times the
+heading projection times ticks / 65536, past `DAT_101808c4`) feeds it into the scalar speed.
+A speed of a few 1e-7 is below the 0.0625 velocity floor, so the mech does not move, but
+`FUN_1001a530` turns a mech only with a non-zero speed: AI mechs then turn in place under a
+zero throttle.
+
+On TAN_SCN1 the whole drop zone is such a leaf. Within each frame the player's ground query
+comes first, then the player's reticle ray (`FUN_10042060`) hits the terrain ahead, then
+lancemate 1's ground query takes that face. A `gnd` log of the original (`MW2_CIF_GROUND`)
+shows the sequence (-0.007, 0.998, 0.055) from frame 0 and (-0.143, 0.973, -0.175) from 10.7 s,
+when the player's turn brings a steeper face under the reticle; the lancemate's speed turns
+non-zero five frames later and it turns in place from 270 to 41 degrees before it walks at
+13.6 s. The port kept a scratch per NPC loop, zero at the start, and the lancemates stood until
+their throttle came at 13 s. With the shared normal the port gives the lancemate the same
+sequence of normals, update for update, and its route stays within 70 units of the original's
+for 22 s; the autopilot's arrivals on Rogue Chariot moved from 3.5, 10.6 and 3.4 s off to within
+0.8 s.
+
+Two port-side changes came with it. `native_static_collision` tested each candidate against
+the full swept ray and took any hit as the new best; the callbacks test the ray as earlier
+hits shortened it (`FUN_1000b860` / `FUN_1000b700`), so a farther face is no hit and leaves no
+normal. And the turret fire line (`FUN_100154a0` from `FUN_10023460`) is cast only when the
+attempt reaches it; the port cast it every update, so the TAN dropship turrets' rays into their
+own hull overwrote the shared normal each frame.
 
 ## Validation and limits
 

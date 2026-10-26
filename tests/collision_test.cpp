@@ -278,6 +278,32 @@ void ground_selection() {
     first.maximum.y=1030;pair[0]=first;
     check(!native_ground_sample(10,0,30,pair).hit,"native near-height window is strict at1000");
 }
+void shared_face_normal() {
+    // DAT_1017f788: an accepted box ray leaves its face's axis, and a terrain leaf without a
+    // containing face hands it to the next ground selection (FUN_100105e0).
+    auto scene=stair_scene();
+    scene.objects[0].meshes.front()={};
+    polygon(scene.objects[0].meshes.front(),{{-100,20,-100},{100,20,-100},{-100,20,100}});
+    auto obstacles=build_native_static_obstacles(scene);
+    const auto wall=box();
+    const auto ray=native_world_ray({0,0,0},{20,0,0},std::span<const NativeStaticObstacle>(&wall,1),-1);
+    check(ray.hit,"world ray meets the box");
+    near(native_shared_face_normal(),{-1,0,0});
+    const auto inherited=native_ground_sample(70,70,40,obstacles,{0,0,0},&native_shared_face_normal());
+    check(inherited.hit,"an empty terrain leaf is a candidate");
+    near(inherited.normal,{-1,0,0});
+    // A face found writes it instead.
+    near(native_ground_sample(-90,-90,40,obstacles,{0,0,0},&native_shared_face_normal()).normal,{0,1,0});
+    near(native_shared_face_normal(),{0,1,0});
+    // The swept ray tests later candidates against the ray earlier hits shortened: a farther
+    // box whose wide sphere passes the broad phase is no hit (FUN_1000b700).
+    auto near_wall=box(); near_wall.center={12,0,0}; near_wall.minimum={11,-2,-2}; near_wall.maximum={13,2,2};
+    auto far=box(); far.object_id=12; far.center={16,0,0}; far.radius=20; far.minimum={14,-2,-2}; far.maximum={18,2,2};
+    const NativeStaticObstacle both[]{near_wall,far}; // The far sphere encloses the start: hint 10.
+    const auto swept=native_static_collision({0,0,0},{20,0,0},{8,0,0},2,3,both);
+    check(swept.collided && swept.object_id==near_wall.object_id,"the nearer box stays the swept hit");
+    native_shared_face_normal()={};
+}
 void step_acceptance() {
     check(native_ground_contact_kind(std::bit_cast<float>(0x3f350482u),0)==NativeGroundContactKind::StepSupport,
         "native step normal includes exact boundary");
@@ -496,7 +522,7 @@ void point_queries() {
 }
 }
 int main(int argc,char** argv) {
-    try {spheres(); boxes(); registration(); polygon_contacts(); polygon_levels(); terrain_contacts(); ground_selection(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
+    try {spheres(); boxes(); registration(); polygon_contacts(); polygon_levels(); terrain_contacts(); ground_selection(); shared_face_normal(); step_acceptance(); bound_sphere_rays(); world_rays(); point_queries(); simulation(); contact_effects(); if(argc>1) corpus(argv[1]);
         std::cout<<"collision tests passed\n";
     } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }

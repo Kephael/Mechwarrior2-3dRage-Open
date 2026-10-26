@@ -249,6 +249,14 @@ then logs its result:
   stack arguments) and heading (`+0x60`);
 - `0x10023514`, `FUN_100154a0` (the fire line in `FUN_10023460`): `line f= tick= m= -> clear`.
 
+With `MW2_CIF_GROUND=1` as well, `FUN_100196a0`'s two ground selections (`FUN_100105e0` at
+`0x10019ee3` and `0x1001a16f`) log `gnd f= tick= m= q=x,y,z sel=x,y,z scr=x,y,z`: the query
+point, then the selected normal `DAT_1017f794` and the shared face normal `DAT_1017f788` after
+the call, times 1000. The movers come in index order within a frame (`m=` stays -1 there: the
+physics record is not one of `DAT_10113e50`'s). The port's `MW2_TRACE_GROUND=1` prints the same
+lines for its NPCs (`gnd unit=`). The probe line itself carries `scr=` and `gsel=`, the two
+normals as the frame ends.
+
 The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
 from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the
 line test).

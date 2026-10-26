@@ -150,7 +150,7 @@ bool native_npc_fire_attempt(NativeNpcCombatState& state,
             native_npc_choose_weapon(state, slots, input.horizontal_distance,
                 input.target_is_player, random)) {
             state.line_reached = true;
-            if (input.clear_line) {
+            if (input.line_test ? input.line_test() : input.clear_line) {
                 triggered = true;
                 state.trigger = true;
             }

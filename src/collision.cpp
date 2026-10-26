@@ -18,6 +18,7 @@ float length(Vec3 a) { return native_approximate_length(a); }
 bool active(const NativeStaticObstacle& obstacle) {
     return !obstacle.disabled && (obstacle.flags & 0x100u) == 0;
 }
+Vec3 g_shared_face_normal{}; // DAT_1017f788, zero in the original's .bss.
 
 // FUN_100299e0 is a conservative candidate hint, not an exact sphere ray hit.
 float broadphase_distance(Vec3 start, Vec3 direction, float ray_length,
@@ -231,6 +232,7 @@ int terrain_point(const NativeStaticObstacle& obstacle,int index,Vec3 point) {
             const float height=static_cast<float>(static_cast<long double>(first.y)-
                 ((static_cast<long double>(point.x)-first.x)*face.normal.x+
                  (static_cast<long double>(point.z)-first.z)*face.normal.z)/face.normal.y);
+            g_shared_face_normal=face.normal; // FUN_10010550
             return point.y<height?3:2;
         }
         return 2;
@@ -252,6 +254,7 @@ bool point_callback(const NativeStaticObstacle& obstacle,Vec3 point) {
     case 2: // FUN_1000de20: first downward-facing polygon, strictly above it.
         for(const auto& face:obstacle.polygons) {
             if(face.normal.y>=0 || !projected_polygon(face.vertices,point,0)) continue;
+            g_shared_face_normal=face.normal; // 0x1000de9e
             const auto first=face.vertices.front();
             const long double height=static_cast<long double>(first.y)-
                 ((static_cast<long double>(point.x)-first.x)*face.normal.x+
@@ -265,6 +268,7 @@ bool point_callback(const NativeStaticObstacle& obstacle,Vec3 point) {
         // The unpartitioned fallback is FUN_1000dd10.
         for(const auto& face:obstacle.polygons) {
             if(face.normal.y<=0 || !projected_polygon(face.vertices,point,0)) continue;
+            g_shared_face_normal=face.normal; // FUN_10010550
             const auto first=face.vertices.front();
             const float height=static_cast<float>(static_cast<long double>(first.y)-
                 ((static_cast<long double>(point.x)-first.x)*face.normal.x+
@@ -334,6 +338,8 @@ TerrainSampleResult native_ground_sample(float x,float z,float reference_y,
     if(below.hit) return below;
     TerrainSampleResult missing; missing.normal=previous_normal; return missing;
 }
+
+math::Vec3& native_shared_face_normal() noexcept { return g_shared_face_normal; }
 
 NativeGroundContactKind native_ground_contact_kind(float normal_y,float ground_gap,
     bool mover_contact,bool special_mover_support_enabled) noexcept {
@@ -574,13 +580,16 @@ NativeCollisionResult native_static_collision(
         if(hint>=best) continue;
         float hit{}; Vec3 normal{};
         bool collided=false;
+        // The callbacks test the ray as earlier hits shortened it (FUN_1000b860 / FUN_1000b700),
+        // so a farther face is no hit, and an accepted one leaves its normal (DAT_1017f788).
+        const float limit=std::min(ray_length,best);
         if(obstacle.shape==NativeObstacleShape::Box)
-            collided=box_ray(start,direction,ray_length,obstacle,hit,normal);
+            collided=box_ray(start,direction,limit,obstacle,hit,normal);
         else if(obstacle.shape==NativeObstacleShape::Terrain && !obstacle.terrain_nodes.empty())
-            collided=terrain_ray(obstacle,0,start,direction,ray_length,hit,normal);
+            collided=terrain_ray(obstacle,0,start,direction,limit,hit,normal);
         else if(obstacle.shape==NativeObstacleShape::PolygonMesh) {
             for(const auto& polygon:obstacle.polygons) {
-                if(polygon_ray(polygon,start,direction,ray_length,hit)) {
+                if(polygon_ray(polygon,start,direction,limit,hit)) {
                     normal=polygon.normal; collided=true;break;
                 }
             }
@@ -599,6 +608,7 @@ NativeCollisionResult native_static_collision(
             collided=true;
         }
         if(!collided) continue;
+        if(obstacle.shape!=NativeObstacleShape::BoundSphereRay) g_shared_face_normal=normal;
         best=hit; result.normal=normal; result.object_id=obstacle.object_id;
     }
     if(result.object_id==-1) return result;
@@ -684,6 +694,8 @@ NativeWorldRayHit native_world_ray(Vec3 from, Vec3 to,
         }
         }
         if(!collided || !(hit<best)) continue;
+        if(obstacle.native_type<=2 || obstacle.native_type==5 || obstacle.native_type==7)
+            g_shared_face_normal=normal; // FUN_1000da80 / FUN_10010d90
         best=hit; result={true,i,&obstacle,hit,normal};
     }
     return result;

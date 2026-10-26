@@ -253,6 +253,7 @@ void Simulation::bind_world_scene(Scene* scene) {
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
         native_static_obstacles_ = build_native_static_obstacles(*scene);
+        native_shared_face_normal() = {}; // A fresh process's .bss; the original never clears it.
         drawn_levels_.clear();
         apply_drawn_levels();
         chunks_ = {}; // FUN_10015e10 (ZeroChunx)
@@ -2069,7 +2070,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         float ground_y = 0.0f;
         state_.ground_normal = {0.0f, 1.0f, 0.0f};
         const auto native_ground = native_ground_sample(state_.pos_x, state_.pos_z, state_.pos_y,
-                                                        native_static_obstacles_, {0, 0, 0});
+                                                        native_static_obstacles_, {0, 0, 0}, &native_shared_face_normal());
         if (native_ground.hit) {
             ground_y = native_ground.ground_y;
             state_.ground_normal = native_ground.normal;
@@ -3379,18 +3380,21 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         input.horizontal_distance = m.horizontal;
         input.target_is_player = (m.target & 0xff) == native_ai_.player;
         if (m.behaviour & 0x10) { // FUN_100154a0(1): no shot over the back arc or through an obstruction.
-            float facing = std::fmod(input.torso_azimuth_deg + m.heading_deg - m.bearing + 360.0f, 360.0f);
-            if (facing < 0.0f) facing += 360.0f;
-            const auto index = static_cast<std::size_t>(m.current & 0xff);
-            const math::Vec3* target = nullptr;
-            if ((m.current & 0xf00) == 0x200 && index < native_ai_.movers.size()) target = &native_ai_.movers[index].position;
-            else if ((m.current & 0xf00) == 0x400 && index < native_ai_.objects.size()) target = &native_ai_.objects[index].position;
-            bool clear = !(facing > 90.0f && facing < 270.0f);
-            if (clear && target) {
-                const auto hit = native_ai_ray(m.position, *target, m.id);
-                clear = !hit.hit || hit.target == m.current;
-            }
-            input.clear_line = clear;
+            input.line_test = [&] {
+                float facing = std::fmod(input.torso_azimuth_deg + m.heading_deg - m.bearing + 360.0f, 360.0f);
+                if (facing < 0.0f) facing += 360.0f;
+                const auto index = static_cast<std::size_t>(m.current & 0xff);
+                const math::Vec3* target = nullptr;
+                if ((m.current & 0xf00) == 0x200 && index < native_ai_.movers.size()) target = &native_ai_.movers[index].position;
+                else if ((m.current & 0xf00) == 0x400 && index < native_ai_.objects.size()) target = &native_ai_.objects[index].position;
+                bool clear = !(facing > 90.0f && facing < 270.0f);
+                if (clear && target) {
+                    const auto hit = native_ai_ray(m.position, *target, m.id);
+                    clear = !hit.hit || hit.target == m.current;
+                }
+                input.clear_line = clear;
+                return clear;
+            };
         }
         const bool triggered = native_npc_fire_attempt(state, npc_weapon_slots_[static_cast<std::size_t>(unit)], input, random_);
         if (static const bool trace = std::getenv("MW2_AI_TRACE") != nullptr; trace && state.line_reached && (m.behaviour & 0x10))
@@ -3747,7 +3751,8 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
                 from.y + direction.y * hit.distance / length, from.z + direction.z * hit.distance / length} : from;
         } else if (to.y < 0.0f) {
             // FUN_100105e0 only below y = 0 when the ray found nothing.
-            const auto ground = native_ground_sample(to.x, to.z, to.y, native_static_obstacles_);
+            const auto ground = native_ground_sample(to.x, to.z, to.y, native_static_obstacles_, {0, 1, 0},
+                &native_shared_face_normal());
             if (!(to.y < ground.ground_y)) return false;
             point = {to.x, ground.ground_y, to.z};
         } else {
