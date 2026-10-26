@@ -1228,6 +1228,71 @@ debriefs agree (Bone Machine 8250 honor, Trial 1 5250, Bouk Obelisk 2750 with th
    the launcher's keystroke reaches the original, so it ends a few degrees further round and
    its leftover rate differs, and in the port the player later slid off the lancemate.
 
+## Jade Falcon campaign: Umber Wall, Rogue Chariot, Trial 2 (2026-10-25)
+
+Missions 7 to 9 of clan 1's campaign (`0x10078bc0[1][6..8]`: UMBESCN1, TAN_SCN1, HEIDSCN1)
+played to success on both sides, launched like the first six. The original runs 2.6 ticks a
+frame on Umber Wall, 2.97 on Rogue Chariot and 4.3 on Trial 2.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|---|
+| UMBESCN1 Umber Wall | `tools/compare/umbe_playthrough.script` | 0.0143 | 484.37 | 484.33 | 0.28 (order 14) |
+| TAN_SCN1 Rogue Chariot | `tools/compare/tan_playthrough.script` | 0.01634 | 182.90 | 182.86 | 0.72 (order 12) |
+| HEIDSCN1 Trial 2 | `tools/compare/heid_playthrough.script` | 0.0236 | 52.85 | 52.70 | 0.15 |
+
+`original_falcon_playthroughs` replays them with the first six. The results files and debriefs
+are identical (Umber Wall 8250 honor, Rogue Chariot 6750, Trial 2 5250).
+
+- **Umber Wall.** Escort the hovertrain (object 0x42d, orders 1 and 10) to its 484 s arrival
+  against six aircraft pairs and three 'Mechs. With the autopilot alone the aircraft destroyed
+  it at 451.5 s on the original and at 416.5 s in the port (424.6 s after the fixes below):
+  their fights follow the RNG, whose cursor drifts with the frame lengths. The script destroys
+  each enemy as it comes within the 175k sensor range, with e (nearest enemy) rather than t,
+  which steps through the lancemates and, after the last valid mover, into the objects, the
+  train among them. The autopilot has to be off for each kill, since it puts its nav back as
+  the target.
+  - The walk east after Nav 1 runs at 93 degrees, where the z target (0.43 a tick) moves a
+    stopped axis by 0.025 a frame, under the 0.0625 floor, so z stays at 20875 on both sides.
+    The original's unlocked at 28.5 s on a 7-tick frame after a 0-tick one (frames 2113 and
+    2114): a host stall the fixed step never has. The port walked 10k further north and reached
+    Nav 2 (order 14) 5.8 s later at every step from 0.0138 to 0.0146. Half a second of right
+    rudder at 26 s now gives both a z speed, and order 14 comes 0.28 s apart.
+- **Rogue Chariot.** Kills at the navs with the autopilot off, then the reactor: destroying GT
+  0x38 (object 1245185) destroys the five CoreHeatSinkArray objects (orders 1 and 4). The
+  player's contact bounces off the terrain riser tl1tanf at 18 to 20 s depend on the step,
+  and the lancemates' fights on the bridge set the walk back: the dustoff (order 3) came at
+  378.4 s on the original and 396.9 s in the port, so ICANTHACKIT at 180 s ends the mission.
+- **Trial 2.** As Trial 1: one t press, GANKEM at 22 s (order 1), then the 30 s defend order.
+- **The launcher.** `run_original_script.py --until-exit` watches for the exit only while
+  events remain: a `--interval` longer than the mission leaves none after the last keystroke,
+  and the launcher stops the game 40 s later. The first Trial 2 run ended at 65 s, just before
+  SimMain wrote its results files; keep a shot interval inside the mission.
+
+**Port bugs found and fixed by these runs:**
+1. **Condition 3's navpoint range** (`docs/ai-mission-observations.md`). The rule's limit is
+   `ftol(range * 0.01f)` on the x87 stack, 219 for a 22000 radius; the port's float product
+   gave 220. Umber Wall's first aircraft pair reach Nav 7 at 46 s, where the follower (mover
+   9) cycles between follow and the order's approach every update. Its throttle is whatever
+   the approach handler last left: 0 on the original, where it hovers at its formation point,
+   0.0125 in the port, where it flew on. It now stops within 5 units of the original's.
+2. **Emitter draws** (`docs/audio-observations.md`). The TSK emitter update drew
+   `FUN_10031a50` on every audio present as well as in the step, three times an update in
+   headless runs (Umber Wall: 8015 draws by 30.9 s against 2635). It now runs once from the
+   step. With fixes 1 and 2, Rogue Chariot's orders 18 and 13, 2.8 and 2.5 s late in the earlier
+   draft runs, come within 0.54 s.
+3. **Emitter scheduling** (`docs/audio-observations.md`). After fix 2, Yellow Box's draw count
+   matched the original's (5818 against 5843 by tick 20000), but Silent Thunder's still ran
+   ahead (2841 against 1612 by tick 10000), and Yellow Box, Flame Tongue and Silent Thunder each
+   had an order 1.1 to 4 s off (Flame Tongue's: enemy 6 walked into the volleys at the HQ). A
+   sound task runs every TSK period word, not every frame (Silent Thunder's sound on object
+   1376258 every 20 ticks), and not while its chunk is hidden. With both gates Silent Thunder's
+   draws follow the original's window by window (1368 against 1321 at ticks 12000 to 14000),
+   and the three missions are back within 0.54 s.
+
+Mirror Cage's dustoff (order 8) comes 1.0 s early, from fix 1. A second original run had it at
+165.13 s (the first 166.60), and its player took 26 hits by 130 s against the first run's 3, so
+`original_falcon_playthroughs` allows 1.5 s there.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

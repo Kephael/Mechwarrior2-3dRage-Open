@@ -148,6 +148,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     pending_sounds_.clear();
     sound_requests_.clear();
     sound_emitters_.clear();
+    sound_emitter_due_.clear();
     override_requested_ = false;
     manual_collision_peers_=false;
     collision_self_id_ = 0;
@@ -2764,6 +2765,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     // 7. Update mission timer
     mission_.update(delta_time);
     process_native_notifications();
+    update_sound_emitters();
     dispatch_native_sounds();
 }
 
@@ -2907,6 +2909,7 @@ void Simulation::attach_sound(NativeSoundRuntime* runtime) {
     pending_sounds_.clear();
     sound_requests_.clear();
     sound_emitters_.clear();
+    sound_emitter_due_.clear();
 }
 
 void Simulation::show_message_text() {
@@ -3016,29 +3019,6 @@ void Simulation::dispatch_native_sounds() {
                 request.priority, static_cast<int>(request.half), request.position.x, request.position.y, request.position.z,
                 sound_listener_.eye.x, sound_listener_.eye.y, sound_listener_.eye.z, result);
     }
-    // FUN_1000f370 records, one per TSK type 4 task in task order.
-    std::size_t index = 0;
-    for (const auto& task : tasks_.tasks()) {
-        if (task.type != SceneTaskType::PositionalSound) continue;
-        if (index == sound_emitters_.size()) {
-            NativeSoundEmitter emitter;
-            emitter.max_distance = static_cast<std::int32_t>(task.max_sound_distance) * 100;
-            emitter.object = task.object_id;
-            emitter.enabled = task.sound_loop; // The third "%d" field.
-            emitter.sound = sound_runtime_->sound_id(task.sound_name);
-            sound_emitters_.push_back(emitter);
-        }
-        auto& emitter = sound_emitters_[index++];
-        const math::Vec3* position = nullptr;
-        if (bound_scene_)
-            for (const auto& object : bound_scene_->objects)
-                if (object.id == task.object_id) { position = &object.world.translation; break; }
-        if (!position || !emitter.enabled) {
-            sound_runtime_->stop_emitter(emitter);
-            continue;
-        }
-        sound_runtime_->update_emitter(emitter, *position, sound_listener_, random_);
-    }
     sound_runtime_->service(sound_listener_);
     // FUN_10030c20 after FUN_10031500: every 0x389 ticks (first armed by FUN_10030bf0), a
     // mover other than the player that targets it (+0x14e) in AI state 2 or 3 within
@@ -3061,6 +3041,42 @@ void Simulation::dispatch_native_sounds() {
                 sound_runtime_->request(request, sound_listener_);
             }
         }
+    }
+}
+
+// FUN_1000f370, the TSK type 4 handler, on its chunk's task list: each update moves its
+// emitter's sample and draws FUN_10031a50's rate. Presenting audio does not run it.
+void Simulation::update_sound_emitters() {
+    if (!sound_runtime_) return;
+    // One record per TSK type 4 task in task order. FUN_10025260 runs a chunk's list only while
+    // the chunk is not hidden (+0x0c & 0x800), and FUN_10008c10 runs a task once its due tick
+    // comes round, then sets it the TSK period word ahead (PINKSCN1's 1376258 sound: 20 ticks).
+    std::size_t index = 0;
+    for (const auto& task : tasks_.tasks()) {
+        if (task.type != SceneTaskType::PositionalSound) continue;
+        if (index == sound_emitters_.size()) {
+            NativeSoundEmitter emitter;
+            emitter.max_distance = static_cast<std::int32_t>(task.max_sound_distance) * 100;
+            emitter.object = task.object_id;
+            emitter.enabled = task.sound_loop; // The third "%d" field.
+            emitter.sound = sound_runtime_->sound_id(task.sound_name);
+            sound_emitters_.push_back(emitter);
+            sound_emitter_due_.push_back(simulation_ticks_); // FUN_10008ac0: due at once.
+        }
+        auto& due = sound_emitter_due_[index];
+        auto& emitter = sound_emitters_[index++];
+        const SceneObject* object = nullptr;
+        if (bound_scene_)
+            for (const auto& candidate : bound_scene_->objects)
+                if (candidate.id == task.object_id) { object = &candidate; break; }
+        if (object && object->hidden) continue;
+        if (due > simulation_ticks_) continue;
+        due = simulation_ticks_ + task.param1;
+        if (!object || !emitter.enabled) {
+            sound_runtime_->stop_emitter(emitter);
+            continue;
+        }
+        sound_runtime_->update_emitter(emitter, object->world.translation, sound_listener_, random_);
     }
 }
 

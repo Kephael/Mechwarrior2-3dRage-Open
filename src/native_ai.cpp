@@ -1034,7 +1034,9 @@ std::uint16_t condition(NativeAiWorld& world, NativeAiMover& m, std::uint16_t ty
     case 2: return farthest(world, m, set, param);
     case 3: { // FUN_10012fe0
         if (param != 0) return nearest(world, m, set, param);
-        const auto limit = static_cast<std::int16_t>(static_cast<int>(native_ai_engagement_range(world, set) * 0.01f));
+        // 0x10012ffd: the x87 product truncates, so a 22000 radius gives 219 (21900), not 220.
+        const auto limit = static_cast<std::int16_t>(static_cast<int>(
+            static_cast<long double>(native_ai_engagement_range(world, set)) * 0.01f));
         const auto result = nearest(world, m, set, limit);
         if (result == 0 || (set & 0x100) == 0) return result;
         if (static_cast<std::int32_t>(m.own_nav) == static_cast<std::int16_t>(set)) reset_own_nav(world, m);

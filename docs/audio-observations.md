@@ -198,6 +198,30 @@ with sound off (`-s`) and changes the game's random sequence:
 runtime is attached; the emitter draw stays in the runtime. The training course's instructor
 fired a shot the original never fires because two of these draws were missing.
 
+## One emitter update per frame (2026-10-25)
+
+`FUN_10031ac0` runs from the TSK type 4 task handler (`0x1000f4a4`), once per emitter per frame,
+and draws `FUN_10031a50` after the distance and volume checks. The port updated its emitters in
+`Simulation::dispatch_native_sounds`, which also runs whenever the host presents audio: the
+step, the rendered frame and the headless audio record each called it, so an emitter in range
+drew three times an update. On Umber Wall one emitter (sound 350 on scene object 1310757) is
+in range from the start, and by the aircraft's deploy at 30.9 s the port had made 8015 draws
+against the original's 2635. `Simulation::update_sound_emitters` now runs once, from the step.
+The remaining drift (4167 draws to the original's 4075 by tick 17200) follows the frame
+lengths: 2.95 ticks a frame in the original's first 500 frames against the port's fixed 2.6.
+
+The handler sits on its chunk's task list (`FUN_1003bb70` at `0x1003cefe`, `FUN_10025230`), so
+two scheduler gates apply as well:
+- `FUN_10025260` runs a chunk's list only while the chunk is not hidden (`+0x0c & 0x800`);
+- `FUN_10008c10` runs a task once its due tick (`+0x10`) comes round and sets it the period
+  (`+0x08`, the TSK's first word after the type) ahead; `FUN_10008ac0` makes it due at once.
+Most type 4 records have period 0, but Silent Thunder's sound on object 1376258 has 20, and the
+port drew for it every update: 2841 draws by tick 10000 against the original's 1612. With both
+gates the counts follow the original's window by window (1368 against 1321 at ticks 12000 to
+14000). The handler also stops the emitter when the chunk's geometry (`+0x1c`, which
+`FUN_10024cb0` points at) is gone, and creates none for an object outside the chunk table
+(`FUN_10024c10` = -1); the port, which keeps no chunk table, has neither check.
+
 ## mw2snd.cfg write-back and the slider previews
 
 - **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte

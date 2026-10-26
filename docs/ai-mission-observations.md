@@ -507,3 +507,17 @@ way") takes the short 0x2d4-tick retry only for terrain and objects; the port ca
 peer as `contact_mover`. `FUN_1001cfd0` sets control byte `+0x42` when the
 player cycles to a non-navpoint target on autopilot; the port's autopilot reselects a
 navpoint directly (`FUN_10016010`), so the byte has no separate reader.
+
+## Condition 3's navpoint range (2026-10-25)
+
+With parameter 0, condition 3 (`FUN_10012fe0`) passes `FUN_100130a0` the limit
+`ftol(FUN_100138e0(set) * 0.01f)` (`0x10012ff8..0x10013003`): the engagement range stays on the
+x87 stack, so the product is 219.999995 for a 22000 navpoint radius and truncates to 219, a
+21900 limit. The port had multiplied in float, which rounds the product to 220.0. The
+approach handlers' throttle (`FUN_10013950`) still drops to 0 inside the full 22000, so the
+original's aircraft spend a few frames at throttle 0 before the rule fires. On Umber Wall the
+team 4 follower (mover 9) then cycles between follow (5) and the order's state 8 on every
+update (the rule, then `FUN_10014ff0` assigning it back), so whatever throttle the last handler
+left is what it keeps: 0 in the original, where it hovers at its formation point, and 0.0125
+in the port, where it flew on and climbed. The shim's `MW2_CIF_TRANSITION` log of every
+`FUN_10014290` call shows the cycle from tick 8392 with throttle 0 (the port's starts at 8393).

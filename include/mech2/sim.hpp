@@ -497,6 +497,7 @@ private:
     NativeSoundListener sound_listener_;
     std::vector<NativeSoundRequest> pending_sounds_, sound_requests_;
     std::vector<NativeSoundEmitter> sound_emitters_;
+    std::vector<std::uint32_t> sound_emitter_due_; // Each emitter task's due tick (FUN_10008c10).
     std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
     std::int32_t power_sound_phase_{}; // DAT_101810d0
     bool mission_power_up_{};
@@ -534,6 +535,7 @@ private:
     void queue_jet_sound(bool player, std::int32_t fuel, std::int32_t elapsed, math::Vec3 position);
     void process_native_notifications();
     void dispatch_native_sounds();
+    void update_sound_emitters();
     std::int32_t last_elapsed_ticks_{};
     NativeControlRecord* control_record_{};
     NativeCameraImpulse hit_camera_impulse_; // Latest FUN_1001c450 request from a player hit.

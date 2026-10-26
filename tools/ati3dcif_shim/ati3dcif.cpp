@@ -319,6 +319,14 @@ void probe_frame() {
         append_u(line, n, sizeof line, physics ? static_cast<u32>(rd32(physics + 0x2c)) : 0xffffffffu, 16);
         // AI flags +0x152, hostile +0x154, leader event +0x144 and the state counts of the
         // three AIT tables at +0x11c..+0x124 (FUN_10014220), 0 for an empty slot.
+        // The AI's target metrics (FUN_1001d840): horizontal +0xc0 for the target +0xdc, and the
+        // state target +0x14c the state handlers pass (0x10012256).
+        append(line, n, sizeof line, " hz=");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0xc0)));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, static_cast<u32>(rd32(rec + 0xdc)) & 0xffffu, 16);
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, rd16(rec + 0x14c), 16);
         append(line, n, sizeof line, " ai=");
         append_i(line, n, sizeof line, rd32(rec + 0x10)); // Controller: 2 AI (FUN_100121b0 returns for 1).
         append(line, n, sizeof line, ":");
@@ -958,8 +966,8 @@ extern "C" void __cdecl rng_record(u32 caller, u32 bound, u32 esi) {
 // calls the original function with the same registers and stack arguments, then logs the
 // result with ECX, EDX and the arguments. Used for FUN_10020940 (the avoidance side) at
 // 0x100205bf and FUN_100154a0 (the fire line) at 0x10023514.
-enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3 };
-u8 g_call_trampolines[4][96];
+enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3, kCallThrottle = 4, kCallTransition = 5 };
+u8 g_call_trampolines[14][96];
 
 i32 mover_of(const u8* base, u32 pointer) {
     const i32 movers = mw2_i32(base, 0x101807f0);
@@ -975,6 +983,68 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
     if (!base) return;
     char line[200]; u32 n = 0;
     const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+    if (tag == kCallTransition) {
+        // FUN_10014290 (ECX the mover record, EDX the state, then the target and push flag):
+        // the call site, the requested state and target, then the state +0x14a and target
+        // +0x14e it left, and the control throttle +0x08 and rudder +0x0c.
+        const u8* rec = reinterpret_cast<const u8*>(frame[0]);
+        const u8* controls = *reinterpret_cast<u8* const*>(rec + 0x4c);
+        append(line, n, sizeof line, "trn f=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " m=");
+        append_i(line, n, sizeof line, mover_of(base, frame[0]));
+        append(line, n, sizeof line, " at=");
+        append_u(line, n, sizeof line, frame[2] - 5 - reinterpret_cast<u32>(base) + 0x10000000u, 16);
+        append(line, n, sizeof line, " req=");
+        append_i(line, n, sizeof line, static_cast<i16>(frame[1]));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, frame[3] & 0xffffu, 16);
+        append(line, n, sizeof line, " push=");
+        append_i(line, n, sizeof line, static_cast<i32>(frame[4]));
+        append(line, n, sizeof line, " now=");
+        append_i(line, n, sizeof line, *reinterpret_cast<const i16*>(rec + 0x14a));
+        append(line, n, sizeof line, "/");
+        append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(rec + 0x14e), 16);
+        append(line, n, sizeof line, " th=");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(*reinterpret_cast<const float*>(controls + 0x08) * 10000.0f) : -99);
+        append(line, n, sizeof line, " rd=");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(*reinterpret_cast<const float*>(controls + 0x0c)) : -99);
+        append(line, n, sizeof line, "\n");
+        if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+        for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+        (void)result;
+        return;
+    }
+    if (tag == kCallThrottle) {
+        // FUN_10013950 from state 5 (0x1001368d): ECX the mover record, the range argument,
+        // its horizontal +0xc0 and targets +0xdc / +0x14c, and the rudder it reads (control +0x0c).
+        const u8* rec = reinterpret_cast<const u8*>(frame[0]);
+        const auto fv = [](u32 bits) { return __builtin_bit_cast(float, bits); };
+        append(line, n, sizeof line, "thr f=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " m=");
+        append_i(line, n, sizeof line, mover_of(base, frame[0]));
+        append(line, n, sizeof line, " hz=");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(rec + 0xc0)));
+        append(line, n, sizeof line, " range=");
+        append_i(line, n, sizeof line, static_cast<i32>(fv(frame[3])));
+        append(line, n, sizeof line, " dc=");
+        append_u(line, n, sizeof line, *reinterpret_cast<const u32*>(rec + 0xdc) & 0xffffu, 16);
+        append(line, n, sizeof line, " st=");
+        append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(rec + 0x14c), 16);
+        const u8* controls = *reinterpret_cast<u8* const*>(rec + 0x4c);
+        append(line, n, sizeof line, " rd=");
+        append_i(line, n, sizeof line, controls ? static_cast<i32>(*reinterpret_cast<const float*>(controls + 0x0c)) : -99);
+        append(line, n, sizeof line, "\n");
+        if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+        for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+        (void)result;
+        return;
+    }
     if (tag == kCallGround) {
         // FUN_100196a0's ground selection (FUN_100105e0, 0x10019ee3 / 0x1001a16f): the mover
         // from ESI (the PUSHAD block below the frame), the query point, then the selected
@@ -1106,6 +1176,21 @@ void install_rng_trace() {
     if (GetEnvironmentVariableA("MW2_CIF_GROUND", flag, sizeof flag) - 1 < sizeof flag - 1) {
         (void)install_call_hook(base, 0x10019ee3, 3, kCallGround, g_call_trampolines[2]);
         (void)install_call_hook(base, 0x1001a16f, 3, kCallGround, g_call_trampolines[3]);
+    }
+    // MW2_CIF_THROTTLE=1: the state-5 throttle pick (FUN_10013950 at 0x1001368d).
+    if (GetEnvironmentVariableA("MW2_CIF_THROTTLE", flag, sizeof flag) - 1 < sizeof flag - 1)
+        (void)install_call_hook(base, 0x1001368d, 1, kCallThrottle, g_call_trampolines[4]);
+    // MW2_CIF_TRANSITION=1: every call of FUN_10014290, the AI state transition.
+    if (GetEnvironmentVariableA("MW2_CIF_TRANSITION", flag, sizeof flag) - 1 < sizeof flag - 1) {
+        static const u32 sites[9] = {0x1001237c, 0x10012b0f, 0x10012b24, 0x100137ea, 0x100141e7,
+                                     0x100147d8, 0x10014eb4, 0x10014faf, 0x1001f4b2};
+        u32 mask = 0;  // A hex mask of the sites, 1 for all.
+        for (const char* c = flag; *c; ++c)
+            mask = mask * 16 + static_cast<u32>(*c <= '9' ? *c - '0' : (*c | 0x20) - 'a' + 10);
+        if (mask == 1) mask = 0x1ff;
+        for (u32 k = 0; k < 9; ++k)
+            if (mask & (1u << k))
+                (void)install_call_hook(base, sites[k], 2, kCallTransition, g_call_trampolines[5 + k]);
     }
 }
 

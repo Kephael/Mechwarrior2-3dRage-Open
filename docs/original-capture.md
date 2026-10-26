@@ -257,6 +257,16 @@ physics record is not one of `DAT_10113e50`'s). The port's `MW2_TRACE_GROUND=1` 
 lines for its NPCs (`gnd unit=`). The probe line itself carries `scr=` and `gsel=`, the two
 normals as the frame ends.
 
+With `MW2_CIF_THROTTLE=1`, the follow state's throttle pick (`FUN_10013950` at `0x1001368d`) logs
+`thr f= tick= m= hz= range= dc= st= rd=`: the record's horizontal `+0xc0`, the range argument,
+the targets `+0xdc` and `+0x14c` and the rudder it reads (control `+0x0c`). With
+`MW2_CIF_TRANSITION=1` (or a hex mask of the sites), the nine calls of `FUN_10014290`, the AI
+state transition, log `trn f= tick= m= at= req=state/target push= now=state/target th= rd=`:
+the call site, the request, then the state `+0x14a` and target `+0x14e` it left and the
+control throttle (times 10000) and rudder. The port's `MW2_AI_TRACE=1` prints its transitions
+as `ai now= mover= state a -> b target=`. The probe's `hz=` carries `+0xc0`, `+0xdc` and
+`+0x14c` per mover.
+
 The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
 from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the
 line test).
