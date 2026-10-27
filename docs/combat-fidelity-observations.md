@@ -88,8 +88,9 @@ use mover origin.
 
 Shots do not fly along the torso axis. `FUN_10042130` aims each projectile from the
 mount at a convergence point: `FUN_100421a0` starts the aim ray at the aim node (object
-`+0x44`, the THNG torso joint) with direction `FUN_10042220` ((0,0,1) through the node
-yaw and torso elevation `+0x1c`, positive down), and `FUN_10042120` cuts it at the
+`+0x44`, world position `+0x60..+0x68` through `FUN_1000fe80`) with direction `FUN_10042220`
+((0,0,1) through the node yaw and torso elevation `+0x1c`, positive down), and `FUN_10042120`
+cuts it at the
 convergence distance `+0xa0`. The direction is approximate-normalized (`FUN_1002f560`).
 `FUN_10042060` maintains that distance with two `FUN_1003a1e0` integer interpolators
 that `FUN_10018de0` starts at 50000 units: `+0xa8` (20 s, 3620 ticks) and `+0x98`
@@ -102,6 +103,21 @@ stall while the tick is still stamped. `FUN_100196a0` runs this for the player e
 physics update, and the hit object becomes `DAT_1018e95c`, the reticle pick used by
 `FUN_1001db40` (cleared by `FUN_10016690` when that mech dies). `FUN_10041510` runs it
 for other movers once per emitted shot.
+
+**The aim node is the eye (2026-10-26).** `FUN_1003bb70` sets object `+0x44` to the mover's
+own object when it reads the GP chunk (`0x1003c5dc`) and to the EYEO node when an EYEO chunk
+follows (`0x1003c85d`, tag `0x1018e83c`); THNG is never stored there. Every 'Mech therefore
+aims from its cockpit eye, the camera's node: a Summoner's EYEO is 428 above its hip, a Mad
+Dog's 413, the Nova's 9 (and 265 forward). The port aimed from THNG `[0]`, the torso joint at
+hip height. `FUN_1001d380` measures a 'Mech target from the shooter's position to the target's
+(`+0x50..+0x58`), so the torso elevation points hip to hip, and from the eye the ray passes
+over a distant target by the eye's height. On Plum Wine the original's mover 4 (a Summoner)
+crossed the player about 210 above its centre and hit 4 of 49 laser shots at 30 to 40k; the
+port's crossed it at the centre and hit 28 of 29. With the eye as the origin the port hits 5 of
+29, and Mirror Cage's hits on the player match the original's eleven runs (medians 26.5
+against 26 by 130 s, p = 0.89; 42.5 against 38 by 160 s, p = 0.56). A mover without EYEO
+(turrets, vehicles) aims from its own object. The shim's shot line logs the original's
+`+0xa0` (`conv=`) and the `+0x44` node (`eye=`).
 
 `FUN_10041510` emits a projectile only when catalog `+0x14` is set (zero only for the
 Flamer, which therefore never creates a projectile) and a free `BTHG` pool slot of
@@ -119,7 +135,7 @@ them keep the torso-axis adapter. The aim-ray origin also rises by `*DAT_1018299
 cockpit setup `FUN_1001e3c0` points at the player's mover `+0xd0` (MGDF `+4`); every
 mover's aim ray uses the player's value, and the sim reproduces that. The player's
 muzzle and aim joints follow the per-joint TSK:3 gait clocks (see the gait runtime
-observations). Each NPC model now binds its own runtime. Its muzzles, aim node and
+observations). Each NPC model now binds its own runtime. Its muzzles, aim node (EYEO) and
 part spheres follow its gait deltas instead of gait phase 0. Evidence: `scratch/rea-m5-targeting-firing-session.json`.
 
 No mandatory Streak launch prohibition was found in these firing routines.

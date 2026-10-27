@@ -2309,6 +2309,64 @@
         }
       ],
       "notes": "A ray record keeps start +0x00, end +0x0c, delta +0x18, direction +0x24, length +0x30 and a set-up flag +0x34. FUN_1000b600 (two points) leaves the flag 0, so FUN_10010940's FUN_1000b700 runs FUN_1000b720, which divides by FUN_1002f390's approximate magnitude. FUN_1000b670 (FUN_100421a0's aim ray, unit direction times 150000) stores the direction and length and sets the flag to 1, so its sphere hints are exact; FUN_10042060's convergence therefore finds a target from any range. FUN_100427b0 sets a projectile step up with FUN_1000b720 when FUN_1002f390 puts it within 3000 and with FUN_1000b7d0 (square root, flag 2) beyond. The port sent every ray through the approximate setup; native_world_ray_along now serves the aim ray and NativeRayLength::Exact the long steps. Summarised in docs/physics-collision-observations.md."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Aim-ray origin: object +0x44 is the EYEO node (2026-10-26)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_a819685b4139acd4261d30e83cd69381db26ae8f63de42f3728017ac0eefc933",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_100421a0",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_207a8da00575a85f174d1dab2d0025cbd515770139af88800c54c9069e313a2e",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1000fe80",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_833530b0608c87c283edf27d0dee745a8764c76408cda48250147561bcc6817e",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1003c5dc",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_2d7163a665570f32cc95c9f2279630c05cd94f71645ce2b4fea50fa673636555",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1003c85d",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        },
+        {
+          "evidence_id": "ev_feb3ae5290eb8f842a4db53f522967dc36e4ef2326cda4d7fcfb4890af640758",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1001d380",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_100421a0 starts every mover's aim ray at the world position (+0x60..+0x68, FUN_1000fe80) of the node at object +0x44, plus *DAT_1018299c (the player's MGDF +4, zero for every chassis). FUN_1003bb70 points +0x44 at the mover's own object when it reads the GP chunk (0x1003c5dc) and at the EYEO node when an EYEO chunk follows (0x1003c85d, tag 0x1018e83c); THNG is never stored there. The port aimed from THNG[0], the torso joint at hip height, about 420 units below a Summoner's eye (EYEO 984 against hip 556) and 9 below the Nova's. FUN_1001d380 measures a mech target from the shooter's position to the target's (+0x50..+0x58), so the torso elevation points position to position and the higher eye sends the ray over a distant target: the original's mover 4 on Plum Wine crossed the player 210 above its centre and hit 4 of 49 shots at 30 to 40k, the port's 28 of 29 before the fix and 5 of 29 after. The shim's shot line now logs conv= (+0xa0) and eye= (+0x44 node); the original's eye was 370 to 435 above the Summoner's position and 265 ahead of the player's at the Nova's hip height. Summarised in docs/combat-fidelity-observations.md."
     }
   ],
   "observations": [

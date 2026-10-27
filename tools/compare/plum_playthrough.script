@@ -1,0 +1,148 @@
+# PLUMSCN1 (Plum Wine, Jade Falcon 10) to mission success with LEMMY. The High Command vehicles
+# (orders 11 and 12) are two task-moved convoys of type-7 GT objects without sensor flags: E and
+# t never select them and GANKEM kills only 'Mechs, so group fire (\) destroys them along the
+# reticle, pitched down one Up tap. The walks are axis-locked legs from a stop: west along
+# z 85000, stop on convoy 2's east column (x 23900), south at throttle 4 with volleys every 2.5 s
+# (vehicles 0x41 and 0x40 at ~9k, 0x3e at ~6k, one volley turned +2.5 degrees for the original's
+# turn jitter), a sidestep to the west column (x 22100) for 0x3d, 0x3b and 0x3a, then south to
+# z -86800 and east to x 158800, where convoy 1's 0x32 and 0x36 park on one east-west line at
+# 290 s. A second volley turned +2.5 degrees covers the original's east-leg heading, 85 to 90
+# degrees (order 11 at ~301 s, its limit 309 s). Order 37 then opens the dustoff, Nav Zeta, 241k
+# west along the same line (~465 s). E rounds kill groups 5, 1 and 3 as they wake, and group 2's
+# Summoner (mover 4) at 144 s, whose chase otherwise runs into the player on the south leg.
+# Times are real seconds; run the port with --step 0.0131 (the original's ~2.39 ticks a frame)
+# and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+8.00 down Right
+9.10 up Right
+11.00 tap 0
+12.00 tap \
+20.00 tap E
+20.30 down Left_Ctrl
+20.30 down Left_Alt
+20.30 down Left_Shift
+20.55 tap G
+20.80 tap A
+21.05 tap N
+21.30 tap K
+21.55 tap E
+21.80 tap M
+22.20 up Left_Shift
+22.20 up Left_Alt
+22.20 up Left_Ctrl
+22.60 tap E
+22.90 down Left_Ctrl
+22.90 down Left_Alt
+22.90 down Left_Shift
+23.15 tap G
+23.40 tap A
+23.65 tap N
+23.90 tap K
+24.15 tap E
+24.40 tap M
+24.80 up Left_Shift
+24.80 up Left_Alt
+24.80 up Left_Ctrl
+50.05 tap 1
+53.00 down Left
+54.05 up Left
+56.00 tap 0
+92.00 tap Up
+98.00 tap E
+98.30 down Left_Ctrl
+98.30 down Left_Alt
+98.30 down Left_Shift
+98.55 tap G
+98.80 tap A
+99.05 tap N
+99.30 tap K
+99.55 tap E
+99.80 tap M
+100.20 up Left_Shift
+100.20 up Left_Alt
+100.20 up Left_Ctrl
+100.60 tap E
+100.90 down Left_Ctrl
+100.90 down Left_Alt
+100.90 down Left_Shift
+101.15 tap G
+101.40 tap A
+101.65 tap N
+101.90 tap K
+102.15 tap E
+102.40 tap M
+102.80 up Left_Shift
+102.80 up Left_Alt
+102.80 up Left_Ctrl
+105.00 tap 4
+108.00 tap Space
+110.50 tap Space
+113.00 tap Space
+113.40 tap E
+113.70 down Left_Ctrl
+113.70 down Left_Alt
+113.70 down Left_Shift
+113.95 tap G
+114.20 tap A
+114.45 tap N
+114.70 tap K
+114.95 tap E
+115.20 tap M
+115.50 tap Space
+115.60 up Left_Shift
+115.60 up Left_Alt
+115.60 up Left_Ctrl
+118.00 tap Space
+119.60 tap .
+120.50 tap Space
+121.40 tap ,
+123.00 tap Space
+124.50 tap 1
+126.00 down Right
+127.05 up Right
+128.00 tap 4
+131.50 tap 1
+133.00 down Left
+134.05 up Left
+135.00 tap 4
+136.00 tap Space
+138.50 tap Space
+141.00 tap Space
+143.50 tap Space
+144.00 tap E
+144.30 down Left_Ctrl
+144.30 down Left_Alt
+144.30 down Left_Shift
+144.55 tap G
+144.80 tap A
+145.05 tap N
+145.30 tap K
+145.55 tap E
+145.80 tap M
+146.20 up Left_Shift
+146.20 up Left_Alt
+146.20 up Left_Ctrl
+146.50 tap 0
+201.64 tap 1
+205.00 down Left
+206.05 up Left
+207.00 tap 0
+298.20 tap 1
+300.50 tap Space
+301.60 tap .
+302.50 tap Space
+303.50 down Left
+304.55 up Left
+305.50 down Left
+306.55 up Left
+308.00 tap 0

@@ -38,12 +38,12 @@ RUNS = [
      {5: 29.24, 8: 48.40, 1: 77.90, 15: 130.92, 2: 161.66, 4: 161.66, 9: 175.55, 14: 225.91,
       10: 254.37}, 254.37),
     # After the converter the autopilot turns north past the team-4 Summoner (mover 12), whose
-    # route follows its RNG-driven maneuvers from 140 s; since the turrets draw for ten weapon
-    # records (FUN_10021b80) it stands 20k nearer the turn in the port and slows it by ~3 s.
-    ("TEALSCN1.BWD", "teal_playthrough.script", 0.01326,
+    # route follows the fights from 140 s. With the AI aiming from the EYEO eye (FUN_100421a0's
+    # object +0x44) the last orders come within 0.25 s at 0.0135 (~2.46 ticks); 0.0132 and
+    # 0.0134 meet the Summoner and arrive 20 to 30 s late.
+    ("TEALSCN1.BWD", "teal_playthrough.script", 0.0135,
      {1: 40.37, 10: 104.12, 13: 146.14, 2: 194.65, 19: 194.65, 20: 194.65, 23: 194.65, 24: 194.65,
-      3: 197.50, 8: 197.50, 22: 197.50, 11: (285.35, 4.0), 15: (367.83, 4.0), 25: (367.83, 4.0),
-      26: (367.83, 4.0)}, (367.83, 4.0)),
+      3: 197.50, 8: 197.50, 22: 197.50, 11: 285.35, 15: 367.83, 25: 367.83, 26: 367.83}, 367.83),
 ]
 
 
@@ -54,7 +54,8 @@ RUNS = [
 #   are kind-7 meshes, which collide only once a draw has made a level current with world
 #   positions (0x1000df20, FUN_10029b30), so without frames the volleys pass through them;
 #   on Mirror Cage the 'Mech walks through the kind-7 object it brushes beside Nav Zeta.
-NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD"}
+# - Plum Wine's convoy vehicles are kind-7 meshes too: undrawn, the volleys pass through them.
+NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success):

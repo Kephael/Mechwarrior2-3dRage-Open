@@ -1158,6 +1158,8 @@ last four orders and the success have a 4 s tolerance:
 - With the turrets drawing for ten records the RNG sequence moved. The Summoner now stands
   20k nearer the turn in the port, and its contact slows the turn (dustoff 371.0 against
   367.8 s).
+- Superseded on 2026-10-27: with the AI aiming from its eye (below, "Plum Wine, Rust Heart,
+  Trial 3") Blade Splint runs at 0.0135 with every order within 0.25 s and no wider tolerance.
 
 **Probes added** (`docs/original-capture.md`): `gtpos=` with each chunk's ray node and current
 level (`L<index>/<levels>`) and its first vertex; `ai=` (controller, AI flags, hostile, leader
@@ -1382,6 +1384,96 @@ The changed fight also reached a damage bug. Marauder's Debug playthrough had a 
 one ammo explode into a critical list that the first bin's zone destruction had emptied, and
 the port indexed slot 8 of it (`docs/physics-power-observations.md`). Release had written past
 the vector's end without visible effect.
+
+## Jade Falcon campaign: Plum Wine, Rust Heart, Trial 3 (2026-10-27)
+
+Missions 10 to 12 of clan 1's campaign (`0x10078bc0[1][9..11]`: PLUMSCN1, WHITSCN1, JILLSCN1)
+played to success on both sides, launched like the first nine. The original runs 2.39 ticks a
+frame on Plum Wine, 2.3 to 2.4 on Rust Heart and 4.2 to 4.5 on Trial 3.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|---|
+| PLUMSCN1 Plum Wine | `tools/compare/plum_playthrough.script` | 0.0131 | 463.61 | 465.06 | 1.45 (dustoff), order 12 in a 2.5 s band |
+| WHITSCN1 Rust Heart | `tools/compare/whit_playthrough.script` | 0.0133 | 203.90, 203.87 | 203.89 | 0.07 |
+| JILLSCN1 Trial 3 | `tools/compare/jill_playthrough.script` | 0.0244 | 52.82 | 52.70 | 0.12 |
+
+`original_falcon_playthroughs` replays them with the first nine. Plum Wine's results files agree
+but for the dustoff second (466 against 467), one object kill (7 against 8) and one hit taken (1
+against 0). Rust Heart's and Trial 3's
+results files are identical but for Rust Heart's dustoff status time (204 against 205: the
+original's success falls between probe frames at ticks 37098 and 37110, across 205 × 181 =
+37105; the port's is 37108).
+
+- **Plum Wine.** Destroy the High Command vehicles: two convoys of task-moved GT objects (orders
+  11 and 12, 310 and 345 s limits) that leave the city for the Wolf Dropships at 100 and 150 s.
+  - **Targeting.** Their GT flags are 0, so neither E nor t selects them (the player's object
+    validator needs `+0x14 & 0x1400` unless the reticle set `DAT_10180c30`), and GANKEM kills
+    only 'Mechs (`FUN_10016690`): on both sides E picked movers 9 and 8, then the Wolf
+    Dropship, which GANKEM left standing. The script destroys the vehicles with group-fire
+    volleys along the reticle, pitched down one Up tap.
+  - **Route.** Axis-locked legs from a stop keep the positions exact: west along z 85000, stop
+    on convoy 2's east column (x 23900), south at throttle 4 firing every 2.5 s, a sidestep to
+    the west column, then south to z −86800 and east to x 158800. There convoy 1's two High
+    Command vehicles park on one east-west line at 290 s and one volley destroys both. Nav
+    Zeta, the dustoff, is 241k west along the same line.
+  - **The original's input jitter.** A 0.1 s Up tap gives 2.9° to 3.8° of pitch on the
+    original (the key ramp counts polls), and a held turn ends a few degrees either way. The
+    new probe fields (`hd=`, `yr=`) show the yaw dynamics match: the start heading is 174.97°
+    against the port's 175.0, and once the release rates agree the coast after a turn agrees
+    to 0.01°. The differences are keystroke timing: on a 2 s turn the original's key-down came
+    about 50 ms late, 4.5° less turn. The script shoots each vehicle from where the pitch range
+    still hits it (8.7 to 10.1k for the 263-unit cnvya, under 9.7k for the others) and adds
+    one volley turned +2.5° by a twist tap. An axis lock also breaks on the original's longer
+    frames, as on Umber Wall, unless the heading is within about a degree of the axis.
+  - LEMMY already gives "lots of ammo" and no heat; CIA and COLDMISER toggle them back off.
+  - With the AI aiming from its eye (below) the team-2 Summoner's chase reaches the player on
+    the south leg and blocks it, so the script kills it with E and GANKEM at 144 s.
+  - Two of four original runs of the last two script versions succeeded. One failure had an
+    east-leg heading of 87° and convoy 1's volley passed north of vehicle 0x36; a second
+    volley turned +2.5° by a twist tap now covers headings from 85° to 91°. The other left a
+    convoy 2 vehicle standing. In the successful runs order 12 came at 136.95 and 141.14 s,
+    so the test allows 2.5 s there. On the walk to the dustoff the port's player bumps
+    lancemate 2 at 317 s, where the original's passes 2.5k away, and arrives 1.45 s later.
+- **Rust Heart.** Escort the convoy from Nav Delta to the firebase. The enemy 'Mechs carry
+  sensor flag 0x1000 and deploy when their hold orders end (team 1 at 65.7 s, team 2 at 150.2
+  s): three t presses pass the lancemates and GANKEM kills the lowest live enemy, twice per
+  team. Killing both completes orders 4 and 5, and script order 6 marks the escort succeeded.
+  - The dustoff is 203.9 s in both original runs. The port gives 203.9 s at four steps
+    (0.0130, 0.0133, 0.0135, 0.0136) and 211 s at nine, among them the original's mean
+    cadence. At the firebase the autopilot's obstacle walk (`FUN_10020490`) steers round
+    FireBase 0x8d, then its probe clears or clips 0x86 by a fraction of a degree. Per-frame
+    probes show the same rules on both sides: one quarter-throttle frame per 10-tick probe
+    period, the pilot's full throttle on the others. The original runs about 3 ticks a frame
+    there rather than its 2.3 mean, so each quarter frame lasts longer and the 'Mech slows a
+    little more (speed 6.89 against 7.07 at tick 33166). Its speed-scaled probe clears 0x8d
+    17 ticks earlier and its heading stays clear of 0x86. The test runs 0.0133.
+- **Trial 3.** As Trials 1 and 2: one t press, GANKEM at 22 s (order 1), then the 30 s defend
+  order.
+
+**Port bug found and fixed: the AI's aim origin.** `FUN_100421a0` starts every mover's aim
+ray at object `+0x44`, which `FUN_1003bb70` points at the EYEO node, the pilot's eye
+(`0x1003c85d`; the GP chunk's default is the mover's own object, `0x1003c5dc`). The port aimed
+from THNG `[0]`, the torso joint at hip height: 9 units low for the player's Nova but 428 for
+a Summoner and 413 for a Mad Dog (`docs/combat-fidelity-observations.md`). The validators
+measure position to position (`FUN_1001d380`), so from the eye the aim ray passes over a
+distant target and the convergence drifts long:
+- On Plum Wine the original's mover 4 (a Summoner) crossed the player about 210 above its
+  centre and hit 4 of 49 laser shots at 30 to 40k. The port's crossed it at the centre and hit
+  28 of 29; now 5 of 29. The shim's new `eye=` field logged the original's aim origin 370 to
+  435 above that Summoner and 265 ahead of the player at the Nova's hip height, where the
+  port's now is.
+- Mirror Cage's hits on the player, the excess the last two sessions measured, now match the
+  original's eleven runs: eight jittered port runs give medians of 26.5 by 130 s (original 26,
+  exact rank test p = 0.89) and 42.5 by 160 s (38, p = 0.56). Before the fix the medians were
+  38 and 49.5.
+- Blade Splint's last four orders, which needed 4 s after the turret fix, come within 0.25 s
+  at 0.0135. Mirror Cage runs at 0.0153: at 0.0150, 0.0152 and 0.0154 mover 6 now stands
+  in the autopilot's path at Nav Zeta, and the obstacle walk turns the player off the Dropship.
+
+**Tooling.** The shim probe adds `hd` (heading in hundredths) and `yr` (the leg yaw response's
+target and current) to every mover; the shot line adds `conv=` (`+0xa0`) and `eye=` (the
+`+0x44` node). The port's `MW2_TRACE_YAW=1` prints the player's heading, yaw response, speed
+and throttle every update (`docs/original-capture.md`).
 
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 

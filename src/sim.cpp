@@ -76,12 +76,13 @@ math::Vec3 pofo_muzzle(Scene& model, const std::optional<Animation>& animation, 
     return model_point(origin, heading_deg, found->world.translation);
 }
 
-// FUN_100421a0 origin: the aim node (object +0x44, the THNG torso joint) after posing.
+// FUN_100421a0 origin: object +0x44 after posing. The GP chunk points it at the mover's own
+// object (0x1003c5dc) and an EYEO chunk then at the eye node (0x1003c85d), the camera's.
 math::Vec3 aim_node(Scene& model, const std::optional<Animation>& animation, math::Vec3 origin,
     float heading_deg, float twist_deg, float pitch_deg, const NativeGaitRuntime* gait = nullptr) {
-    if (model.thng_object_ids.empty()) return origin;
+    if (model.eye_object_id < 0) return origin;
     pose_model(model, animation, gait, twist_deg, pitch_deg);
-    const auto joint = model.thng_object_ids.front();
+    const auto joint = model.eye_object_id;
     const auto found = std::find_if(model.objects.begin(), model.objects.end(),
         [joint](const auto& object) { return object.id == joint; });
     if (found == model.objects.end()) return origin;
@@ -1939,6 +1940,12 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
         state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
         if (state_.heading_deg < 0) state_.heading_deg += 360.0f;
+        // MW2_TRACE_YAW: the player's heading, the leg yaw response (target +0x38, current +0x3c)
+        // and the scalar speed and throttle it follows, as the shim probe's hd=, yr= and csb=.
+        if (static const bool trace = std::getenv("MW2_TRACE_YAW") != nullptr; trace)
+            std::fprintf(stderr, "yaw tick=%lld h=%.2f yr=%.2f/%.2f speed=%.4f throttle=%.4f/%.4f rudder=%.1f\n",
+                static_cast<long long>(simulation_ticks_), state_.heading_deg, yaw_target_, yaw_rate_deg_,
+                state_.current_speed / kMovementTicksPerSecond, throttle_, throttle_target_, controls.rudder * 1024.0f);
         state_.torso_twist_deg = movement_response(state_.torso_twist_deg, torso_yaw_target_,
                                                   movement_delta, kPlayerTorsoResponseSeconds);
         state_.torso_pitch_deg = movement_response(state_.torso_pitch_deg, torso_pitch_target_,

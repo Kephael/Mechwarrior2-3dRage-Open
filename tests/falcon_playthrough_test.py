@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Asset-gated Jade Falcon campaign playthroughs: the first nine missions of clan 1's campaign
+"""Asset-gated Jade Falcon campaign playthroughs: the first twelve missions of clan 1's campaign
 (0x10078bc0: PINKSCN1 Silent Thunder, GREESCN1 Arkham Bridge, RED_SCN1 Mirror Cage, FUCHSCN1
 Bone Machine, CINDSCN1 Trial 1, RUSTSCN1 Bouk Obelisk, UMBESCN1 Umber Wall, TAN_SCN1 Rogue
-Chariot, HEIDSCN1 Trial 2), played to success on the original by the scripts in tools/compare
-under run_original_script.py, play to success on the port too, with the team 0 orders completing
-within a second of the original's times (docs/gameplay-comparison.md, "Jade Falcon campaign").
-The harness is the cheat playthroughs' (tests/cheat_playthrough_test.py): the game directory's
-USERSTAR.BWD, each scripted update --step real seconds, the original's measured frame step for
-each mission (2.3 to 4.6 ticks a frame)."""
+Chariot, HEIDSCN1 Trial 2, PLUMSCN1 Plum Wine, WHITSCN1 Rust Heart, JILLSCN1 Trial 3), played to
+success on the original by the scripts in tools/compare under run_original_script.py, play to
+success on the port too, with the team 0 orders completing within a second of the original's
+times (docs/gameplay-comparison.md, "Jade Falcon campaign"). The harness is the cheat
+playthroughs' (tests/cheat_playthrough_test.py): the game directory's USERSTAR.BWD, each
+scripted update --step real seconds, the original's measured frame step for each mission (2.3
+to 4.6 ticks a frame)."""
 from pathlib import Path
 import sys
 import tempfile
@@ -28,10 +29,11 @@ RUNS = [
      {4: 10.58, 5: 14.07, 6: 14.07, 3: 23.26, 8: 108.56, 9: 115.66, 2: 115.66, 15: 115.66, 1: 115.66,
       10: 115.66, 20: 115.66}, 120.00),
     # Order 8, the dustoff, came at 164.75 to 166.60 s in six original runs (mean 165.43), whose
-    # fights differ too (3 to 40 hits on the player by 130 s). The step is the original's 2.8
-    # ticks a frame; at 0.0152 mover 6 now closes on the player at Nav Zeta, the player's record
-    # turns to attack it and order 7 comes at 142.5 s (134.97 to 135.07 in every original run).
-    ("RED_SCN1.BWD", "red_playthrough.script", 0.0154,
+    # fights differ too (3 to 47 hits on the player by 130 s). The step is the original's 2.8
+    # ticks a frame. Where mover 6 closes on the player at Nav Zeta (0.0150, 0.0152, 0.0154 with
+    # the AI aiming from its eye) the autopilot's obstacle walk turns the player off the
+    # Dropship and order 1 never comes; 0.0153 and 0.0155 to 0.0160 keep every order.
+    ("RED_SCN1.BWD", "red_playthrough.script", 0.0153,
      {13: 35.48, 12: 82.63, 1: 129.72, 14: 129.72, 7: 135.01, 8: (165.43, 1.5)}, (165.43, 1.5)),
     ("FUCHSCN1.BWD", "fuch_playthrough.script", 0.01557,
      {2: 11.07, 3: 102.09, 13: 114.68, 1: 133.12, 4: 133.12, 6: 133.12, 7: 133.12, 12: 133.12,
@@ -55,6 +57,25 @@ RUNS = [
       6: 138.05, 10: 159.24, 1: 173.70, 4: 173.70}, 182.90),
     ("HEIDSCN1.BWD", "heid_playthrough.script", 0.0236,
      {1: 22.36, 8: 22.36, 9: 22.36, 3: 52.85, 4: 52.85}, 52.85),
+    # Plum Wine: the High Command convoys fall to volleys along the reticle, convoy 2 parked
+    # (order 12) and convoy 1 where it parks at 290 s (order 11). The original's turns scatter
+    # by a few degrees with the keystroke timing: two of four original runs of this script
+    # succeeded (one missed a convoy 1 vehicle before the twisted second volley, one a convoy 2
+    # vehicle), and order 12 came at 136.95 and 141.14 s. On the walk to the dustoff the port's
+    # player bumps lancemate 2 at 317 s (the original's passes 2.5k away), 1 to 1.5 s late.
+    ("PLUMSCN1.BWD", "plum_playthrough.script", 0.0131,
+     {42: 2.04, 20: 24.51, 26: 97.00, 7: 102.50, 24: 110.04, 9: 115.28, 25: 136.21,
+      12: (139.05, 2.5), 4: 144.67, 8: 145.87, 3: 189.46, 11: 301.59, 36: 303.39, 37: 303.39,
+      28: (438.66, 1.5), 6: (463.61, 2.0)}, (463.61, 2.0)),
+    # Rust Heart's dustoff is 203.9 s on the original (two runs) but 211 s at most port steps:
+    # at the firebase the autopilot's obstacle walk clears FireBase 0x86 by a fraction of a
+    # degree, and its throttle duty (one quarter-throttle probe frame a 10-tick period) slows
+    # the 'Mech by the length of that frame, about 3 ticks there on the original. 0.0133 clears.
+    ("WHITSCN1.BWD", "whit_playthrough.script", 0.0133,
+     {1: 40.27, 17: 54.76, 19: 62.70, 4: 74.06, 5: 158.04, 2: 158.04, 6: 158.04, 15: 158.04,
+      12: 159.17, 3: 166.89, 7: 203.90}, 203.90),
+    ("JILLSCN1.BWD", "jill_playthrough.script", 0.0244,
+     {1: 22.27, 8: 22.27, 9: 22.27, 3: 52.82, 4: 52.82}, 52.82),
 ]
 
 

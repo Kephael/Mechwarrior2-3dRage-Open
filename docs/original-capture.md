@@ -184,6 +184,12 @@ The port's `MW2_TRACE_AI_OBJECTS=1` prints one `aiobject` line per GT record at 
 name, intact object, hit points, AI position, census radius, flags, team, `ray=` (whether the chunk
 has nodes) and the object's type, mesh count, hidden flag and parent.
 
+Heading (2026-10-26, always on). After `h`, each mover gets `hd`, the heading `+0x60` in
+hundredths of a degree, and `yr target/current`, the leg yaw response on the physics record
+(`+0x38` / `+0x3c`, degrees a second, in hundredths), which `FUN_100196a0` integrates. The
+port's `MW2_TRACE_YAW=1` prints `yaw tick= h= yr=target/current speed= throttle=cur/target
+rudder=` for the player every update.
+
 Weapons and torso (2026-10-24, always on). Each mover gets `tw cur/target/pan/tick/duration`
 and `el`: the torso azimuth ramp on the physics record (`FUN_1003a280` on `+0x04`: current
 `+0x0c`, target `+0x08`, last tick `+0x04`, duration `+0x10`) with the control record's pan
@@ -271,11 +277,13 @@ samples every frame, which shows `+0xc0`'s steps as the bearing crosses the head
 (`docs/ai-mission-observations.md`, "Target metrics through the heading table").
 
 With `MW2_CIF_SHOTS=1`, every projectile's launch and end go to the same log (2026-10-26):
-- `shot f= tick= m= p= k= dmg= tgt= range= from=x,y,z dir=x,y,z sp= player=x,y,z [tpos=x,y,z]`
+- `shot f= tick= m= p= k= dmg= tgt= range= conv= eye=x,y,z from=x,y,z dir=x,y,z sp= player=x,y,z [tpos=x,y,z]`
   comes after `FUN_10042310` returns to `FUN_10041510` (`0x10041763`). It gives the shooter
   (the weapon system's `+0x04`) and the projectile's slot in `DAT_100875b0`, found by its node
   `+0x2c`. Then the slot's kind `+0x00`, damage `+0x44` (float bits) and target `+0x34` /
-  `+0x30`, and the shooter's aim-ray hit `+0xb0` that `FUN_10042060` left. Then the node's
+  `+0x30`, and the shooter's aim-ray hit `+0xb0` that `FUN_10042060` left, the eased
+  convergence `+0xa0` the shot aims at (`conv=`) and the aim-ray origin, the `+0x44` node's
+  world position `+0x60..+0x68` (`eye=`, the EYEO node for a 'Mech). Then the node's
   start `+0x30..` after the two-radius step, the direction times 10000, the spread flag, and
   the player's and the target mover's positions.
 - `pend f= tick= p= hit= k= fl= sh= v= age= at=x,y,z` comes before `FUN_10043310` clears the

@@ -1,0 +1,88 @@
+# WHITSCN1 (Rust Heart, Jade Falcon 11) to mission success with LEMMY and GANKEM. The autopilot
+# meets the convoy at Nav Delta and escorts it north-east. The enemy 'Mechs carry sensor flag
+# 0x1000 and deploy when their hold orders end: team 1 (movers 3 and 4) at 65.7 s, team 2 (5 and
+# 6) at 150.2 s. With the autopilot off (its nav is the target t steps from), three presses of t
+# pass the two lancemates and GANKEM kills the lowest live enemy, twice per team. The second kill
+# completes orders 4 and 5, and script order 6 marks the escort (order 2) succeeded, which opens
+# the dustoff (order 7) the autopilot reaches at 203.9 s.
+# Times are real seconds; run the port with --step 0.0133 (the original's ~2.4 ticks a frame)
+# and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.40 tap A
+67.00 tap A
+67.40 tap T
+67.80 tap T
+68.20 tap T
+68.80 down Left_Ctrl
+68.80 down Left_Alt
+68.80 down Left_Shift
+69.05 tap G
+69.30 tap A
+69.55 tap N
+69.80 tap K
+70.05 tap E
+70.30 tap M
+70.70 up Left_Shift
+70.70 up Left_Alt
+70.70 up Left_Ctrl
+71.00 tap T
+71.40 tap T
+71.80 tap T
+72.40 down Left_Ctrl
+72.40 down Left_Alt
+72.40 down Left_Shift
+72.65 tap G
+72.90 tap A
+73.15 tap N
+73.40 tap K
+73.65 tap E
+73.90 tap M
+74.30 up Left_Shift
+74.30 up Left_Alt
+74.30 up Left_Ctrl
+74.50 tap 0
+74.90 tap A
+151.00 tap A
+151.40 tap T
+151.80 tap T
+152.20 tap T
+152.80 down Left_Ctrl
+152.80 down Left_Alt
+152.80 down Left_Shift
+153.05 tap G
+153.30 tap A
+153.55 tap N
+153.80 tap K
+154.05 tap E
+154.30 tap M
+154.70 up Left_Shift
+154.70 up Left_Alt
+154.70 up Left_Ctrl
+155.00 tap T
+155.40 tap T
+155.80 tap T
+156.40 down Left_Ctrl
+156.40 down Left_Alt
+156.40 down Left_Shift
+156.65 tap G
+156.90 tap A
+157.15 tap N
+157.40 tap K
+157.65 tap E
+157.90 tap M
+158.30 up Left_Shift
+158.30 up Left_Alt
+158.30 up Left_Ctrl
+158.50 tap 0
+158.90 tap A

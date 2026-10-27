@@ -791,18 +791,20 @@ void aim_follows_drawn_pose(const std::filesystem::path& prj) {
                 std::abs(sphere.center.z - expected.z) < 0.5f);
         check(torso, "the cockpit torso sphere matches the original's node +0x34/+0x40");
     }
+    // FUN_100421a0 starts the aim ray at object +0x44, which the GP chunk sets to the mover's
+    // object and an EYEO chunk to the eye node (0x1003c85d): the camera's node, not THNG.
     const auto model = load_scene(project, *chassis.model, 0);
-    check(!model.thng_object_ids.empty(), "the Mad Dog has a THNG aim node");
+    check(model.eye_object_id >= 0, "the Mad Dog has an EYEO node");
     std::int16_t raw = -1;
     for (const auto& object : model.objects)
-        if (object.id == model.thng_object_ids.front()) raw = object.raw_id;
+        if (object.id == model.eye_object_id) raw = object.raw_id;
     const auto node = sim.player_node_position(raw);
     const auto aim = sim.player_aim_origin();
-    check(node && aim, "drawn THNG node and aim origin exist");
+    check(node && aim, "drawn EYEO node and aim origin exist");
     if (node && aim)
         check(std::abs(aim->x - node->x) < 1.0f && std::abs(aim->z - node->z) < 1.0f &&
               std::abs(aim->y - node->y - static_cast<float>(chassis.physics.max_forward_speed)) < 1.0f,
-              "aim origin is the drawn THNG node plus the MGDF +4 height");
+              "aim origin is the drawn EYEO node plus the MGDF +4 height");
 }
 
 void original_amy(const std::filesystem::path& prj) {

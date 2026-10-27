@@ -105,7 +105,7 @@ TSK:3 records in `MW2.PRJ` have zero TSK period words, so they run every frame.
 Each task moves its own object incrementally: `FUN_1000fef0` translation
 for track types 0..2, `FUN_10010020` rotation for 3..5. A joint's pose is
 therefore its base pose plus its track's accumulated delta.
-`apply_track_deltas_pose` reconstructs this posing. The aim node (THNG) and POFO
+`apply_track_deltas_pose` reconstructs this posing. The aim node (EYEO, object `+0x44`) and POFO
 muzzles of every mover with a bound runtime use these deltas instead of the
 walk-cycle phase-0 pose. Only a model without a master TSK:3 task keeps phase 0.
 

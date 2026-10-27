@@ -293,6 +293,14 @@ void probe_frame() {
         append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x58)));
         append(line, n, sizeof line, " h");
         append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x60)));
+        // The heading in hundredths of a degree and the leg yaw rate response (target +0x38,
+        // current +0x3c, degrees a second, hundredths), which FUN_100196a0 integrates.
+        append(line, n, sizeof line, " hd");
+        append_i(line, n, sizeof line, static_cast<i32>(rdf(rec + 0x60) * 100.0f));
+        append(line, n, sizeof line, " yr");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x38) * 100.0f) : -9999);
+        append(line, n, sizeof line, "/");
+        append_i(line, n, sizeof line, physics ? static_cast<i32>(rdf(physics + 0x3c) * 100.0f) : -9999);
         // Torso azimuth +0x0c and its target +0x08, elevation +0x1c (FUN_100196a0's responses),
         // and the control record's pan +0x04. Tenths of a degree.
         append(line, n, sizeof line, " tw");
@@ -990,7 +998,7 @@ i32 mover_of(const u8* base, u32 pointer) {
 extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
     const u8* base = mw2_base();
     if (!base) return;
-    char line[400]; u32 n = 0;
+    char line[480]; u32 n = 0;
     const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
     const auto rec_at = [&](i32 mover) {
         return mover >= 0 && mover < 64 ? reinterpret_cast<const u8*>(mw2_i32(base, 0x10113e50 + static_cast<u32>(mover) * 4)) : nullptr;
@@ -1032,6 +1040,16 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
         append_i(line, n, sizeof line, mw2_i32(base, record + 0x30));
         append(line, n, sizeof line, " range=");
         append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(shooter + 0xb0));
+        // The eased convergence +0xa0 the shot aims at, and FUN_100421a0's aim-ray origin: the
+        // node at +0x44, world position +0x60..+0x68 (FUN_1000fe80).
+        append(line, n, sizeof line, " conv=");
+        append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(shooter + 0xa0));
+        append(line, n, sizeof line, " eye=");
+        if (const u8* eye = *reinterpret_cast<u8* const*>(shooter + 0x44))
+            for (u32 k = 0; k < 3; ++k) {
+                if (k) append(line, n, sizeof line, ",");
+                append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(eye + 0x60 + 4 * k)));
+            }
         append(line, n, sizeof line, " from=");
         for (u32 k = 0; k < 3; ++k) {
             if (k) append(line, n, sizeof line, ",");
