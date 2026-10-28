@@ -543,6 +543,30 @@ in font 1 for 0x16a ticks unless noted. `FUN_1001dac0` reads the player mech's t
 Neither time scaling applies in network play. Tests: `test_cheats` in `tests/sim_test.cpp`.
 
 
+### Display commands and their click
+
+`FUN_10036440`'s jump table (`0x10036d08`, case index byte at `0x10036e3c + command`) sends these
+eight commands to cases that change a display, then click with `FUN_10031960(0xdc, 100, 0x40, k,
+0x32)` (MECARWX2) when the player's mover has `+0x14 & 0x2000` (`0x100364c1`): the player has
+powered up since its last startup (`FUN_1001a530`, [AI and missions](ai-mission-observations.md)).
+The rate index k is never read (`FUN_100316e0`).
+
+| Command | Case | Display | k |
+| --- | --- | --- | --- |
+| MFD_CYCLE (0x02) | `0x100364b0` | `FUN_10011c60` | 0 |
+| TOGGLE_HTAL (0x03) | `0x100364e5` | `DAT_10184830` 2 or 0 | 1 |
+| TOGGLE_REAR_VIEW (0x04) | `0x10036524` | `DAT_10184830` 3 or 0 | 2 |
+| TOGGLE_DOWN_VIEW (0x05) | `0x10036563` | `DAT_10184830` 4 or 0 | 3 |
+| TOGGLE_WEAPON_DISPLAY (0x06) | `0x100365a2` | `DAT_10184830` 5 or 0 | 4 |
+| TOGGLE_DAMAGE_DISPLAY (0x07) | `0x100365e1` | `DAT_10184830` 1 or 0 | 6 |
+| TOGGLE_TARGET_DISPLAY (0x08) | `0x10036618` | `DAT_101813cc` 0, 1, 2 | 7 |
+| TOGGLE_HUD (0x13) | `0x100366e9` | `DAT_101814a0` toggled | 8 |
+
+The port toggled the displays without the click until 2026-10-27 (`Simulation::display_click`).
+The original, pressing F1 and F4 to F11 (the shipped GAMEKEY.MAP) on Iron Piston, clicked within
+0.02 s of the port each time a cockpit channel was free; a priority-0x32 click is dropped when
+the channels are busy at that priority, as during the lancemates' first fire at 13 to 15 s.
+
 ### Commands the controller consumes
 
 `FUN_10036440` only sets flags for these; `FUN_1001a530` (the player controller) or

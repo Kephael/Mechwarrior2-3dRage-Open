@@ -1548,8 +1548,9 @@ from Radick at 65 to 68 s (2), whose attack manoeuvre differs (below).
   forced impact only on mechs; they now steer to the GT record's chunk centre and force the hit
   on it, as `FUN_10043090` and `FUN_100427b0` do (`docs/combat-fidelity-observations.md`).
 
-Found, not fixed: `FUN_10036440` plays sound 0xdc (gated on the player's `+0x14 & 0x2000`) for
-several display commands; the port plays none.
+- *Display clicks.* `FUN_10036440` clicks (0xdc) after eight display commands once the player
+  has powered up (`docs/input-observations.md`, "Display commands and their click"); the port
+  played none. Fixed the same day.
 
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 

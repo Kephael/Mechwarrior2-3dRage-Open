@@ -130,6 +130,36 @@
       "parameters": {
         "procedure": "0x10037c50"
       }
+    },
+    {
+      "evidence_id": "ev_b5cb47c7db9c8dfa012370484689c386cf776b65068ebf0a899ea6edf96e1171",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036e3c",
+        "length": 168
+      }
+    },
+    {
+      "evidence_id": "ev_e55d2097edc725e58c84cdb40941e7c8e8d1829a74f01d4c9e02bc686ad24933",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036d08",
+        "length": 308
+      }
+    },
+    {
+      "evidence_id": "ev_a8ce6ec88360d5fb8f41628413a05c77ffda0d0d09b3bb1a58a464191fd2d6ea",
+      "operation": "inspect_native_instruction",
+      "parameters": {
+        "address": "0x100364c1"
+      }
+    },
+    {
+      "evidence_id": "ev_7b667fb84a480d10ed6e571a5110c01cde3ece1bdc6408e94678578447aaeea6",
+      "operation": "inspect_native_instruction",
+      "parameters": {
+        "address": "0x100364db"
+      }
     }
   ],
   "file_byte_reads": [
@@ -145,7 +175,8 @@
     "0x10038aa0..0x10038c3c FUN_10038aa0 return value and velocity aliasing",
     "0x10038e2a..0x10038f05 FUN_10038c60 output formula and DAT_1008de64 store",
     "0x10039c10 FUN_10039c10 joystick scaling",
-    "0x10038f80/0x10038f90 DAT_1018548c input disable/enable"
+    "0x10038f80/0x10038f90 DAT_1018548c input disable/enable",
+    "0x100364b0..0x10036718 FUN_10036440 display cases: the display change, then FUN_10031960(0xdc, 100, 0x40, k, 0x32) behind the player's +0x14 & 0x2000"
   ],
   "implementation": [
     "include/mech2/native_input.hpp",

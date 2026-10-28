@@ -500,6 +500,10 @@ private:
     std::vector<std::uint32_t> sound_emitter_due_; // Each emitter task's due tick (FUN_10008c10).
     std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
     std::int32_t power_sound_phase_{}; // DAT_101810d0
+    // The player's mover +0x14 & 0x2000: set as FUN_1001a530's power case 1 reaches 2, cleared by
+    // cases 0 and 4. FUN_1000a3b0's nav marking and FUN_10036440's display clicks read it.
+    bool player_powered_{};
+    void display_click(); // FUN_10031960(0xdc, 100, 0x40, k, 0x32) once the player has powered up.
     bool mission_power_up_{};
     bool ai_pilot_{};
     NativeMissionStats mission_stats_{};

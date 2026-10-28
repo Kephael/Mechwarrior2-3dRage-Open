@@ -1379,6 +1379,21 @@ std::optional<math::Vec3> Simulation::player_node_position(std::int16_t raw_id) 
     return std::nullopt;
 }
 
+// FUN_10036440's display commands (MFD_CYCLE, TOGGLE_HTAL, TOGGLE_REAR_VIEW, TOGGLE_DOWN_VIEW,
+// TOGGLE_WEAPON_DISPLAY, TOGGLE_DAMAGE_DISPLAY, TOGGLE_TARGET_DISPLAY and TOGGLE_HUD, cases
+// 0x100364b0..0x10036613 and 0x100366e9) change their display first, then click with
+// FUN_10031960(0xdc, 100, 0x40, k, 0x32) when the player's mover has +0x14 & 0x2000. The rate
+// index k (0 to 8 by command) is never read (FUN_100316e0).
+void Simulation::display_click() {
+    if (!player_powered_) return;
+    NativeSoundRequest request;
+    request.sound = 0xdc;
+    request.volume = 100;
+    request.pan = 0x40;
+    request.priority = 0x32;
+    queue_sound(request);
+}
+
 void Simulation::dispatch_command(CommandId command) {
     if (command == CommandId::ToggleAutopilot) autopilot_toggle_requested_ = true; // Control byte 0x92.
     if (control_record_) { // FUN_10036440 writes the player's control record directly.
@@ -1424,7 +1439,9 @@ void Simulation::dispatch_command(CommandId command) {
         const auto setting=command==CommandId::ToggleHud?NativeMenuSetting::Hud:
             command==CommandId::ToggleAutoeject?NativeMenuSetting::AutoEject:NativeMenuSetting::ImageEnhancement;
         auto& value=native_overlays_.engine[static_cast<std::size_t>(setting)];value=value==0;
-        (void)apply_menu_action();return;
+        (void)apply_menu_action();
+        if (command == CommandId::ToggleHud) display_click(); // 0x100366e9
+        return;
     }
     default: break;
     }
@@ -1466,7 +1483,17 @@ void Simulation::dispatch_command(CommandId command) {
         }
         if (r.handled) return;
     }
-    if (native_hud_command(native_hud_, command)) return;
+    if (native_hud_command(native_hud_, command)) {
+        switch (command) {
+        case CommandId::MfdCycle: case CommandId::ToggleHtal: case CommandId::ToggleRearView:
+        case CommandId::ToggleDownView: case CommandId::ToggleWeaponDisplay: case CommandId::ToggleDamageDisplay:
+        case CommandId::ToggleTargetDisplay:
+            display_click();
+            break;
+        default: break;
+        }
+        return;
+    }
     // FUN_10036440 target bytes (+0x30..+0x3b) are consumed by FUN_1001a530.
     if (native_ai_bound_) switch (command) {
     case CommandId::NextTarget: case CommandId::PrevTarget: case CommandId::ResetTarget:
@@ -2406,12 +2433,14 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     state_.power_phase=native_power_phase(thermal_power_);
     // FUN_1001a530's switch keeps the player's +0x14 & 0x2000 as an NPC's: case 0 clears it
     // (0x1001af42), case 1 sets it on reaching 2 (0x1001b00b) and case 4 clears it (0x1001b089).
-    // FUN_1000a3b0 reads it before marking a reached nav.
+    // FUN_1000a3b0 reads it before marking a reached nav, FUN_10036440 before a display click.
+    if (state_.power_phase == NativePowerPhase::Active) player_powered_ = true;
+    else if (state_.power_phase == NativePowerPhase::StartupRequested || state_.power_phase == NativePowerPhase::Dying)
+        player_powered_ = false;
     if (native_ai_bound_ && native_ai_.player >= 0 && static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size()) {
         auto& self = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
-        if (state_.power_phase == NativePowerPhase::Active) self.sensor_flags |= 0x2000u;
-        else if (state_.power_phase == NativePowerPhase::StartupRequested || state_.power_phase == NativePowerPhase::Dying)
-            self.sensor_flags &= static_cast<std::uint16_t>(~0x2000u);
+        if (player_powered_) self.sensor_flags |= 0x2000u;
+        else self.sensor_flags &= static_cast<std::uint16_t>(~0x2000u);
     }
     // FUN_1001e990 in the internal camera: a change of +0xa0 to 0 or 4 plays MECTRDXX
     // (0xf6, pan 0x40), to 2 MECBSYRX (0xce, pan 0x2f); DAT_101810d0 follows +0xa0 always.

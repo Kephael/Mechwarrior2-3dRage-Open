@@ -424,6 +424,32 @@ void simulation_tests() {
     check(!sim.cockpit_messages().current(), "Light amplification has no voice resource here");
     sim.step(0.05f, {});
     check(sim.sound_requests().empty(), "requests play once");
+
+    // FUN_10036440's display commands click (0xdc) only once the player's mover has
+    // +0x14 & 0x2000, which the first power pass sets.
+    Simulation displays;
+    displays.init_mech(loadout, {});
+    displays.attach_sound(&rt);
+    const auto clicks = [&] {
+        int n = 0;
+        for (const auto& r : displays.sound_requests())
+            n += r.sound == 0xdc && r.volume == 100 && r.pan == 0x40 && r.priority == 0x32 &&
+                 r.kind == NativeSoundRequest::Kind::Cockpit;
+        return n;
+    };
+    displays.dispatch_command(CommandId::MfdCycle);
+    displays.step(0.05f, {});
+    check(clicks() == 0, "no display click before the player powers up");
+    for (const auto command : {CommandId::MfdCycle, CommandId::ToggleHtal, CommandId::ToggleRearView,
+             CommandId::ToggleDownView, CommandId::ToggleWeaponDisplay, CommandId::ToggleDamageDisplay,
+             CommandId::ToggleTargetDisplay, CommandId::ToggleHud}) {
+        displays.dispatch_command(command);
+        displays.step(0.05f, {});
+        check(clicks() == 1, "each display command clicks once");
+    }
+    displays.dispatch_command(CommandId::DisplayObjectives);
+    displays.step(0.05f, {});
+    check(clicks() == 0, "DISPLAY_OBJECTIVES does not click");
 }
 
 void corpus_tests(const char* path) {
