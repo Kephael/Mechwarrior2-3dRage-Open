@@ -4537,6 +4537,42 @@
     "The next round FUN_10041510 accepts, from that record or a later one in the walk, clears the flag, marks DAT_1008d4b0 for the player and plays catalog +0x24 when positive."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_6118f56ffe57f3b9ab93dba96abc054dff1e90ad07de6455d73c8f762bb14b6c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10043bc0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10043bc0 gives every live effect whose type row DAT_1018f478 (+0x18) is set a damage area at 1/256 a tick: FUN_10043e30 (movers, when difficulty byte +2 is set), FUN_10043fe0 (GT records) and FUN_10015ee0 (detached chunks), each with the effect object's model sphere radius *(*(object) + 0x6c) + 0x40."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_3b7493a9f23b0fc9589eaf12b55fd13d143105305fb561c153576d0a7fa6ec62",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100175d0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100175d0 draws RNG(3) (0x1001766e) for every location-3 hit to choose a torso zone, before the zone's armor; a destroyed zone then draws RNG(5) and RNG(100) per critical round (0x100177b9, 0x100177c7, 0x10017800). The draw counts per frame therefore track how many damage areas reach a wreck."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_61735b7d0a40f900464d2da2ed2f3201f4cee016c99526bdb938f8a9aec7df3d",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1001c1d0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_1001c1d0: with +0x8c == 0 it requests effect 0xd at the wreck and returns; otherwise RNG(100) <= 0x14 offsets x and z by FUN_1003b720 * 0.5 each and requests effect 3 when a second RNG(100) < 0x3c, else 0x10b. FUN_1001a530's case 4 calls it, sets +0x8c = now + 0x712 and calls it again in the same frame."
+   ],
+   "confidence": "observed"
   }
  ],
  "validation": {

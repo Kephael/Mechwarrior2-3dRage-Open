@@ -1,0 +1,43 @@
+# IRENSCN1 (Trial 4, Clan Wolf 16) to mission success with LEMMY and GANKEM, as Trial 1. The first
+# star (team 1, movers 1 and 2) walks at the player from the start. One press of t targets mover 1
+# and GANKEM destroys it at 22 s; after the kill t starts again from the first live 'Mech, so a
+# second round takes mover 2 at 26 s (order 1). The 30 s defend order 7 then succeeds and its script
+# order 8 ends the mission. Times are real seconds; run the port with the original's measured step
+# and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+20.00 tap T
+20.60 down Left_Ctrl
+20.60 down Left_Alt
+20.60 down Left_Shift
+20.85 tap G
+21.10 tap A
+21.35 tap N
+21.60 tap K
+21.85 tap E
+22.10 tap M
+22.50 up Left_Shift
+22.50 up Left_Alt
+22.50 up Left_Ctrl
+24.00 tap T
+24.60 down Left_Ctrl
+24.60 down Left_Alt
+24.60 down Left_Shift
+24.85 tap G
+25.10 tap A
+25.35 tap N
+25.60 tap K
+25.85 tap E
+26.10 tap M
+26.50 up Left_Shift
+26.50 up Left_Alt
+26.50 up Left_Ctrl

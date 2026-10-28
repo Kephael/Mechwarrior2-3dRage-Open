@@ -1683,6 +1683,81 @@ terrain nodes) and `MW2_TRACE_NPC_YAW=unit` (an NPC's heading, yaw target and ra
 units a tick, throttle and rudder each update, as the shim probe's `hd=`, `yr=`, `csb=`, `th=`,
 `rd=`).
 
+## Clan Wolf: Sable Flame and Trials 2 to 4 (2026-10-28)
+
+Clan 0's next mission (`0x10078bc0[0][5]`, SABLSCN1 Sable Flame) and its three remaining Trials
+(`[0][8]` AMY_SCN1, `[0][11]` KIM_SCN1, `[0][15]` IRENSCN1) play to success on both sides and
+join `original_cheat_playthroughs` with their sound starts.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
+|---|---|---|---|---|---|---|
+| AMY_SCN1 Trial 2 | `tools/compare/amy_playthrough.script` | 0.0246 | 56.76 | 56.68 | 0.13 | see below |
+| KIM_SCN1 Trial 3 | `tools/compare/kim_playthrough.script` | 0.0224 | 56.78 | 56.67 | 0.14 | 13 of 13 |
+| IRENSCN1 Trial 4 | `tools/compare/iren_playthrough.script` | 0.0226 | 56.79 | 56.68 | 0.12 | 13 of 13 |
+| SABLSCN1 Sable Flame | `tools/compare/sabl_playthrough.script` | 0.0130 | 137.03 | 137.11 | 0.08 | 513 of 519 |
+
+The results files are identical on both sides except Trial 2's hits taken (fight noise, below).
+The original ran 4.47 ticks a frame on Trial 2, 4.07 on Trial 3, 4.11 on Trial 4 and 2.3 on
+Sable Flame.
+
+- **Trials 2 to 4** have Trial 1's orders (first star of two 'Mechs, 30 s defend order 7, script
+  order 8 ends it) with the Mad Dog, Summoner and Timber Wolf, and Trial 1's script wins them
+  unchanged. Trial 2's star opens fire at 12 s, and two original runs differ in that fight:
+  hits taken 22 and 17 (port 18), ENEMYFIR lock warnings 3 and 0 (port 1), MECWIMP2 15 and 11
+  (port 15). The test counts only the sounds both runs share.
+- **Sable Flame.** Taking Nav Eta and the dome colony (order 7) deploys the dome's guards;
+  their losses send Enemy Star 2 from 170k away for 60 s, and Star 2's losses send Star 3 for
+  the dome itself (team 0 order 1 fails with it). The Sensor Array dome (object 262155) is a
+  kind-7 mesh, whose collision follows the drawn level, and it lies between Nav Theta and
+  Dustoff Site Iota: an autopilot walk from Theta bounced along its rim for 15 s on both sides
+  and reached Iota 0.9 s late at 0.013, 8 s late at 0.0125. The script avoids it: the player
+  stops east of the dome after the guards (1), kills Stars 2 and 3 with e and GANKEM as they
+  come within the sensors' 175k (e only, since t's cycle changed with every kill and range),
+  turns north in place (Right for 0.7 s), walks past the dome, and selects Iota with three n
+  presses (the visible navs cycle Eta, Theta, Iota) for the autopilot.
+
+**Port bugs found and fixed.**
+- *A powered-down mover's rudder.* Outside power state 2 `FUN_1001a530` clears the control
+  record's throttle, jet bytes, trigger and hold (`0x1001aeb1..0x1001aeef`) but keeps the rudder
+  its think set, and the AI's state 2 derives the throttle from the rudder already there. Trial
+  2's 'Mechs steer hard (rudder 819) while still powered down; the port cleared the record, so
+  their first powered update walked at full throttle (1/64) instead of the turning 0.0072. They
+  started 45 to 85 units ahead, the first 'Mech's obstacle probe (`FUN_10020490`) stopped
+  clipping the second at 13 s, and by 17 s it was 2000 units off the original's track. It now
+  stays within about 100 units until the kills.
+- *Effect damage areas had radius 0.* `FUN_10043bc0` gives each burning effect the radius of its
+  model's sphere (object `+0x6c -> +0x40`); the port's slots had none (see
+  `docs/combat-fidelity-observations.md`, "Damage areas"), so a wreck burned only under its own
+  explosion and not under the smoke scattered around it. After Trial 2's first kill the original
+  drew 146 RNG(3) for location-3 hits on the wreck in 200 ticks against the port's 42 (now 167).
+  It moved two older playthroughs, whose walks are cadence-chaotic: Pyre Light passes at 0.0224,
+  0.0228 and 0.0230 to 0.0233 (now 0.0231) and Bouk Obelisk at 0.0127, 0.0130, 0.0131 and 0.0133
+  to 0.0135 (now 0.0130), see the comments in the tests. The rudder fix also moved Velvet
+  Hammer without frames (Debug's `--no-render`): its hover limousine, whose route passes 14
+  kind-7 meshes, reaches marogl02 at 105.4 s against 103.4 s with frames, so it joins the
+  frame-dependent missions the Debug run skips; with frames its orders are unchanged. The self-destruct wreck in
+  `original_play_runtime` now loses its first zone after about 4.4 s (the x4 player armor; x1
+  would go in about 1.5 s).
+- *Turret-class movers took the 'Mech power-up step.* The turret controller (`0x10021d20`, class
+  3: turrets and Sable Flame's dropships) leaves object `+0x14 & 0x10` as AI state 10 set it and
+  queues no "Enemy power-up detected". The port cleared 0x10, set 0x2000 and queued message 0x1a,
+  so it spoke BET79 at 6.2 s (pushing the autopilot's "engaged" 2.7 s late) and let t and e pick
+  the dropships, which the original's skip. The message also waits for the player's own `+0x14 &
+  0x2000` now.
+
+**Checked and not port bugs.**
+- *Power-up delays.* Sable Flame's movers 7, 8 and 3 power up 2 s apart from the original's: each
+  delay is `0x43e + RNG(362)` drawn when it deploys, and the ring position there follows the
+  per-frame AI draws. Bouk Obelisk's groups 1 and 2 do the same at 97 s, which is why its fight and
+  escort differ at every step.
+- *Trial 2's second 'Mech.* After the first kill it chooses maneuver 0 on the original and 4 (a
+  jump) on the port: RNG(6) at `0x1001f3bb`, with the ring drifted by the wreck's draws.
+- *The stop at Iota.* The original's gait was mid-stride (MECFSMED) when the autopilot stopped the
+  'Mech; the port's played RUN2WLK first. Both play WLK2STOP at 137.79 s.
+
+New port trace: `MW2_MESSAGE_TRACE=1` prints every `FUN_10030660` request (message id, channel,
+sound, queued); `MW2_EFFECT_TRACE` also lists the effect slots with their radii.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

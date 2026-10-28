@@ -7,8 +7,8 @@ with the team 0 orders completing within a second of the original's times
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
 the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
-Clan Wolf campaign's Temper Edge and Trial 1 run here too, with the sound starts of the original's
-MW2_CIF_SOUND logs."""
+Clan Wolf campaign's Temper Edge, Sable Flame and Trials 1 to 4 run here too, with the sound starts
+of the original's MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -27,12 +27,13 @@ RUNS = [
     ("MAROSCN1.BWD", "maro_playthrough.script", 0.05,
      {15: 41.85, 1: 43.73, 17: 47.30, 2: 120.70, 3: 122.66, 18: (204.74, 2.5), 4: 270.65, 5: 276.66,
       12: 278.55, 6: 304.91, 10: 304.91}, 304.91),
-    # Yellow Box at 0.0229 (~4.2 ticks; the original ran 3.6 to 4.8 there). Order 6 is a
+    # Yellow Box at 0.0231 (~4.2 ticks; the original ran 3.6 to 4.8 there). Order 6 is a
     # fight's: a second original run missed it, and across steps 0.0224 to 0.0234 it comes 2.6 s
-    # early to 3.7 s late, so it has 4 s. Since TORSLOOP draws its rate while the torso turns
-    # (0x1001b0f4), the other orders are within a second at nine of those eleven steps; at 0.0230
-    # order 4 comes 3.4 s late and at 0.0226 the mission is not won.
-    ("YELLSCN1.BWD", "yell_playthrough.script", 0.0229,
+    # early to 3.7 s late, so it has 4 s. Since the effects' damage areas take their model's
+    # radius (FUN_10043bc0), the other orders are within a second at 0.0224, 0.0228 and 0.0230
+    # to 0.0233; at 0.0225, 0.0227, 0.0229 and 0.0234 the autopilot's walks (orders 4, 9 and 10)
+    # come 2 to 4 s late and at 0.0226 the mission is not won.
+    ("YELLSCN1.BWD", "yell_playthrough.script", 0.0231,
      {19: 27.91, 5: 49.34, 8: 73.29, 6: (113.68, 4.0), 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
       10: 281.61, 21: 281.61, 22: 281.61}, 281.61),
     # Flame Tongue at 0.0135 (~2.46 ticks): at 0.01326 the autopilot's turn past the HQ
@@ -64,6 +65,30 @@ RUNS = [
       13: 598.77, 2: 598.77, 4: 598.77, 14: 598.77, 15: 598.77, 17: 598.77, 26: 598.77}, 598.77,
      {0xf7: 6, 0x137: 1, 0xce: 1, 0x46: 8, 0x81: 1, 0x9e: 1, 0xe7: 1, 0x103: (51, 3), 0x136: 1,
       0x85: 1, 0x63: 1, 0x64: 1, 0xe6: 1, 0x134: 1, 0x77: 1}),
+    # Sable Flame: the player waits east of the Sensor Array dome (a kind-7 mesh an autopilot walk
+    # bounces along) while Enemy Star 2 comes into sensor range, then walks north past it. The
+    # orders are within 0.1 s; the far stars power up after RNG(362) delays whose ring positions
+    # follow the per-frame draws, so movers 3, 7 and 8 start up to 2 s apart. At the dustoff stop,
+    # after the mission has succeeded, the original's gait was mid-stride (a footstep) where the
+    # port's plays RUN2WLK, and without frames the port's last WLK2STOP falls after the stop too.
+    ("SABLSCN1.BWD", "sabl_playthrough.script", 0.0130,
+     {8: 31.39, 7: 46.34, 2: 60.56, 3: 86.28, 4: 94.26, 1: 94.26, 17: 94.26, 18: 94.26, 11: 137.03},
+     137.03,
+     {0x122: 1, 0xf7: 3, 0xe6: 5, 0xce: 1, 0x12e: 2, 0xd6: (102, 3), 0x103: (370, 6), 0x148: 2, 0x41: 7,
+      0x50: 4, 0x93: 1, 0xe7: 2, 0x54: 3, 0x46: 7, 0x11a: (1, 1), 0x14f: (3, 1), 0x100: 1, 0x121: 1, 0x84: 1,
+      0x95: 1, 0x77: 1}),
+    # Trials 2 to 4 play as Trial 1. Trial 2's star shoots at the player from 12 s, and that fight
+    # (lock warnings, hits, a jumping 'Mech) differs between two original runs too, so only the
+    # sounds both runs share are counted.
+    ("AMY_SCN1.BWD", "amy_playthrough.script", 0.0246,
+     {1: 26.35, 9: 26.35, 10: 26.35, 7: 56.76, 8: 56.76}, 56.76,
+     {0x141: 1, 0xf7: 1, 0xe6: (1, 1), 0x100: (5, 1), 0xce: 1, 0x46: 2, 0x13d: 1, 0x77: 1}),
+    ("KIM_SCN1.BWD", "kim_playthrough.script", 0.0224,
+     {1: 26.35, 9: 26.35, 10: 26.35, 7: 56.78, 8: 56.78}, 56.78,
+     {0x141: 1, 0xf7: 1, 0xe6: 1, 0x100: 5, 0xce: 1, 0x46: 2, 0x13d: 1, 0x77: 1}),
+    ("IRENSCN1.BWD", "iren_playthrough.script", 0.0226,
+     {1: 26.34, 9: 26.34, 10: 26.34, 7: 56.79, 8: 56.79}, 56.79,
+     {0x141: 1, 0xf7: 1, 0xe6: 1, 0x100: 5, 0xce: 1, 0x46: 2, 0x13d: 1, 0x77: 1}),
 ]
 
 
@@ -76,8 +101,12 @@ RUNS = [
 #   on Mirror Cage the 'Mech walks through the kind-7 object it brushes beside Nav Zeta.
 # - Plum Wine's and Bronze Anvil's convoy vehicles are kind-7 meshes too: undrawn, the volleys
 #   pass through them.
+# - Velvet Hammer's hover limousine drives through a city with 14 kind-7 meshes. Since a
+#   powered-down mover keeps its rudder (0x1001aeb1), it reaches marogl02 (team 5 order 13) at
+#   105.4 s without frames against 103.4 s with them, and the kill rounds then each take the
+#   next enemy (order 2 1.9 s late).
 NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
-                "BRONSCN1.BWD"}
+                "BRONSCN1.BWD", "MAROSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):

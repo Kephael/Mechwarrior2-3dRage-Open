@@ -4980,7 +4980,17 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             combat.heat=cool_heat(combat.heat,incoming,
                 heat_sink_cooling_per_tick(unit.loadout.heat_sinks,planet_.ambient_temperature,
                     thermal_difficulty_,false),elapsed_ticks,false);
-            if (mover) {mover->controls={};mover->heat=combat.heat;}
+            if (mover) {
+                // 0x1001aeb1..0x1001aeef clear the control record's throttle (+0x08), jet bytes
+                // (+0x1d..+0x21), trigger (+0x25) and hold (+0x2f) but keep the rudder (+0x0c)
+                // and the torso aim the think just set, so a 'Mech that powers up already
+                // steering takes the turning throttle (FUN_10013580 reads the old rudder) on its
+                // first update.
+                auto& c=mover->controls;
+                c.throttle=0.0f;
+                c.jump=c.jet_left=c.jet_right=c.jet_forward=c.jet_backward=c.trigger=c.hold=false;
+                mover->heat=combat.heat;
+            }
             if (unit.mover_class == 3) unit.turret_twist_target = unit.turret_pitch_target = 0.0f; // 0x10021e71
             else if (unit.is_alive()) {
                 // 0x1001aeb1 / 0x1001aec1 zero the torso targets (+0x08, +0x18) and FUN_100196a0
@@ -5131,14 +5141,19 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 mover->controls.arrived=false;
             }
             // FUN_1001a530 power state 2, after the think: clear +0x14 & 0x10 (set by AI
-            // states 10/11 or power state 3) and report an enemy power-up (message 0x1a).
-            if (mover->flag10) {
-                mover->flag10 = false;
-                if (native_ai_alliance(native_ai_, static_cast<std::uint16_t>(mover->id | 0x200)) == 1 &&
-                    native_power_is_active(thermal_power_))
-                    (void)messages_.push_message(0x1a, -1, simulation_ticks_);
+            // states 10/11 or power state 3), set 0x2000 and report an enemy power-up (message
+            // 0x1a) once the player's own +0x14 has 0x2000 (0x1001b026..0x1001b072). The turret
+            // controller (0x10021d20) does none of this: its state 2 only fires, so a turret or
+            // dropship the AI holds in state 10 keeps 0x10 and stays out of t and e.
+            if (unit.mover_class != 3) {
+                if (mover->flag10) {
+                    mover->flag10 = false;
+                    if (native_ai_alliance(native_ai_, static_cast<std::uint16_t>(mover->id | 0x200)) == 1 &&
+                        player_powered_)
+                        (void)messages_.push_message(0x1a, -1, simulation_ticks_);
+                }
+                mover->sensor_flags|=0x2000u;
             }
-            mover->sensor_flags|=0x2000u;
             state.trigger = mover->controls.trigger;
             if (unit.mover_class == 3) turret_controls(unit, mover->controls);
             else apply_npc_controls(unit, state, mover->controls, dt, i < npc_models_.size() ? &npc_models_[i].gait : nullptr, i);

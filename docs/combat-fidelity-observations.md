@@ -211,8 +211,12 @@ sensor-invisible object fails and a second one succeeds. `FUN_1001de30` cycles e
 (`0x40008`) and keeps the nearest within 175000 units, confirmed by `FUN_1001d840`.
 
 AI state 10/11 entry and power state 3 set `+0x14 & 0x10`; in power state 2
-`FUN_1001a530` clears it after the think and, for an alliance-1 mover, queues message
-`0x1a` "Enemy power-up detected". Starting-up mechs therefore cannot be cycled to. The
+`FUN_1001a530` clears it after the think, sets `0x2000` and, for an alliance-1 mover once the
+player's own object has `+0x14 & 0x2000`, queues message `0x1a` "Enemy power-up detected"
+(`0x1001b026..0x1001b072`). Starting-up mechs therefore cannot be cycled to. The turret
+controller (`0x10021d20`, class 3: turrets and dropships) has no such step, so a turret the AI
+holds in state 10 keeps `0x10` in power state 2 and t and e pass over it; Sable Flame's
+dropships stay that way until the player comes near (2026-10-28). The
 previous AI-only validators missed the alliance/objective filters, and `cycle_target`
 never accepted an object hit; both are fixed. With native AI bound, the
 `TargetingSystem` only mirrors `+0xdc` and its `FUN_1001dc40` metrics (computed here with
@@ -434,6 +438,20 @@ ticks, flash, sound, sound chance, light and pooled flags. A pooled type is skip
 (with its sound) when two live effects of that type below `0x17` already lie within
 500 units (`DAT_101829b4 = 1`). The sound plays when its chance is -1 or
 `RNG(100) < chance` on the shared native RNG.
+
+**Damage areas (`FUN_10043bc0`, 2026-10-28).** Each live effect whose row has `+0x18` set
+(types 3, 4, 6, 7, 0x0c, 0x0d, 0x11, 0x13..0x16) burns at 1/256 a tick through `FUN_10043e30`
+(movers, every zone, the head half, wrecks double), `FUN_10043fe0` (GT records) and
+`FUN_10015ee0` (detached parts). The area's radius is the effect model's own sphere, the
+effect object's `+0x6c -> +0x40`. The effect templates are untyped (-1) hidden objects, so the
+port's obstacle builder, which takes types 0..7 and skips hidden ones, gave every slot radius
+0, and an area reached only what stood at its very centre: a wreck burned under its own 0x0d
+explosion but not under the smoke (type 3, radius 566) `FUN_1001c1d0` scatters a few hundred
+units around it. The slots now take `native_object_bound_sphere`'s radius (282.8 for the
+explosion sprites 0..2, 566 for 3 and 4, 1414 for 6, 0x0c and 0x13..0x16, 1906 for 0x0d, 2121
+for 0x11; the nuke's growth limit, `0x16` radius x 100, is 141420). Clan Wolf Trial 2 showed it:
+after the first kill the original drew RNG(3) in `FUN_100175d0` (location 3 hits on the wreck)
+146 times in 200 ticks against the port's 42; the port now draws 167.
 
 ## Detached parts (`FUN_100104d0`, `FUN_10015820`, the chunk table `DAT_1011a8f0`)
 

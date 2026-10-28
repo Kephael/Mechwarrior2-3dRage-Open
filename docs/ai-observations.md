@@ -173,7 +173,8 @@ physics and controller functions. Classes 1, 2, 4, 5, 6 and 8 share the mech row
   (`0x10021dbb`). Below 360, the previous target is only clamped to plus or minus the limit
   (`0x10021e2d`). TURRETI's limit is 270, so the FUCHSIA turrets never turn (see
   `docs/original-bugs.md`). The pitch target is control +0. Outside state 2 both targets and the
-  control's first three words are cleared.
+  control's first three words are cleared. It never clears object `+0x14 & 0x10`, sets `0x2000`
+  or queues message `0x1a` as the mech controller's state 2 does (`0x1001b026`).
 - **Turret power switch (`0x10021f38`).** State 0 goes to 1 with a timer of
   `0x43e + random(0x16a)` and no sound. State 1 goes to 2 when the timer passes. State 3
   goes straight back to 0. State 4 is the wreck (`FUN_1000b570`, `FUN_1001c1d0` after

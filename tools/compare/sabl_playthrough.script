@@ -1,0 +1,131 @@
+# SABLSCN1 (Sable Flame, Clan Wolf 6) to mission success with LEMMY and GANKEM. The autopilot
+# takes Nav Eta and the dome colony (order 7, 46 s), where the dome's guards (team 1, movers 4 to 6)
+# deploy. Two rounds turn the autopilot off (it keeps the nav as the target), press e for the nearest
+# enemy, type GANKEM and turn the autopilot back on; at 58 s the autopilot goes off for good, 1 stops
+# the 'Mech east of the Sensor Array dome and the third guard falls (order 2). The dome (a kind-7 mesh
+# whose collision follows the drawn level) lies between Nav Theta and Dustoff Site Iota, and an
+# autopilot walk into it bounces along its rim, so the player waits there: Enemy Star 2 (team 2,
+# movers 7 and 8) sets out at 61 s and comes within the sensors' 175000 units, nearer than Enemy
+# Dropship 2 (mover 12), by 80 s; e and GANKEM take it at 80 and 84 s (order 3), and Enemy Star 3
+# (team 3, movers 9 and 10), which deploys when the second Star 2 'Mech falls, at 88 and 92 s (order
+# 4). Script order 17 marks the dome secured (order 1) and opens Iota (order 11). Right for 0.7 s
+# turns the standing 'Mech to about 350 degrees, 0 walks it north past the dome, and three n presses
+# (Eta, Theta, Iota) and the autopilot take it to Iota from the north at about 137 s. Times are real
+# seconds; run the port with the original's measured step and the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.50 tap A
+50.00 tap A
+50.30 tap E
+50.60 down Left_Ctrl
+50.60 down Left_Alt
+50.60 down Left_Shift
+50.85 tap G
+51.10 tap A
+51.35 tap N
+51.60 tap K
+51.85 tap E
+52.10 tap M
+52.50 up Left_Shift
+52.50 up Left_Alt
+52.50 up Left_Ctrl
+53.00 tap A
+54.00 tap A
+54.30 tap E
+54.60 down Left_Ctrl
+54.60 down Left_Alt
+54.60 down Left_Shift
+54.85 tap G
+55.10 tap A
+55.35 tap N
+55.60 tap K
+55.85 tap E
+56.10 tap M
+56.50 up Left_Shift
+56.50 up Left_Alt
+56.50 up Left_Ctrl
+57.00 tap A
+58.00 tap A
+58.15 tap 1
+58.30 tap E
+58.90 down Left_Ctrl
+58.90 down Left_Alt
+58.90 down Left_Shift
+59.15 tap G
+59.40 tap A
+59.65 tap N
+59.90 tap K
+60.15 tap E
+60.40 tap M
+60.80 up Left_Shift
+60.80 up Left_Alt
+60.80 up Left_Ctrl
+80.00 tap E
+80.60 down Left_Ctrl
+80.60 down Left_Alt
+80.60 down Left_Shift
+80.85 tap G
+81.10 tap A
+81.35 tap N
+81.60 tap K
+81.85 tap E
+82.10 tap M
+82.50 up Left_Shift
+82.50 up Left_Alt
+82.50 up Left_Ctrl
+84.00 tap E
+84.60 down Left_Ctrl
+84.60 down Left_Alt
+84.60 down Left_Shift
+84.85 tap G
+85.10 tap A
+85.35 tap N
+85.60 tap K
+85.85 tap E
+86.10 tap M
+86.50 up Left_Shift
+86.50 up Left_Alt
+86.50 up Left_Ctrl
+88.00 tap E
+88.60 down Left_Ctrl
+88.60 down Left_Alt
+88.60 down Left_Shift
+88.85 tap G
+89.10 tap A
+89.35 tap N
+89.60 tap K
+89.85 tap E
+90.10 tap M
+90.50 up Left_Shift
+90.50 up Left_Alt
+90.50 up Left_Ctrl
+92.00 tap E
+92.60 down Left_Ctrl
+92.60 down Left_Alt
+92.60 down Left_Shift
+92.85 tap G
+93.10 tap A
+93.35 tap N
+93.60 tap K
+93.85 tap E
+94.10 tap M
+94.50 up Left_Shift
+94.50 up Left_Alt
+94.50 up Left_Ctrl
+95.00 down Right
+95.70 up Right
+96.00 tap 0
+114.00 tap N
+114.40 tap N
+114.80 tap N
+115.20 tap A

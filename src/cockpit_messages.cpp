@@ -1,6 +1,8 @@
 #include "mech2/cockpit_messages.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 namespace mech2 {
@@ -161,7 +163,11 @@ bool NativeMessageQueue::push_message(std::int32_t message, std::int32_t channel
     std::optional<NativeMessageRecord> suffix;
     if (channel > 0 && static_cast<std::size_t>(channel) < native_message_channels().size())
         suffix = native_message_channels()[static_cast<std::size_t>(channel)];
-    return push(messages[static_cast<std::size_t>(message)], suffix, now);
+    const bool queued = push(messages[static_cast<std::size_t>(message)], suffix, now);
+    if (static const bool trace = std::getenv("MW2_MESSAGE_TRACE") != nullptr; trace) // FUN_10030660 calls.
+        std::fprintf(stderr, "message tick=%lld id=0x%x channel=%d sound=0x%x queued=%d\n", static_cast<long long>(now),
+            message, channel, messages[static_cast<std::size_t>(message)].sound, queued ? 1 : 0);
+    return queued;
 }
 
 bool NativeMessageQueue::push_radio(std::int32_t radio, std::int32_t speaker, std::int64_t now) {

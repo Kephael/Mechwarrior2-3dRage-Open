@@ -45,12 +45,15 @@ RUNS = [
     ("CINDSCN1.BWD", "cind_playthrough.script", 0.0253,
      {1: 22.36, 8: 22.36, 9: 22.36, 3: 52.84, 4: 52.84}, 52.84),
     # Orders 15 and 9 wait for the escort (team 3 order 1), which starts its walk at 109 s
-    # where its fight with enemy 7 left it and stops within 500 units of the order's edge. Since
-    # the ammunition explosions spawn their effect 7 (FUN_10016bc0) and the sounds draw as the
-    # original's do, it arrives with the original's at 0.0128 to 0.0130, 0.0133 and 0.0135; at
-    # the other steps from 0.0131 to 0.0138 it comes 2 to 4 s late or stops outside. The step
-    # is in the band at the original's 2.3 to 2.4 ticks a frame.
-    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0129,
+    # where its fight with enemy 7 left it and stops within 500 units of the order's edge. The
+    # enemies of groups 1 and 2 power up at 97 s after RNG(362) delays (FUN_1001a530 power
+    # state 0) whose ring positions follow the per-frame draws, so the fight differs at every
+    # step. Since a powered-down mover keeps its rudder (0x1001aeb1) and the effects' damage
+    # areas take their model's radius, the escort arrives with the original's at 0.0127,
+    # 0.0130, 0.0131 and 0.0133 to 0.0135; at 0.0125, 0.0126, 0.0128, 0.0129 and 0.0136 it
+    # comes 1.6 to 5 s late, and at 0.0132 it stops outside. The step is in the band at the
+    # original's 2.3 to 2.4 ticks a frame.
+    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0130,
      {22: 18.97, 3: 40.42, 4: 44.83, 29: 44.83, 5: 78.48, 8: 91.22, 11: 92.11, 12: 92.56,
       10: 97.11, 1: 98.63, 2: 109.13, 6: 114.57, 18: 153.21, 30: 153.21, 14: 161.85, 13: 170.53,
       28: 172.08, 9: 172.08, 15: 172.08, 7: 187.27, 21: 188.03}, 188.03),

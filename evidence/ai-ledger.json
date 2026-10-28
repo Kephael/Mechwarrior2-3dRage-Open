@@ -2603,6 +2603,58 @@
     "0x1000f4a4 lies in FUN_1000f370."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a4c26fc799f1351ced0325b81b279f73ff440c0c3713aea59c0674d3b21b5349",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x1001aec4"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "0x1001aec4 lies in FUN_1001a530's branch for movers outside power state 2 (0x1001ae98..0x1001aeef): it clears control +0x08 (throttle) and bytes +0x1d..+0x21, +0x25, +0x26, +0x2d..+0x30 and +0x42 and sets +0x24, after the think (FUN_100121b0) ran; control +0x0c (rudder) and the torso aim +0x00/+0x04 are not written."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_422029a9a8cc1e9f36d2baaac1402e878161db5ae0172053df7024a751e9e8c6",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x1001b034"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_1001a530's power state 2 case (0x1001b026..0x1001b072): with object +0x14 & 0x10 set it clears 0x10, sets 0x2000 and, when FUN_10019400 gives alliance 1 and the player's object has +0x15 & 0x20 (its own +0x14 & 0x2000), calls FUN_10030660(0x1a, -1), 'Enemy power-up detected'."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8d91545536f677adcc102377b7e4360bc694b6f6b92fc23aed5b90bdf16950e9",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10021e9c"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "The turret controller at 0x10021d20 (no Ghidra function there) runs FUN_100121b0, then in power state 2 FUN_10040ff0, the target validation and FUN_10041db0; its power switch (jump table 0x10021f38) sets 1 with a 0x43e + RNG(0x16a) delay from 0, 2 once the delay passes from 1, nothing in 2, 0 from 3, and runs the wreck from 4. It never clears object +0x14 & 0x10, never sets 0x2000 and queues no message 0x1a."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b1925073282155d171ec71533b60372b43bf70a883e2a904a73429270c984090",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10020490"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10020490 reschedules its probes at +0x18c = now + 0x5a, or + 0xb5 while +0x188 (the hit target) is 0, and +10 for the player; it writes the control record only when its bias is non-zero."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -2639,6 +2691,8 @@
   "FUN_100421a0's 150000-unit aim ray is FUN_1000b670's (unit direction and length stored, set-up flag 1), not a two-point ray, so FUN_10010940 never scales its sphere hints by FUN_1002f390's approximate magnitude. The shim's MW2_CIF_SHOTS log on Mirror Cage showed the original's mover 4 converging (+0xb0 a fresh hit 390 to 810 short of the player's centre) on 77 to 95% of its shots inside 30k over five runs; the port's approximate setup caught the player on 16 to 78%. native_aim_hit now takes native_world_ray_along (64 to 98% after), and FUN_100427b0's steps over 3000 the square-root setup (FUN_1000b7d0). With eleven original runs and eight frame-jittered port runs the player's hits by 130 s (medians 26 and 38) and 160 s (38 and 49.5) no longer differ significantly (rank test p = 0.28 and 0.12).",
   "FUN_1000a3b0 marks a nav the player's team reaches (+0x24 & 0x20, the team bit, sound 0xe7) once the player has powered up (mover +0x14 & 0x2000, which FUN_1001a530 keeps for the player as for NPCs). The port's leader query only measured the distance, so a reach order's arrival played no 0xe7 and the autopilot did not pass the nav over; the original's Plum Wine run chimed at 144.66 and 189.44 s (orders 4 and 3), the port's now at 144.56 and 189.44.",
   "TSK type 2 (FUN_1000f130) moves its object incrementally: each run adds the tangent step to the node translation (FUN_1000fef0) and turns it about its own y (FUN_10010020), so the object circles through its OBJ position. The port replaced the translation with (r cos a, 0, r sin a) and the rotation with the orbit angle, which stacked Bronze Anvil's twelve convoy vehicles on the convoy root (formation offsets up to 24000 lost): the original's MW2_CIF_PROBE_GT gtpos shows them in formation, and order 2 (all within 20000) came at 95 s in the port against 123.6 s in the original; 124.15 s after the fix.",
-  "A destroyed GT chunk's emitters stop: FUN_10025350 frees the chunk's task list (FUN_100252a0 -> FUN_10008ba0), whose FUN_10008b40 runs each handler in mode 2, and FUN_1000f370 mode 2 calls FUN_10031d00. The port skipped the hidden chunk's tasks, so Plum Wine's destroyed convoy vehicles held the eight emitter channels and no truck loop restarted until 144 s (originals: 136 to 151 s)."
+  "A destroyed GT chunk's emitters stop: FUN_10025350 frees the chunk's task list (FUN_100252a0 -> FUN_10008ba0), whose FUN_10008b40 runs each handler in mode 2, and FUN_1000f370 mode 2 calls FUN_10031d00. The port skipped the hidden chunk's tasks, so Plum Wine's destroyed convoy vehicles held the eight emitter channels and no truck loop restarted until 144 s (originals: 136 to 151 s).",
+  "A mover outside power state 2 keeps its control rudder: FUN_1001a530 (0x1001aeb1..0x1001aeef) clears only the throttle, jet bytes, trigger and hold after the think. The port cleared the whole record, so a 'Mech the AI had already steering (rudder 819 while powered down) took one update of full throttle when it powered up instead of the turning throttle FUN_10013580 derives from the old rudder; Trial 2's two 'Mechs started 45 to 85 units ahead and the first one's obstacle probe stopped clipping the second (2000 units off by 17 s).",
+  "Turret-class movers (mover class 3: turrets, dropships) never pass FUN_1001a530's power state 2 case: the turret controller at 0x10021d20 leaves object +0x14 & 0x10 as the AI's states 10 and 11 set it, sets no 0x2000 and queues no 'Enemy power-up detected' (message 0x1a). The port ran the 'Mech case for them, so Sable Flame's dropships became targetable by t and e and spoke BET79 at 6.2 s; the message now also waits for the player's own +0x14 & 0x2000 rather than its thermal power."
  ]
 }

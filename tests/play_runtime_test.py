@@ -77,15 +77,16 @@ def check_exit(executable, project, directory):
     assert match, "the single-player death exit never fired"
     assert "(mission over)" not in out, "a death exit is not a mission result"
     # The wreck burns: the 0x0d explosion through FUN_10043e30 at 1/256 a tick, doubled in power
-    # state 4 (about 14 points inside the 0x71c-tick exit window), plus the effects 3 and 0x10b
-    # FUN_1001c1d0 adds on RNG(100) < 0x15 draws, about as much again. The side torsos lose about
-    # 4 points a second. Against the Kit Fox's FUN_1003efc0 player armor (x4: 32 there) the first
-    # zone can only go near the end of the window, where the draws decide it; with x1 (8) it would
-    # go within about 2 s of the death. Zone destruction and FUN_100104d0's debris are covered by
-    # the native damage and effect tests.
+    # state 4, plus the effects 3 FUN_1001c1d0 adds on RNG(100) < 0x15 draws within a few hundred
+    # units, whose 566-unit model spheres (FUN_10043bc0 passes object +0x6c +0x40) take in the
+    # wreck too (0x100437e6 caps how many of a type stand within 500 units of each other). Every
+    # zone loses about 6 points a second, so against the Kit Fox's FUN_1003efc0 player armor (x4:
+    # 32 on the side torsos) the first zone goes about 4.5 s after the death; with x1 (8) it would
+    # go within about 1.5 s. Zone destruction and FUN_100104d0's debris are covered by the native
+    # damage and effect tests.
     detached = [int(t) for t in re.findall(r"tick (\d+): part detached", out)]
-    assert all(t > int(destroyed.group(1)) + 160 for t in detached), \
-        f"a zone was destroyed within 8 s of the death (steps {detached}): the x4 player armor is missing"
+    assert all(t > int(destroyed.group(1)) + 60 for t in detached), \
+        f"a zone was destroyed within 3 s of the death (steps {detached}): the x4 player armor is missing"
     assert 200 < int(match.group(1)) < 9000, f"unexpected exit tick {match.group(1)}"
 
 

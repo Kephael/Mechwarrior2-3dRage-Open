@@ -298,7 +298,15 @@ controller clears:
 - the speed (`+0x28`), torso azimuth (`+0x08`), yaw (`+0x38`) and torso elevation (`+0x18`)
   targets, with `0x1001aeb1` and `0x1001aec1` for the torso pair;
 - the throttle target `+0x48`, set to 1/64;
-- the control record's throttle and its bytes.
+- the control record's throttle (`+0x08`) and bytes `+0x1d..+0x21`, `+0x25`, `+0x26`,
+  `+0x2d..+0x30` and `+0x42`, setting `+0x24` (`0x1001aec4..0x1001aeef`). The rudder (`+0x0c`)
+  and the torso aim (`+0x00`, `+0x04`) keep what the think wrote.
+
+The kept rudder matters at power-up: the AI's state 2 derives the throttle from the rudder
+already in the record (`FUN_10013580` runs before the steer), so a 'Mech that powers up already
+steering hard walks off at the turning throttle. The port had cleared the whole record, and
+Clan Wolf Trial 2's 'Mechs took one update of full throttle and started 45 to 85 units ahead of
+the original's (2026-10-28).
 
 `FUN_100196a0` keeps running the responses, so a 'Mech starting up or shut down turns its
 torso back to the front in about 0.6 s (0.2 s for the player and for elevation). The port's

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <stdexcept>
 #include <unordered_map>
@@ -131,21 +133,24 @@ void bind_native_effect_pool(NativeEffectPool& pool,const Scene& scene) {
     const float gravity=pool.gravity;
     const auto view=pool.camera;
     pool={};pool.gravity=gravity;pool.camera=view;
-    Scene templates;templates.objects=scene.effect_templates;
-    const auto bounds=build_native_static_obstacles(templates);
     for(std::size_t i=0;i<std::min<std::size_t>(256,scene.effect_slots.size());++i) {
         const auto& source=scene.effect_slots[i];auto& slot=pool.slots[i];
         slot.type=source.type<0||source.type>31?3:source.type;
         slot.model_object_id=source.object_id;slot.light_id=source.light_id;
-        slot.model_available=std::any_of(scene.effect_templates.begin(),scene.effect_templates.end(),
+        const auto model=std::find_if(scene.effect_templates.begin(),scene.effect_templates.end(),
             [&](const auto& object){return object.id==source.object_id;});
-        const auto bound=std::find_if(bounds.begin(),bounds.end(),[&](const auto& b){return b.object_id==source.object_id;});
-        if(bound!=bounds.end()) {
-            slot.model_radius=bound->radius;
-            const auto model=std::find_if(scene.effect_templates.begin(),scene.effect_templates.end(),
-                [&](const auto& object){return object.id==source.object_id;});
-            if(model!=scene.effect_templates.end())slot.model_center=inverse_rigid(model->world).apply(bound->center);
-        }
+        slot.model_available=model!=scene.effect_templates.end();
+        // The model's own sphere (object +0x6c, +0x40), the radius FUN_10043bc0 gives the
+        // effect's damage areas. The templates are untyped (-1), so the static obstacle
+        // builder, which takes types 0..7, has no bound for them.
+        if(slot.model_available)
+            if(const auto sphere=native_object_bound_sphere(*model)) {
+                slot.model_radius=sphere->radius;
+                slot.model_center=sphere->local_center;
+            }
+        if(static const bool trace=std::getenv("MW2_EFFECT_TRACE")!=nullptr;trace)
+            std::fprintf(stderr,"fxslot %zu type=%d object=%d light=%d model=%d radius=%.1f\n",i,slot.type,
+                slot.model_object_id,slot.light_id,slot.model_available?1:0,slot.model_radius);
     }
 }
 
