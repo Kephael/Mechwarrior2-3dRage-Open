@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Asset-gated Jade Falcon campaign playthroughs: the first twelve missions of clan 1's campaign
+"""Asset-gated Jade Falcon campaign playthroughs: the first fifteen missions of clan 1's campaign
 (0x10078bc0: PINKSCN1 Silent Thunder, GREESCN1 Arkham Bridge, RED_SCN1 Mirror Cage, FUCHSCN1
 Bone Machine, CINDSCN1 Trial 1, RUSTSCN1 Bouk Obelisk, UMBESCN1 Umber Wall, TAN_SCN1 Rogue
-Chariot, HEIDSCN1 Trial 2, PLUMSCN1 Plum Wine, WHITSCN1 Rust Heart, JILLSCN1 Trial 3), played to
+Chariot, HEIDSCN1 Trial 2, PLUMSCN1 Plum Wine, WHITSCN1 Rust Heart, JILLSCN1 Trial 3, PUCESCN1
+Armor Veil, BLONSCN1 Iron Piston, BRONSCN1 Bronze Anvil), played to
 success on the original by the scripts in tools/compare under run_original_script.py, play to
 success on the port too, with the team 0 orders completing within a second of the original's
 times (docs/gameplay-comparison.md, "Jade Falcon campaign"). The harness is the cheat
@@ -76,6 +77,24 @@ RUNS = [
       12: 159.17, 3: 166.89, 7: 203.90}, 203.90),
     ("JILLSCN1.BWD", "jill_playthrough.script", 0.0244,
      {1: 22.27, 8: 22.27, 9: 22.27, 3: 52.82, 4: 52.82}, 52.82),
+    # Armor Veil: each Wolf star is killed inside the window between t reaching it (175k) and
+    # its fire reaching the airport buildings (order 1). Order 15 (every star) succeeds
+    # order 14 before order 16's 180 s of timers.
+    ("PUCESCN1.BWD", "puce_playthrough.script", 0.0114,
+     {2: 107.03, 3: 197.08, 4: 205.10, 5: 263.09, 10: 263.57, 6: 338.11, 1: 338.17, 9: 338.17,
+      14: 338.17, 15: 338.17, 20: 338.17, 22: 339.15, 8: 339.21}, 339.21),
+    ("BLONSCN1.BWD", "blon_playthrough.script", 0.0118,
+     {1: 11.11, 2: 14.64, 3: 18.07, 4: 21.59, 5: 25.12, 10: 26.92, 6: 28.65, 7: 32.09, 8: 35.62,
+      9: 39.12, 11: 40.81, 13: 40.81, 14: 40.81}, 40.81),
+    # Bronze Anvil: the Staff vehicles fall to locked LRM salvos (40 guided missiles a strike,
+    # FUN_10043090 steering to the GT record's chunk centre); the convoy keeps its formation only
+    # with TSK type 2 moving its vehicles incrementally (FUN_1000f130). Radick and team 11 die
+    # before their attacks, whose manoeuvres follow the frame cadence, can cross the player's path.
+    ("BRONSCN1.BWD", "bron_playthrough.script", 0.0187,
+     {4: 15.44, 5: 21.75, 6: 26.28, 7: 31.79, 21: 41.75, 22: 51.74, 9: 67.75, 24: 67.75, 10: 69.69,
+      8: 74.54, 1: 98.52, 29: 98.52, 11: 115.40, 26: 115.40, 2: 122.44, 33: 209.34, 34: 209.34,
+      12: 209.34, 15: 209.44, 31: 268.37, 32: 268.57, 13: 269.59, 18: 305.02, 19: 428.89,
+      20: 428.89, 14: 428.89}, 428.89),
 ]
 
 

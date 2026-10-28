@@ -167,10 +167,28 @@ void test_scene_task_runner() {
     const auto* st1 = runner.find_object_state(1);
     assert(st1 != nullptr && st1->active_representation == 11);
 
-    // Check Type 2 (obj 2): 2.0s / 10.0s * 360 = 72 deg orbit angle
+    // Check Type 2 (obj 2): 2.0s / 10.0s * 360 = 72 deg orbit angle. FUN_1000f130 moves the
+    // object along the tangent at its old angle, 2 s x 1500 x 2pi / 10 = 1885 units toward
+    // (sin 90, 0, -sin 0), and turns it 72 degrees about its own y.
     const auto* st2 = runner.find_object_state(2);
     assert(st2 != nullptr && approx_eq(st2->orbit_angle_deg, 72.0f));
     assert(st2->tangential_speed > 900.0f);
+    assert(std::fabs(st2->orbit_offset.x - 1884.96f) < 0.5f && approx_eq(st2->orbit_offset.z, 0.0f));
+    assert(approx_eq(st2->orbit_yaw_deg, 72.0f));
+    {   // In small steps the object circles through its OBJ position: radius 1500 about (0, 0,
+        // -1500), back where it started after one period. A zero first integer field is idle.
+        mech2::SceneTaskRunner orbit;
+        orbit.add_task(make_raw_tsk(2, 0, 0, "7;1500,10,1,0"));
+        orbit.add_task(make_raw_tsk(2, 0, 0, "8;1500,10,0,0"));
+        for (int k = 0; k < 905; ++k) orbit.step(10.0f / 1810.0f, {});
+        const auto* half = orbit.find_object_state(7);
+        assert(std::fabs(half->orbit_offset.x) < 25.0f && std::fabs(half->orbit_offset.z + 3000.0f) < 25.0f);
+        for (int k = 0; k < 905; ++k) orbit.step(10.0f / 1810.0f, {});
+        const auto* full = orbit.find_object_state(7);
+        assert(std::fabs(full->orbit_offset.x) < 25.0f && std::fabs(full->orbit_offset.z) < 25.0f);
+        const auto* idle = orbit.find_object_state(8);
+        assert(idle == nullptr || (idle->orbit_offset.x == 0.0f && idle->orbit_offset.z == 0.0f));
+    }
 
     // Check Type 3 (obj 3): angular track
     const auto* st3 = runner.find_object_state(3);

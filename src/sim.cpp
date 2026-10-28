@@ -2404,6 +2404,15 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     }
     state_.shutdown = thermal_power_.shutdown;
     state_.power_phase=native_power_phase(thermal_power_);
+    // FUN_1001a530's switch keeps the player's +0x14 & 0x2000 as an NPC's: case 0 clears it
+    // (0x1001af42), case 1 sets it on reaching 2 (0x1001b00b) and case 4 clears it (0x1001b089).
+    // FUN_1000a3b0 reads it before marking a reached nav.
+    if (native_ai_bound_ && native_ai_.player >= 0 && static_cast<std::size_t>(native_ai_.player) < native_ai_.movers.size()) {
+        auto& self = native_ai_.movers[static_cast<std::size_t>(native_ai_.player)];
+        if (state_.power_phase == NativePowerPhase::Active) self.sensor_flags |= 0x2000u;
+        else if (state_.power_phase == NativePowerPhase::StartupRequested || state_.power_phase == NativePowerPhase::Dying)
+            self.sensor_flags &= static_cast<std::uint16_t>(~0x2000u);
+    }
     // FUN_1001e990 in the internal camera: a change of +0xa0 to 0 or 4 plays MECTRDXX
     // (0xf6, pan 0x40), to 2 MECBSYRX (0xce, pan 0x2f); DAT_101810d0 follows +0xa0 always.
     const auto power=static_cast<std::int32_t>(state_.power_phase);
@@ -2498,10 +2507,13 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                 ai_.units()[static_cast<std::size_t>(proj.target_id)].is_alive()) {
                 const auto& u_pos = ai_.units()[static_cast<std::size_t>(proj.target_id)].position;
                 target_pos = math::Vec3{u_pos.x, u_pos.y, u_pos.z};
-            } else if (proj.target_category == TargetCategory::Object &&
-                       proj.target_id >= 0 &&
-                       static_cast<std::size_t>(proj.target_id) < tasks_.object_states().size()) {
-                target_pos = tasks_.object_states()[static_cast<std::size_t>(proj.target_id)].position;
+            } else if (proj.target_category == TargetCategory::Object && proj.target_id >= 0 &&
+                       native_ai_bound_ && static_cast<std::size_t>(proj.target_id) < native_ai_.objects.size()) {
+                // FUN_10043090: a GT target is its record's chunk centre (FUN_10025970); once the
+                // record is destroyed (+0x00 & 4) the accelerations and category clear.
+                const auto& object = native_ai_.objects[static_cast<std::size_t>(proj.target_id)];
+                if (object.destroyed) proj.target_category = TargetCategory::None;
+                else target_pos = object.position;
             } else if (proj.target_category == TargetCategory::Navpoint &&
                        proj.target_id >= 0 &&
                        static_cast<std::size_t>(proj.target_id) < ai_.navpoints().size()) {
@@ -2752,8 +2764,13 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                         obj.selector = st->active_representation;
                         break;
                     case SceneTaskType::CircularOrbitSweep:
-                        local.translation = st->position;
-                        if (task.orbit_flag1 != 0) local.rotation = math::make_transform(st->euler_angles_deg).rotation;
+                        // FUN_1000fef0 adds to the node's translation and FUN_1000ff90 multiplies
+                        // the turn into its rotation, so the OBJ pose stays underneath.
+                        if (task.orbit_flag1 == 0) break;
+                        local.translation = {obj.base_local.translation.x + st->orbit_offset.x,
+                            obj.base_local.translation.y + st->orbit_offset.y, obj.base_local.translation.z + st->orbit_offset.z};
+                        local.rotation = math::compose({obj.base_local.rotation, {}},
+                            math::make_transform({0.0f, st->orbit_yaw_deg, 0.0f})).rotation;
                         place(obj, local);
                         break;
                     case SceneTaskType::SplinePathFollower:
@@ -3619,7 +3636,22 @@ void Simulation::sync_native_ai() {
             return false;
         }
         const float dx = from.x - to.x, dy = from.y - to.y, dz = from.z - to.z;
-        return dx * dx + dy * dy + dz * dz <= radius * radius;
+        const bool inside = dx * dx + dy * dy + dz * dz <= radius * radius;
+        // 0x1000a47e: a player leader that has powered up (+0x14 & 0x2000) marks an existing nav
+        // it reaches as the autopilot's arrival does: +0x24 |= 0x20, the team's bit in +0x26
+        // and FUN_10031960(0xe7, 100). The autopilot then passes the nav over.
+        if (inside && (t >> 8) == 1 && leader == native_ai_.player) {
+            auto& nav = native_ai_.navs[index];
+            const auto& self = native_ai_.movers[static_cast<std::size_t>(leader)];
+            if ((self.sensor_flags & 0x2000u) && !(nav.flags & 0x20) && nav.exists != 0) {
+                nav.flags |= 0x20;
+                nav.designated_by |= static_cast<std::uint16_t>(1u << (static_cast<unsigned>(self.team) & 0x1f));
+                NativeSoundRequest request;
+                request.sound = 0xe7;
+                queue_sound(request);
+            }
+        }
+        return inside;
     };
     const auto* player_team = native_orders_.team(native_orders_.player_team());
     const bool player_team_ended = player_team && player_team->mission_status != 0;
@@ -3762,6 +3794,17 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         return -2;
     };
     std::int32_t forced_victim = -2;
+    // 0x8000 against a GT target (0x100429e6): the hit is on the record's chunk ray node
+    // (FUN_10025950) at the projectile's old position.
+    bool forced_object = false;
+    if (proj.terminal_homing && proj.target_category == TargetCategory::Object && proj.target_id >= 0 &&
+        static_cast<std::size_t>(proj.target_id) < ground_target_obstacles_.size()) {
+        const auto index = ground_target_obstacles_[static_cast<std::size_t>(proj.target_id)];
+        if (index >= 0 && static_cast<std::size_t>(index) < native_static_obstacles_.size()) {
+            object = &native_static_obstacles_[static_cast<std::size_t>(index)];
+            forced_object = true;
+        }
+    }
     if (proj.terminal_homing && proj.target_category == TargetCategory::Mech) {
         // 0x8000 forces impact on the target's root-node object (FUN_1000fe30) at the old position.
         if (proj.shooter_id >= 0 && proj.target_id == -1) forced_victim = -1;
@@ -3773,7 +3816,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
     // FUN_1002f390 puts the step within 3000, else with FUN_1000b7d0 (the square root).
     const math::Vec3 step{to.x - from.x, to.y - from.y, to.z - from.z};
     const auto setup = native_approximate_length(step) <= 3000.0f ? NativeRayLength::Approximate : NativeRayLength::Exact;
-    if (forced_victim != -2) {
+    if (forced_victim != -2 || forced_object) {
         point = from;
     } else {
         const auto hit = native_world_ray(from, to, native_mover_parts_, native_static_obstacles_, shooter, setup);
@@ -3809,7 +3852,7 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
         const float length = native_ray_length(d, setup);
         if (length > 0) back = {point.x - d.x / length * 100.0f, point.y - d.y / length * 100.0f,
                                 point.z - d.z / length * 100.0f};
-        if (forced_victim != -2) back = point;
+        if (forced_victim != -2 || forced_object) back = point;
     }
     std::uint32_t flags = weapon ? static_cast<std::uint32_t>(weapon->visual_type) & 0xffu : 0u;
     const bool mech_part = forced_victim != -2 || (object && (object->flags & 0x100u));

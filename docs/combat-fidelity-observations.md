@@ -163,9 +163,20 @@ Both normalizations use native approximate length, not Euclidean length.
 
 At approximate distance <=100 world units (1m), guidance sets bit 0x8000.
 The next native collision update forces impact against the target object.
-This is not a 100-meter switch to stronger steering. The helper reconstructs
-flag generation; complete forced-impact dispatch remains outside the modern
-collision adapter. Finite guards avoid native undefined zero-distance division.
+This is not a 100-meter switch to stronger steering. Finite guards avoid native undefined
+zero-distance division.
+
+The target is the projectile's `+0x30` index in category `+0x34`: a mover's world position
+`+0x50..+0x58` (0x200), or a GT record's chunk centre through `FUN_10025970` (0x400). A
+destroyed target (mover `+0x14 & 6`, GT record `+0x00 & 4`) zeroes the accelerations and the
+category, so the missile flies on straight. With 0x8000 set, `FUN_100427b0` hits the target
+without a ray at the projectile's old position: a mover's root node (`FUN_1000fe30`) or, for a
+GT (`0x100429e6`), the record's chunk ray node (`FUN_10025950`), whose damage then follows the
+ground-target path. The port had steered a missile locked on a GT toward
+`tasks_.object_states()[GT index]`, an unrelated task object's state, and forced impact only on
+mechs. Since 2026-10-27 it steers to the GT record's chunk centre, stops guiding at its
+destruction and forces the impact on its obstacle. Bronze Anvil's LRM strikes on the staff
+vehicles hit with 25 of each 40 missiles (`docs/gameplay-comparison.md`).
 
 ## Targeting, damage and AI boundaries
 

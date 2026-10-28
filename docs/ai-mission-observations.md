@@ -294,6 +294,17 @@ When control `+0x3a` is set (and cleared here), a mech within its `+0xe8` radius
 radius + 20000 gets the same marks. The HUD code `DAT_10180c2c` is 1 designated,
 2 too far, 3 already. `FUN_1000a2e0` tests these bits for designate orders.
 
+`FUN_1000a3b0`, the reach and leave orders' distance test, marks a nav the same way. Inside a nav
+target's radius (20000 when the radius is under 1), when the team's leader is the player, the
+player's mover has `+0x14 & 0x2000` (`0x1000a487`), the nav exists (`+0x00`) and is not yet
+marked, it sets `+0x24 |= 0x20` and the team bit in `+0x26` and plays `FUN_10031960(0xe7, 100)`.
+`FUN_1001a530` keeps `+0x14 & 0x2000` for the player as for every mover: power case 0 clears it
+(`0x1001af42`), case 1 sets it as `+0xa0` becomes 2 (`0x1001b00b`) and case 4 clears it
+(`0x1001b089`). A marked nav is one the autopilot passes over (`FUN_10016010`). Like the
+autopilot's arrival, then, a reach order's arrival chimes: on Plum Wine at orders 4 and 3 (144.66
+and 189.44 s in the original). The port's query had only measured the distance (fixed
+2026-10-27). Leave orders' navs have no `+0x00` (type 0), so standing inside one marks nothing.
+
 ## Mission end
 
 After the per-team result branch, `FUN_1000b1e0` (`0x1000b2f5..0x1000b338`) handles a team

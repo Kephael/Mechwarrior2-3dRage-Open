@@ -319,6 +319,14 @@ headers, order records and counters side by side with the debrief each would ear
 nearest enemy and typing the GANKEM cheat four times; `amy_death.script` walks into the
 enemy star with the weapons silent.
 
+**Taps on the screenshot grid.** The launcher takes each `--interval` screenshot (a blocking
+`import`) before a key event due at the same second, and schedules a tap's release at its
+*scheduled* time plus 0.1 s. A tap that the capture delays by more than 0.1 s is released
+at once, within the frame it was pressed, and the game never sees it. Bronze Anvil's first LRM
+strike lost its second Space at 150.00 s this way (the shot was 0.135 s late), which left the
+weapon selection one slot behind for the rest of the run. Keep taps that matter at least
+0.35 s off multiples of the interval (2026-10-27).
+
 ## RNG cursor and mission lines (2026-10-22)
 
 The probe header logs `rng=`, the native ring cursor `DAT_1018dc14` that `FUN_1003b6f0`

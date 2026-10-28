@@ -2,6 +2,7 @@
 #include "mech2/collision.hpp"
 #include "mech2/combat.hpp"
 #include "mech2/native_damage.hpp"
+#include "mech2/native_hud.hpp"
 #include "mech2/native_metric.hpp"
 #include "mech2/movement.hpp"
 
@@ -378,6 +379,7 @@ void SceneTaskRunner::load_tasks(std::vector<SceneTask> tasks) {
     tasks_.clear();
     task_timers_.clear();
     spline_states_.clear();
+    orbit_states_.clear();
     object_states_.clear();
     sound_cues_.clear();
 
@@ -396,6 +398,7 @@ void SceneTaskRunner::add_task(SceneTask task) {
     tasks_.push_back(std::move(task));
     task_timers_.push_back(0.0f);
     spline_states_.emplace_back();
+    orbit_states_.emplace_back();
 }
 
 void SceneTaskRunner::set_object_base_position(std::int32_t object_id, math::Vec3 pos) {
@@ -484,18 +487,31 @@ void SceneTaskRunner::step(float dt_seconds, math::Vec3 listener_pos) {
                 break;
             }
             case SceneTaskType::CircularOrbitSweep: {
-                // FUN_1000f130: angular_vel = 360.0f / period_sec, tangential = (radius * 2 * pi) / period_sec
-                if (std::fabs(task.period_seconds) > 1.0e-5f) {
-                    const float angular_vel_deg = 360.0f / task.period_seconds;
-                    st.tangential_speed = (task.orbit_radius * 2.0f * kPi) / std::fabs(task.period_seconds);
-                    st.orbit_angle_deg = wrap_degrees_360(st.orbit_angle_deg + angular_vel_deg * dt_seconds);
-                    const float rad = st.orbit_angle_deg * kDegToRad;
-                    st.position.x = std::cos(rad) * task.orbit_radius;
-                    st.position.z = std::sin(rad) * task.orbit_radius;
-                    if (task.orbit_flag1 != 0) {
-                        st.euler_angles_deg.y = st.orbit_angle_deg;
-                    }
-                }
+                // FUN_1000f130 (0x1000f276..): nothing unless the first integer field is set
+                // (+0x14). Each run moves the object's local translation by the tangent step,
+                // dt x radius x 2pi / period toward (sin(a + 90), 0, -sin(a)) in table sines
+                // (FUN_1000fef0), turns it dt x 360 / period about its own y (FUN_10010020,
+                // FUN_1000ff90) and takes a + that turn modulo 360, dt being the ticks since its
+                // last run x 0.005524862. The object circles through its OBJ position.
+                if (task.orbit_flag1 == 0 || std::fabs(task.period_seconds) < 1.0e-5f) break;
+                const long double period = task.period_seconds;
+                const float angular = static_cast<float>(360.0L / period);
+                const float tangential = static_cast<float>(static_cast<long double>(task.orbit_radius) * 6.283185307179586L / period);
+                auto& orbit = orbit_states_[i];
+                const float now = elapsed * kTicksPerSecond;
+                const long double dt = static_cast<long double>(now - orbit.last_tick) * 0.005524862f;
+                orbit.last_tick = now;
+                const float dt_f = static_cast<float>(dt);
+                const long double step = dt * tangential;
+                const float cosine = native_table_sin(orbit.angle_deg + 90.0f);
+                const float sine = native_table_sin(orbit.angle_deg);
+                st.orbit_offset.x += static_cast<float>(cosine * step);
+                st.orbit_offset.z += static_cast<float>(-(step * sine));
+                const float turn = static_cast<float>(static_cast<long double>(angular) * dt_f);
+                st.orbit_yaw_deg = std::fmod(st.orbit_yaw_deg + turn, 360.0f);
+                orbit.angle_deg = static_cast<float>(std::fmod(static_cast<double>(orbit.angle_deg + turn), 360.0));
+                st.orbit_angle_deg = orbit.angle_deg;
+                st.tangential_speed = tangential;
                 break;
             }
             case SceneTaskType::KeyframeAnimation: {

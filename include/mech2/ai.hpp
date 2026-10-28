@@ -186,6 +186,10 @@ struct SceneObjectTaskState {
     std::int16_t active_representation{0};
     float orbit_angle_deg{0.0f};
     float tangential_speed{0.0f};
+    // FUN_1000f130's accumulated moves of the object's node: the sum of its type 2 tasks'
+    // tangent steps (FUN_1000fef0) and turns about its own y (FUN_10010020), modulo 360.
+    math::Vec3 orbit_offset{};
+    float orbit_yaw_deg{0.0f};
     float keyframe_cursor{0.0f};
     bool keyframe_is_angular{false};
     float spline_progress{0.0f};
@@ -244,6 +248,12 @@ private:
     std::unordered_set<std::int32_t> paused_;
     std::vector<float> task_timers_;
     std::vector<SplineFollowerState> spline_states_;
+    // FUN_1000f130's per-task angle (+0x08) and the tick of its last run (+0x18).
+    struct OrbitState {
+        float angle_deg{0.0f};
+        float last_tick{0.0f};
+    };
+    std::vector<OrbitState> orbit_states_;
     std::vector<SceneObjectTaskState> object_states_;
     std::vector<ActiveSoundCue3d> sound_cues_;
     std::vector<PtblPath> paths_;

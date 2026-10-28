@@ -54,8 +54,10 @@ RUNS = [
 #   are kind-7 meshes, which collide only once a draw has made a level current with world
 #   positions (0x1000df20, FUN_10029b30), so without frames the volleys pass through them;
 #   on Mirror Cage the 'Mech walks through the kind-7 object it brushes beside Nav Zeta.
-# - Plum Wine's convoy vehicles are kind-7 meshes too: undrawn, the volleys pass through them.
-NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD"}
+# - Plum Wine's and Bronze Anvil's convoy vehicles are kind-7 meshes too: undrawn, the volleys
+#   pass through them.
+NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
+                "BRONSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success):

@@ -1475,6 +1475,82 @@ target and current) to every mover; the shot line adds `conv=` (`+0xa0`) and `ey
 `+0x44` node). The port's `MW2_TRACE_YAW=1` prints the player's heading, yaw response, speed
 and throttle every update (`docs/original-capture.md`).
 
+## Jade Falcon campaign: Armor Veil, Iron Piston, Bronze Anvil (2026-10-27)
+
+Missions 13 to 15 of clan 1's campaign (`0x10078bc0[1][12..14]`: PUCESCN1, BLONSCN1, BRONSCN1)
+played to success on both sides, launched like the others. The original ran 2.07 ticks a frame
+on Armor Veil, 2.15 during Iron Piston's kills and 2.2 to 3.5 on Bronze Anvil.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order |
+|---|---|---|---|---|---|
+| PUCESCN1 Armor Veil | `tools/compare/puce_playthrough.script` | 0.0114 | 339.21 | 339.14 | 0.12 |
+| BLONSCN1 Iron Piston | `tools/compare/blon_playthrough.script` | 0.0118 | 40.81 | 40.77 | 0.12 |
+| BRONSCN1 Bronze Anvil | `tools/compare/bron_playthrough.script` | 0.0187 | 428.89 | 428.90 | 0.11 |
+
+`original_falcon_playthroughs` replays them with the first twelve. Armor Veil's and Iron
+Piston's results files are identical on both sides. Bronze Anvil's differ only in the player's hits
+taken (13 against 6): six from the tanks and gunships before 27 s (4 in the port), and seven
+from Radick at 65 to 68 s (2), whose attack manoeuvre differs (below).
+
+- **Armor Veil.** Defend the airport (order 1) against five Wolf stars. Stars 3, 4 and 5 hold
+  until the star they defend loses a 'Mech (team 3 on team 1, team 4 on team 2, team 5 on team
+  3; or 400, 700 and 1000 s), and t selects only deployed 'Mechs within 175k. The player stands at
+  the drop, inside Nav Upsilon's 30000 radius (order 8), and kills each star with t three times
+  and GANKEM inside its window. A window opens when t can reach the star and closes when its
+  fire reaches an airport building. Killing team 1 at 80 s released team 3, and an airport
+  building fell to its fire 136 s later. Team 5's Summoner reaches the airport by 355 s if it is
+  left alive. With every star down, order 15 succeeds order 14, which marks order 1 succeeded and
+  reveals order 8. Every order is within 0.12 s of the original at steps 0.011 to 0.014.
+- **Iron Piston.** Destroy the nine enemy 'Mechs (one a team) and stand in Nav Kappa (the drop
+  site). They are deployed from the start, so nine rounds of t three times and GANKEM from 8 s
+  end the mission at 40.8 s. A draft's round at 4 s, before the player powers up (6.3 s), selected
+  nothing in the port: `FUN_1001a530` consumes the target bytes only in power state 2.
+- **Bronze Anvil.** Inspect and destroy Radick's Dire Wolf (orders 9, 10) and the four Staff
+  vehicles of the High Command convoy (orders 11, 12, 33, 34), destroy mover 12 (order 1), and
+  reach Nav Rho with the dropship intact (orders 14, 19, 20). Killing every 'Mech star before
+  inspecting Radick (orders 23, 30, 37), or the Staff vehicles before inspecting all four
+  (orders 25, 27, 28, 36), fails the mission.
+
+  - **The convoy.** Twelve vehicles follow the root of `BRONCNV1.BWD` along `route1` in a
+    formation 32k long; each carries two TSK type 2 tasks, a wobble of up to 300 units about
+    its slot. The port had stacked all twelve on the root (port bug, below), so order 2 (every
+    vehicle within 20000) came at 95 s against the original's 123.6 s.
+  - **Script.** The autopilot walks east and pauses (A) for every targeting round, since it
+    retargets a nav each frame. Eight t/GANKEM rounds kill the tanks and gunships. Radick is
+    inspected at 67.6 s, 16k away, and killed at once. Left alive, his attack took manoeuvre 0
+    on the original (he halted 6.8k south) and manoeuvre 1 in the port (he crossed the player's
+    path at Nav Pi), and the autopilot's swerve put the port 900 units behind. Two passes of
+    t/i pairs inspect the Staff vehicles as the player walks up the convoy. The player stops at
+    124.4 s, after order 2, and the convoy pulls ahead until each Staff vehicle is within the
+    LRM lock's 16 degrees (`advance_native_lock`, 7.5k to 100k). Both LRM 20s go into group 2
+    (SHIFT+2), so each strike is CTRL+t, t to the vehicle and `;`: 40 guided missiles, of
+    which the 25th hit (2 points each) destroys the vehicle. GT 0x14 goes before GT 4, which lies behind it on the line of fire and had
+    taken the missiles meant for it. Four more rounds from 250 s kill the turrets and team 11
+    before their attack from 305 s (order 18) can cross the player's path, and before the
+    dropship (mover 15, order 19) comes within t's 175k at about 322 s.
+  - **Selection.** Space fires the selected slot and its release moves the selection to the
+    group's next slot (`FUN_100417d0`), Return steps one slot (22, 22, 23, 23, 24, 10, 26, LRM,
+    LRM, 10). A first version of the script fired the two LRMs with two Spaces; the original
+    lost the second Space at 150.00 s to the launcher's screenshot
+    (`docs/original-capture.md`), and its selection then ran one slot behind the port's.
+
+**Port bugs found and fixed.**
+- *Nav arrival marking.* `FUN_1000a3b0` marks a reached nav and chimes 0xe7 once the player has
+  powered up (`docs/ai-mission-observations.md`); the port only measured the distance. On Plum
+  Wine the original chimed at orders 4 and 3 (144.66 and 189.44 s), and now the port does
+  (144.56 and 189.44).
+- *TSK type 2.* `FUN_1000f130` moves its object incrementally, so it circles through its OBJ
+  position; the port replaced the object's translation and rotation (`docs/ai-observations.md`).
+  The original's `MW2_CIF_PROBE_GT` positions of the convoy match the port's within 10 units at
+  30 and 60 s and within 60 units along the route since the fix. Blade Splint (TEALARE3,
+  TEALPLT1) also carries type 2 tasks and still succeeds within its tolerances.
+- *Guided missiles at a GT.* The port steered them toward an unrelated task object's state and
+  forced impact only on mechs; they now steer to the GT record's chunk centre and force the hit
+  on it, as `FUN_10043090` and `FUN_100427b0` do (`docs/combat-fidelity-observations.md`).
+
+Found, not fixed: `FUN_10036440` plays sound 0xdc (gated on the player's `+0x14 & 0x2000`) for
+several display commands; the port plays none.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

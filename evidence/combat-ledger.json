@@ -4429,6 +4429,30 @@
     "Ghidra output over the shipped MW2.DLL; full records in the retained scratch export."
    ],
    "confidence": "derived"
+  },
+  {
+   "evidence_id": "ev_b1eb834235a9f812cb1a9ec893e41fd05be1a00b58b2fb64587a8e220e1e7f9f",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10043090"
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL; summarised in docs/combat-fidelity-observations.md: a guided projectile's target is the mover's +0x50..+0x58 (category 0x200) or the GT record's chunk centre FUN_10025970 (0x400); a destroyed target (mover +0x14 & 6, GT +0x00 & 4) clears the accelerations and the category; within 100 units +0x38 |= 0x8000."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b41fff82554e985d6b3b39a67964c6982cd5f55df7d427fbe09d7e14ca60bbdc",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_100427b0"
+   },
+   "locations": [],
+   "limitations": [
+    "Ghidra output over the shipped MW2.DLL: with +0x38 & 0x8000 the step hits its target without a ray, a mover's root node (FUN_1000fe30) or, for category 0x400 (0x100429e6), the GT record's chunk ray node (FUN_10025950), at the projectile's old position."
+   ],
+   "confidence": "observed"
   }
  ],
  "validation": {

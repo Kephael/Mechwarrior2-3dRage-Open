@@ -81,7 +81,7 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
 |---|---|---|---|---|
 | `0` | `0x1000ef60` | 71 | 74 | `"<obj_id>;<rx>,<ry>,<rz>,<period_sec>"` (e.g., `"0;0,360,0,8"`). Computes Euler angular rates over `period_sec * 181.0f` ticks and rotates the object (`FUN_10010020`). |
 | `1` | `0x1000edc0` | 342 | 345 | `"<obj_id>;<rep0>,<rep1>,..."` (e.g., `"0;9,10,11,10"`). Cycles up to 16 `int16` representation IDs every `param1` ticks (`FUN_100295a0`). |
-| `2` | `0x1000f130` | 82 | 93 | `"<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"` (e.g., `"2;1500,10,1,0"`). Circular orbit / turret sweep with angular velocity `360.0f / period_sec` deg/s and tangential speed `(radius * 2 * pi) / period_sec`. |
+| `2` | `0x1000f130` | 82 | 93 | `"<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"` (e.g., `"2;1500,10,1,0"`). Incremental circle: idle unless `flag1` is set; each run moves the object along the tangent and turns it about its own y (section 2.4). |
 | `3` | `0x1000e5b0` | 253 | 289 | `"<obj_id>;<anim_id>,<flags>[,<track_idx>]"` (e.g., `"1;37,129,0"`). Plays linear (`track_idx < 3`) or angular (`track_idx >= 3`) keyframe track. |
 | `4` | `0x1000f370` | 173 | 191 | `"<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"` (e.g., `"0;150000,helicptr,1"`). Resolves `sound_name` in `SNDS` (`TABL:11`) and attenuates 3D volume linearly up to `max_dist` (`FUN_10031ac0`). |
 | `5` | `0x1000f4f0` | 102 | 107 | `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` (e.g., `"2;oneshot,norotate,bridge"`). Spline path follower supporting `oneshot`/`loop`/`repeat` and `rotate`/`norotate`. |
@@ -118,6 +118,25 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
   mapped through that document's base. The drawbridge's task is in AMY_ARE2, so the
   viewer collects `Scene::task_records` from the whole world walk, not only the top file.
 - **Scene.** `Simulation::step` writes the ramp values into the bound scene's object locals and recomputes the world matrices (e.g. lowering drawbridges, moving convoys, dropship paths).
+
+### 2.4 TSK Type 2 Circle (`FUN_1000f130`)
+- **Set-up.** `"%f,%f,%d,%d"`: radius, period, `flag1` (`+0x14`), an unread fourth field. The
+  task keeps 360 / period (`+0x0c`) and radius x 2pi / period (`+0x10`), both floats, the angle
+  `+0x08` = 0 and the start tick (`+0x18`). Without `flag1` (or without its chunk) it does nothing.
+- **Each run (`0x1000f276..0x1000f356`).** dt = (now - last tick) x 0.005524862 (float 1/181,
+  `0x1017b194`). With the table sine `FUN_1002f090`:
+  - `FUN_1000fef0` adds (sin(a + 90) x dt x tangential, 0, -(dt x tangential x sin(a))) to the
+    node's translation `+0x30..+0x38`.
+  - `FUN_10010020` turns the node by dt x 360 / period about its own y: `FUN_1000ff90` multiplies
+    the turn into its rotation, node first.
+  - a = fmod(a + turn, 360) (`0x1017b180`).
+- So the object circles through its OBJ position, about a centre a radius away, and keeps the
+  OBJ pose underneath. BRONCNV1's convoy vehicles carry two such tasks each (radii 10 to 300,
+  periods of opposite sign): a wobble around their formation slots, which reach 24000 from the
+  root that follows `route1`. The port had set the translation to (r cos a, 0, r sin a) and the
+  rotation to the angle alone, which put all twelve vehicles on the root; the original's
+  `MW2_CIF_PROBE_GT` positions match the port within 10 units at 30 and 60 s since the fix
+  (2026-10-27).
 
 ---
 
