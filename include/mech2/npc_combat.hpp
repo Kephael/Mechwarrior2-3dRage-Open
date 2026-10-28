@@ -128,7 +128,7 @@ struct NativePlayerWeaponState {
 
 struct NativePlayerTriggerResult {
     std::vector<std::size_t> armed; // Arming order; each is followed by FUN_10020d90.
-    std::int32_t voice{-1};         // FUN_10030660(6 entering group fire, 7 leaving, 1).
+    std::int32_t voice{-1};         // FUN_10030660(7 entering group fire, 6 leaving, 1).
     bool not_ready{};               // FUN_10031960(0x149, 100).
     bool cycled{};                  // FUN_10031960(0xfd, 0x32).
 };

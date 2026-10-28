@@ -6,10 +6,11 @@ Chariot, HEIDSCN1 Trial 2, PLUMSCN1 Plum Wine, WHITSCN1 Rust Heart, JILLSCN1 Tri
 Armor Veil, BLONSCN1 Iron Piston, BRONSCN1 Bronze Anvil), played to
 success on the original by the scripts in tools/compare under run_original_script.py, play to
 success on the port too, with the team 0 orders completing within a second of the original's
-times (docs/gameplay-comparison.md, "Jade Falcon campaign"). The harness is the cheat
-playthroughs' (tests/cheat_playthrough_test.py): the game directory's USERSTAR.BWD, each
-scripted update --step real seconds, the original's measured frame step for each mission (2.3
-to 4.6 ticks a frame)."""
+times (docs/gameplay-comparison.md, "Jade Falcon campaign"); Rust Heart, Trial 3 and Iron
+Piston also start each sound as often as the original's MW2_CIF_SOUND logs show. The harness is
+the cheat playthroughs' (tests/cheat_playthrough_test.py): the game directory's USERSTAR.BWD,
+each scripted update --step real seconds, the original's measured frame step for each mission
+(2.3 to 4.6 ticks a frame)."""
 from pathlib import Path
 import sys
 import tempfile
@@ -19,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cheat_playthrough_test import run  # noqa: E402
 
 RUNS = [
-    # (world, script, --step, {order: the original's real seconds}, the original's success second)
+    # (world, script, --step, {order: the original's real seconds}, the original's success second
+    #  [, {sound id: the original's sample starts}])
     # Order 2 is the last Communications Array: which array a volley strikes follows the torso
     # twist, whose key ramp grows per poll (FUN_10038aa0), and a degree there (-8.3 against the
     # original's -9.3 at the middle stop) moves the last kill by about a second.
@@ -30,11 +32,12 @@ RUNS = [
      {4: 10.58, 5: 14.07, 6: 14.07, 3: 23.26, 8: 108.56, 9: 115.66, 2: 115.66, 15: 115.66, 1: 115.66,
       10: 115.66, 20: 115.66}, 120.00),
     # Order 8, the dustoff, came at 164.75 to 166.60 s in six original runs (mean 165.43), whose
-    # fights differ too (3 to 47 hits on the player by 130 s). The step is the original's 2.8
-    # ticks a frame. Where mover 6 closes on the player at Nav Zeta (0.0150, 0.0152, 0.0154 with
-    # the AI aiming from its eye) the autopilot's obstacle walk turns the player off the
-    # Dropship and order 1 never comes; 0.0153 and 0.0155 to 0.0160 keep every order.
-    ("RED_SCN1.BWD", "red_playthrough.script", 0.0153,
+    # fights differ too (3 to 47 hits on the player by 130 s). Near Nav Zeta the fight decides
+    # whether mover 6 stands in the autopilot's path, and with the shot sounds' shared flag
+    # (FUN_10040ff0) drawing their rates as the original does, 0.0148 to 0.0150 and 0.0154 to
+    # 0.0156 keep every order (0.0151 to 0.0153 and 0.0157 lose the Dropship or reach Nav Zeta
+    # 1.3 s late). The step is in the band at the original's 2.8 ticks a frame.
+    ("RED_SCN1.BWD", "red_playthrough.script", 0.0155,
      {13: 35.48, 12: 82.63, 1: 129.72, 14: 129.72, 7: 135.01, 8: (165.43, 1.5)}, (165.43, 1.5)),
     ("FUCHSCN1.BWD", "fuch_playthrough.script", 0.01557,
      {2: 11.07, 3: 102.09, 13: 114.68, 1: 133.12, 4: 133.12, 6: 133.12, 7: 133.12, 12: 133.12,
@@ -42,10 +45,12 @@ RUNS = [
     ("CINDSCN1.BWD", "cind_playthrough.script", 0.0253,
      {1: 22.36, 8: 22.36, 9: 22.36, 3: 52.84, 4: 52.84}, 52.84),
     # Orders 15 and 9 wait for the escort (team 3 order 1), which starts its walk at 109 s
-    # where its fight with enemy 7 left it. With the AI's aim ray on FUN_1000b670's exact setup
-    # it arrives with the original's (172.05 s against 172.08) at 0.0130 to 0.0135 except 0.0133
-    # (176.4 s).
-    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0134,
+    # where its fight with enemy 7 left it and stops within 500 units of the order's edge. Since
+    # the ammunition explosions spawn their effect 7 (FUN_10016bc0) and the sounds draw as the
+    # original's do, it arrives with the original's at 0.0128 to 0.0130, 0.0133 and 0.0135; at
+    # the other steps from 0.0131 to 0.0138 it comes 2 to 4 s late or stops outside. The step
+    # is in the band at the original's 2.3 to 2.4 ticks a frame.
+    ("RUSTSCN1.BWD", "rust_playthrough.script", 0.0129,
      {22: 18.97, 3: 40.42, 4: 44.83, 29: 44.83, 5: 78.48, 8: 91.22, 11: 92.11, 12: 92.56,
       10: 97.11, 1: 98.63, 2: 109.13, 6: 114.57, 18: 153.21, 30: 153.21, 14: 161.85, 13: 170.53,
       28: 172.08, 9: 172.08, 15: 172.08, 7: 187.27, 21: 188.03}, 188.03),
@@ -74,18 +79,32 @@ RUNS = [
     # the 'Mech by the length of that frame, about 3 ticks there on the original. 0.0133 clears.
     ("WHITSCN1.BWD", "whit_playthrough.script", 0.0133,
      {1: 40.27, 17: 54.76, 19: 62.70, 4: 74.06, 5: 158.04, 2: 158.04, 6: 158.04, 15: 158.04,
-      12: 159.17, 3: 166.89, 7: 203.90}, 203.90),
+      12: 159.17, 3: 166.89, 7: 203.90}, 203.90,
+     # The emitters' file samples (0x15c..0x15e, 0x164) restart as the convoy's trucks pass;
+     # one PNEUMATC restart came 0.08 s after a start in the original.
+     {0x14e: 1, 0xf7: 3, 0xe5: 3, 0xce: 1, 0x12e: 1, 0xd6: (222, 2), 0x103: (507, 5), 0x148: 1,
+      0x41: 5, 0x50: 3, 0x15d: 2, 0x15e: 2, 0xe7: 3, 0x90: 1, 0x14d: 1, 0x54: 2, 0x100: 2, 0x46: 4,
+      0x104: 2, 0x15c: 1, 0x164: (2, 1), 0x14b: 1, 0x84: 1, 0x81: 1, 0x91: 1, 0x92: 1, 0x11a: 1,
+      0x14f: 1, 0x77: 1}),
+    # The enemy's death sequence: one 0xd then explosions (effect 3, MECEXPX2) at the random
+    # offsets the original draws; one of two original runs also played MECBACXX (0xbc).
     ("JILLSCN1.BWD", "jill_playthrough.script", 0.0244,
-     {1: 22.27, 8: 22.27, 9: 22.27, 3: 52.82, 4: 52.82}, 52.82),
+     {1: 22.27, 8: 22.27, 9: 22.27, 3: 52.82, 4: 52.82}, 52.82,
+     {0x140: 1, 0xf7: 1, 0xe6: 1, 0x100: 4, 0xce: 1, 0x103: (15, 1), 0x46: 1, 0xf6: 1,
+      0xd2: (6, 1), 0x13d: 1, 0x77: 1}),
     # Armor Veil: each Wolf star is killed inside the window between t reaching it (175k) and
     # its fire reaching the airport buildings (order 1). Order 15 (every star) succeeds
     # order 14 before order 16's 180 s of timers.
     ("PUCESCN1.BWD", "puce_playthrough.script", 0.0114,
      {2: 107.03, 3: 197.08, 4: 205.10, 5: 263.09, 10: 263.57, 6: 338.11, 1: 338.17, 9: 338.17,
       14: 338.17, 15: 338.17, 20: 338.17, 22: 339.15, 8: 339.21}, 339.21),
+    # BET75 for each kill from the third, the lancemate's "Point 2 ... reports target destroyed"
+    # (0x108 chained to 0x22) and the nav chime (0xe7) at the drop site.
     ("BLONSCN1.BWD", "blon_playthrough.script", 0.0118,
      {1: 11.11, 2: 14.64, 3: 18.07, 4: 21.59, 5: 25.12, 10: 26.92, 6: 28.65, 7: 32.09, 8: 35.62,
-      9: 39.12, 11: 40.81, 13: 40.81, 14: 40.81}, 40.81),
+      9: 39.12, 11: 40.81, 13: 40.81, 14: 40.81}, 40.81,
+     {0x59: 1, 0xf7: 3, 0xd4: 1, 0xce: 1, 0x103: (16, 1), 0xd2: (8, 1), 0xf6: 2, 0xbc: (1, 1),
+      0x46: 7, 0x108: 1, 0x22: 1, 0xe7: 1, 0x58: 1, 0x96: 1, 0x89: 1, 0x77: 1}),
     # Bronze Anvil: the Staff vehicles fall to locked LRM salvos (40 guided missiles a strike,
     # FUN_10043090 steering to the GT record's chunk centre); the convoy keeps its formation only
     # with TSK type 2 moving its vehicles incrementally (FUN_1000f130). Radick and team 11 die

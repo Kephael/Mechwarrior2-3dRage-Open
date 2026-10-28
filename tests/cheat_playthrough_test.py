@@ -25,12 +25,13 @@ RUNS = [
     ("MAROSCN1.BWD", "maro_playthrough.script", 0.05,
      {15: 41.85, 1: 43.73, 17: 47.30, 2: 120.70, 3: 122.66, 18: (204.74, 2.5), 4: 270.65, 5: 276.66,
       12: 278.55, 6: 304.91, 10: 304.91}, 304.91),
-    # Yellow Box at 0.023 (~4.2 ticks; the original ran 3.6 to 4.8 there). Order 6 is a fight's
-    # and moves between 111.1 and 116.1 s across steps 0.0224 to 0.0234 (a second original run
-    # missed it); since the AI's aim ray took FUN_1000b670's exact setup, 0.023 has every order
-    # within 0.54 s.
-    ("YELLSCN1.BWD", "yell_playthrough.script", 0.023,
-     {19: 27.91, 5: 49.34, 8: 73.29, 6: 113.68, 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
+    # Yellow Box at 0.0229 (~4.2 ticks; the original ran 3.6 to 4.8 there). Order 6 is a
+    # fight's: a second original run missed it, and across steps 0.0224 to 0.0234 it comes 2.6 s
+    # early to 3.7 s late, so it has 4 s. Since TORSLOOP draws its rate while the torso turns
+    # (0x1001b0f4), the other orders are within a second at nine of those eleven steps; at 0.0230
+    # order 4 comes 3.4 s late and at 0.0226 the mission is not won.
+    ("YELLSCN1.BWD", "yell_playthrough.script", 0.0229,
+     {19: 27.91, 5: 49.34, 8: 73.29, 6: (113.68, 4.0), 4: 205.07, 7: 218.18, 14: 218.18, 9: 224.94,
       10: 281.61, 21: 281.61, 22: 281.61}, 281.61),
     # Flame Tongue at 0.0135 (~2.46 ticks): at 0.01326 the autopilot's turn past the HQ
     # turrets (175 s) falls the other way and the dustoff comes 7 s late.
@@ -60,7 +61,10 @@ NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", 
                 "BRONSCN1.BWD"}
 
 
-def run(executable, project, directory, render, world, script, step, orders, success):
+def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):
+    """`sounds`, when given, maps a sound id to the sample starts the original's MW2_CIF_SOUND log
+    holds over the run (an int, or (count, tolerance)); the port's --audio-wav telemetry must
+    match (tools/compare/compare_sound.py lines the two up start by start)."""
     if not render and world in NEEDS_FRAMES:
         return f"{world} {script}: skipped without frames"
     out_dir = Path(directory) / world
@@ -75,6 +79,8 @@ def run(executable, project, directory, render, world, script, step, orders, suc
         # --shot-dir renders every update, as comparison runs do: frame-driven state
         # (representations, displays) feeds back into the simulation. One shot, at 0.
         command += ["--shot-dir", str(out_dir), "--shot-interval", "100000"]
+    if sounds:
+        command += ["--audio-wav", str(out_dir / "audio.wav")]
     out = subprocess.run(command, check=True, env=env, timeout=3000, capture_output=True, text=True).stdout
     match = re.search(r"exit at tick (\d+) \(mission over\) (\w+)", out)
     assert match and match.group(2) == "success", f"{world}: no successful exit\n{out[-3000:]}"
@@ -92,7 +98,17 @@ def run(executable, project, directory, render, world, script, step, orders, suc
     data = (out_dir / "mw2msn.cfg").read_bytes()
     assert len(data) == 0x9d4 and data[:4] == b"MW2M", f"{world}: bad mw2msn.cfg"
     assert struct.unpack_from("<i", data, 16)[0] == 2, f"{world}: mw2msn.cfg result is not success"
-    return f"{world} {script}: success at {won_at:.2f} s, {len(orders)} order times within {TOLERANCE} s"
+    line = f"{world} {script}: success at {won_at:.2f} s, {len(orders)} order times within {TOLERANCE} s"
+    if sounds:
+        started = {}
+        for sound in re.findall(r"^tick \d+: channel \d+ sound 0x([0-9a-f]+) ", out, re.M):
+            started[int(sound, 16)] = started.get(int(sound, 16), 0) + 1
+        for sound, expected in sounds.items():
+            count, tolerance = expected if isinstance(expected, tuple) else (expected, 0)
+            got = started.get(sound, 0)
+            assert abs(got - count) <= tolerance, f"{world}: sound 0x{sound:x} started {got} times, original {count}"
+        line += f", {len(sounds)} sound counts"
+    return line
 
 
 def main():

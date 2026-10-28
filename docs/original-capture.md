@@ -296,6 +296,13 @@ The port prints `launch tick= m= wpn= k= range= from=(..) dir=(..) player=(..)`,
 `MW2_FIRE_TRACE=1`; its `fire` line carries `hit=`, the aim-ray hit. Ticks are game ticks on
 both sides.
 
+With `MW2_CIF_EFFECTS=1` (2026-10-27) the same log gets `fx f= tick= site= flags= shooter= at=x,y,z`
+before every `FUN_100433b0` call from its twelve sites: the effect type and flags (`EDX`), the
+shooter (`ECX`) and the position. `0x1001c213`/`0x1001c296`/`0x1001c2ad` are a wreck's
+`FUN_1001c1d0` (0xd, then 3 or 0x10b), `0x10043b36` the 0x10b chained to a type 3 or 4,
+`0x10016fd9` an ammunition explosion (7) and `0x10015a8b` a detached part's (7). The port's
+`MW2_EFFECT_TRACE=1` prints `fx tick= flags= shooter= at=` for each request it makes.
+
 The port prints the matching lines under `MW2_AI_TRACE=1` (`side now= m= node= pos= h= -> side`
 from `native_ai.cpp`, `line now= m= -> clear` from the simulation when an NPC's shot reaches the
 line test).

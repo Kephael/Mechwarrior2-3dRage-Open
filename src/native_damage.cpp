@@ -241,6 +241,7 @@ NativeDamageResult native_component_critical(NativeDamageState& state,
                 // Native resolves the zone model joint, then fallback joint 3;
                 // delivery requires that transform and is left to the caller.
                 emit(out, NativeDamageEventKind::VisualEffectRequested, zone_number, id, 7, 0, 0x100433b0);
+                out.events.back().source = context.attacker_id;
                 zone.internal_structure -= damage;
                 if (std::signbit(zone.internal_structure)) {
                     zone.internal_structure = 0.0f;

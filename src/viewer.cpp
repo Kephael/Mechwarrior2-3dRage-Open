@@ -1362,7 +1362,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // --audio-wav: one step of 11025 Hz stereo per tick, carrying the fractional frame.
         std::vector<std::uint8_t> recording;
         double frame_carry = 0.0;
-        std::vector<std::pair<int, std::int32_t>> started; // {channel, start tick} seen
+        // Samples started per channel and reported: a chained sample (FUN_10031210) reuses its
+        // channel and start tick, an emitter's file sample restarts on its channel.
+        std::vector<std::uint32_t> reported_starts;
+        std::size_t started = 0;
         auto record_audio = [&](int tick) {
             sim.present_native_audio();
             frame_carry += static_cast<double>(step) * kNativeSoundRate;
@@ -1376,9 +1379,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             for (std::size_t c = 0; c < channels.size(); ++c) {
                 const auto& ch = channels[c];
                 if (!ch.playing) continue;
-                const std::pair<int, std::int32_t> key{static_cast<int>(c), ch.start};
-                if (std::find(started.begin(), started.end(), key) != started.end()) continue;
-                started.push_back(key);
+                if (reported_starts.size() < channels.size()) reported_starts.resize(channels.size());
+                if (reported_starts[c] == ch.starts) continue;
+                reported_starts[c] = ch.starts;
+                ++started;
                 // The WAIL32 arguments the original's shim log records (MW2_CIF_SOUND): the
                 // Miles volume and pan, the playback rate and the priority word.
                 std::cout << "tick " << tick << ": channel " << c << " sound 0x" << std::hex << ch.sound
@@ -1783,7 +1787,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             std::size_t loud = 0;
             for (const auto v : recording) loud += v != 128;
             std::cout << "audio: " << recording.size() / 2 << " frames, " << loud << " non-silent bytes, "
-                      << started.size() << " samples started\n";
+                      << started << " samples started\n";
         }
 
         if (!options.commands.empty() || !options.keys.empty()) render_sim_frame(renderer.get(), options.width, options.height, texture);

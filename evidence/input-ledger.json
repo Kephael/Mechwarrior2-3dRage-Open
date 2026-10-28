@@ -160,6 +160,112 @@
       "parameters": {
         "address": "0x100364db"
       }
+    },
+    {
+      "evidence_id": "ev_a933dd6863df432fb9ec14d917b83215cf1ca92526f7157ec934966dbdbac440",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001b1a0"
+      }
+    },
+    {
+      "evidence_id": "ev_169973b1add320b48adeac9556f868f0a373edeed8b5a82b6cc42d0c13832273",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10041880"
+      }
+    },
+    {
+      "evidence_id": "ev_37d3a91608b20ec7b08c1968416e6b7fde678d9abf90a631c285d3003fee661e",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101808dc"
+      }
+    },
+    {
+      "evidence_id": "ev_c6c07a95cb6a91e5a77d23e2c42c69732882df1f703da54bc0289aefb4176306",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x10021233"
+      }
+    },
+    {
+      "evidence_id": "ev_61fc4eeb9cf0972f183a81b61b5e300c53a866fd9a113f3d75de0a47b5d03bd2",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10021110"
+      }
+    },
+    {
+      "evidence_id": "ev_8f3ee457106cc557ac2f2347eebb0d72065bae2c2da5c94f6b9db5f91bf08ebe",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x101813d0"
+      }
+    },
+    {
+      "evidence_id": "ev_d74fccd15119d8c5782a783e3fb41393b00fbe3f7a7d493b38a25df1d3a34bb8",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001ea1d"
+      }
+    },
+    {
+      "evidence_id": "ev_2db053b2bbc7b150325b2a8fe9498eae885ff328fe230f9ce88ca6257e1a7d91",
+      "operation": "resolve_containing_procedure",
+      "parameters": {
+        "address": "0x1001e7d5"
+      }
+    },
+    {
+      "evidence_id": "ev_0e27e2e72fea38e53882d32196623423c07b6d3ade4599f24c6225a53a98e16a",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001e990"
+      }
+    },
+    {
+      "evidence_id": "ev_f889ac5b146800dd503d64ce7aea1a87beb237d0312fb261e7b8ae7bf3119631",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1001e610"
+      }
+    },
+    {
+      "evidence_id": "ev_05f22e309898a3f53cd5db1a955c8bda6d0ff6c3be25d2d57d2e315228ffbd91",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10030660"
+      }
+    },
+    {
+      "evidence_id": "ev_e7b91b257e15ca48d91b764852c3af635d497c8fdf63c71d8199bb70451f83e0",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x1002ff40"
+      }
+    },
+    {
+      "evidence_id": "ev_da430c29e79044204386a3c294e0fc4357ed55a18a2bd1b8295e373c7ca8f0b3",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10041bd0"
+      }
+    },
+    {
+      "evidence_id": "ev_23dde110ebf284b088c971bbde3a75915a22db1f93b1764f93dc22d8fb9cba14",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x1017b384",
+        "length": 4
+      }
+    },
+    {
+      "evidence_id": "ev_66532d48755edd4a60be49f6c5c9be190098efec9b0b78faa8bfaa0d2e79b28f",
+      "operation": "inspect_native_instruction",
+      "parameters": {
+        "address": "0x1001b0e8"
+      }
     }
   ],
   "file_byte_reads": [
@@ -176,13 +282,19 @@
     "0x10038e2a..0x10038f05 FUN_10038c60 output formula and DAT_1008de64 store",
     "0x10039c10 FUN_10039c10 joystick scaling",
     "0x10038f80/0x10038f90 DAT_1018548c input disable/enable",
-    "0x100364b0..0x10036718 FUN_10036440 display cases: the display change, then FUN_10031960(0xdc, 100, 0x40, k, 0x32) behind the player's +0x14 & 0x2000"
+    "0x100364b0..0x10036718 FUN_10036440 display cases: the display change, then FUN_10031960(0xdc, 100, 0x40, k, 0x32) behind the player's +0x14 & 0x2000",
+    "0x1001b1e7..0x1001b25c FUN_1001b1a0 power state 2: control +0x26 with +0xb4 clear plays FUN_10031960(0xfd, 0x32, 0x40, 5, 0x32) and steps the selection (FUN_10041880 with DAT_101808dc set)",
+    "0x100211a4 and 0x10021223 FUN_10021110 (instrument 14): DAT_10180c2c 2 queues FUN_10030660(0x14, -1), any other code clicks FUN_10031960(0xdc, 100, 0x40, 5, 0x32) for a nav, mech or GT target",
+    "0x1001ea03..0x1001ea61 FUN_1001e990: +0x10c & 0x80 with the selected record ready in power state 2 plays 0xfe (pan 0x5f) once (DAT_101810d4); +0x10c & 0x40 plays 0xcf (pan 0x1f) once (DAT_101810d8)",
+    "0x10041024..0x10041053 FUN_10040ff0 control +0x2c: DAT_1018e960 set -> 0, FUN_10030660(7, 1); clear -> 1, FUN_10030660(6, 1); 0x10041207 FUN_10031960(0x149, 100) for a single shot at a record that is not ready",
+    "0x1001b0f4..0x1001b15f FUN_1001a530's tail: the player in the cockpit view with torso target +8 beyond current +0xc by more than 2.0 (0x1017b384) requests FUN_100319f0(0x13c, DAT_10182988, object - eye)"
   ],
   "implementation": [
     "include/mech2/native_input.hpp",
     "src/native_input.cpp",
     "src/viewer.cpp",
-    "src/sim.cpp"
+    "src/sim.cpp",
+    "src/native_damage.cpp"
   ],
   "open": [
     "Windows joystick calibration (centre, dead zone and scale of FUN_10039c10) is replaced by an SDL dead zone.",

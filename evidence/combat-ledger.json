@@ -4453,6 +4453,90 @@
     "Ghidra output over the shipped MW2.DLL: with +0x38 & 0x8000 the step hits its target without a ray, a mover's root node (FUN_1000fe30) or, for category 0x400 (0x100429e6), the GT record's chunk ray node (FUN_10025950), at the projectile's old position."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f490e1092a933b3645b4a1fd4fe061f7c6341c5bc69f2bb8c76dbabc0db9a9bd",
+   "operation": "resolve_containing_procedure",
+   "parameters": {
+    "address": "0x10016fd9"
+   },
+   "locations": [],
+   "limitations": [
+    "0x10016fd9 is FUN_10016bc0's ammunition branch: after the player's direct 0xbc (0x10016f5f) and message 1, FUN_10010420(model root, zone), else zone 3, gives the node whose world position takes FUN_100433b0(7, FUN_10016bc0's ecx) for every mover."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_11dafa78b7534fe46c34fe571ff642051f42d4efb21205a7f9c7e85aa452882f",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10010420"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10010420: pre-order, the node (its +0x6c record's +0x16 location) before its child list (+4, siblings +8)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_262046f5f372c8ee7c845f692ea53c3f32a1ed33ccb63271256754ee531b339c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_100104d0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100104d0, the zone detach walk: siblings (+8) first, then the node, then its children; a different order from FUN_10010420."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_717d9729ccc7bf7dd09500e9c3ce9f1675dbfae41d8212dd10a2772541e70a86",
+   "operation": "procedure_callees",
+   "parameters": {
+    "procedure": "FUN_10016690"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10016690 (GANKEM's kill) calls no zone or critical routine: a cheat kill destroys no parts by itself."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_828b611db08f459832308b4a8f66ab0cef8abf9cf3a8c16e86d225058e5da71c",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10041004"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10040ff0 clears its shot-sound flag [esp+0x14] once on entry (ecx = 0), not per record."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_73640475606b52e97743f77591d53143591e861d7e32d4d988504409bf2b3aeb",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x100412ae"
+   },
+   "locations": [],
+   "limitations": [
+    "Any streaming record whose +0x24 equals the catalog count +0x1c sets the flag, before its own burst loop."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_69b30cf900d47a62738b20cd42aeeff22f1d828dbaa04274301bf683371ef901",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10041347"
+   },
+   "locations": [],
+   "limitations": [
+    "The next round FUN_10041510 accepts, from that record or a later one in the walk, clears the flag, marks DAT_1008d4b0 for the player and plays catalog +0x24 when positive."
+   ],
+   "confidence": "observed"
   }
  ],
  "validation": {

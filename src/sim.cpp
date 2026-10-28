@@ -133,6 +133,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     thermal_power_.startup_requested = mission_power_up_; // +0xa0 = 0: FUN_1001a530 powers up.
     state_.power_phase = native_power_phase(thermal_power_); // The first frame sees +0xa0 = 0.
     power_sound_phase_ = 0;
+    lock_tone_played_ = seek_tone_played_ = false;
     random_ = NativeRandomSequence{};
     leg_center_ = {};
     gait_ = {};
@@ -563,6 +564,31 @@ void Simulation::trigger_native_weapons(const AnalogControlState& controls) {
     sync_native_damage_input();
     auto slots = player_weapon_slots();
     const auto result = native_player_weapon_controls(slots, player_weapons_, bytes);
+    // 0x1001b1fa/0x1001b236: power state 2 steps the selection (control +0x26) with
+    // FUN_10031960(0xfd, 0x32, 0x40, 5, 0x32), MECWPTG1 at half volume, while +0xb4 (only
+    // ever zeroed) is clear.
+    if (result.cycled && native_damage_.power_state == 2) {
+        NativeSoundRequest request;
+        request.sound = 0xfd;
+        request.volume = 0x32;
+        request.pan = 0x40;
+        request.priority = 0x32;
+        queue_sound(request);
+    }
+    // FUN_10040ff0 (power state 2): TOGGLE_GROUP_FIRE (control +0x2c) says "Group fire
+    // engaged" or "Chain fire engaged", FUN_10030660(7 or 6, 1) at 0x10041053; a single shot
+    // at a weapon record that is not ready (+8 != 1) plays WEPNBUSY, FUN_10031960(0x149, 100,
+    // 0x40, 5, 0x32) at 0x10041207.
+    if (native_damage_.power_state == 2) {
+        if (result.voice >= 0) (void)messages_.push_message(result.voice, 1, simulation_ticks_);
+        if (result.not_ready) {
+            NativeSoundRequest request;
+            request.sound = 0x149;
+            request.pan = 0x40;
+            request.priority = 0x32;
+            queue_sound(request);
+        }
+    }
     for (std::size_t n = 0; n < slots.size(); ++n) {
         player_weapon_groups_[n] = slots[n].group;
         const auto h = player_slot_hardpoint_[n];
@@ -578,7 +604,7 @@ std::int32_t Simulation::player_slot_of(std::size_t hardpoint) const noexcept {
     return -1;
 }
 
-void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks, bool volley_start) {
+void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks, bool& sound_flag) {
     auto& hp = loadout_.weapons[index];
     const auto* def = find_weapon_by_id(static_cast<std::size_t>(hp.weapon_id));
     if (!def || !is_weapon_hardpoint_functional(hp, player_health_) ||
@@ -618,11 +644,19 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks, boo
         register_projectile(std::move(salvo.front()));
     }
     // 0x10041362: catalog +0x24 for the player (FUN_1001bfc0 in the cockpit view), skipped
-    // when FUN_10041510 depleted the ammunition. FUN_10040ff0 arms its sound flag only while
-    // +0x24 still equals the catalog volley (0x100412ae) and clears it after the first round,
-    // so a two-round pulse laser volley sounds once (the original's player holding the
-    // trigger logs one PULSEBIG per 0.92 s cycle while its heat climbs by two rounds).
-    if (!depleted && volley_start) {
+    // when FUN_10041510 depleted the ammunition. FUN_10040ff0 sets its sound flag while a
+    // record's +0x24 still equals the catalog volley (0x100412ae) and the next round fired
+    // clears it, so a two-round pulse laser volley sounds once (the original's player holding
+    // the trigger logs one PULSEBIG per 0.92 s cycle while its heat climbs by two rounds).
+    // The flag is one local for the whole record walk: a record armed but not yet firing
+    // leaves it set for a later record's round (Plum Wine's group volleys: the lasers' first
+    // rounds wait 48 ticks, and the LRM 20 rounds in those frames sound).
+    if (!depleted && sound_flag) {
+        sound_flag = false;
+        if (network() && index < 10) net_fired_ = static_cast<std::uint16_t>(net_fired_ | (1u << index)); // 0x10041357
+    }
+    else return;
+    if (def->fire_sound > 0) {
         NativeSoundRequest request;
         request.kind = NativeSoundRequest::Kind::Weapon;
         request.sound = def->fire_sound;
@@ -635,23 +669,33 @@ void Simulation::emit_weapon_shot(std::size_t index, std::int32_t age_ticks, boo
 
 void Simulation::advance_weapon_cycles(std::int32_t elapsed_ticks) {
     if (state_.shutdown || !native_power_is_active(thermal_power_)) return;
-    for (std::size_t i = 0; i < weapon_cycles_.size(); ++i) {
+    // FUN_10040ff0 walks the weapon records (+0x54) in order with one shot-sound flag, cleared
+    // on entry (0x10041004); hardpoints without a record follow.
+    bool sound_flag = false;
+    std::vector<std::size_t> order;
+    for (std::size_t n = 0; n < player_slot_hardpoint_.size(); ++n) {
+        const auto h = player_slot_hardpoint_[n];
+        if (h >= 0 && static_cast<std::size_t>(h) < weapon_cycles_.size()) order.push_back(static_cast<std::size_t>(h));
+    }
+    for (std::size_t i = 0; i < weapon_cycles_.size(); ++i)
+        if (std::find(order.begin(), order.end(), i) == order.end()) order.push_back(i);
+    for (const auto i : order) {
         const auto* def = find_weapon_by_id(static_cast<std::size_t>(loadout_.weapons[i].weapon_id));
         if (!def) continue;
         auto& cycle = weapon_cycles_[i];
         // FUN_10041510 copies the record clock +0x10 as it stands before each shot.
         const auto clock = static_cast<std::int32_t>(cycle.elapsed_ticks);
-        // 0x100412ae: the volley's first round (+0x24 equal to the catalog's count) marks the
-        // record's original index (+0x5c) in DAT_1008d4b0 for "WE" (0x10041357).
-        const bool volley_start = cycle.phase == NativeWeaponCycle::Phase::Streaming &&
-            cycle.remaining_shots == std::max(1, def->volley_count);
+        // 0x100412ae: a streaming record at its catalog count (+0x24 == +0x1c) sets the flag;
+        // the round that takes it marks the record's original index (+0x5c) in DAT_1008d4b0
+        // for "WE" (0x10041357).
+        if (cycle.phase == NativeWeaponCycle::Phase::Streaming && cycle.remaining_shots == std::max(1, def->volley_count))
+            sound_flag = true;
         const auto shots = advance_native_weapon_cycle(cycle, *def, elapsed_ticks,
             native_cycle_triggers(player_weapon_controls_, player_weapons_,
                 static_cast<std::size_t>(player_slot_of(i))));
-        if (shots > 0 && volley_start && network() && i < 10) net_fired_ = static_cast<std::uint16_t>(net_fired_ | (1u << i));
         for (int shot = 0; shot < shots; ++shot)
             emit_weapon_shot(i, shot == 0 ? clock : clock + elapsed_ticks - shot * std::max(1, def->burst_interval_ticks),
-                shot == 0 && volley_start);
+                sound_flag);
         state_.weapon_cooldowns[i] = cycle.phase == NativeWeaponCycle::Phase::Cooling
             ? std::max(0.0f, def->recycle_time - static_cast<float>(cycle.elapsed_ticks)/181.0f)
             : cycle.phase == NativeWeaponCycle::Phase::Streaming
@@ -1647,6 +1691,22 @@ void Simulation::update_native_player_target() {
         }
         // FUN_1001d840 clears DAT_10180c2c on each validation; a request sets it.
         designation_message_ = designate_requested_ ? code : 0;
+        // FUN_10021110, instrument 14's draw (every frame in power state 2 while TOGGLE_HUD
+        // is on), reads it: 2 queues message 0x14 "Target is beyond inspection radius", any
+        // other code clicks FUN_10031960(0xdc, 100, 0x40, 5, 0x32) at 0x10021223 (a nav, mech
+        // or GT target; designation codes come only for the last two).
+        if (designation_message_ != 0 && native_damage_.power_state == 2 && native_hud_.hud) {
+            if (designation_message_ == 2) {
+                (void)messages_.push_message(0x14, -1, simulation_ticks_);
+            } else {
+                NativeSoundRequest request;
+                request.sound = 0xdc;
+                request.volume = 100;
+                request.pan = 0x40;
+                request.priority = 0x32;
+                queue_sound(request);
+            }
+        }
     }
     designate_requested_ = false;
     // Mirror +0xdc and its FUN_1001dc40 metrics for the lock, HUD and weapons.
@@ -2337,6 +2397,18 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         throttle_target_ = speed_target_ = yaw_target_ = 0;
         torso_yaw_target_ = torso_pitch_target_ = 0;
     }
+    // 0x1001b0f4, FUN_1001a530's tail in every power state: while the player's torso target
+    // (+8) lies more than 2 (0x1017b384) from its current twist (+0xc), the cockpit view
+    // (DAT_10182988) requests TORSLOOP, FUN_100319f0(0x13c, DAT_10182988, object - eye).
+    if (sound_listener_.cockpit && (state_.torso_twist_deg + 2.0f < torso_yaw_target_ ||
+                                    !(state_.torso_twist_deg - 2.0f <= torso_yaw_target_))) {
+        NativeSoundRequest sound;
+        sound.kind = NativeSoundRequest::Kind::Positional;
+        sound.sound = 0x13c;
+        sound.position = {state_.pos_x, state_.pos_y, state_.pos_z};
+        sound.reversed = true;
+        queue_sound(sound);
+    }
     advance_weapon_cycles(elapsed_ticks);
     state_.current_heat = cool_heat(state_.current_heat, incoming_heat, cooling,
                                     elapsed_ticks, state_.shutdown);
@@ -2511,6 +2583,36 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         : nullptr;
     targeting_system_.advance_lock(selected, state_.heading_deg, state_.torso_twist_deg,
         state_.torso_pitch_deg, elapsed_ticks, {state_.pos_x, state_.pos_y, state_.pos_z});
+    // FUN_1001e990, from the HUD frame (FUN_1001e610: TOGGLE_HUD on, power state not 4 or 5),
+    // in the cockpit view (DAT_10182988): +0x10c & 0x80 plays MECXLOCK (0xfe, pan 0x5f) once
+    // while the selected weapon record is ready (+8 == 1) in power state 2; otherwise its
+    // latch clears and +0x10c & 0x40 plays MECBYHLX (0xcf, pan 0x1f) once per acquisition.
+    if (sound_listener_.cockpit && native_hud_.hud && native_damage_.power_state != 4 &&
+        native_damage_.power_state != 5) {
+        const auto& lock = targeting_system_.lock_state();
+        const auto tone = [&](std::int32_t sound, std::int32_t pan) {
+            NativeSoundRequest request;
+            request.sound = sound;
+            request.pan = pan;
+            request.priority = 0x32;
+            queue_sound(request);
+        };
+        if (lock.locked) {
+            const bool ready = selected_hardpoint >= 0 && static_cast<std::size_t>(selected_hardpoint) < weapon_cycles_.size() &&
+                weapon_cycles_[static_cast<std::size_t>(selected_hardpoint)].phase == NativeWeaponCycle::Phase::Ready;
+            if (!lock_tone_played_ && ready && native_damage_.power_state == 2) {
+                lock_tone_played_ = true;
+                tone(0xfe, 0x5f);
+            }
+        } else {
+            lock_tone_played_ = false;
+            if (!lock.acquiring) seek_tone_played_ = false;
+            else if (!seek_tone_played_ && native_damage_.power_state == 2) {
+                seek_tone_played_ = true;
+                tone(0xcf, 0x1f);
+            }
+        }
+    }
 
     // 4. Projectile integration with missile guidance, ballistic drop, and collision
     if (native_ai_bound_) rebuild_native_mover_parts();
@@ -3129,6 +3231,17 @@ void Simulation::update_sound_emitters() {
         if (bound_scene_)
             for (const auto& candidate : bound_scene_->objects)
                 if (candidate.id == task.object_id) { object = &candidate; break; }
+        // A destroyed GT chunk's list is freed before the chunk is hidden: FUN_10025350 ->
+        // FUN_100252a0 -> FUN_10008ba0, whose FUN_10008b40 runs each handler in mode 2
+        // (0x10008b80), and FUN_1000f370's mode 2 stops the sample (FUN_10031d00).
+        const bool freed = bound_scene_ && std::any_of(bound_scene_->ground_targets.begin(),
+            bound_scene_->ground_targets.end(), [&](const auto& gt) {
+                return gt.intact_object_id == task.object_id && gt.destroyed;
+            });
+        if (freed) {
+            sound_runtime_->stop_emitter(emitter);
+            continue;
+        }
         if (object && object->hidden) continue;
         if (due > simulation_ticks_) continue;
         due = simulation_ticks_ + task.param1;
@@ -3136,7 +3249,15 @@ void Simulation::update_sound_emitters() {
             sound_runtime_->stop_emitter(emitter);
             continue;
         }
+        const auto channel = emitter.channel;
         sound_runtime_->update_emitter(emitter, object->world.translation, sound_listener_, random_);
+        if (trace && channel != emitter.channel) {
+            const auto& at = object->world.translation;
+            const auto& eye = sound_listener_.eye;
+            std::fprintf(stderr, "emitter tick=%lld object=%d channel %d -> %d at=(%.0f,%.0f,%.0f) distance=%.0f\n",
+                static_cast<long long>(simulation_ticks_), emitter.object, channel, emitter.channel, at.x, at.y, at.z,
+                std::sqrt((at.x - eye.x) * (at.x - eye.x) + (at.y - eye.y) * (at.y - eye.y) + (at.z - eye.z) * (at.z - eye.z)));
+        }
     }
 }
 
@@ -3981,6 +4102,10 @@ bool Simulation::native_projectile_hit(CombatProjectile& proj, math::Vec3 from, 
 }
 
 void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, math::Vec3 back, std::int32_t shooter) {
+    // MW2_EFFECT_TRACE=1: each FUN_100433b0 request, as the shim's MW2_CIF_EFFECTS logs it.
+    if (static const bool trace = std::getenv("MW2_EFFECT_TRACE") != nullptr; trace)
+        std::fprintf(stderr, "fx tick=%lld flags=0x%x shooter=%d at=%.0f,%.0f,%.0f\n",
+            static_cast<long long>(simulation_ticks_), flags, shooter, at.x, at.y, at.z);
     for (const auto& spawn : native_spawn_effect(native_effects_, flags, at, back, shooter,
                                                  last_elapsed_ticks_, random_)) {
         if(bound_scene_) for(auto& effect:native_effects_.active)
@@ -4001,6 +4126,14 @@ void Simulation::spawn_native_hit_effects(std::uint32_t flags, math::Vec3 at, ma
     if(bound_scene_)bound_scene_->physical_slot_available=std::any_of(native_effects_.debris.begin(),native_effects_.debris.end(),
         [](const auto& entry){return !entry.active;});
 }
+
+namespace {
+// MW2_CHUNK_TRACE=1: detached parts (FUN_10015820), their damage and removal.
+bool chunk_trace() {
+    static const bool trace = std::getenv("MW2_CHUNK_TRACE") != nullptr;
+    return trace;
+}
+} // namespace
 
 void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEvent> events,
     std::int16_t level_zone, std::int32_t level) {
@@ -4026,8 +4159,36 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
         }
         return node->id == root;
     };
+    // FUN_10010420(root, zone): pre-order from the model root, a node before its children and
+    // the child list newest first (FUN_1000fcb0 links each loaded child at its head).
+    const auto zone_node = [&](std::int16_t zone) -> std::optional<std::size_t> {
+        std::optional<std::size_t> hit;
+        const auto walk = [&](auto& self, std::size_t i) -> bool {
+            if (location_of(objects[i].id) == zone) { hit = i; return true; }
+            for (std::size_t c = objects.size(); c-- > 0;)
+                if (objects[c].parent_id == objects[i].id && objects[c].id != objects[i].id && self(self, c)) return true;
+            return false;
+        };
+        if (const auto r = index_of(root)) walk(walk, *r);
+        return hit;
+    };
     bool detached = false;
     for (const auto& event : events) {
+        if (event.kind == NativeDamageEventKind::VisualEffectRequested) {
+            // 0x10016f73: an ammo explosion's effect 7 at its zone's node, else at zone 3's,
+            // before the zone cascade detaches anything (FUN_100433b0 with FUN_10016bc0's ecx).
+            auto node = zone_node(static_cast<std::int16_t>(event.zone));
+            if (!node) node = zone_node(3);
+            if (chunk_trace() && node)
+                std::fprintf(stderr, "chunk ammo zone=%d node=%d location=%d at=(%.0f,%.0f,%.0f) root=%d\n", event.zone,
+                    objects[*node].id, location_of(objects[*node].id), objects[*node].world.translation.x,
+                    objects[*node].world.translation.y, objects[*node].world.translation.z, root);
+            if (node) {
+                const auto at = objects[*node].world.translation;
+                spawn_native_hit_effects(static_cast<std::uint32_t>(event.value), at, at, event.source);
+            }
+            continue;
+        }
         if (event.kind != NativeDamageEventKind::ModelPartDetached) continue;
         // FUN_100104d0(root, zone): the mover part whose OBJL location (+0x16) is the zone.
         std::optional<std::size_t> found;
@@ -4035,6 +4196,9 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
             if (objects[i].id != root && !objects[i].hidden && (objects[i].flags & 0xf0u) != 0x50u &&
                 location_of(objects[i].id) == static_cast<std::int16_t>(event.zone) && under_root(i))
                 found = i;
+        if (chunk_trace())
+            std::fprintf(stderr, "chunk detach tick=%lld owner=%d zone=%d part=%d\n", static_cast<long long>(simulation_ticks_),
+                owner, static_cast<int>(event.zone), found ? objects[*found].id : -1);
         if (!found) continue;
         detach_subtree(objects[*found].id, owner, true);
         detached = true;
@@ -4086,6 +4250,10 @@ void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool
         }
         *record = {true, object.id, sphere->local_center, sphere->radius, 16.0f,
                    static_cast<std::int64_t>(simulation_ticks_), slot};
+        if (chunk_trace())
+            std::fprintf(stderr, "chunk add tick=%lld object=%d owner=%d radius=%.0f at=(%.0f,%.0f,%.0f)\n",
+                static_cast<long long>(simulation_ticks_), object.id, owner, sphere->radius,
+                object.world.translation.x, object.world.translation.y, object.world.translation.z);
         native_scene_relink(*bound_scene_, object);
     }
 }
@@ -4326,6 +4494,8 @@ void Simulation::kick_detached_part(std::int32_t object_id, math::Vec3 mover_vel
 void Simulation::remove_chunk(std::size_t index) {
     auto& chunk = chunks_[index];
     if (!chunk.active) return;
+    if (chunk_trace())
+        std::fprintf(stderr, "chunk remove tick=%lld object=%d\n", static_cast<long long>(simulation_ticks_), chunk.object_id);
     if (bound_scene_)
         for (auto& object : bound_scene_->objects) if (object.id == chunk.object_id) object.hidden = true; // FUN_10015ff0
     if (chunk.debris >= 0 && native_effects_.debris[static_cast<std::size_t>(chunk.debris)].object_id == chunk.object_id)
@@ -4337,6 +4507,9 @@ void Simulation::damage_chunk(std::size_t index, float damage) {
     auto& chunk = chunks_[index];
     if (!chunk.active) return;
     chunk.hit_points -= damage;
+    if (chunk_trace())
+        std::fprintf(stderr, "chunk hit tick=%lld object=%d damage=%.2f hp=%.2f\n",
+            static_cast<long long>(simulation_ticks_), chunk.object_id, damage, chunk.hit_points);
     if (!std::signbit(chunk.hit_points)) return;
     // FUN_10015a30: explosion 7 at the part, then it goes.
     if (bound_scene_)
@@ -4410,11 +4583,18 @@ void Simulation::apply_native_effect_areas() {
                                            position.z-area.position.z})<radius+area.radius)) return;
             if(unit_index<0) sync_native_damage_input();
             const float amount=damage.power_state==4?area.damage*2.0f:area.damage;
+            if(chunk_trace())
+                std::fprintf(stderr,"chunk area tick=%lld unit=%d power=%d damage=%.2f radius=%.0f\n",
+                    static_cast<long long>(simulation_ticks_),unit_index,damage.power_state,amount,area.radius);
             auto context=unit_index<0?damage_context_:NativeDamageContext{};
             context.player=unit_index<0; context.attacker_id=area.shooter;
             context.victim_id=unit_index<0?part_owner_player():part_owner_npc(static_cast<std::size_t>(unit_index));
             for(std::uint16_t zone=1;zone<=8;++zone) {
                 const auto result=native_apply_damage(damage,zone,zone==1?amount*0.5f:amount,random_,context);
+                if(chunk_trace())
+                    for(const auto& e:result.events)
+                        std::fprintf(stderr,"chunk event tick=%lld unit=%d zone=%d kind=%d component=%d value=%d\n",
+                            static_cast<long long>(simulation_ticks_),unit_index,e.zone,static_cast<int>(e.kind),e.component_id,e.value);
                 if(unit_index<0) apply_native_damage_result(result,attacker_mover(area.shooter));
                 else {
                     if(result.destroyed) record_mover_destroyed(attacker_mover(unit_index),attacker_mover(area.shooter),false);
@@ -4484,7 +4664,7 @@ void Simulation::report_npc_destroyed(std::size_t index) {
 }
 
 void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks,
-    bool volley_start) {
+    bool& sound_flag) {
     auto& unit = ai_.units()[unit_index];
     auto& slot = npc_weapon_slots_[unit_index][slot_index];
     auto& state = npc_combat_states_[unit_index];
@@ -4498,7 +4678,8 @@ void Simulation::emit_npc_shot(std::size_t unit_index, std::size_t slot_index, f
     if (native_ai_bound_) native_stats_shot(mission_stats_, native_ai_, attacker_mover(static_cast<std::int32_t>(unit_index)));
     if (!depleted) {
         incoming_heat += slot.weapon->heat;
-        if (volley_start) { // One sound per volley (0x100412ae), as for the player.
+        // 0x10041347: the round takes the record walk's sound flag, as for the player.
+        if (std::exchange(sound_flag, false) && slot.weapon->fire_sound > 0) {
             NativeSoundRequest request; // 0x100413a9: a non-player shooter is always positional.
             request.kind = NativeSoundRequest::Kind::Weapon;
             request.sound = slot.weapon->fire_sound;
@@ -4893,17 +5074,19 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
                 slots[*armed].weapon->is_guided);
         }
         state.think_lock = false;
+        bool sound_flag = false; // FUN_10040ff0's flag, shared by the record walk.
         for (std::size_t w = 0; w < slots.size(); ++w) {
             if (!slots[w].weapon) continue;
             const auto clock = static_cast<std::int32_t>(slots[w].cycle.elapsed_ticks);
-            const bool volley_start = slots[w].cycle.phase == NativeWeaponCycle::Phase::Streaming &&
-                slots[w].cycle.remaining_shots == std::max(1, slots[w].weapon->volley_count);
+            if (slots[w].cycle.phase == NativeWeaponCycle::Phase::Streaming &&
+                slots[w].cycle.remaining_shots == std::max(1, slots[w].weapon->volley_count))
+                sound_flag = true;
             const auto shots = advance_native_weapon_cycle(slots[w].cycle, *slots[w].weapon, elapsed_ticks,
                 {state.trigger, false, w == state.selected});
             for (int shot = 0; shot < shots; ++shot)
                 emit_npc_shot(i, w, incoming_heat, shot == 0 ? clock
                     : clock + elapsed_ticks - shot * std::max(1, slots[w].weapon->burst_interval_ticks),
-                    shot == 0 && volley_start);
+                    sound_flag);
         }
         // FUN_1003efc0 burns fuel and adds heat for the jets held by this update's physics.
         if (native_ai_bound_) {

@@ -94,6 +94,7 @@ struct NativeDamageEvent {
     std::int32_t value{}; // Sound/instrument ID, ammo rounds, or attacker ID.
     float damage{};
     std::uint32_t native_function{}; // Audio/notification dispatcher VA, zero for state events.
+    std::int32_t source{-1};         // VisualEffectRequested: FUN_100433b0's shooter (FUN_10016bc0's ecx).
 };
 
 struct NativeDamageResult {

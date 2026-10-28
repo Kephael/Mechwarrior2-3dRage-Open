@@ -130,6 +130,7 @@ public:
         std::uint32_t chunk{};     // +0x268 samples per buffer
         std::int32_t chain{};      // User data 3: next sound (FUN_10031210)
         bool voice{};              // User data 0 is &DAT_101839d0.
+        std::uint32_t starts{};    // Telemetry: counts the samples started on this channel.
     };
 
     NativeSoundRuntime();

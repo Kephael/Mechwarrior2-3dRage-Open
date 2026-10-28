@@ -1552,6 +1552,61 @@ from Radick at 65 to 68 s (2), whose attack manoeuvre differs (below).
   has powered up (`docs/input-observations.md`, "Display commands and their click"); the port
   played none. Fixed the same day.
 
+## Jade Falcon 10 to 15: the sound of the playthroughs (2026-10-27, night)
+
+The six playthrough scripts above were compared sample start by sample start: the original's
+`MW2_CIF_SOUND` logs from the runs the order times came from (a third Plum Wine run, with the
+new effect log, for that mission), against the port at the test steps with `--audio-wav`
+(`tools/compare/compare_sound.py --step S --sounds <mech2 list>`). The comparer's and the
+port log's own errors are described in `docs/audio-observations.md` ("Jade Falcon 10 to 15,
+sound against sound"); the port's were seven:
+
+| Port bug | Original | Where it showed |
+|---|---|---|
+| No inspection click or "beyond inspection radius" voice | `FUN_10021110` | Bronze Anvil: 14 clicks, 4 BET74 |
+| No weapon-selection click | `FUN_1001b1a0`, `0x1001b236` | Bronze Anvil: 8 MECWPTG1 |
+| No missile-lock tones | `FUN_1001e990` | Bronze Anvil: 5 MECBYHLX, 4 MECXLOCK |
+| "Group fire engaged" computed and dropped; no WEPNBUSY | `FUN_10040ff0`, `0x10041053`, `0x10041207` | Plum Wine: BET14_2 + BETENGAG |
+| No TORSLOOP while the torso turns | `FUN_1001a530`, `0x1001b0f4` | Plum Wine's twist taps |
+| Shot sounds flagged per record, records walked in hardpoint order | `FUN_10040ff0`'s one flag (`0x100412ae`, `0x10041347`) | Plum Wine: 5 LRM sounds a volley against 2 |
+| A destroyed GT's looping sample kept its channel | `FUN_10025350` -> `FUN_100252a0` -> handler mode 2 | Plum Wine: no truck loop restarted until 144 s |
+| An ammunition explosion's effect 7 never spawned | `FUN_10016bc0`, `0x10016fd9` | Bronze Anvil: MECBACXX 4 against 0 |
+
+After the fixes, the share of the original's starts that have a port start of the same sound
+within 1.5 s:
+
+| Mission | Matched | Left over |
+|---|---|---|
+| WHITSCN1 Rust Heart | 775 of 777 | a PNEUMATC restart 0.08 s after a start; one footstep |
+| JILLSCN1 Trial 3 | 33 of 34 | MECBACXX after the kill, in one of two original runs |
+| BLONSCN1 Iron Piston | 45 of 47 | one footstep |
+| PUCESCN1 Armor Veil | 44 of 45 | |
+| BRONSCN1 Bronze Anvil | 1435 of 1475 | Radick's fight; voice queue drift; WLK2STOP at 127 s |
+| PLUMSCN1 Plum Wine | 2052 of 2090 | the fight from 108 to 145 s, within three original runs' spread |
+
+Plum Wine's fight sounds were judged against three original runs: from 95 to 155 s every count
+the port gives lies within the originals' spread, or one outside it (MECBLASR 8 against 4 to 6).
+`original_falcon_playthroughs` now checks Trial 3's, Iron Piston's and Rust Heart's sound counts
+as well as their order times.
+
+Three of the fixes change the random sequence: TORSLOOP and the shot sounds draw
+`FUN_10031a50`'s rate as the original's requests do, and an ammunition explosion's effect 7
+spawns. The original draws the same way: in Plum Wine's RNG log a 0.1 s twist tap adds one rate
+draw a frame for six frames, beside TORSLOOP's start. Three fights that the tests had pinned to
+one step moved, so each mission was swept over eleven steps and its test step taken from the
+band where every order holds, at the original's measured cadence:
+
+| Mission | Changed by | Steps that keep every order | Test step |
+|---|---|---|---|
+| YELLSCN1 Pyre Light | TORSLOOP | 9 of 11 from 0.0224 to 0.0234, once order 6 has 4 s | 0.023 -> 0.0229 |
+| RED_SCN1 Mirror Cage | the shot sound flag | 0.0148 to 0.0150, 0.0154 to 0.0156 | 0.0153 -> 0.0155 |
+| RUSTSCN1 Bouk Obelisk | effect 7 | 0.0128 to 0.0130, 0.0133, 0.0135 | 0.0134 -> 0.0129 |
+
+Pyre Light's order 6 is a fight's (a second original run missed it) and now comes 2.6 s early to
+3.7 s late across the steps. Bouk Obelisk's escort stops within 500 units of its order's edge,
+so a different stop fails the mission; the ammunition that exploded there was a wreck's own,
+40000 units from the escort.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

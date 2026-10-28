@@ -256,11 +256,94 @@ In mode 1 the handler stops the emitter and returns 0 when the chunk's geometry 
 - `FUN_10025620` leaves the geometry null for a chunk without a representation (one only a GT
   allocated) and for a flag 0x8000 GT piece it cannot load. No shipped sound task sits on
   either, so that stop never fires.
-- A destroyed GT chunk is marked 0xa00 (`FUN_10025350`: destroyed and hidden), so `FUN_10025260`
-  skips its list rather than stopping the emitter. Its looping sample plays on at its last
-  volume, as the port's does (`FUN_10031d00` is called only from the handler).
+- A destroyed GT chunk is marked 0xa00 (`FUN_10025350`: destroyed and hidden), but first
+  `FUN_100252a0` frees its list (`FUN_10008ba0`), and `FUN_10008b40` runs each handler in mode 2
+  (`ecx = 2` at `0x10008b80`), which stops the sample (`FUN_10031d00`). Corrected on 2026-10-27
+  (below): this paragraph had said the sample plays on.
 - A piece detached into flying parts frees its chunk (`FUN_10025170`), which drops the task list
   without calling the handlers.
+
+## Jade Falcon 10 to 15, sound against sound (2026-10-27)
+
+The six missions' playthrough scripts (Plum Wine, Rust Heart, Trial 3, Armor Veil, Iron Piston,
+Bronze Anvil) were compared sample start by sample start with `tools/compare/compare_sound.py`,
+the original's `MW2_CIF_SOUND` log against the port's `--audio-wav` telemetry at the test steps.
+Four of the first round's differences were the tools'. The comparer and the port's log now
+handle them:
+- **Chained samples.** A two-part message (`FUN_10030660(0x1d, 1)`: BET70 "Autopilot", then
+  BETENGAG "engaged") plays its second sample on the same channel, re-initialised by the EOS
+  callback (`FUN_10031210`) with the first sample's start tick. The port's log keyed starts on
+  channel and start tick and dropped the second; it now counts the samples started on each
+  channel (`Channel::starts`). The port played the voices all along, within 0.2 s.
+- **Delayed starts.** `FUN_100319a0` delays a positional sound by its distance. The shim logs
+  the `init` when it is requested and the start tick (`st=`) only with the next setter, so death
+  explosions looked 1.1 s late on the port. The comparer now times a start at its start tick
+  and drops a sample that is ended or replaced before it (a priority-0 jet sample stolen by a
+  footstep).
+- **File samples.** The emitters' `AIL_allocate_file_sample` handles log `start` lines with no
+  sound id. The comparer names them by the RIFF length in the `file` line's header
+  (`--sounds`, a `mech2 list MW2.PRJ` listing). The trucks that seemed to play only on the
+  port play on both sides within 0.02 s.
+- **`--step`.** Port ticks are the run's `--step`, not 0.05.
+
+With those, Rust Heart, Trial 3 and Iron Piston matched start for start: every original start
+had a port start of the same sound within 1.5 s. The exceptions were one footstep, and
+MECBACXX after a kill in one of two original runs of each Trial (a second Trial 3 run with
+the new effect log spawned no effect 7 and logged no MECBACXX; its first wreck explosions
+use the same random offsets as the port's). The port's own gaps, fixed:
+- **Inspection.** `FUN_10021110`, instrument 14's draw in power state 2 with `TOGGLE_HUD` on,
+  reads `DAT_10180c2c`: 2 queues message 0x14 "Target is beyond inspection radius" (BET74),
+  any other code clicks `FUN_10031960(0xdc, 100, 0x40, 5, 0x32)` (`0x10021223`). Bronze Anvil's
+  inspection passes clicked 14 times and spoke BET74 4 times on the original, never on the
+  port. (The routine's other message path, `DAT_101813d0`, is never set.)
+- **Weapon selection.** `FUN_1001b1a0` in power state 2: control `+0x26` (Return) steps the
+  selection with MECWPTG1 at half volume, `FUN_10031960(0xfd, 0x32)` (`0x1001b236`), while
+  `+0xb4` (only ever zeroed) is clear. Bronze Anvil's eight Returns click 7 times on the port:
+  at the fifth every pool channel held a sample of priority 0x32 or more, which the click's
+  word cannot take.
+- **Lock tones.** `FUN_1001e990`, called by the HUD frame `FUN_1001e610` outside power states
+  4 and 5 with `TOGGLE_HUD` on, in the cockpit view: `+0x10c & 0x80` (locked) plays MECXLOCK,
+  `FUN_10031960(0xfe, 100, 0x5f)`, once while the selected record is ready (`+8 == 1`) in power
+  state 2 (latch `DAT_101810d4`); otherwise that latch clears and `+0x10c & 0x40` (acquiring)
+  plays MECBYHLX, `(0xcf, 100, 0x1f)`, once per acquisition (`DAT_101810d8`). 5 and 4 of each
+  on Bronze Anvil's LRM strikes.
+- **Fire mode.** `FUN_10040ff0`'s `TOGGLE_GROUP_FIRE` (control `+0x2c`) says "Group fire
+  engaged" or "Chain fire engaged", `FUN_10030660(7 or 6, 1)` (`0x10041053`; BET14_2 then
+  BETENGAG on Plum Wine). The port computed the message and dropped it. A single shot at a record
+  that is not ready plays WEPNBUSY, `FUN_10031960(0x149, 100)` (`0x10041207`).
+- **Torso.** `FUN_1001a530`'s tail, in every power state: for the player in the cockpit view,
+  while the torso target (`+8`) is more than 2 (`0x1017b384`) from the twist (`+0xc`), TORSLOOP,
+  `FUN_100319f0(0x13c, DAT_10182988, object - eye)` (`0x1001b0f4`). Its priority row is 0, so it
+  plays only on a free channel.
+- **Shot sounds.** `FUN_10040ff0` keeps its sound flag (`[esp+0x14]`) for the whole walk over the
+  records: cleared on entry (`0x10041004`), set by any streaming record whose `+0x24` still
+  equals the catalog count (`0x100412ae`), taken by the next round fired, by that record or a
+  later one (`0x10041347`; a round `FUN_10041510` refuses leaves it). On Plum Wine's group
+  volleys the lasers' first rounds wait 48 ticks, and the LRM 20 rounds fired in those frames
+  sound: five MECBBAAT in 0.5 s on the original (the shot log's frames 8622, 8631, 8634, 8639),
+  two on the port, which flagged each record's own first round only and walked the player's
+  records in hardpoint order rather than slot order. Both walks share the flag now; three
+  original runs and the port give the same MECBBAAT counts from 95 to 155 s.
+- **Destroyed GT emitters.** The paragraph corrected above: Plum Wine's convoy vehicles kept
+  their file samples on the port after they were destroyed. The eight emitter channels stayed
+  full, so no truck loop restarted until 144 s, against the originals' starts at 136 to 145 and
+  151 s.
+- **Ammo explosions.** `FUN_10016bc0`'s ammunition branch spawns effect 7 for every mover at its
+  zone's node, `FUN_10010420` (pre-order from the model root, the child list newest first),
+  else zone 3's, with `FUN_10016bc0`'s first argument as the shooter (`0x10016f73..0x10016fd9`).
+  The port emitted the request and nothing delivered it. Effect 7 carries MECBACXX (188) and
+  its explosion; `NativeDamageEvent::source` carries the shooter.
+
+The new tools: the shim's `MW2_CIF_EFFECTS=1` (with `MW2_CIF_RNG`) logs every `FUN_100433b0`
+call from its twelve sites (`fx f= tick= site= flags= shooter= at=`), the port's
+`MW2_EFFECT_TRACE=1` the same requests, `MW2_CHUNK_TRACE=1` detached parts, their area hits
+and damage events, and `MW2_SOUND_TRACE=1` each emitter's channel changes with its distance.
+
+Left open: the voice queue's messages end about 0.15 s sooner each on the port than on the
+original (the EOS callback's latency under Wine), so a long run of autopilot toggles drifts
+by a second and duplicate rejections differ (Bronze Anvil: BET70 24 against 28). Bronze
+Anvil's player plays WLK2STOP at 127.1 s after its stop, where the original's gait stays at
+1 and plays none.
 
 ## mw2snd.cfg write-back and the slider previews
 

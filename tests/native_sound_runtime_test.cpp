@@ -450,6 +450,47 @@ void simulation_tests() {
     displays.dispatch_command(CommandId::DisplayObjectives);
     displays.step(0.05f, {});
     check(clicks() == 0, "DISPLAY_OBJECTIVES does not click");
+
+    // FUN_1001b1a0 and FUN_10040ff0 in power state 2: the weapon selection steps with MECWPTG1
+    // at half volume, TOGGLE_GROUP_FIRE queues "Group fire engaged" (FUN_10030660(7, 1)).
+    MechLoadout armed = loadout;
+    armed.weapons.push_back({23, 5, 0, 1});
+    armed.weapons.push_back({23, 4, 0, 1});
+    Simulation weapons;
+    MechPhysics twisting;
+    twisting.torso_twist_limit_deg = 60.0;
+    weapons.init_mech(armed, twisting);
+    weapons.attach_sound(&rt);
+    weapons.step(0.05f, {});
+    const auto count = [&](std::int32_t sound) {
+        int n = 0;
+        for (const auto& r : weapons.sound_requests()) n += r.sound == sound;
+        return n;
+    };
+    AnalogControlState cycle;
+    cycle.weapon_cycle = true;
+    weapons.step(0.05f, cycle);
+    check(count(0xfd) == 1 && weapons.sound_requests().back().volume == 0x32, "the weapon cycle plays MECWPTG1 at 50");
+    weapons.step(0.05f, {});
+    check(count(0xfd) == 0, "MECWPTG1 only on the cycle");
+    rt.add_sound(19, constant(4, 2, 0x90));
+    rt.add_sound(80, constant(4, 2, 0x90));
+    AnalogControlState toggle;
+    toggle.toggle_group_fire = true;
+    weapons.step(0.05f, toggle);
+    const auto* said = weapons.cockpit_messages().current();
+    check(said && said->first_sound == 19 && said->second_sound == 80 && said->text == "Group fire engaged.",
+          "TOGGLE_GROUP_FIRE says group fire engaged");
+
+    // 0x1001b0f4: while the torso target leads the twist by more than 2 degrees the cockpit
+    // requests TORSLOOP (0x13c) at the player.
+    AnalogControlState twist;
+    twist.torso_pan_deg = 30.0f;
+    weapons.step(0.05f, twist);
+    check(count(0x13c) == 1 && weapons.sound_requests().back().kind == NativeSoundRequest::Kind::Positional,
+          "a turning torso requests TORSLOOP");
+    for (int i = 0; i < 200; ++i) weapons.step(0.05f, twist);
+    check(count(0x13c) == 0, "no TORSLOOP once the twist reaches its target");
 }
 
 void corpus_tests(const char* path) {

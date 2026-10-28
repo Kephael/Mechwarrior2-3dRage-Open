@@ -1196,11 +1196,37 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
 // A hook that logs before the call: the CALL rel32 at the site goes to a trampoline that
 // passes its PUSHAD block (EDI, ESI, EBP, ESP, EBX, EDX, ECX, EAX, then the return address and
 // the stack arguments) to pre_record and jumps on to the original function.
-enum PreTag : u32 { kPreEnd = 1 };
+enum PreTag : u32 { kPreEnd = 1, kPreEffect = 2 };
 
 extern "C" void __cdecl pre_record(u32 tag, const u32* regs) {
     const u8* base = mw2_base();
-    if (!base || tag != kPreEnd) return;
+    if (!base) return;
+    if (tag == kPreEffect) {
+        // FUN_100433b0 (the effect spawn): EDX the type and flags, ECX the shooter, the args
+        // the position and the back point; the site is the return address less 5.
+        const auto f = [](u32 bits) { return static_cast<i32>(__builtin_bit_cast(float, bits)); };
+        char line[200]; u32 n = 0;
+        append(line, n, sizeof line, "fx f=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " site=0x");
+        append_u(line, n, sizeof line, regs[8] - 5 - reinterpret_cast<u32>(base) + 0x10000000u, 16);
+        append(line, n, sizeof line, " flags=0x");
+        append_u(line, n, sizeof line, regs[5], 16);
+        append(line, n, sizeof line, " shooter=");
+        append_i(line, n, sizeof line, static_cast<i32>(regs[6]));
+        append(line, n, sizeof line, " at=");
+        for (u32 k = 0; k < 3; ++k) {
+            if (k) append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, f(regs[9 + k]));
+        }
+        append(line, n, sizeof line, "\n");
+        if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
+        for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
+        return;
+    }
+    if (tag != kPreEnd) return;
     // FUN_10043310 from FUN_100427b0 (0x10042f76 hit, 0x10042fad expiry): ECX the projectile,
     // EDX 1 for an impact, the args the impact point. The record still holds kind +0x00, flags
     // +0x04 (0x100 a mech, 0x200 a target, 0x400 the ground), age +0x20, life +0x24, shooter +0x40.
@@ -1236,7 +1262,7 @@ extern "C" void __cdecl pre_record(u32 tag, const u32* regs) {
     for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
 }
 
-u8 g_pre_trampolines[2][32];
+u8 g_pre_trampolines[14][32];
 
 bool install_pre_hook(u8* base, u32 site_va, PreTag tag, u8* t) {
     u8* site = base + (site_va - 0x10000000u);
@@ -1360,6 +1386,12 @@ void install_rng_trace() {
         (void)install_call_hook(base, 0x10042e18, 0, kCallMechHit, g_call_trampolines[15]);
         (void)install_pre_hook(base, 0x10042f76, kPreEnd, g_pre_trampolines[0]);
         (void)install_pre_hook(base, 0x10042fad, kPreEnd, g_pre_trampolines[1]);
+    }
+    // MW2_CIF_EFFECTS=1: every FUN_100433b0 call (the twelve sites), before the spawn.
+    if (GetEnvironmentVariableA("MW2_CIF_EFFECTS", flag, sizeof flag) - 1 < sizeof flag - 1) {
+        static const u32 sites[12] = {0x1000cb91, 0x10015a8b, 0x10016fd9, 0x1001c213, 0x1001c296, 0x1001c2ad,
+                                      0x10043399, 0x10043b36, 0x1004440d, 0x10044437, 0x1004445c, 0x1004484e};
+        for (u32 k = 0; k < 12; ++k) (void)install_pre_hook(base, sites[k], kPreEffect, g_pre_trampolines[2 + k]);
     }
 }
 

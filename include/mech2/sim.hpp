@@ -500,6 +500,8 @@ private:
     std::vector<std::uint32_t> sound_emitter_due_; // Each emitter task's due tick (FUN_10008c10).
     std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
     std::int32_t power_sound_phase_{}; // DAT_101810d0
+    bool lock_tone_played_{};          // DAT_101810d4: MECXLOCK once per lock
+    bool seek_tone_played_{};          // DAT_101810d8: MECBYHLX once per acquisition
     // The player's mover +0x14 & 0x2000: set as FUN_1001a530's power case 1 reaches 2, cleared by
     // cases 0 and 4. FUN_1000a3b0's nav marking and FUN_10036440's display clicks read it.
     bool player_powered_{};
@@ -619,7 +621,9 @@ private:
     float torso_pitch_target_{};
     void sync_native_damage_input();
     void advance_weapon_cycles(std::int32_t elapsed_ticks);
-    void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks = 0, bool volley_start = true);
+    // `sound_flag` is FUN_10040ff0's shot-sound flag ([esp+0x14]); a round fired while it is set
+    // takes it (the shot sound, and for the player the "WE" mark).
+    void emit_weapon_shot(std::size_t hardpoint_index, std::int32_t age_ticks, bool& sound_flag);
     // `killer` is a mover index; -2 takes the unit-convention last attacker.
     void apply_native_damage_result(const NativeDamageResult& result, std::int32_t killer = -2, bool aborted = false);
     std::vector<NativeMoverCollisionPeer> npc_collision_peers() const;
@@ -678,8 +682,8 @@ private:
     void rebuild_static_obstacles(); // The world's obstacles, less the detached parts.
     void index_ground_target_obstacles(); // ground_target_obstacles_ and the GT records' positions.
     void apply_drawn_levels(); // drawn_levels_ onto the kind-2/7 obstacles.
-    void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks = 0,
-        bool volley_start = true);
+    void emit_npc_shot(std::size_t unit_index, std::size_t slot_index, float& incoming_heat, std::int32_t age_ticks,
+        bool& sound_flag);
     void sync_npc_scene_transforms();
 };
 

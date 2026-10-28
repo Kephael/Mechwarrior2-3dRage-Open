@@ -350,6 +350,7 @@ int NativeSoundRuntime::allocate(std::int32_t id, std::uint16_t priority, int fo
     if (user0 != kKeepUser0) c.voice = user0 == kVoiceUser0;
     c.chain = 0;
     c.eos = true;
+    ++c.starts;
     if (row.listed) ++instances_[id];
     return chosen;
 }
@@ -631,6 +632,7 @@ void NativeSoundRuntime::update_emitter(NativeSoundEmitter& e, math::Vec3 positi
     c.miles_volume = native_sound_scale(volume, settings_.sfx) >> 2;
     c.rate = kNativeSoundRates[random.next(10)]; // FUN_10031a50
     if (started || !c.active) {
+        ++c.starts; // AIL_start_sample
         // Approximation: a stolen slot is reinstalled as this emitter's file sample.
         c.handle = Channel::Handle::File;
         c.data = e.sound;

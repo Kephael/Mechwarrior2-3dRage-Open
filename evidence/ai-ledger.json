@@ -2486,6 +2486,123 @@
     "Constants of FUN_1000f130: double 360.0 (0x1017b180, the fmod), double 2pi (0x1017b188), float 90.0 (0x1017b190) and float 0.005524862 (0x1017b194, 1/181)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_ea606d765e3f1f5b02f359cb31388640e24b17cce929003624b6cf63e79b05ae",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_1000f370"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_1000f370 mode 1 stops the emitter (FUN_10031d00) when its chunk pointer or enabled word is 0 or the chunk's object (+0x1c) is null; mode 2 stops it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_cc2c8b660854d8ce9e58e62e83de564edd3bbaca7073de4c4a60b8425d6cf726",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10025350"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10025350 marks the GT chunk 0xa00, frees its task list (FUN_100252a0) and zeroes +0x1c/+0x20 before showing the rubble chunk."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2dd97d16063a04b854929c22261a1e2085c7b55de6a073ec0b6a58e64708c7fe",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_100252a0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_100252a0(chunk): FUN_10008ba0 on the chunk record's task list (+0x78)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_12bd47b52202f88a58dddc5a3aa371363d4dbb95c05368415aa8fadabdeb0984",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10008ba0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10008ba0 frees every task of a list through FUN_10008b40."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_19b3ad07b6c507d58447b5e98e43474b355272617d9f938d48ddadca5d3ccc91",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10008b40"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10008b40 unlinks a task and calls its handler with ecx = 2 (0x10008b80) before freeing it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_301a09dd196e0660875e71be7a2e433ec70cd02629d613a7c0a364faaa7fb2ac",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10024cb0"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10024cb0(i) = &DAT_100f235c + i * 0x7c, the chunk record's +0x1c object pointer."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_13935660065556309efcf1fd1f926c34c237f89b6bd7e28871da0eb1f29f5fb6",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "FUN_10025260"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10025260 runs each chunk record's task list (+0x78) only while +0x0c & 0x800 is clear."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8f9b92d07d49a255718a436f7bd913ae88917dcbcc9f23559c1ab274f460ff89",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10031d00"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "FUN_10031d00 is called only from FUN_1000f370 and FUN_10031ac0."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4f0a9abe14ea6afbce680d39f4f5f2ef004260a0c4357b7862d04fa63238db98",
+   "operation": "resolve_containing_procedure",
+   "parameters": {
+    "address": "0x1000f4a4"
+   },
+   "subject": "MW2.DLL",
+   "locations": [],
+   "limitations": [
+    "0x1000f4a4 lies in FUN_1000f370."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -2521,6 +2638,7 @@
   "The AI's target metrics are FUN_1001dc40's heading-table values, not Euclidean ones: Mirror Cage's per-frame +0xc0 for mover 4 matched native_bearing within 2 units on 2975 of 2998 frames (sqrt: 17.8 off on average). Its steps as the bearing crosses the table read as closing-speed bursts in FUN_10020bc0, which end maneuvers 2 and 3 at 20k to 30k; with smooth distances the port's mover 4 charged to 8k for 25 to 46 s and the player took about twice the original's hits. set_metrics now takes native_bearing; mover 4's time within 20k matches, its hit rate there is still higher (0.79 against 0.29 a second), left open.",
   "FUN_100421a0's 150000-unit aim ray is FUN_1000b670's (unit direction and length stored, set-up flag 1), not a two-point ray, so FUN_10010940 never scales its sphere hints by FUN_1002f390's approximate magnitude. The shim's MW2_CIF_SHOTS log on Mirror Cage showed the original's mover 4 converging (+0xb0 a fresh hit 390 to 810 short of the player's centre) on 77 to 95% of its shots inside 30k over five runs; the port's approximate setup caught the player on 16 to 78%. native_aim_hit now takes native_world_ray_along (64 to 98% after), and FUN_100427b0's steps over 3000 the square-root setup (FUN_1000b7d0). With eleven original runs and eight frame-jittered port runs the player's hits by 130 s (medians 26 and 38) and 160 s (38 and 49.5) no longer differ significantly (rank test p = 0.28 and 0.12).",
   "FUN_1000a3b0 marks a nav the player's team reaches (+0x24 & 0x20, the team bit, sound 0xe7) once the player has powered up (mover +0x14 & 0x2000, which FUN_1001a530 keeps for the player as for NPCs). The port's leader query only measured the distance, so a reach order's arrival played no 0xe7 and the autopilot did not pass the nav over; the original's Plum Wine run chimed at 144.66 and 189.44 s (orders 4 and 3), the port's now at 144.56 and 189.44.",
-  "TSK type 2 (FUN_1000f130) moves its object incrementally: each run adds the tangent step to the node translation (FUN_1000fef0) and turns it about its own y (FUN_10010020), so the object circles through its OBJ position. The port replaced the translation with (r cos a, 0, r sin a) and the rotation with the orbit angle, which stacked Bronze Anvil's twelve convoy vehicles on the convoy root (formation offsets up to 24000 lost): the original's MW2_CIF_PROBE_GT gtpos shows them in formation, and order 2 (all within 20000) came at 95 s in the port against 123.6 s in the original; 124.15 s after the fix."
+  "TSK type 2 (FUN_1000f130) moves its object incrementally: each run adds the tangent step to the node translation (FUN_1000fef0) and turns it about its own y (FUN_10010020), so the object circles through its OBJ position. The port replaced the translation with (r cos a, 0, r sin a) and the rotation with the orbit angle, which stacked Bronze Anvil's twelve convoy vehicles on the convoy root (formation offsets up to 24000 lost): the original's MW2_CIF_PROBE_GT gtpos shows them in formation, and order 2 (all within 20000) came at 95 s in the port against 123.6 s in the original; 124.15 s after the fix.",
+  "A destroyed GT chunk's emitters stop: FUN_10025350 frees the chunk's task list (FUN_100252a0 -> FUN_10008ba0), whose FUN_10008b40 runs each handler in mode 2, and FUN_1000f370 mode 2 calls FUN_10031d00. The port skipped the hidden chunk's tasks, so Plum Wine's destroyed convoy vehicles held the eight emitter channels and no truck loop restarted until 144 s (originals: 136 to 151 s)."
  ]
 }
