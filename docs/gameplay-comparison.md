@@ -1607,6 +1607,82 @@ Pyre Light's order 6 is a fight's (a second original run missed it) and now come
 so a different stop fails the mission; the ammunition that exploded there was a wreck's own,
 40000 units from the escort.
 
+## Trial 4, Temper Edge and Trial 1 (2026-10-28)
+
+The last mission of clan 1's campaign (`0x10078bc0[1][15]`, MARYSCN1 Trial 4) and the next two
+of clan 0's not yet played (`0x10078bc0[0][3..4]`, TAUPSCN1 Temper Edge and JENNSCN1 Trial 1)
+play to success on both sides, launched like the others. Trial 4 joins
+`original_falcon_playthroughs`; Temper Edge and Trial 1 join `original_cheat_playthroughs`, which
+holds the other Clan Wolf missions. Each entry also checks the sound starts per sound id against
+the original's `MW2_CIF_SOUND` log.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
+|---|---|---|---|---|---|---|
+| MARYSCN1 Trial 4 | `tools/compare/mary_playthrough.script` | 0.0252 | 52.76 | 52.69 | 0.09 | 28 of 28 |
+| JENNSCN1 Trial 1 | `tools/compare/jenn_playthrough.script` | 0.0228 | 56.75 | 56.68 | 0.12 | 13 of 13 |
+| TAUPSCN1 Temper Edge | `tools/compare/taup_playthrough.script` | 0.0127 | 598.77 | 598.69 | 0.08 | 77 of 77 |
+
+The results files (`mw2msn.cfg`, `MW2CAR.CFG`) are identical on both sides for all three. The
+original ran 4.6 ticks a frame on Trial 4, 4.15 on Trial 1 and 2.3 on Temper Edge.
+
+- **Trial 4** is Trial 1's layout (cindscn1's drop sites, defence area and spectator platforms)
+  with its second trial 'Mech in team 4. Trial 1's script wins it unchanged: t, GANKEM at 22 s,
+  and the 30 s defend order 3 ends the mission.
+- **Clan Wolf's Trial 1** sends its first star, two 'Mechs (movers 1 and 2), at the player from
+  the start. After a kill t restarts from the first live 'Mech, so two rounds of t and GANKEM
+  (22 and 26 s) take both, and the 30 s defend order 7 ends it.
+- **Temper Edge** defends the T5 Recon Unit (mover 3) and the repair vehicle (mover 4) for 600 s,
+  then the T5 walks to Nav Sigma and the repair vehicle drives to the dustoff, which is the
+  player's drop (order 12). Three lone 'Mechs (teams 4 to 6) set out for the T5 at once; team 7
+  defends team 4's 'Mech and sets out when it falls; team 8 deploys at 340 s (team 1's 340 s
+  order). The player holds the drop and kills each attacker with E (nearest enemy within 175k)
+  and GANKEM. t was unusable: the dropship (mover 5) leaves t's 175k at about 36 s, the cycle
+  shortens by one, and a six-press round wrapped to lancemate 1. Every kill round keeps 0.35 s
+  off the launcher's 10 s capture grid.
+
+**Port bug found and fixed: the speed snap.** `FUN_1003a280` snaps a response state to its
+target once the gap is under 1e-7, in the state's own units. The scalar speed (`+0x24..+0x30`,
+current `+0x2c`) is in world units a tick, while the port kept it in units a second, so its
+snap waited for a gap 181 times smaller, ln 181 = 5.2 time constants of the decaying speed
+later: Temper Edge's vehicles crept on for about 2.6 s more. `FUN_1001a530` turns a mover from its rudder while `+0x2c` is non-zero, so the creep kept
+a parked mover turning on its last rudder. Temper Edge's repair vehicle parks at 48.5 s with a
+rudder of -204 (18 degrees a second); the original's stopped turning at 57.0 s facing 60
+degrees, the port's at 60 s facing 12. The dropship's last rudder after its flight out (about
+-3) turned it until 66.98 s on the original. The port now applies the snap in native units
+(`speed_response`, player and NPCs): the repair vehicle parks within 2 degrees of the original's
+heading, and the dropship stops turning at 67.1 s.
+
+The fix moved one outcome: the port-only AI pilot (`original_scripted_missions`) lost Amy with the
+Mad Dog at the default 0.05 step, its fight carrying the player out of the trial area. Its outcome
+flips with the step (0.045, 0.049, 0.051, 0.052 win; 0.05 leaves the area; 0.048 loses the Mad
+Dog; 0.055 runs out of time), so that pairing and the sim-main hand-over run at 0.051.
+
+**Checked and not port bugs.**
+- *The T5's walk.* At 0.0135 the port's T5 reached Nav Sigma 5 s before the original's and its
+  footsteps stopped 5 s early (43 against 51). Both T5s first bump the parked repair vehicle; the
+  port's broke free a second sooner, and its obstacle probes (`FUN_10020490`, every 181 ticks
+  while clear) from the further positions passed over the saddle (497 high) of hill object
+  196612, a kind-5 terrain object at (8656, 27510) radius 2270, where the original's probe at
+  tick 99017 hit it and turned the T5 east (the shim's side line). At the original's measured
+  0.0127 the port's T5 goes round the hill too, stops at 563.5 s, and all 51 footsteps match.
+- *The dropship's lag.* On its return at 543 s the port's dropship trailed the original's by 4k
+  units and landed 0.5 s later (MECMTNSF). It had parked at the far corner 4 degrees off the
+  original's heading: both fly the leg with near-zero rudder and end 14 units apart across track
+  after 300k units, and so close to the nav that offset gives the last correction the opposite
+  sign (+1.7 against about -3), which the creep then turns for 10 s.
+- *Team 7's lead.* Movers 9 and 10 finish powering up 0.4 s sooner on the port: their delays are
+  `FUN_1001af2a`'s RNG(362) draws at 0x43e + value, and the port reaches them one draw earlier in
+  the ring (index 86/87 against 87/88), the per-frame AI draws (`0x10023489`/`0x100234e2`)
+  differing by one with the frame cadence.
+- *Voice timing.* See `docs/audio-observations.md`, "Voice ends on the original".
+
+New port traces: `MW2_TRACE_OBSTACLES=x,z,r` (every static obstacle near a point: kind, shape,
+centre, radius, box, flags, polygon and terrain-node counts), `MW2_TRACE_RAY=x0,y0,z0,x1,y1,z1`
+with `MW2_TRACE_POLYS=id` (a ray against the static obstacles; one obstacle's polygons and
+terrain nodes) and `MW2_TRACE_NPC_YAW=unit` (an NPC's heading, yaw target and rate, speed in
+units a tick, throttle and rudder each update, as the shim probe's `hd=`, `yr=`, `csb=`, `th=`,
+`rd=`).
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

@@ -1460,6 +1460,55 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                     std::printf("%s\n", line.c_str());
                 }
             }
+            // MW2_TRACE_OBSTACLES="x,z,r": every static obstacle centred within r of (x, z): kind,
+            // shape, centre, radius, box, flags, polygon and terrain-node counts.
+            if (static const char* spec = std::getenv("MW2_TRACE_OBSTACLES"); spec) {
+                float x = 0, z = 0, r = 0;
+                if (std::sscanf(spec, "%f,%f,%f", &x, &z, &r) == 3) {
+                    std::string line = "obstacles t=" + std::to_string(t * static_cast<double>(step)) + " ";
+                    for (const auto& o : sim.native_static_obstacles()) {
+                        const float dx = o.center.x - x, dz = o.center.z - z;
+                        if (dx * dx + dz * dz > r * r) continue;
+                        char buf[200];
+                        std::snprintf(buf, sizeof buf, "%d:k%d s%d c=%.0f,%.0f,%.0f r=%.0f box=%.0f,%.0f,%.0f/%.0f,%.0f,%.0f f=%x poly=%zu tn=%zu dis=%d;",
+                            o.object_id, static_cast<int>(o.native_type), static_cast<int>(o.shape), o.center.x, o.center.y, o.center.z,
+                            o.radius, o.minimum.x, o.minimum.y, o.minimum.z, o.maximum.x, o.maximum.y, o.maximum.z, o.flags,
+                            o.polygons.size(), o.terrain_nodes.size(), o.disabled ? 1 : 0);
+                        line += buf;
+                    }
+                    std::printf("%s\n", line.c_str());
+                }
+            }
+            // MW2_TRACE_RAY="x0,y0,z0,x1,y1,z1": that ray against the static obstacles (FUN_10010940,
+            // no mover parts) each shot; MW2_TRACE_POLYS=id once dumps the obstacle's polygons and
+            // terrain nodes.
+            if (static const char* spec = std::getenv("MW2_TRACE_RAY"); spec) {
+                float a[6]{};
+                if (std::sscanf(spec, "%f,%f,%f,%f,%f,%f", &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]) == 6) {
+                    const auto hit = native_world_ray({a[0], a[1], a[2]}, {a[3], a[4], a[5]}, sim.native_static_obstacles(), -1);
+                    std::printf("ray t=%.2f hit=%d obj=%d dist=%.1f n=%.3f,%.3f,%.3f\n", t * static_cast<double>(step), hit.hit ? 1 : 0,
+                        hit.object ? hit.object->object_id : -1, hit.distance, hit.normal.x, hit.normal.y, hit.normal.z);
+                }
+                static bool dumped = false;
+                if (const char* id = std::getenv("MW2_TRACE_POLYS"); id && !dumped) {
+                    dumped = true;
+                    for (const auto& o : sim.native_static_obstacles())
+                        if (o.object_id == std::atoi(id)) {
+                            for (const auto& poly : o.polygons) {
+                                std::printf("poly n=%.3f,%.3f,%.3f", poly.normal.x, poly.normal.y, poly.normal.z);
+                                for (const auto& v : poly.vertices) std::printf(" %.0f,%.0f,%.0f", v.x, v.y, v.z);
+                                std::printf("\n");
+                            }
+                            for (const auto& node : o.terrain_nodes) {
+                                std::printf("tnode %.0f,%.0f,%.0f/%.0f,%.0f,%.0f ch=%d,%d,%d,%d polys=", node.minimum.x, node.minimum.y,
+                                    node.minimum.z, node.maximum.x, node.maximum.y, node.maximum.z, node.children[0], node.children[1],
+                                    node.children[2], node.children[3]);
+                                for (auto k : node.polygons) std::printf("%zu,", k);
+                                std::printf("\n");
+                            }
+                        }
+                }
+            }
             // MW2_TRACE_NODES="x,z,r": mover part spheres centred within r of (x, z), in the
             // shim's MW2_CIF_PROBE_NODES layout (owner, centre, radius).
             if (static const char* nodes = std::getenv("MW2_TRACE_NODES"); nodes) {

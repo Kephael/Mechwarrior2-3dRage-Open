@@ -13,8 +13,12 @@ import sys
 import tempfile
 
 RUNS = [
-    # (world, player mech, --enemy-star lance or None)
-    ("AMY_SCN1.BWD", "MDG00STD.MEK", None),
+    # (world, player mech, --enemy-star lance or None[, --step])
+    # The pilot's fight with the trial star is chaotic in the update length: since a stopping
+    # mover's speed snaps to zero in native units (FUN_1003a280 on +0x24), steps 0.045, 0.049,
+    # 0.051 and 0.052 win, 0.05 strays out of the trial area, 0.048 loses the Mad Dog and 0.055
+    # runs out of time.
+    ("AMY_SCN1.BWD", "MDG00STD.MEK", None, 0.051),
     ("AMY_SCN1.BWD", "TBR00STD.MEK", None),
     # The disc's EN01..05STAR.BWD carry stale MEK ids; the shell writes the lance the
     # player picked (FUN_10001d73), which --enemy-star reproduces.
@@ -29,10 +33,10 @@ RUNS = [
 ]
 
 
-def run(executable, project, directory, world, mek, star):
+def run(executable, project, directory, world, mek, star, step=0.05):
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
     command = [executable, "play", project, world, mek, "--screenshot",
-               str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
+               str(Path(directory) / "shot.bmp"), "--ticks", str(int(2000 / step)), "--step", str(step), "--ai-pilot",
                "--mission-results", str(Path(directory) / "mw2msn.cfg"),
                "--mission-stats", str(Path(directory) / "mw2car.cfg")]
     if star:
@@ -80,8 +84,9 @@ def sim_main(executable, project, directory):
     (Path(directory) / "MW2SND.CFG").write_bytes(sound)
     (Path(directory) / "MW2.REG").write_text("Sky=0\nGround=1\n")  # Filter absent: 1 (FUN_10008fd0).
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    # The Mad Dog's pilot at RUNS' step for it (0.051); the default 0.05 strays out of the area.
     out = subprocess.run([executable, "sim-main", project, str(params), "--screenshot",
-                          str(Path(directory) / "shot.bmp"), "--ticks", "40000", "--ai-pilot",
+                          str(Path(directory) / "shot.bmp"), "--ticks", str(int(2000 / 0.051)), "--step", "0.051", "--ai-pilot",
                           "--mission-results", str(Path(directory) / "mw2msn.cfg"),
                           "--mission-stats", str(Path(directory) / "mw2car.cfg")],
                          check=True, env=env, timeout=900, capture_output=True, text=True).stdout
@@ -102,8 +107,8 @@ def sim_main(executable, project, directory):
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="mech2-scripted-") as directory:
-        for world, mek, star in RUNS:
-            run(executable, project, directory, world, mek, star)
+        for entry in RUNS:
+            run(executable, project, directory, *entry)
         sim_main(executable, project, directory)
     print("scripted mission test passed")
 

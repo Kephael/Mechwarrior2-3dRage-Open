@@ -2021,8 +2021,8 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
     if (physics_runs) [&] {
         // Native physics consumes the previous controller targets. FUN_10018bc0
         // dispatches physics before FUN_10018c00 dispatches controls/fuel/heat.
-        state_.current_speed = movement_response(state_.current_speed, speed_target_,
-                                                  movement_delta, speed_response_seconds_);
+        state_.current_speed = speed_response(state_.current_speed, speed_target_,
+                                              movement_delta, speed_response_seconds_);
         throttle_ = movement_response(throttle_, throttle_target_, movement_delta, kSpeedResponseSeconds);
         yaw_rate_deg_ = movement_response(yaw_rate_deg_, yaw_target_, movement_delta, kYawResponseSeconds);
         state_.heading_deg = std::fmod(state_.heading_deg + yaw_rate_deg_ * movement_delta, 360.0f);
@@ -4865,6 +4865,10 @@ void Simulation::apply_npc_controls(NpcMechUnit& unit, NativeNpcCombatState& sta
     // full 45-degree rudder (FUN_1002f180(0, 0) is 45).
     unit.target_yaw_rate = unit.current_speed != 0.0f
         ? native_ground_yaw_rate(unit.current_speed / kMovementTicksPerSecond, rudder) : 0.0f;
+    if (static const char* id = std::getenv("MW2_TRACE_NPC_YAW"); id && std::atoi(id) == static_cast<int>(unit_index))
+        std::fprintf(stderr, "npcyaw tick=%lld unit=%zu h=%.3f yr=%.3f/%.3f speed=%.6g throttle=%.5f rudder=%.2f pos=%.0f,%.0f\n",
+            static_cast<long long>(simulation_ticks_), unit_index, unit.heading_deg, unit.target_yaw_rate, unit.yaw_rate,
+            unit.current_speed / kMovementTicksPerSecond, controls.throttle, controls.rudder, unit.position.x, unit.position.z);
     const float limit = std::max(0.0f, static_cast<float>(unit.physics.torso_twist_limit_deg));
     unit.torso_twist_deg = movement_response(unit.torso_twist_deg,
         std::clamp(controls.azimuth, -limit, limit), dt, kNpcTorsoResponseSeconds);

@@ -6,7 +6,9 @@ with the team 0 orders completing within a second of the original's times
 --step real seconds, so an order's port time is its tick times the step. Pyre Light runs at
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
-the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length."""
+the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
+Clan Wolf campaign's Temper Edge and Trial 1 run here too, with the sound starts of the original's
+MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -45,6 +47,23 @@ RUNS = [
     ("TEALSCN1.BWD", "teal_playthrough.script", 0.0135,
      {1: 40.37, 10: 104.12, 13: 146.14, 2: 194.65, 19: 194.65, 20: 194.65, 23: 194.65, 24: 194.65,
       3: 197.50, 8: 197.50, 22: 197.50, 11: 285.35, 15: 367.83, 25: 367.83, 26: 367.83}, 367.83),
+    # Trial 1: the first star's two 'Mechs fall to t and GANKEM at 22 and 26 s, and the 30 s
+    # defence of the trial area ends the mission. The original ran 4.15 ticks a frame.
+    ("JENNSCN1.BWD", "jenn_playthrough.script", 0.0228,
+     {1: 26.34, 9: 26.34, 10: 26.34, 7: 56.75, 8: 56.75}, 56.75,
+     {0x141: 1, 0xf7: 1, 0xe6: 1, 0x100: 5, 0xce: 1, 0x46: 2, 0x13d: 1, 0x77: 1}),
+    # Temper Edge: the player holds the drop while the T5 and the repair vehicle wait out their
+    # timers, and the eight attackers fall to E and GANKEM. At 0.0127 (the original's 2.3 ticks
+    # a frame) the T5's walk to Nav Sigma meets the hill object 196612 with one of the obstacle
+    # probes it casts every 181 ticks (FUN_10020490) and goes round it as the original's did (51
+    # footsteps); at 0.0135 the probes clear the hill's saddle and the T5 walks over it, 5 s early. The repair vehicle parks facing the original's
+    # way only since a stopping mover's speed snaps to zero in native units (FUN_1003a280).
+    ("TAUPSCN1.BWD", "taup_playthrough.script", 0.0127,
+     {5: 13.25, 6: 16.74, 7: 23.27, 8: 38.75, 9: 353.25, 10: 354.08, 12: 539.11, 22: 539.11,
+      21: 540.08, 23: 543.07, 24: 544.02, 3: 548.06, 16: 548.06, 25: 573.89, 11: 597.75,
+      13: 598.77, 2: 598.77, 4: 598.77, 14: 598.77, 15: 598.77, 17: 598.77, 26: 598.77}, 598.77,
+     {0xf7: 6, 0x137: 1, 0xce: 1, 0x46: 8, 0x81: 1, 0x9e: 1, 0xe7: 1, 0x103: (51, 3), 0x136: 1,
+      0x85: 1, 0x63: 1, 0x64: 1, 0xe6: 1, 0x134: 1, 0x77: 1}),
 ]
 
 

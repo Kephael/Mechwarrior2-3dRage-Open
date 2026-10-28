@@ -345,6 +345,25 @@ by a second and duplicate rejections differ (Bronze Anvil: BET70 24 against 28).
 Anvil's player plays WLK2STOP at 127.1 s after its stop, where the original's gait stays at
 1 and plays none.
 
+### Voice ends on the original (2026-10-28)
+
+The decoded sample lengths (SFLX: block count at +8 times block size at +0xc, 11025 Hz) were set
+against 495 back-to-back voice starts in 28 original logs (a message started on the same handle
+within 200 ticks of the previous one's end-of-stream mark). The next message starts a median 15
+ticks (0.08 s) after the previous sample's data runs out: BET70 13 over 114 messages, BETENGAG
+20 over 70, BETOFF 15 over 51. That is the EOS callback's latency (`FUN_10031210`); the port starts the next
+message when its mixer reaches the end of the data, 0.08 s sooner, which is the open item above.
+Two kinds of exception come from Wine, not the game:
+- **Mission-start briefings** end 30 to 60 ticks early in every run (PLUM00BS, WHIT00BS,
+  TAUP00BS): the tick clock starts after the briefing's sample (`init` at tick 0).
+- **Stretches of early ends.** A streamed sample's zero-length `AIL_load_sample_buffer` (the
+  shim's `eos-mark`, `FUN_10031500` once all its 8192-byte buffers are queued) comes when
+  Miles reports a buffer done. For BET75 (21760 samples, three buffers) that is about 265 ticks
+  in most runs, but about 206 in Trial 1, Armor Veil and most of Temper Edge, whose first two
+  BET75s were normal and every later one early: Miles' mixer then runs about 60 ticks ahead of
+  the samples' playback, and the next message starts 48 ticks before BET75's data runs out.
+  Trial 1's TRIA001S came 0.27 s before the port's that way, and Temper Edge's GENE011S 0.25 s.
+
 ## mw2snd.cfg write-back and the slider previews
 
 - **Write-back.** At exit, SimMain's sound shutdown (`FUN_10030ce0`) writes the 0x3c-byte

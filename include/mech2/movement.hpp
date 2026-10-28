@@ -23,6 +23,11 @@ inline constexpr float kNpcTorsoResponseSeconds = 0.6f;
 // This is a repeated approach toward the target, not a constant acceleration.
 float movement_response(float current, float target, float elapsed_seconds,
                         float response_seconds);
+// FUN_1003a280 on the scalar speed record (physics +0x24..+0x30): its current value +0x2c is
+// in world units a tick, so the 1e-7 snap to the target is 1e-7 of those, not of the port's
+// units a second. A stopping mover reaches exactly zero speed then, which ends the turn its
+// last rudder keeps up (FUN_1001a530 turns only while +0x2c is non-zero).
+float speed_response(float current, float target, float elapsed_seconds, float response_seconds);
 
 struct NativeGroundAxis {
     float velocity{};       // World coordinate units per native tick.

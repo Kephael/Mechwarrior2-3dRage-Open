@@ -48,7 +48,7 @@ MISSIONS = [
     (f"pilot-{world.split('.')[0]}-{mek.split('.')[0]}" + (f"-vs-{star}" if star else ""),
      [world, mek, "--ticks", "12000", "--ai-pilot", "--shot-interval", "10"] + (["--enemy-star", star] if star else []),
      None)
-    for world, mek, star in PILOT_RUNS
+    for world, mek, star, *_ in PILOT_RUNS
 ]
 
 

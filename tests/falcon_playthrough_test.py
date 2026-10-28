@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Asset-gated Jade Falcon campaign playthroughs: the first fifteen missions of clan 1's campaign
+"""Asset-gated Jade Falcon campaign playthroughs: the sixteen missions of clan 1's campaign
 (0x10078bc0: PINKSCN1 Silent Thunder, GREESCN1 Arkham Bridge, RED_SCN1 Mirror Cage, FUCHSCN1
 Bone Machine, CINDSCN1 Trial 1, RUSTSCN1 Bouk Obelisk, UMBESCN1 Umber Wall, TAN_SCN1 Rogue
 Chariot, HEIDSCN1 Trial 2, PLUMSCN1 Plum Wine, WHITSCN1 Rust Heart, JILLSCN1 Trial 3, PUCESCN1
-Armor Veil, BLONSCN1 Iron Piston, BRONSCN1 Bronze Anvil), played to
+Armor Veil, BLONSCN1 Iron Piston, BRONSCN1 Bronze Anvil, MARYSCN1 Trial 4), played to
 success on the original by the scripts in tools/compare under run_original_script.py, play to
 success on the port too, with the team 0 orders completing within a second of the original's
-times (docs/gameplay-comparison.md, "Jade Falcon campaign"); Rust Heart, Trial 3 and Iron
-Piston also start each sound as often as the original's MW2_CIF_SOUND logs show. The harness is
+times (docs/gameplay-comparison.md, "Jade Falcon campaign"); Rust Heart, Trial 3, Iron Piston
+and Trial 4 also start each sound as often as the original's MW2_CIF_SOUND logs show. The harness is
 the cheat playthroughs' (tests/cheat_playthrough_test.py): the game directory's USERSTAR.BWD,
 each scripted update --step real seconds, the original's measured frame step for each mission
 (2.3 to 4.6 ticks a frame)."""
@@ -114,6 +114,12 @@ RUNS = [
       8: 74.54, 1: 98.52, 29: 98.52, 11: 115.40, 26: 115.40, 2: 122.44, 33: 209.34, 34: 209.34,
       12: 209.34, 15: 209.44, 31: 268.37, 32: 268.57, 13: 269.59, 18: 305.02, 19: 428.89,
       20: 428.89, 14: 428.89}, 428.89),
+    # Trial 4 is laid out as Trial 1 (cindscn1's drop sites and platforms), its second trial 'Mech
+    # in team 4: the same kill at 22 s ends it 30 s later. The original ran 4.6 ticks a frame.
+    ("MARYSCN1.BWD", "mary_playthrough.script", 0.0252,
+     {1: 22.29, 8: 22.29, 9: 22.29, 3: 52.76, 4: 52.76}, 52.76,
+     {0x140: 1, 0xf7: 1, 0xe6: 1, 0x100: 4, 0xce: 1, 0x103: (10, 1), 0x46: 1, 0xf6: 1,
+      0xd2: (6, 1), 0x13d: 1, 0x77: 1}),
 ]
 
 

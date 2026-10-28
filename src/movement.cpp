@@ -20,6 +20,11 @@ float movement_response(float current, float target, float elapsed_seconds,
     return current + remaining * fraction;
 }
 
+float speed_response(float current, float target, float elapsed_seconds, float response_seconds) {
+    if (std::abs(target / kMovementTicksPerSecond - current / kMovementTicksPerSecond) < 1.0e-7f) return target;
+    return movement_response(current, target, elapsed_seconds, response_seconds);
+}
+
 NativeGroundAxis native_ground_axis(float velocity, float target_velocity,
                                    std::int32_t elapsed_ticks) {
     if (!std::isfinite(velocity) || !std::isfinite(target_velocity) || elapsed_ticks < 0) {

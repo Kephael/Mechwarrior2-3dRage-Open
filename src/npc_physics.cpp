@@ -76,7 +76,7 @@ std::vector<NativeNpcPhysicsEvent> advance_native_npc_physics(
         const auto start=unit.position;
         const float heading=unit.heading_deg*std::numbers::pi_v<float>/180.0f;
         const float sine=std::sin(heading),cosine=std::cos(heading);
-        unit.current_speed=movement_response(unit.current_speed,unit.target_speed,dt,unit.speed_response_seconds);
+        unit.current_speed=speed_response(unit.current_speed,unit.target_speed,dt,unit.speed_response_seconds);
         unit.smoothed_throttle=movement_response(unit.smoothed_throttle,unit.throttle_target,dt,kSpeedResponseSeconds);
         unit.yaw_rate=movement_response(unit.yaw_rate,unit.target_yaw_rate,dt,kYawResponseSeconds);
         unit.heading_deg=std::fmod(unit.heading_deg+unit.yaw_rate*dt,360.0f);

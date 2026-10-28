@@ -2367,6 +2367,24 @@
         }
       ],
       "notes": "FUN_100421a0 starts every mover's aim ray at the world position (+0x60..+0x68, FUN_1000fe80) of the node at object +0x44, plus *DAT_1018299c (the player's MGDF +4, zero for every chassis). FUN_1003bb70 points +0x44 at the mover's own object when it reads the GP chunk (0x1003c5dc) and at the EYEO node when an EYEO chunk follows (0x1003c85d, tag 0x1018e83c); THNG is never stored there. The port aimed from THNG[0], the torso joint at hip height, about 420 units below a Summoner's eye (EYEO 984 against hip 556) and 9 below the Nova's. FUN_1001d380 measures a mech target from the shooter's position to the target's (+0x50..+0x58), so the torso elevation points position to position and the higher eye sends the ray over a distant target: the original's mover 4 on Plum Wine crossed the player 210 above its centre and hit 4 of 49 shots at 30 to 40k, the port's 28 of 29 before the fix and 5 of 29 after. The shim's shot line now logs conv= (+0xa0) and eye= (+0x44 node); the original's eye was 370 to 435 above the Summoner's position and 265 ahead of the player's at the Nova's hip height. Summarised in docs/combat-fidelity-observations.md."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Speed response snap in native units (2026-10-28)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_639991ee3e3f05a37cb5f0006245057ddb988183319f47ced2d3ea8983faba3c",
+          "operation": "procedure_pseudo_code",
+          "selector": "FUN_1003a280",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_1003a280 updates a response state {last tick, target, current, duration}: if abs(target - current) < 1e-07 the current takes the target, else current += (now - last) * gap / duration, taking the target when the step would cross it. The gap is in the state's own units; the scalar speed state +0x24..+0x30 holds world units a tick at +0x2c (the shim's csb=, 39.56 for Temper Edge's dropship in flight), so a stopping mover snaps to zero under 1e-7 units a tick. The port applied the snap to its units-a-second speed, 181 times later; FUN_1001a530 turns a mover from its rudder only while +0x2c is non-zero, so its parked movers kept turning about 2.6 s longer (Temper Edge's repair vehicle: original 57.0 s facing 60 degrees, port 60 s facing 12; the dropship's turn ended at 66.98 s on the original). speed_response applies the snap in native units for the player and the NPCs. Summarised in docs/physics-movement-observations.md and docs/gameplay-comparison.md."
     }
   ],
   "observations": [

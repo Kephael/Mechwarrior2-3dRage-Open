@@ -40,7 +40,13 @@ increment = elapsed_ticks * gap / duration_ticks
 current = current + increment, clamped against crossing target
 ```
 
-If `abs(gap) < 1e-7`, current snaps to target. Each update uses the remaining gap;
+If `abs(gap) < 1e-7`, current snaps to target, in the state's own units: the scalar speed's
+`+0x2c` holds world units a tick, so a stopping mover reaches exactly zero once its speed is
+under 1e-7 units a tick. The port keeps speeds in units a second and applies that snap through
+`speed_response` (2026-10-28); with the snap taken in units a second a parked mover crept on
+about 2.6 s and, since `FUN_1001a530` turns a mover only while `+0x2c` is non-zero, kept
+turning on its last rudder (`docs/gameplay-comparison.md`, "Trial 4, Temper Edge and Trial 1").
+Each update uses the remaining gap;
 this is a discrete approach toward the target, not a fixed acceleration. For a
 20-unit target and 0.2-second response, two 0.05-second updates produce 5 then
 8.75, not 5 then 10. Updates as long as the response snap to target.
