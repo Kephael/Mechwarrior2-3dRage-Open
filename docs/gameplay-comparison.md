@@ -1758,15 +1758,17 @@ Sable Flame.
 New port trace: `MW2_MESSAGE_TRACE=1` prints every `FUN_10030660` request (message id, channel,
 sound, queued); `MW2_EFFECT_TRACE` also lists the effect slots with their radii.
 
-## Clan Wolf: Burning Chrome and Scorching Sand (2026-10-29)
+## Clan Wolf: Burning Chrome, Scorching Sand and Silver Staff (2026-10-29)
 
-Clan 0's seventh and eighth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand) play to
-success on both sides and join `original_cheat_playthroughs` with their sound starts.
+Clan 0's seventh, eighth and ninth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand,
+SILVSCN1 Silver Staff) play to success on both sides and join `original_cheat_playthroughs` with
+their sound starts.
 
 | Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
 |---|---|---|---|---|---|---|
 | GREYSCN1 Burning Chrome | `tools/compare/grey_playthrough.script` | 0.0240 | 420.72 (422.15) | 420.84 | 0.20 (order 1: 1.33) | 29 counts |
 | BROWSCN1 Scorching Sand | `tools/compare/brow_playthrough.script` | 0.0147 | 265.66 | 265.22 | 0.44 | 29 counts |
+| SILVSCN1 Silver Staff | `tools/compare/silv_playthrough.script` | 0.0134 | 177.13 | 177.20 | 0.07 (plant 0.96) | 29 counts |
 
 - **Burning Chrome.** The Solar Array is nine units of three GTs on a mesa 7600 units up: a pivot
   (S_BSPIVA, 25 points), its panel and the panel's upper part, each with a 4-point rubble GT, and
@@ -1789,6 +1791,17 @@ success on both sides and join `original_cheat_playthroughs` with their sound st
   to 233) are refusals of a full pool (`kBusy`): the sweeps open with five to seven 3 s MECBBAAT
   samples on both sides, and the pool rule matches (`FUN_100316e0` marks the channel active at the
   request, the delayed start included).
+- **Silver Staff.** The autopilot passes east of the Chemical Plant; the guards fall to e and
+  GANKEM, and swept volleys from 9500 units bring down S_BCHEME, under which the plant's other six
+  buildings hang (one kill, seven GTs). The autopilot towards Nav Chi passes 500 units from the
+  airbase's control tower; a sweep takes it with its four glass pieces, e and GANKEM take team 3,
+  and the hangar falls to fire from the same spot, 24000 units away past the pump station. A first
+  version walked to the hangar: the original's turn came out 2 degrees off the port's, its path ran
+  300 units further west and bounced off pump C (a type-0 box) for 2 s, and its autopilot to the
+  dustoff then steered round the pumps and arrived 8 s late. The plant's time follows the sweep's
+  phase (57.49 against 58.45); the hangar's varies by 2 s across steps. The chem plant buildings
+  are kind 7, so the test needs frames. TORSLOOP: 26 starts on the original, 2 on the port, an
+  instance leak the original shares (`docs/original-bugs.md`, Audio).
 - **Without frames** (Debug's `--no-render`) the test skips Burning Chrome: the rubble GTs are
   kind-7 meshes, which collide only once drawn, so the sweeps pass through them and the kills and
   weapon sounds change (the orders do not). Scorching Sand's 'Mech walks into the Mobile HQ (kind

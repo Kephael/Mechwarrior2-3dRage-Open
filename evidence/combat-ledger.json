@@ -4705,6 +4705,30 @@
     "The door controller FUN_100221f0's case 4 is the turret's: +0x8c armed at now + 0x712 first, FUN_1001c1d0 while it lies ahead."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_39b7a67c4d4084685d9f6147ca75a8520fa63a817bc199b699e203832d6ebda7",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10030df0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10030df0 refuses a sound at its instance limit (DAT_1008e054 + id * 8 + 2 against the table's +2 at DAT_1008e050), takes a free pool channel or the last one whose signed priority byte is below the request (AIL_end_sample, +0x48 = 0), and counts the new instance. The count falls only in the EOS callback at 0x10031210, which an unstarted sample ended this way never runs."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_66d2f72c09f450252e946dd925180e57ba256d6a7d909e9ab082ffb066b61aba",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10031246"
+   },
+   "locations": [],
+   "limitations": [
+    "The EOS callback at 0x10031210 clears the channel's +0x48 and decrements the instance count of its sound (user data 1) at DAT_1008e056 + id * 8 when it is positive."
+   ],
+   "confidence": "observed"
   }
  ],
  "validation": {

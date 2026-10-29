@@ -36,6 +36,12 @@ Confidence:
 | Formation names | `FUN_10005ac1` (MW2SHELL) | The star's formation index is used unchecked against the six-name table at `0x100797fc`. An index above 5 reads past it. The shell's own UI only stores 0 to 5. | Confirmed (the code); unreachable through the UI | `append_shell_formations` appends nothing |
 | Command line tail | `FUN_10021782` (MW2SHELL) | The command line is `strcpy`'d into the 0x100-byte field, and the old bytes after the terminator stay in mw2prm.cfg. | Confirmed; harmless | `set_shell_command_line` |
 
+## Audio
+
+| Area | Original | What happens | Shows up in shipped data? | Confidence | Port |
+| --- | --- | --- | --- | --- | --- |
+| Stolen-before-start instance leak | `FUN_10030df0`, the EOS callback at `0x10031210` | A sound's instance count (`DAT_1008e054 + id * 8 + 2`) rises when a channel is allocated and falls only in the end-of-sample callback. When a later request takes the channel as its victim before `FUN_10031500` has started the sample, `AIL_end_sample` stops an unstarted sample with no callback, so the count never falls. A sound with an instance limit of 1 is then refused for the rest of the mission. | Yes: TORSLOOP (priority 0, the first victim of any request). Burning Chrome's original run o15 started it 97 times until a NONFOOT took its channel at tick 43243, then never again; on Silver Staff the port loses it after three starts, one original run after 26 and another never. | Confirmed (log and code) | `NativeSoundRuntime::end_sample` (no callback before the start) |
+
 ## Network
 
 | Area | Original | What happens | Confidence | Port |

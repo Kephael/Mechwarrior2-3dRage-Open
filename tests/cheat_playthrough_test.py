@@ -7,8 +7,8 @@ with the team 0 orders completing within a second of the original's times
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
 the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
-Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome and Scorching Sand run
-here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
+Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome, Scorching Sand and
+Silver Staff run here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -106,6 +106,19 @@ RUNS = [
       0x41: 3, 0x50: 3, 0xc7: (84, 6), 0x9d: 1, 0xe7: 4, 0xbd: 60, 0x9e: 1, 0x54: 1, 0x46: 3, 0xf6: 3,
       0x49: 5, 0x14f: (6, 1), 0x13: 1, 0xe4: (63, 3), 0xf3: (26, 3), 0xfb: (33, 5), 0x9f: 1, 0xaf: 1,
       0x84: 1, 0xa0: 1, 0x77: 1}),
+    # Silver Staff at 0.0134 (the original ran 2.38 ticks a frame): the swept volleys bring down the
+    # Chemical Plant through its parent building (order 4) within a second of the original, as the
+    # sweep's phase decides; the hangar falls to fire from 24000 units past the pump station (order
+    # 5), from 120.1 to 122.2 s across steps 0.0128 to 0.0134. TORSLOOP is left out: a TORSLOOP whose
+    # channel is taken before it starts never ends, so the instance limit stops it for the rest of
+    # the mission, on the original too, at a moment the pool decides (docs/original-bugs.md).
+    ("SILVSCN1.BWD", "silv_playthrough.script", 0.0134,
+     {1: 36.69, 24: 45.84, 9: 53.26, 4: (57.49, 1.5), 10: 113.22, 5: (122.19, 2.5), 6: (122.19, 2.5),
+      2: 134.54, 3: 177.13}, 177.13,
+     {0x14e: 1, 0xf7: 3, 0xe6: (3, 1), 0xce: 1, 0x12e: (5, 1), 0xd6: (131, 8), 0x148: 3, 0x103: (457, 20),
+      0x41: 5, 0x50: 4, 0x15a: 1, 0xa1: 1, 0xe7: 3, 0xbb: 3, 0xe4: (27, 3), 0x115: (4, 1), 0x54: 2,
+      0x46: 4, 0xf6: (6, 1), 0xd2: (20, 3), 0x13: 1, 0xbd: (16, 2), 0x124: 1, 0x164: 1, 0x125: 1,
+      0x84: 1, 0xa2: 1, 0x8d: 1, 0x77: 1}),
     # Scorching Sand at 0.0147 (the original's 2.67 ticks): the autopilot crosses to Nav Gamma
     # under fire from the team-4 Jenners, the t and E rounds take the defenders and the walk
     # north and west reaches the hidden dustoff (order 33). The orders are within 0.4 s. The
@@ -140,8 +153,9 @@ RUNS = [
 #   next enemy (order 2 1.9 s late).
 # - Burning Chrome's array rubble (the 4-point SAA* GTs) is kind 7 too: undrawn, the sweeps pass
 #   through it, so its kills and the weapon and impact sounds change (the orders do not).
+# - Silver Staff's Chemical Plant buildings are kind 7: undrawn, they are never hit.
 NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
-                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD"}
+                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD", "SILVSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):
