@@ -1,4 +1,6 @@
 #include "mech2/npc_combat.hpp"
+#include <cstdio>
+#include <cstdlib>
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +115,10 @@ bool native_npc_choose_weapon(NativeNpcCombatState& state,
         if (slot && slot->weapon) {
             const auto& weapon = *slot->weapon;
             const int range = native_weapon_range_class(horizontal_distance, weapon);
+            if (static const bool trace = std::getenv("MW2_CHOOSE_TRACE") != nullptr; trace) // FUN_10023570's checks.
+                std::fprintf(stderr, "choose slot=%zu dist=%.0f range=%d (%d..%d) heat=%.1f+%.1f ready=%d ammo=%d\n", state.selected,
+                    horizontal_distance, range, weapon.min_range_world, weapon.max_range_world, state.heat, weapon.heat,
+                    slot->cycle.phase == NativeWeaponCycle::Phase::Ready ? 1 : 0, slot->ammo_rounds);
             if (range >= 1 && range <= 2) {
                 chosen = state.heat + weapon.heat < 65.0f &&
                     slot->cycle.phase == NativeWeaponCycle::Phase::Ready &&
@@ -144,6 +150,9 @@ bool native_npc_fire_attempt(NativeNpcCombatState& state,
         const auto draw = random.next(static_cast<std::uint32_t>(std::max(state.skill, 1)));
         const float aim_error = input.relative_bearing_deg - input.torso_azimuth_deg;
         state.next_attempt_tick = input.now_tick + static_cast<std::int64_t>(draw) * 22;
+        if (static const bool trace = std::getenv("MW2_CHOOSE_TRACE") != nullptr; trace)
+            std::fprintf(stderr, "attempt tick=%lld draw=%u relative=%.1f twist=%.1f player=%d\n", static_cast<long long>(input.now_tick),
+                draw, input.relative_bearing_deg, input.torso_azimuth_deg, input.target_is_player ? 1 : 0);
         // FUN_100138c0 only refreshes target metrics here; its result is discarded.
         if (aim_error < 10.0f && aim_error > -10.0f &&
             (input.target_is_player || random.next(3) == 0) && draw == 0 &&

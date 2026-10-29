@@ -453,6 +453,37 @@ for 0x11; the nuke's growth limit, `0x16` radius x 100, is 141420). Clan Wolf Tr
 after the first kill the original drew RNG(3) in `FUN_100175d0` (location 3 hits on the wreck)
 146 times in 200 ticks against the port's 42; the port now draws 167.
 
+**GT objects carry 0x200 at runtime (2026-10-29).** The `0x200` that sends a hit to
+`FUN_10044350` is the loaded object's word `+2`, not the OBJ's own flags: `FUN_10024cc0` keeps
+the OBJ flags (record `+0x34`, payload `+0x2c`) in the hierarchy record `+0x10` and the
+selector and collision kind in `+0xc`; `FUN_100252e0`, once per GT, ORs `0x200` into the intact
+object's `+0x10` and `0x400` into its `+0xc` (and `0x800`, unloaded, into the rubble's `+0xc`);
+`FUN_10025620` loads the object and writes `+0x10` to its word `+2` (`FUN_10029490`). The same
+bit makes `FUN_100196a0` play the player's bump as 0xc8 (MECBLDC1) and `FUN_1000cb30` damage
+the touched GT. The port had put `0x400` there; the scene's intact GT objects now take `0x200`.
+A rubble may be a GT of its own (Burning Chrome's array: 4-point rubble under each 25-point
+piece); `FUN_10025350` loads it when its intact piece falls and it then takes damage like any
+GT. The port's building collider had registered only visible objects, so such rubble never
+lost a point; it now holds hidden GT objects too and opens them when their intact piece falls.
+
+**Object kills (`FUN_100441c0`).** Called by `FUN_10044350`, `FUN_1000cb30` and `FUN_100342d0`,
+it counts a kill for `DAT_1018e9a4` (the shooter) unless the GT descriptor has flag 4, which
+`FUN_10025350` sets on every GT it destroys, so pieces that fall with their parent
+(`FUN_100254e0`) are not credited. Burning Chrome's 18 are nine pivots and nine of their
+rubble pieces.
+
+**The attacker kept for a wreck.** `FUN_10016690(attacker, victim)` stores the attacker's
+mover id at `+0x114` and clears `+0x8c`. `FUN_1001c1d0`'s explosion and smoke, and their damage
+areas, credit that attacker. The port carries it as a shooter (-1 the player, else a unit
+index); the GANKEM cheat passed the player's mover id (0), so a kill by a wreck's area went to
+unit 0, the first lancemate. The cheat and the self-inflicted destructions now pass -1 or the
+unit's own index.
+
+**Turrets and doors do not explode.** Their controllers' case 4 (turret `0x10021efb`, door
+`FUN_100221f0` at `0x10022404`) set `+0x8c` to now + 0x712 when it is 0 (after the empty
+`FUN_1000b570`) and call `FUN_1001c1d0` only while it lies ahead. `FUN_1001c1d0`'s 0x0d
+explosion (with its MECTRDXX) needs `+0x8c == 0`, so they only smoke.
+
 ## Detached parts (`FUN_100104d0`, `FUN_10015820`, the chunk table `DAT_1011a8f0`)
 
 A destroyed zone (`FUN_10016a50`) flings its part off the mech: an arm (5, 6) simply,

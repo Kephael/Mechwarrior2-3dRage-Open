@@ -169,6 +169,17 @@ death run its enemies' jets started MECJJRXX 173 times in 141 s against the orig
 spread over channels 0..15 where the original cycles 0..7. `allocate` now scans
 `kNativeSoundPoolChannels` = 8.
 
+**A full pool refuses equal priorities (2026-10-29).** `FUN_100316e0` marks the chosen
+channel active (`+0x48 = 1`) at the request, so a positional sample with a distance delay
+holds its channel from the request through the delay to its end; the shim logs `active=0` at
+`AIL_init_sample` only because that call comes from inside `FUN_10030df0`'s scan, before the
+store. A new sample takes a channel only when one is free or holds a lower signed low-byte
+priority, so with all eight at 0x32 a 0x32 request is refused (`kBusy`). On Scorching Sand the
+port's gait asked for RUN2WLK and WLK2STOP where the original played them and lost both to
+pools full of enemy pulse lasers or lancemate footsteps; on Burning Chrome five to seven 3 s
+MECBBAAT samples open each torso sweep on both sides and refuse most machine-gun and pulse
+laser starts. `MW2_SOUND_TRACE` dumps the pool on each refusal.
+
 ## One shot sample per volley (2026-10-22, night)
 
 A recycle probe (`tools/compare/amy_fire.script`: the Mad Dog holds its trigger for ten

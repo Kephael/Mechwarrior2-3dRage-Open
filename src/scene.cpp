@@ -1109,13 +1109,17 @@ Scene load_world_scene(const Project& project,const Entry& entry,
         }
     }
 
-    // Apply GT (Ground Target) visibility flags (FUN_100252e0 at 0x100252e0):
-    // Intact object gets 0x400 (destructible); destroyed rubble object is hidden until destroyed (SceneObject::hidden; 0x800 is a native terrain flag).
+    // Apply GT (Ground Target) visibility flags (FUN_100252e0 at 0x100252e0): the intact
+    // object's hierarchy record gets +0xc |= 0x400 and +0x10 |= 0x200, and FUN_10025620 writes
+    // +0x10 to the loaded object's word +2 (FUN_10029490), the flags kept here. That 0x200 makes
+    // projectiles damage it (FUN_100427b0, 0x10042e22), collisions damage it (FUN_1000cb30) and
+    // the player's bump sound 0xc8 (FUN_100196a0). The destroyed rubble object is hidden until
+    // destroyed (SceneObject::hidden; record +0xc 0x800).
     for(const auto& gt:result.ground_targets) {
         if(gt.intact_object_id!=-1) {
             const auto it=objects.find(gt.intact_object_id);
             if(it!=objects.end()) {
-                result.objects[it->second].flags|=0x400u;
+                result.objects[it->second].flags|=0x200u;
             }
         }
         if(gt.destroyed_object_id!=-1) {
@@ -1551,10 +1555,11 @@ void BuildingCollider::build_from_scene(const Scene& scene) {
     }
 
     for (const auto& obj : scene.objects) {
-        if (obj.hidden) continue; // Hidden rubble object
+        const auto gt_it = gt_by_intact.find(obj.id);
+        // Hidden rubble is skipped unless it is a GT of its own, which keeps its hit points.
+        if (obj.hidden && gt_it == gt_by_intact.end()) continue;
         if (mech_object_ids.contains(obj.id)) continue;
 
-        const auto gt_it = gt_by_intact.find(obj.id);
         const bool is_gt = (gt_it != gt_by_intact.end()) || ((obj.flags & 0x400u) != 0);
 
         // Prototype solid selection. Native FUN_1000e270 is a list insertion,
@@ -1586,6 +1591,7 @@ void BuildingCollider::build_from_scene(const Scene& scene) {
         BuildingObstacle obs;
         obs.object_id = obj.id;
         obs.object_type = obj.type;
+        obs.hidden = obj.hidden;
         obs.xmin = xmin; obs.xmax = xmax;
         obs.ymin = ymin; obs.ymax = ymax;
         obs.zmin = zmin; obs.zmax = zmax;
@@ -1679,7 +1685,7 @@ bool BuildingCollider::apply_projectile_hit(
     BuildingObstacle* hit_obs = nullptr;
 
     for (auto& obs : obstacles_) {
-        if (obs.destroyed) continue;
+        if (obs.destroyed || obs.hidden) continue;
 
         float tmin = 0.0f;
         float tmax = 1.0f;
@@ -1713,7 +1719,7 @@ bool BuildingCollider::damage_ground_target(std::int32_t object_id, float damage
     const auto hit_obs = std::find_if(obstacles_.begin(), obstacles_.end(),
         [object_id](const BuildingObstacle& obs) { return obs.object_id == object_id; });
     // FUN_10044350: GT +8 integer hit points; zero is indestructible or spent.
-    if (hit_obs == obstacles_.end() || !hit_obs->destructible || hit_obs->destroyed ||
+    if (hit_obs == obstacles_.end() || !hit_obs->destructible || hit_obs->destroyed || hit_obs->hidden ||
         hit_obs->hit_points == 0.0f) return false;
     hit_obs->hit_points -= std::trunc(damage); // __ftol
     if (hit_obs->hit_points >= 1.0f) return false;
@@ -1740,6 +1746,10 @@ bool BuildingCollider::destroy_ground_target(std::int32_t object_id, Scene* scen
             }
         }
     }
+    // The rubble, when it is a GT, now takes damage (record +0x10's 0x200 on its new object).
+    const auto rubble = hit_obs->destroyed_object_id;
+    if (rubble != -1)
+        for (auto& obs : obstacles_) if (obs.object_id == rubble) obs.hidden = false;
     return true;
 }
 

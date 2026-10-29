@@ -303,7 +303,7 @@ void test_synthetic_chunks() {
         // Add a destructible GT building (intact ID 10, destroyed rubble ID 11, 20 HP)
         mech2::SceneObject intact_bldg;
         intact_bldg.id = 10; intact_bldg.raw_id = 10; intact_bldg.parent_id = -1; intact_bldg.raw_parent_id = -1;
-        intact_bldg.type = 0; intact_bldg.flags = 0x400u;
+        intact_bldg.type = 0; intact_bldg.flags = 0x200u; // FUN_100252e0 via FUN_10029490
         mech2::Mesh bmesh;
         bmesh.vertices = {
             {-20, 0, -20, 0, 1, 0, 0, 0}, {20, 0, -20, 0, 1, 0, 0, 0},

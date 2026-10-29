@@ -4573,6 +4573,138 @@
     "FUN_1001c1d0: with +0x8c == 0 it requests effect 0xd at the wreck and returns; otherwise RNG(100) <= 0x14 offsets x and z by FUN_1003b720 * 0.5 each and requests effect 3 when a second RNG(100) < 0x3c, else 0x10b. FUN_1001a530's case 4 calls it, sets +0x8c = now + 0x712 and calls it again in the same frame."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_e02705449f83311123e5e37660b4c5f8c48065e0bf8474445283a35ebff20e93",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10016690"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10016690(attacker, victim): stores the attacker's mover id at the victim object's +0x114 and clears +0x8c; the wreck's effects and their damage areas later credit their kills to that attacker. The port keeps the attacker as a shooter (-1 the player, else a unit index), so the GANKEM cheat and the player's and an NPC's own destruction (abort, self-destruct, heat) pass -1 or the unit's index, not a mover id."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_3f8c1a899d0496c9c8327533a26de74dc4a05d189b5eaa9005e64c1de7eaadcb",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100252e0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100252e0 (one call per GT): the intact object's hierarchy record (DAT_100f2340, 0x7c bytes) gets +0x10 |= 0x200 and +0xc |= 0x400, +0x14 the rubble's record and +0x18 the GT index; the rubble's +0xc |= 0x800 (unloaded) and FUN_100254e0 runs."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_75f62770d7aecf8d32cd2a2f13793066fc879476d4d3ef76099cc001eff2a0f3",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10024cc0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10024cc0 fills a hierarchy record from FUN_10040ac0's OBJ: +0xc = selector & 0x1ff | (collision kind & 0xf) << 12 (with the state bits), +0x10 = the OBJ flags (record +0x34, payload +0x2c)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_a594f2a6699991753570fbc7a9358a395871c8aff94ad7daadc792e0a55058d8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025620"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10025620 loads a hierarchy record's object and writes record +0x10 to its word +2 through FUN_10029490 (or FUN_10010170 for a 0x400 child), so an intact GT's runtime flags carry FUN_100252e0's 0x200."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_94746c6c98396d56b7a904d2bdd2071ef24ff12615b40b8244145f7d0a87ef66",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10029490"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10029490(object, value): MOV word [ECX+2], DX when the object is non-null."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_2df083bdb7aabd51718d2f1112e1f0175e127d409f0265cee8979157d33b088d",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x100427b0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100427b0 reads the hit object's word +2: high byte bit 0 (0x100) a mover part; bit 1 (0x200, 0x10042e22) sets hit flag 0x200 and damages the GT through FUN_10044350; else 0xf0 == 0x50 a detached part (FUN_10015ad0); else 0x400 sets flag 0x200, otherwise 0x400."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b03cc127fb39de53ed4ace18483afef2516dc9bffa759c41be520f7c03432842",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100196a0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100196a0: the player's bump sound above 3.0693676 units a tick is 200 (0xc8 MECBLDC1) when the touched static object's byte +3 has bit 2 (word +2 & 0x200), else 0xe5; a mover contact plays 0xf0. FUN_1000cb30 then damages that object."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_1bbcd7f9828773cebbc4c0a0cf657ae2d84318b4d3ba584e1e3e20c727c525bd",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100441c0"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_100441c0(GT index): unless the GT descriptor has flag 4 (set by FUN_10025350 for a GT destroyed under its parent), counts an object kill for DAT_1018e9a4 (player and team counters by FUN_10019420) and calls FUN_10025460. Callers: FUN_10044350, FUN_1000cb30, FUN_100342d0."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_cc2c8b660854d8ce9e58e62e83de564edd3bbaca7073de4c4a60b8425d6cf726",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10025350"
+   },
+   "locations": [],
+   "limitations": [
+    "FUN_10025350 destroys a hierarchy record's GT (+0xc |= 0xa00, descriptor flag |= 4), frees its object and loads the rubble record (+0x14) with FUN_10025620; when the rubble is a GT itself it takes damage like any intact one."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_591544cc48e0379c9e84858bdd96fa002b133376f959d222507132d768f84ec5",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10021efb"
+   },
+   "locations": [],
+   "limitations": [
+    "The turret controller's case 4 (jump table 0x10021f38): with +0x8c == 0 it sets +0x8c = now + 0x712 and calls the empty FUN_1000b570, then calls FUN_1001c1d0 only while +0x8c > now, so a destroyed turret smokes without FUN_1001c1d0's 0x0d wreck effect (MECTRDXX)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_8bce7e4e094195d923e44c80d22f39fe3a5a2ff0dee2bffe0c64dde5f483c951",
+   "operation": "inspect_native_instruction",
+   "parameters": {
+    "address": "0x10022404"
+   },
+   "locations": [],
+   "limitations": [
+    "The door controller FUN_100221f0's case 4 is the turret's: +0x8c armed at now + 0x712 first, FUN_1001c1d0 while it lies ahead."
+   ],
+   "confidence": "observed"
   }
  ],
  "validation": {

@@ -7,8 +7,8 @@ with the team 0 orders completing within a second of the original's times
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
 the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
-Clan Wolf campaign's Temper Edge, Sable Flame and Trials 1 to 4 run here too, with the sound starts
-of the original's MW2_CIF_SOUND logs."""
+Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome and Scorching Sand run
+here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -89,6 +89,39 @@ RUNS = [
     ("IRENSCN1.BWD", "iren_playthrough.script", 0.0226,
      {1: 26.34, 9: 26.34, 10: 26.34, 7: 56.79, 8: 56.79}, 56.79,
      {0x141: 1, 0xf7: 1, 0xe6: 1, 0x100: 5, 0xce: 1, 0x46: 2, 0x13d: 1, 0x77: 1}),
+    # Burning Chrome at 0.0240 (the original ran 4.4 ticks a frame through the sweeps): t rounds
+    # and GANKEM take the guards and the five turrets, then three passes of torso sweeps from the
+    # mesa bring the Solar Array down and the autopilot walks to the dustoff. Order 1 (and 14) falls
+    # with the last upper panel, which one original run (the times below) took on the second pass
+    # at 221.63 s and another on the third at 254.76 s; the port takes it on the second pass. Each
+    # array unit's pivot falls to the volleys and its panels follow it (FUN_100254e0); the pivot's
+    # rubble is a 4-point GT that the sweep then destroys too, so the player's object kills are 17
+    # or 18 on both sides. The lancemates' paths, the hits on the player and the shared pool's
+    # weapon and impact starts differ between the two original runs and are left out.
+    ("GREYSCN1.BWD", "grey_playthrough.script", 0.0240,
+     {5: 24.43, 8: 52.15, 6: 86.54, 9: 112.66, 2: 141.95, 3: 145.89, 4: 163.86, 10: 180.47,
+      1: (221.63, 2.0), 14: (221.63, 2.0), 13: 420.72, 15: 420.72, 16: 420.72, 17: 420.72, 18: 420.72},
+     420.72,
+     {0xb1: 1, 0x158: 3, 0xf7: 3, 0x16d: (24, 2), 0xce: 1, 0x12e: (2, 1), 0xd6: (341, 40), 0x103: (931, 90),
+      0x41: 3, 0x50: 3, 0xc7: (84, 6), 0x9d: 1, 0xe7: 4, 0xbd: 60, 0x9e: 1, 0x54: 1, 0x46: 3, 0xf6: 3,
+      0x49: 5, 0x14f: (6, 1), 0x13: 1, 0xe4: (63, 3), 0xf3: (26, 3), 0xfb: (33, 5), 0x9f: 1, 0xaf: 1,
+      0x84: 1, 0xa0: 1, 0x77: 1}),
+    # Scorching Sand at 0.0147 (the original's 2.67 ticks): the autopilot crosses to Nav Gamma
+    # under fire from the team-4 Jenners, the t and E rounds take the defenders and the walk
+    # north and west reaches the hidden dustoff (order 33). The orders are within 0.4 s. The
+    # Jenners' maneuver draws follow the RNG, which drifts from 7 s with the per-mover fire
+    # attempts, so the hits taken (37 against the port's 70), the weapon impacts and the
+    # original's one jump (MECJJRXX) are left out; a full pool (eight 0x32 channels) refuses a
+    # gait sound on either side when those differ, so the gait transitions have one start's slack.
+    # After the dustoff the 'Mech walks into the Mobile HQ, a kind-7 mesh: without frames it walks
+    # on and plays ten more footsteps (MECFSMED).
+    ("BROWSCN1.BWD", "brow_playthrough.script", 0.0147,
+     {13: 97.65, 8: 105.08, 9: 117.88, 2: 124.31, 22: 125.36, 5: 130.26, 7: 152.25, 6: 155.46,
+      17: 156.21, 23: 184.03, 18: 199.34, 24: 213.84, 1: 243.73, 25: 243.73, 26: 243.73, 28: 243.73,
+      10: 255.67, 3: 262.48, 33: 265.56, 29: 265.66, 30: 265.66, 31: 265.66, 32: 265.66}, 265.66,
+     {0x65: 1, 0xf7: 3, 0x100: 22, 0xe5: 3, 0xce: 1, 0x12e: 2, 0xd6: (207, 10), 0x148: 4, 0x103: (677, 10),
+      0x41: 4, 0x50: 2, 0x16c: 3, 0x8f: 1, 0xe7: 2, 0x11a: (3, 1), 0x14f: (5, 1), 0x54: 2, 0x46: 5,
+      0xf6: 2, 0x49: 4, 0x47: 2, 0x62: 1, 0x78: 1, 0x63: 1, 0x64: 1, 0x8b: 1, 0x61: 1, 0x84: 1, 0x77: 1}),
 ]
 
 
@@ -105,8 +138,10 @@ RUNS = [
 #   powered-down mover keeps its rudder (0x1001aeb1), it reaches marogl02 (team 5 order 13) at
 #   105.4 s without frames against 103.4 s with them, and the kill rounds then each take the
 #   next enemy (order 2 1.9 s late).
+# - Burning Chrome's array rubble (the 4-point SAA* GTs) is kind 7 too: undrawn, the sweeps pass
+#   through it, so its kills and the weapon and impact sounds change (the orders do not).
 NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
-                "BRONSCN1.BWD", "MAROSCN1.BWD"}
+                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):

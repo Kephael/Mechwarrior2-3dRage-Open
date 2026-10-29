@@ -264,7 +264,10 @@ contact clears it (0x1001a13f).
 3. **Otherwise.**
    - For the player in the cockpit, with the latch clear and speed above 3.0694:
      - the sound is 0xf0 against a mover (in a network game also "CO", 0x1001a09c), 0xc8
-       against an obstacle with descriptor +3 bit 2 (`flags & 0x200`), else 0xe5;
+       against an obstacle with descriptor +3 bit 2 (`flags & 0x200`), else 0xe5. That bit is
+       the runtime one an intact GT object gets from `FUN_100252e0` (hierarchy record `+0x10`,
+       written to the object's word `+2` by `FUN_10025620`); no stock OBJ sets it, so before
+       2026-10-29 the port never played 0xc8 and never damaged a bumped GT;
      - its volume is min(speed / 23.02, 1) x 200;
      - then `FUN_1001c450` with the contact normal.
    - Damage always follows: `FUN_1000c8d0` (relative speed against the other mover) or

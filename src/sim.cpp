@@ -255,6 +255,16 @@ void Simulation::bind_world_scene(Scene* scene) {
         }
         terrain_collider_.build_from_scene(*scene);
         building_collider_.build_from_scene(*scene);
+        if (static const bool trace = std::getenv("MW2_GT_TRACE") != nullptr; trace)
+            for (std::size_t g = 0; g < scene->ground_targets.size(); ++g) {
+                const auto& gt = scene->ground_targets[g];
+                for (const auto& o : scene->objects)
+                    if (o.id == gt.intact_object_id)
+                        std::fprintf(stderr, "gt load index=%zu object=%d type=%d rubble=%d hp=%d flags=0x%x at=(%.0f,%.0f,%.0f) %s\n", g,
+                            gt.intact_object_id, o.type, gt.destroyed_object_id, static_cast<int>(gt.hit_points),
+                            static_cast<unsigned>(gt.flags), o.world.translation.x, o.world.translation.y,
+                            o.world.translation.z, o.mesh_name.c_str());
+            }
         native_static_obstacles_ = build_native_static_obstacles(*scene);
         native_shared_face_normal() = {}; // A fresh process's .bss; the original never clears it.
         drawn_levels_.clear();
@@ -442,6 +452,9 @@ std::int32_t Simulation::attacker_mover(std::int32_t attacker) const noexcept {
 
 void Simulation::record_mover_destroyed(std::int32_t victim, std::int32_t killer, bool aborted) {
     if (!native_ai_bound_ || victim < 0) return;
+    if (static const bool trace = std::getenv("MW2_KILL_TRACE") != nullptr; trace)
+        std::fprintf(stderr, "kill tick=%lld victim=%d killer=%d aborted=%d\n",
+            static_cast<long long>(simulation_ticks_), victim, killer, aborted ? 1 : 0);
     native_stats_mover_destroyed(mission_stats_, native_ai_, killer, victim, aborted,
         damage_context_.cockpit_critical_is_fatal);
     if (static_cast<std::size_t>(victim) >= native_ai_.movers.size()) return;
@@ -1334,7 +1347,7 @@ NativeMenuAction Simulation::apply_menu_action() {
             sync_native_damage_input();
             native_damage_.power_state=5;
             auto context=damage_context_;context.player=true;context.cockpit_critical_is_fatal=false;
-            context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            context.victim_id=part_owner_player();context.attacker_id=-1;
             apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1,true);
             NativeSoundRequest request; request.sound=0xc5; queue_sound(request);
         }
@@ -1473,7 +1486,7 @@ void Simulation::dispatch_command(CommandId command) {
                 NativeSoundRequest request;request.sound=0xc5;queue_sound(request);
             } else (void)messages_.push_message(0x20,-1,simulation_ticks_);
             const bool aborted=native_damage_.power_state==5;
-            auto context=damage_context_;context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            auto context=damage_context_;context.victim_id=part_owner_player();context.attacker_id=-1;
             apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1,aborted);
         }
         return;
@@ -2146,6 +2159,11 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                     state_.pos_x, state_.pos_y, state_.pos_z, collision.position.x, collision.position.y, collision.position.z,
                     collision.object_id, collision.normal.x, collision.normal.y, collision.normal.z, collision.velocity.x,
                     collision.velocity.y, collision.velocity.z, second.collided ? 1 : 0, second.object_id);
+            if (trace_contacts)
+                for (const auto& o : native_static_obstacles_)
+                    if (o.object_id == collision.object_id)
+                        std::fprintf(stderr, "contact obstacle obj=%d flags=0x%x type=%d\n", o.object_id,
+                            static_cast<unsigned>(o.flags), o.native_type);
             state_.pos_x=collision.position.x; state_.pos_y=collision.position.y;
             state_.pos_z=collision.position.z;
             state_.ground_velocity={collision.velocity.x*kMovementTicksPerSecond, 0,
@@ -2290,9 +2308,21 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             queue_sound(positional);
         };
         if (player_model_.footstep_sound != -1 && gait_.take_footstep()) play(player_model_.footstep_sound, true);
+        const auto previous = gait_transition_previous_;
         const auto sound = native_gait_transition_sound(gait_transition_previous_,
             gait_.current_gait(), gait_.requested_gait());
         if (sound != -1) play(sound, false);
+        // MW2_GAIT_TRACE: the player's gait each update it or its request changes.
+        if (static const bool trace = std::getenv("MW2_GAIT_TRACE") != nullptr; trace) {
+            static std::int64_t last = -1;
+            const auto key = static_cast<std::int64_t>((gait_.current_gait() + 2) * 16 + (gait_.requested_gait() + 2) * 4 +
+                (previous + 2));
+            if (key != last || sound != -1)
+                std::fprintf(stderr, "gait tick=%lld throttle=%.4f current=%d request=%d previous=%d sound=0x%x\n",
+                    static_cast<long long>(simulation_ticks_), static_cast<double>(throttle_), gait_.current_gait(),
+                    gait_.requested_gait(), previous, static_cast<unsigned>(sound));
+            last = key;
+        }
     }
     if (!controller_powered && !native_damage_.controller_stopped) gait_.request({});
     if (controller_powered) {
@@ -2447,7 +2477,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
             auto context = damage_context_;
             context.player = true;
             context.victim_id = part_owner_player();
-            context.attacker_id = context.victim_id;
+            context.attacker_id = -1;
             apply_native_damage_result(decision.action == ThermalDamageAction::Destroy
                     ? native_destroy_mech(native_damage_, context)
                     : native_heat_ammo_explosion(native_damage_, random_, context),
@@ -2471,7 +2501,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         if(thermal_power_.terminal_state!=4 && thermal_power_.terminal_state!=5) {
             sync_native_damage_input();
             auto context=damage_context_;context.player=true;
-            context.victim_id=part_owner_player();context.attacker_id=context.victim_id;
+            context.victim_id=part_owner_player();context.attacker_id=-1;
             apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1);
         }
     }
@@ -2983,7 +3013,10 @@ void Simulation::apply_cheat(NativeCheat cheat) {
             if (static_cast<std::size_t>(mover) >= mover_unit_.size() || mover_unit_[static_cast<std::size_t>(mover)] != static_cast<std::int32_t>(u)) continue;
             auto& unit = ai_.units()[u];
             NativeDamageContext context; context.player = false;
-            context.victim_id = part_owner_npc(u); context.attacker_id = part_owner_player();
+            // FUN_10016690 keeps the attacker at object +0x114 for the wreck's effects and their kill
+            // credit. The port holds it as a shooter (-1 the player, else a unit index), so the
+            // player's mover id here would name unit 0.
+            context.victim_id = part_owner_npc(u); context.attacker_id = -1;
             const auto result = native_destroy_mech(unit.damage, context);
             damage_events_.insert(damage_events_.end(), result.events.begin(), result.events.end());
             detach_zones(static_cast<std::int32_t>(u), result.events);
@@ -3174,6 +3207,12 @@ void Simulation::dispatch_native_sounds() {
                 static_cast<long long>(simulation_ticks_), request.sound, static_cast<int>(request.kind),
                 request.priority, static_cast<int>(request.half), request.position.x, request.position.y, request.position.z,
                 sound_listener_.eye.x, sound_listener_.eye.y, sound_listener_.eye.z, result);
+        if (trace_sounds && result == NativeSoundRuntime::kBusy) {
+            const auto channels = sound_runtime_->channels();
+            for (std::size_t c = 0; c < kNativeSoundPoolChannels; ++c)
+                std::fprintf(stderr, "  busy ch=%zu active=%d sound=0x%x pri=0x%x start=%d\n", c, channels[c].active ? 1 : 0,
+                    static_cast<unsigned>(channels[c].sound), channels[c].priority, channels[c].start);
+        }
     }
     sound_runtime_->service(sound_listener_);
     // FUN_10030c20 after FUN_10031500: every 0x389 ticks (first armed by FUN_10030bf0), a
@@ -4309,6 +4348,14 @@ void Simulation::ground_target_destroyed(std::int32_t intact_object_id) {
         [&](const auto& g) { return g.intact_object_id == intact_object_id; });
     if (gt == scene.ground_targets.end()) return;
     const auto rubble = gt->destroyed_object_id;
+    // MW2_GT_TRACE: each destroyed GT with its table index, object, rubble and parent.
+    if (static const bool trace = std::getenv("MW2_GT_TRACE") != nullptr; trace) {
+        std::string name;
+        for (const auto& o : scene.objects) if (o.id == intact_object_id) name = o.mesh_name;
+        std::fprintf(stderr, "gt destroyed tick=%lld index=%td object=%d rubble=%d parent=%d %s\n",
+            static_cast<long long>(simulation_ticks_), gt - scene.ground_targets.begin(), intact_object_id, rubble,
+            parent_of(intact_object_id), name.c_str());
+    }
     // Parent destroyed (+0xc & 0x200): every live GT chunk directly under it goes too.
     std::vector<std::int32_t> cascade;
     for (const auto& child : scene.ground_targets)
@@ -5034,7 +5081,7 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             else if(unit.damage.power_state==7 &&
                 std::bit_cast<std::int32_t>(unit.damage.transition_tick)<std::bit_cast<std::int32_t>(simulation_ticks_)) {
                 NativeDamageContext context;context.player=false;
-                context.victim_id=part_owner_npc(i);context.attacker_id=context.victim_id;
+                context.victim_id=part_owner_npc(i);context.attacker_id=static_cast<std::int32_t>(i);
                 const auto result=native_destroy_mech(unit.damage,context);
                 damage_events_.insert(damage_events_.end(),result.events.begin(),result.events.end());
                 detach_zones(static_cast<std::int32_t>(i),result.events);
@@ -5045,10 +5092,20 @@ void Simulation::advance_npc_combat(std::int32_t elapsed_ticks) {
             }
             if (unit.damage.power_state == 4) { // Switch case 4: FUN_1001c1d0 and the stop timer.
                 if(mover) mover->sensor_flags&=static_cast<std::uint16_t>(~0x2000u);
-                for (const auto& effect : native_wreck_controller(unit.damage, simulation_ticks_,
-                         unit.position.x, unit.position.y, unit.position.z, random_))
-                    spawn_native_hit_effects(effect.type, {effect.x, effect.y, effect.z},
-                        {effect.x, effect.y, effect.z}, unit.damage.last_attacker);
+                // The turret's and the door's case 4 (0x10021efb, 0x10022404) arm +0x8c at
+                // now + 0x712 themselves (FUN_1000b570 is empty) and call FUN_1001c1d0 only
+                // while it lies ahead, so they smoke without the 0x0d wreck explosion.
+                bool smoke = true;
+                if (fixed_mover) {
+                    if (unit.damage.transition_tick == 0) unit.damage.transition_tick = simulation_ticks_ + 0x712;
+                    smoke = std::bit_cast<std::int32_t>(unit.damage.transition_tick) >
+                        std::bit_cast<std::int32_t>(simulation_ticks_);
+                }
+                if (smoke)
+                    for (const auto& effect : native_wreck_controller(unit.damage, simulation_ticks_,
+                             unit.position.x, unit.position.y, unit.position.z, random_))
+                        spawn_native_hit_effects(effect.type, {effect.x, effect.y, effect.z},
+                            {effect.x, effect.y, effect.z}, unit.damage.last_attacker);
             }
             continue;
         }

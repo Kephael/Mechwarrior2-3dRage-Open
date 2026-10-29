@@ -1758,6 +1758,91 @@ Sable Flame.
 New port trace: `MW2_MESSAGE_TRACE=1` prints every `FUN_10030660` request (message id, channel,
 sound, queued); `MW2_EFFECT_TRACE` also lists the effect slots with their radii.
 
+## Clan Wolf: Burning Chrome and Scorching Sand (2026-10-29)
+
+Clan 0's seventh and eighth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand) play to
+success on both sides and join `original_cheat_playthroughs` with their sound starts.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
+|---|---|---|---|---|---|---|
+| GREYSCN1 Burning Chrome | `tools/compare/grey_playthrough.script` | 0.0240 | 420.72 (422.15) | 420.84 | 0.20 (order 1: 1.33) | 29 counts |
+| BROWSCN1 Scorching Sand | `tools/compare/brow_playthrough.script` | 0.0147 | 265.66 | 265.22 | 0.44 | 29 counts |
+
+- **Burning Chrome.** The Solar Array is nine units of three GTs on a mesa 7600 units up: a pivot
+  (S_BSPIVA, 25 points), its panel and the panel's upper part, each with a 4-point rubble GT, and
+  order 1 counts the upper parts. A pivot that falls to the volleys takes its panel and upper part
+  with it (`FUN_100254e0`, descriptor flag 4, no kill credit). The script kills the guards and the
+  five turrets with t rounds and GANKEM (the turrets' stray fire had killed different units on each
+  side), stops on the mesa and sweeps the torso across the array in three passes while firing every
+  0.25 s, then walks east off the edge for the autopilot to Rho and Upsilon. Two original runs took
+  the last upper part on the second pass (221.63 s) and on the third (254.76 s); the port takes it on
+  the second at both 0.0220 and 0.0240. At 0.0220 the walk to Upsilon ends 7 s late, so the test
+  runs at 0.0240 (the original's 4.4 ticks a frame during the sweeps; 3.18 overall). Earlier
+  attempts showed how sensitive the walks are: the original's 0.1 s turn taps turned 2.3 to 3.4
+  degrees against the port's 4.6 (the keyboard ramp runs per poll, `FUN_10038aa0`, and the original
+  drops to about 4.3 ticks a frame while the array burns), its 1 s holds 73 to 88 degrees, and its
+  ramp walk ended between z 52680 and 53356 (port 52650). Shot convergence and spread match (the
+  shot log's conv 7098). Lancemate m2 climbs the ramp on the port where both original runs saw it
+  drop off its south edge at 220 s; its route already spreads by 2000 units between the two
+  originals at 90 to 150 s, and on the port it ends up in the sweep's line of fire (31 hits on a
+  friendly). The pool's weapon starts (MECMGUN1 266 against 311 to 348, MECPLASR 164 against 220
+  to 233) are refusals of a full pool (`kBusy`): the sweeps open with five to seven 3 s MECBBAAT
+  samples on both sides, and the pool rule matches (`FUN_100316e0` marks the channel active at the
+  request, the delayed start included).
+- **Without frames** (Debug's `--no-render`) the test skips Burning Chrome: the rubble GTs are
+  kind-7 meshes, which collide only once drawn, so the sweeps pass through them and the kills and
+  weapon sounds change (the orders do not). Scorching Sand's 'Mech walks into the Mobile HQ (kind
+  7 too) after the dustoff; undrawn it walks on for ten more footsteps.
+- **Scorching Sand.** Three n presses take the autopilot to Nav Gamma under the team-4 Jenners'
+  fire; t rounds and GANKEM take the Jenners, the HQ turrets and the tanks (order 2 starts the
+  120 s countdown), e rounds take teams 1 to 3 as they come within the sensors, and the walk north
+  and west into the HQ valley reaches the hidden dustoff (order 33, not offered to n).
+
+**Port bugs found and fixed.**
+- *Kill credit through a wreck.* `FUN_10016690` keeps the attacker at the victim's `+0x114`,
+  which the wreck's effects pass to their damage areas. The port keeps it as a shooter (-1 the
+  player, else a unit index), but GANKEM stored the player's mover id 0, which the areas read as
+  unit 0, the first lancemate: Scorching Sand's m4 wreck killed m3 13 ticks later and credited
+  m1. The player's own destruction (abort, self-destruct, heat) and an NPC's self-destruct had
+  the same mismatch. The kills table now matches (player m3 to m7).
+- *GT objects lacked the runtime 0x200.* `FUN_100252e0` sets the intact object's hierarchy
+  record `+0x10 |= 0x200`, which `FUN_10025620` writes to the loaded object's word `+2`
+  (`FUN_10029490`); the port had put 0x400 there instead (that bit belongs to record `+0xc`).
+  Without it a 'Mech bumping a structure played MECMTNHD instead of MECBLDC1 and never damaged it
+  (`FUN_1000cb30`). Scorching Sand's player ends against the Mobile HQ: 13 MECBLDC1 now (original
+  30; the bounce depends on the step: 1 at 0.011, 0 at 0.022).
+- *Rubble GTs were indestructible.* The port's building collider registered visible objects
+  only, so a rubble that is itself a GT (Burning Chrome's 4-point pieces) never took damage when
+  `FUN_10025350` loaded it. The original's sweep destroys about nine of them, so its player had
+  17 or 18 object kills to the port's 9; the port now has 17 or 18.
+- *Destroyed turrets exploded like 'Mechs.* The turret's and the door's case 4 (`0x10021efb`,
+  `0x10022404`) arm `+0x8c` themselves and call `FUN_1001c1d0` only while it lies ahead, so they
+  smoke without the 0x0d wreck explosion and its MECTRDXX. The port ran the 'Mech's case for
+  them: 8 MECTRDXX on Burning Chrome against the original's 3, now 3.
+
+**Checked and not port bugs.**
+- *Hits taken on Scorching Sand (37 against 70).* From 63 s the original's m7 weaves in maneuver
+  3 and fires with 3 to 5 degree yaw errors; the port's picks maneuver 2 and holds within 0.05
+  degrees. The picks follow the RNG, which drifts with the per-mover fire attempts from 7 s. The
+  original's one jump (15 MECJJRXX, m7's maneuver 8 at 94 s) and the extra impacts follow it.
+- *The autopilot's frozen z.* `FUN_100196a0` zeroes a horizontal velocity below 0.0625 a tick
+  and accelerates by 1/45 of the gap per tick, so at a heading near 86 degrees the z step stays
+  below the floor until a frame of four or more ticks. The original's frame jitter breaks it at
+  29 s; the port's steady 2.67 ticks keep z frozen to 41 s, and the player's path runs 1000 to
+  2000 units south of the original's to Gamma.
+- *m7's descent from its drop.* At the same x the port's m7 was up to 9000 units below the run
+  above, which had landed on a ledge at 10.6 s. A second original run (`MW2_CIF_GROUND`) did not
+  land there and matches the port within a few hundred units all the way down.
+- *Missing gait sounds.* The port's gait requests RUN2WLK at 98.47 s and WLK2STOP at 249.93 s as
+  the original does; a full pool (eight 0x32 channels: enemy pulse lasers or the lancemates'
+  footsteps) refuses them. The gait's run/walk flicker at 306.7 s on Burning Chrome is the
+  autopilot's throttle near 0.75 on a slightly different path.
+
+New port traces: `MW2_KILL_TRACE` (each mover destroyed, with its killer), `MW2_GT_TRACE` (the GT
+table and each GT destroyed), `MW2_GAIT_TRACE` (the player's gait states and transition sounds),
+`MW2_SOUND_TRACE` now dumps the pool on a `kBusy` refusal, and `MW2_COLLISION_TRACE` names the
+touched obstacle's flags; `MW2_CHOOSE_TRACE` prints the NPC weapon choices and fire attempts.
+
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 
 The six cadet training courses played to success on both sides: all six for Jade Falcon

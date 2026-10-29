@@ -257,6 +257,9 @@ struct BuildingObstacle {
     float hit_points{0.0f};
     bool destructible{false};
     bool destroyed{false};
+    // A GT's rubble that is itself a GT (Burning Chrome's array: the 4-point SAA* pieces)
+    // waits unloaded until its intact chunk falls (FUN_10025350 loads it via FUN_10025620).
+    bool hidden{false};
 };
 
 struct BuildingCollisionResult {
