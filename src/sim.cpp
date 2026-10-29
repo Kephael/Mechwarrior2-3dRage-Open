@@ -266,6 +266,21 @@ void Simulation::bind_world_scene(Scene* scene) {
                             o.world.translation.z, o.mesh_name.c_str());
             }
         native_static_obstacles_ = build_native_static_obstacles(*scene);
+        // MW2_TRACE_OBSTACLES="x,z,r": the static obstacles whose bounds come within r of (x, z).
+        if (static const char* near = std::getenv("MW2_TRACE_OBSTACLES"); near) {
+            float x = 0, z = 0, r = 0;
+            if (std::sscanf(near, "%f,%f,%f", &x, &z, &r) == 3)
+                for (const auto& o : native_static_obstacles_) {
+                    const float dx = std::max({o.minimum.x - x, 0.0f, x - o.maximum.x});
+                    const float dz = std::max({o.minimum.z - z, 0.0f, z - o.maximum.z});
+                    if (dx * dx + dz * dz > r * r) continue;
+                    std::string name;
+                    for (const auto& so : scene->objects) if (so.id == o.object_id) name = so.mesh_name;
+                    std::fprintf(stderr, "obstacle obj=%d type=%d flags=0x%x min=(%.0f,%.0f,%.0f) max=(%.0f,%.0f,%.0f) %s\n",
+                        o.object_id, o.native_type, static_cast<unsigned>(o.flags), o.minimum.x, o.minimum.y,
+                        o.minimum.z, o.maximum.x, o.maximum.y, o.maximum.z, name.c_str());
+                }
+        }
         native_shared_face_normal() = {}; // A fresh process's .bss; the original never clears it.
         drawn_levels_.clear();
         apply_drawn_levels();
@@ -4801,6 +4816,10 @@ std::optional<float> Simulation::native_aim_hit(const math::Vec3& origin, const 
     // FUN_1000b670 sets the ray up from the unit direction and 150000: no approximate magnitude.
     const auto hit = native_world_ray_along(origin, direction, 150000.0f, native_mover_parts_,
         native_static_obstacles_, self);
+    if (static const bool trace = std::getenv("MW2_TRACE_RETICLE") != nullptr; trace && picked)
+        std::fprintf(stderr, "reticle ray hit=%d object=%d flags=0x%x distance=%.0f\n", hit.hit ? 1 : 0,
+            hit.object ? hit.object->object_id : -1, hit.object ? static_cast<unsigned>(hit.object->flags) : 0u,
+            hit.hit ? static_cast<double>(hit.distance) : -1.0);
     if (!hit.hit || !hit.object) return std::nullopt;
     std::uint16_t code = 0;
     if ((hit.object->flags & 0x100u) && hit.object->owner >= 0) {

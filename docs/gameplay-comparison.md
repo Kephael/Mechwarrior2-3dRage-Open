@@ -1758,17 +1758,18 @@ Sable Flame.
 New port trace: `MW2_MESSAGE_TRACE=1` prints every `FUN_10030660` request (message id, channel,
 sound, queued); `MW2_EFFECT_TRACE` also lists the effect slots with their radii.
 
-## Clan Wolf: Burning Chrome, Scorching Sand and Silver Staff (2026-10-29)
+## Clan Wolf: Burning Chrome, Scorching Sand, Silver Staff and Aqua Mist (2026-10-29)
 
-Clan 0's seventh, eighth and ninth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand,
-SILVSCN1 Silver Staff) play to success on both sides and join `original_cheat_playthroughs` with
-their sound starts.
+Clan 0's seventh to tenth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand, SILVSCN1
+Silver Staff, AQUASCN1 Aqua Mist) play to success on both sides and join
+`original_cheat_playthroughs` with their sound starts.
 
 | Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
 |---|---|---|---|---|---|---|
 | GREYSCN1 Burning Chrome | `tools/compare/grey_playthrough.script` | 0.0240 | 420.72 (422.15) | 420.84 | 0.20 (order 1: 1.33) | 29 counts |
 | BROWSCN1 Scorching Sand | `tools/compare/brow_playthrough.script` | 0.0147 | 265.66 | 265.22 | 0.44 | 29 counts |
 | SILVSCN1 Silver Staff | `tools/compare/silv_playthrough.script` | 0.0134 | 177.13 | 177.20 | 0.07 (plant 0.96) | 29 counts |
+| AQUASCN1 Aqua Mist | `tools/compare/aqua_playthrough.script` | 0.0147 | 325.27 | 325.34 | 0.14 | 31 counts |
 
 - **Burning Chrome.** The Solar Array is nine units of three GTs on a mesa 7600 units up: a pivot
   (S_BSPIVA, 25 points), its panel and the panel's upper part, each with a 4-point rubble GT, and
@@ -1802,6 +1803,17 @@ their sound starts.
   phase (57.49 against 58.45); the hangar's varies by 2 s across steps. The chem plant buildings
   are kind 7, so the test needs frames. TORSLOOP: 26 starts on the original, 2 on the port, an
   instance leak the original shares (`docs/original-bugs.md`, Audio).
+- **Aqua Mist.** The Dropship wreck to inspect (order 5) and then destroy (order 8) lies at the east
+  end of the furrow it ploughed, T_BFRRWA, a type-5 terrain mesh with ridges up to 2230 high round
+  it. The reticle ray (`FUN_10010940`, type 5 through `0x1000ddf0`) stops on the furrow from every
+  side at eye level; a raised torso clears it from the north, but the same 0.22 s Down hold gave the
+  original -11.3 degrees against the port's -14.1 and missed the window there. From the furrow's
+  floor west of the wreck the line is clear, and the pick (`DAT_1018e95c`) keeps the last object
+  with `+2 & 0x300` it met, so a torso sweep across the wreck to the twist limit leaves it picked and
+  q, q and i inspect it. Team 3 wakes as the player nears and shoots the wreck: the first original
+  run, which never inspected it, failed when the wreck died with order 15 (defend) still open, so
+  the script kills team 3 first. Team 2's second 'Mech hits its mate 37 times on the port (none on
+  the original), which then chases at 40% of its speed.
 - **Without frames** (Debug's `--no-render`) the test skips Burning Chrome: the rubble GTs are
   kind-7 meshes, which collide only once drawn, so the sweeps pass through them and the kills and
   weapon sounds change (the orders do not). Scorching Sand's 'Mech walks into the Mobile HQ (kind

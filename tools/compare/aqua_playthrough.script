@@ -1,0 +1,136 @@
+# AQUASCN1 (Aqua Mist, Clan Wolf 10) to mission success with LEMMY and GANKEM. n three times selects
+# Nav 0x102 and the autopilot walks west; at 88.5 s it goes off and 1 stops the 'Mech, two rounds of e
+# and GANKEM kill team 1's 'Mechs (movers 3 and 4), which follow it from the drop, and Left for 0.19 s
+# and 0 walk it west to the mouth of the furrow the crashed Dropship ploughed (T_BFRRWA, a terrain mesh
+# up to 2230 high round the wreck, which hides it from the reticle anywhere but the furrow's floor).
+# There two rounds of e and GANKEM kill team 3 (movers 7 and 8), which would shoot the wreck before
+# the inspection; Left for 1.65 s and 0 walk the 'Mech east along the floor and 1 stops it 23000 units
+# from the wreck. The torso swept to its left limit (,) crosses the wreck, whose reticle pick stays,
+# so q, q and i inspect it (order 5; orders 6 and 7 follow 15 and 9 s later). / centres the torso, , for
+# 0.16 s twists it about 6 degrees onto the wreck and group fire (\) with Space destroys it (order 8).
+# / again, n selects Nav 0x100 and the autopilot walks east; near the nav it goes off, 1 stops the
+# 'Mech, Left for 0.58 s turns it towards the hidden dustoff at the drop site (order 17, not offered to
+# n) and 0 walks it there. Times are real seconds; run the port with the original's measured step and
+# the original with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.30 tap N
+9.60 tap N
+9.90 tap N
+10.40 tap A
+88.50 tap A
+88.80 tap 1
+91.00 tap E
+91.60 down Left_Ctrl
+91.60 down Left_Alt
+91.60 down Left_Shift
+91.85 tap G
+92.10 tap A
+92.35 tap N
+92.60 tap K
+92.85 tap E
+93.10 tap M
+93.50 up Left_Shift
+93.50 up Left_Alt
+93.50 up Left_Ctrl
+94.00 tap E
+94.60 down Left_Ctrl
+94.60 down Left_Alt
+94.60 down Left_Shift
+94.85 tap G
+95.10 tap A
+95.35 tap N
+95.60 tap K
+95.85 tap E
+96.10 tap M
+96.50 up Left_Shift
+96.50 up Left_Alt
+96.50 up Left_Ctrl
+97.00 down Left
+97.19 up Left
+98.00 tap 0
+144.00 tap 1
+145.00 tap E
+145.60 down Left_Ctrl
+145.60 down Left_Alt
+145.60 down Left_Shift
+145.85 tap G
+146.10 tap A
+146.35 tap N
+146.60 tap K
+146.85 tap E
+147.10 tap M
+147.50 up Left_Shift
+147.50 up Left_Alt
+147.50 up Left_Ctrl
+148.00 tap E
+148.60 down Left_Ctrl
+148.60 down Left_Alt
+148.60 down Left_Shift
+148.85 tap G
+149.10 tap A
+149.35 tap N
+149.60 tap K
+149.85 tap E
+150.10 tap M
+150.50 up Left_Shift
+150.50 up Left_Alt
+150.50 up Left_Ctrl
+151.00 down Left
+152.65 up Left
+153.50 tap 0
+163.10 tap 1
+166.00 down ,
+166.75 up ,
+168.00 tap Q
+168.50 tap Q
+169.00 tap I
+192.00 tap /
+192.50 down ,
+192.66 up ,
+193.00 tap \
+193.50 tap Space
+193.75 tap Space
+194.00 tap Space
+194.25 tap Space
+194.50 tap Space
+194.75 tap Space
+195.00 tap Space
+195.25 tap Space
+195.50 tap Space
+195.75 tap Space
+196.00 tap Space
+196.25 tap Space
+196.50 tap Space
+196.75 tap Space
+197.00 tap Space
+197.25 tap Space
+197.50 tap Space
+197.75 tap Space
+198.00 tap Space
+198.25 tap Space
+198.50 tap Space
+198.75 tap Space
+199.00 tap Space
+199.25 tap Space
+199.50 tap Space
+199.75 tap Space
+200.50 tap /
+201.00 tap 0
+201.30 tap N
+201.80 tap A
+294.60 tap A
+294.90 tap 1
+297.00 down Left
+297.58 up Left
+298.00 tap 0

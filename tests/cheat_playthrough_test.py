@@ -7,8 +7,8 @@ with the team 0 orders completing within a second of the original's times
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
 the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
-Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome, Scorching Sand and
-Silver Staff run here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
+Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome, Scorching Sand, Silver
+Staff and Aqua Mist run here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -119,6 +119,17 @@ RUNS = [
       0x41: 5, 0x50: 4, 0x15a: 1, 0xa1: 1, 0xe7: 3, 0xbb: 3, 0xe4: (27, 3), 0x115: (4, 1), 0x54: 2,
       0x46: 4, 0xf6: (6, 1), 0xd2: (20, 3), 0x13: 1, 0xbd: (16, 2), 0x124: 1, 0x164: 1, 0x125: 1,
       0x84: 1, 0xa2: 1, 0x8d: 1, 0x77: 1}),
+    # Aqua Mist at 0.0147 (the original ran 2.26 ticks a frame; at 0.0124 the 0.16 s twist that aims
+    # at the wreck lands nearer the edge of its 5-degree window and order 8 comes 4 s late): the
+    # orders are within 0.15 s. Team 2's second 'Mech hits its mate 37 times on the port, which then
+    # chases the player at 40% speed, so the late footsteps and pulse lasers are left out.
+    ("AQUASCN1.BWD", "aqua_playthrough.script", 0.0147,
+     {23: 86.53, 3: 88.24, 9: 96.24, 14: 107.50, 11: 150.25, 5: 169.15, 6: 184.03, 7: 192.96,
+      15: 192.96, 16: 192.96, 8: 196.30, 22: 196.30, 1: 295.01, 17: 325.27}, 325.27,
+     {0x14e: 1, 0xf7: 3, 0x100: (46, 3), 0xce: 1, 0x12e: (3, 1), 0xd6: (277, 10), 0x148: (3, 2), 0x41: 4,
+      0x50: 3, 0xe3: (15, 2), 0xbb: (37, 4), 0xe7: 3, 0x94: 1, 0x11a: (4, 2), 0x14f: (5, 1), 0x54: 2,
+      0x46: 4, 0xf6: 4, 0xef: 1, 0x3: 1, 0xdc: 1, 0x4: 1, 0x5: 1, 0xe2: (19, 3), 0x13: 1, 0x6: 1,
+      0xc7: 1, 0x84: 1, 0x92: 1, 0x96: 1, 0x77: 1}),
     # Scorching Sand at 0.0147 (the original's 2.67 ticks): the autopilot crosses to Nav Gamma
     # under fire from the team-4 Jenners, the t and E rounds take the defenders and the walk
     # north and west reaches the hidden dustoff (order 33). The orders are within 0.4 s. The
@@ -153,9 +164,10 @@ RUNS = [
 #   next enemy (order 2 1.9 s late).
 # - Burning Chrome's array rubble (the 4-point SAA* GTs) is kind 7 too: undrawn, the sweeps pass
 #   through it, so its kills and the weapon and impact sounds change (the orders do not).
-# - Silver Staff's Chemical Plant buildings are kind 7: undrawn, they are never hit.
+# - Silver Staff's Chemical Plant buildings and Aqua Mist's Dropship wreck are kind 7: undrawn,
+#   they are never hit (nor picked by the reticle for the inspection).
 NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
-                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD", "SILVSCN1.BWD"}
+                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD", "SILVSCN1.BWD", "AQUASCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):
