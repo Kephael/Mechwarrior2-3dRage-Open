@@ -675,6 +675,90 @@ std::uint16_t native_key_word(const PcKey& key, Uint16 mod) {
     return word;
 }
 
+// The modern controls' side of a play frame (ControlScheme::Modern): keys and mouse buttons go
+// through ModernControls. Keys it forwards reach NativeInput as key bits only, since every key
+// word is queued by ModernControls on the press with the command it resolved; the cursor is
+// never fed to the mouse device, whose torso axes therefore stay still.
+class ModernPlayInput {
+public:
+    ModernPlayInput(const ControlSettings& settings, NativeInput& input, const InputMap& keymap)
+        : controls_(settings), input_(input), keymap_(keymap) {}
+
+    void key(SDL_Scancode code, bool down, const NativeOverlayState& overlays) {
+        const auto pc = pc_key(code);
+        const auto input = static_cast<ModernInput>(code);
+        if (!down) {
+            if (controls_.release(input) && pc) input_.key_up(pc->scancode, pc->extended, 0);
+            return;
+        }
+        const auto m = controls_.modifiers();
+        const auto mod = static_cast<Uint16>(((m & kModernCtrl) ? KMOD_RCTRL : 0) | ((m & kModernShift) ? KMOD_LSHIFT : 0) |
+                                             ((m & kModernAlt) ? KMOD_LALT : 0));
+        const std::uint16_t word = pc ? native_key_word(*pc, mod) : 0;
+        const auto classic = word != 0 ? keymap_.lookup_keycode(word) : CommandId::Unknown;
+        if (controls_.press(input, word, classic, native_menu_takes_key(overlays, word)) && pc)
+            input_.key_down(pc->scancode, pc->extended);
+    }
+    void button(Uint8 button, bool down) {
+        const auto input = static_cast<ModernInput>(0x200 + button);
+        if (down) (void)controls_.press(input);
+        else (void)controls_.release(input);
+    }
+    void wheel(int steps) { controls_.wheel(steps); }
+    void motion(float dx, float dy) { controls_.motion(dx, dy); }
+    // The original owns the keyboard in its menu, a chat line and the death and mission-over
+    // prompts.
+    bool update_passthrough(Simulation& sim) {
+        const bool passthrough = !sim.native_overlays().input_enabled || sim.native_hud().communication != 0 ||
+            sim.net_flow().exit_prompt;
+        controls_.set_passthrough(passthrough);
+        return passthrough;
+    }
+    void before_poll(const Simulation& sim) {
+        weapons_ = sim.player_weapon_slots();
+        ModernFrameContext context;
+        context.powered_down = sim.state().shutdown;
+        context.twist_limit_deg = static_cast<float>(sim.physics().torso_twist_limit_deg);
+        context.heading_deg = sim.state().heading_deg;
+        context.weapons = weapons_;
+        controls_.before_poll(input_, context);
+    }
+    void after_poll(Simulation& sim, double seconds) {
+        controls_.after_poll(input_, seconds);
+        if (controls_.take_default_groups()) default_groups(sim);
+    }
+    // MechWarrior 5's groups by weapon kind (DEFAULT_WEAPON_GROUPS, and as a mission starts).
+    void default_groups(Simulation& sim) {
+        const auto groups = modern_default_weapon_groups(sim.player_weapon_slots());
+        for (std::size_t n = 0; n < groups.size(); ++n) sim.set_player_weapon_group(n, groups[n]);
+    }
+    std::pair<std::uint16_t, CommandId> next_key() {
+        return controls_.next_key().value_or(std::pair<std::uint16_t, CommandId>{0, CommandId::Unknown});
+    }
+
+private:
+    ModernControls controls_;
+    NativeInput& input_;
+    const InputMap& keymap_;
+    std::vector<NativeNpcWeaponSlot> weapons_;
+};
+
+// The modern controls' effect as a test line: the record's lever and torso targets, the 'Mech's
+// twist, heading and position, the look, zoom, shots, heat and the weapon groups.
+void print_modern_report(double seconds, const NativeInput& input, const Simulation& sim) {
+    const auto& r = input.record();
+    const auto& st = sim.state();
+    std::printf("modern t=%.2f throttle=%.3f reverse=%d pan=%.2f tilt=%.2f twist=%.2f pitch=%.2f heading=%.2f "
+                "pos=%.0f,%.0f look=%.2f,%.2f zoom=%.2f shots=%d heat=%.0f shutdown=%d groups=",
+        seconds, r.f(native_control::kThrottle) * 64.0, r.b(native_control::kReverse), r.f(native_control::kTorsoPan),
+        r.f(native_control::kTorsoTilt), st.torso_twist_deg, st.torso_pitch_deg, st.heading_deg, st.pos_x, st.pos_z,
+        r.f(native_control::kPilotPan), r.f(native_control::kPilotTilt), r.f(native_control::kZoomFactor),
+        sim.mission_stats().player_shots, st.current_heat, st.shutdown ? 1 : 0);
+    for (const auto& slot : sim.player_weapon_slots())
+        if (slot.weapon) std::printf("%d", slot.group + 1);
+    std::printf("\n");
+}
+
 // GIDDI\<name>.std beside MW2.PRJ (Windows paths ignore case).
 std::optional<std::string> read_case_insensitive(const std::filesystem::path& directory,
                                                  std::vector<std::string> parts) {
@@ -1337,7 +1421,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // The simulation takes game seconds of 181 ticks; the original's clock advances 181.998
         // ticks a real second (FUN_10008740), which the scripts' wall-clock times assume.
         const float game_step = static_cast<float>(step * kRealToGameSeconds);
-        struct ScriptEvent { float seconds{}; int action{}; SDL_Scancode key{}; std::string name; };
+        // Actions: 0 down, 1 up, 2 tap, and with the modern controls 3 move (DX DY counts) and
+        // 4 wheel (N notches); mouse buttons are ModernInput names (MouseLeft, Mouse4, ...).
+        struct ScriptEvent { float seconds{}; int action{}; SDL_Scancode key{}; std::string name; ModernInput mouse{}; float dx{}, dy{}; };
+        const bool modern_controls = options.controls.scheme == ControlScheme::Modern;
         std::vector<ScriptEvent> script;
         if (options.input_script) {
             std::ifstream in(*options.input_script);
@@ -1348,11 +1435,32 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 ScriptEvent e;
                 std::string action;
                 if (!(fields >> e.seconds >> action >> e.name)) continue;
-                e.action = action == "down" ? 0 : action == "up" ? 1 : action == "tap" ? 2 : -1;
+                e.action = action == "down" ? 0 : action == "up" ? 1 : action == "tap" ? 2 : action == "move" ? 3
+                    : action == "wheel" ? 4 : -1;
+                if (e.action >= 3) {
+                    try {
+                        e.dx = std::stof(e.name);
+                        if (e.action == 3 && !(fields >> e.dy)) throw std::invalid_argument("dy");
+                    } catch (const std::exception&) {
+                        throw std::runtime_error("bad input script line: " + line);
+                    }
+                    if (!modern_controls) throw std::runtime_error("mouse script lines need --controls modern: " + line);
+                    script.push_back(e);
+                    continue;
+                }
+                if (const auto mouse = parse_modern_input(e.name); mouse && *mouse >= modern_input::kMouseLeft) {
+                    if (!modern_controls || *mouse >= modern_input::kWheelUp || e.action < 0)
+                        throw std::runtime_error("bad input script line (mouse buttons need --controls modern): " + line);
+                    e.mouse = *mouse;
+                    script.push_back(e);
+                    continue;
+                }
                 // SDL names with spaces ("Left Ctrl") are written with underscores.
                 std::string sdl_name = e.name;
                 std::replace(sdl_name.begin(), sdl_name.end(), '_', ' ');
                 e.key = SDL_GetScancodeFromName(sdl_name.c_str());
+                if (const auto key = parse_modern_input(e.name); e.key == SDL_SCANCODE_UNKNOWN && key)
+                    e.key = static_cast<SDL_Scancode>(*key); // A MECH2CTL.CFG name ("Keypad7").
                 if (e.action < 0 || e.key == SDL_SCANCODE_UNKNOWN || !pc_key(e.key))
                     throw std::runtime_error("bad input script line: " + line);
                 script.push_back(e);
@@ -1360,11 +1468,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             std::stable_sort(script.begin(), script.end(), [](const auto& a, const auto& b) { return a.seconds < b.seconds; });
         }
         // An input script, even an empty one, means the keyboard drives instead of the demo walk.
+        std::optional<ModernPlayInput> modern;
         if (!options.held.empty() || options.input_script) {
             input.emplace(load_native_input(options, 0));
             sim.set_control_record(&input->record());
             for (const auto& control : options.held)
                 if (!input->hold(control)) throw std::runtime_error("unknown keyboard control: " + control);
+            if (modern_controls) {
+                modern.emplace(options.controls, *input, keymap);
+                if (options.controls.weapon_groups_by_type) modern->default_groups(sim);
+            }
         }
         if (options.night_vision) sim.dispatch_command(CommandId::Infrared);
         // Cockpit display state machines (FUN_100030b0) advance once per rendered frame:
@@ -1420,7 +1533,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::size_t reported_chunks = 0;
         std::int32_t reported_autopilot = 0;
         std::size_t next_event = 0;
-        std::vector<std::pair<SDL_Scancode, float>> releases; // {key, script seconds} for taps
+        std::vector<std::pair<ScriptEvent, float>> releases; // {key, script seconds} for taps
+        float next_modern_report = 0.0f;
         int next_shot = 0;
         std::unordered_map<std::int32_t, float> structure_hit_points; // Each structure's first reading.
         if (options.shot_dir) std::filesystem::create_directories(*options.shot_dir);
@@ -1742,27 +1856,40 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (sim.native_paused()) break; // FUN_10009f10: the menu pauses the timer.
             update_listener();
             if (input) {
+                if (modern) (void)modern->update_passthrough(sim);
+                // A key or mouse button through the modern controls, else the native keyboard.
+                const auto press = [&](const ScriptEvent& e, bool down) {
+                    if (modern && e.mouse) {
+                        modern->button(static_cast<Uint8>(e.mouse - 0x200), down);
+                    } else if (modern) {
+                        modern->key(e.key, down, sim.native_overlays());
+                    } else {
+                        const auto key = *pc_key(e.key);
+                        if (down) {
+                            input->key_down(key.scancode, key.extended);
+                            held_mod = static_cast<Uint16>(held_mod | modifier(e.key));
+                        } else {
+                            held_mod = static_cast<Uint16>(held_mod & ~modifier(e.key));
+                            input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
+                        }
+                    }
+                };
                 for (auto it = releases.begin(); it != releases.end();) {
                     if (it->second > static_cast<float>(t) * step + 1e-4f) { ++it; continue; }
-                    const auto key = *pc_key(it->first);
-                    held_mod = static_cast<Uint16>(held_mod & ~modifier(it->first));
-                    input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
+                    press(it->first, false);
                     it = releases.erase(it);
                 }
                 for (; next_event < script.size() && script[next_event].seconds <= static_cast<float>(t) * step + 1e-4f; ++next_event) {
                     const auto& e = script[next_event];
-                    const auto key = *pc_key(e.key);
-                    if (e.action != 1) {
-                        input->key_down(key.scancode, key.extended);
-                        held_mod = static_cast<Uint16>(held_mod | modifier(e.key));
-                    }
-                    if (e.action == 1) {
-                        held_mod = static_cast<Uint16>(held_mod & ~modifier(e.key));
-                        input->key_up(key.scancode, key.extended, native_key_word(key, held_mod));
-                    }
+                    static constexpr const char* kNames[] = {"down ", "up ", "tap ", "move ", "wheel "};
+                    std::cout << "tick " << t << ": " << kNames[e.action] << e.name;
+                    if (e.action == 3) std::cout << ' ' << e.dy;
+                    std::cout << '\n';
+                    if (e.action == 3) { modern->motion(e.dx, e.dy); continue; }
+                    if (e.action == 4) { modern->wheel(static_cast<int>(e.dx)); continue; }
+                    press(e, e.action != 1);
                     // Held 0.1 s, as run_original_script.py holds a tap on the original.
-                    if (e.action == 2) releases.emplace_back(e.key, e.seconds + 0.1f);
-                    std::cout << "tick " << t << ": " << (e.action == 0 ? "down " : e.action == 1 ? "up " : "tap ") << e.name << '\n';
+                    if (e.action == 2) releases.emplace_back(e, e.seconds + 0.1f);
                 }
             }
             bool framed = false;
@@ -1780,12 +1907,19 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 previous = offset;
             }
             if (input) { // FUN_10038c60 before the update, as in the interactive loop.
+                if (modern) modern->before_poll(sim);
                 input->poll(sim.pending_elapsed_ticks(frame_step), sim.native_overlays().input_enabled);
+                if (modern) modern->after_poll(sim, step);
                 // The polled key word goes to the menu, else through GAMEKEY.MAP to FUN_100360a0.
-                std::uint16_t word = input->key_word();
-                if (word != 0 && native_menu_key(sim.native_overlays(), word)) word = 0;
+                auto [word, command] = modern ? modern->next_key()
+                    : std::pair<std::uint16_t, CommandId>{input->key_word(), CommandId::Unknown};
+                if (!modern && word != 0) command = keymap.lookup_keycode(word);
+                if (word != 0 && native_menu_key(sim.native_overlays(), word)) {
+                    word = 0;
+                    command = CommandId::Unknown;
+                }
                 if (!loopback) {
-                    (void)sim.native_frame(word, word != 0 ? keymap.lookup_keycode(word) : CommandId::Unknown);
+                    (void)sim.native_frame(word, command);
                     framed = true;
                 }
                 for (const auto command : input->record_commands()) sim.dispatch_command(command);
@@ -1794,6 +1928,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             sim.step(frame_step, controls);
             if (loopback) loopback->frame(sim);
             else if (!framed) (void)sim.native_frame(0, CommandId::Unknown); // FUN_100360a0 every pass.
+            if (modern && static_cast<float>(t) * step >= next_modern_report - 1e-4f) {
+                print_modern_report(static_cast<double>(t) * step, *input, sim);
+                next_modern_report += 0.5f;
+            }
             advance_palette();
             controls.fire_primary = false;
             record_audio(t); // AIL mixes in real time whether or not it is recorded.
@@ -1937,6 +2075,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 if (auto* pad = SDL_GameControllerOpen(i)) pads.emplace_back(pad, SDL_GameControllerClose);
     NativeInput input = load_native_input(options, static_cast<int>(pads.size()));
     sim.set_control_record(&input.record());
+    std::optional<ModernPlayInput> modern;
+    if (options.controls.scheme == ControlScheme::Modern) {
+        modern.emplace(options.controls, input, keymap);
+        if (options.controls.weapon_groups_by_type) modern->default_groups(sim);
+    }
+    bool mouse_captured = false;
     bool running = true;
     // SimMain's elapsed ticks (DAT_1017ef9c) come from the clock, not a fixed frame step: the
     // loop advances the simulation by the wall-clock time since the previous pass (the step
@@ -1966,9 +2110,21 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // Simulation seconds are 181 ticks; real time runs the timer's 181.998 (FUN_10008740).
         const float game_seconds = static_cast<float>(frame_seconds * kRealToGameSeconds);
         last_counter = pass_counter;
+        const bool passthrough = modern && modern->update_passthrough(sim);
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) running = false;
+            if (modern) { // The modern controls: keys, mouse buttons, the wheel and relative motion.
+                if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.repeat == 0)
+                    modern->key(event.key.keysym.scancode, event.type == SDL_KEYDOWN, sim.native_overlays());
+                else if (event.type == SDL_MOUSEBUTTONUP || (event.type == SDL_MOUSEBUTTONDOWN && mouse_captured))
+                    modern->button(event.button.button, event.type == SDL_MOUSEBUTTONDOWN);
+                else if (event.type == SDL_MOUSEWHEEL && mouse_captured)
+                    modern->wheel(event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y);
+                else if (event.type == SDL_MOUSEMOTION && mouse_captured)
+                    modern->motion(static_cast<float>(event.motion.xrel), static_cast<float>(event.motion.yrel));
+                continue;
+            }
             // FUN_10037050: key down sets the scancode bit; key up clears it and queues the word.
             if ((event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) && event.key.repeat == 0) {
                 const auto key = pc_key(event.key.keysym.scancode);
@@ -1979,12 +2135,25 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
         // Device polls (FUN_10034d50, FUN_10039a40) and FUN_10038c60.
         const bool active = (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
-        SDL_SetWindowGrab(window.get(), active ? SDL_TRUE : SDL_FALSE); // ClipCursor
         int window_w{}, window_h{}, mouse_x{}, mouse_y{};
         SDL_GetWindowSize(window.get(), &window_w, &window_h);
-        const auto buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
-        input.mouse(mouse_x, mouse_y, window_w, window_h, (buttons & SDL_BUTTON_LMASK) != 0,
-                    (buttons & SDL_BUTTON_MMASK) != 0, (buttons & SDL_BUTTON_RMASK) != 0, active);
+        if (modern) {
+            // The modern controls capture the mouse while they drive (relative motion, hidden
+            // cursor) and free it for the original's menu, a chat line and the prompts.
+            const bool capture = active && !passthrough;
+            if (capture != mouse_captured) {
+                SDL_SetRelativeMouseMode(capture ? SDL_TRUE : SDL_FALSE);
+                mouse_captured = capture;
+                // A button held as the capture ends may never report its release.
+                if (!capture)
+                    for (Uint8 b = SDL_BUTTON_LEFT; b <= SDL_BUTTON_X2; ++b) modern->button(b, false);
+            }
+        } else {
+            SDL_SetWindowGrab(window.get(), active ? SDL_TRUE : SDL_FALSE); // ClipCursor
+            const auto buttons = SDL_GetMouseState(&mouse_x, &mouse_y);
+            input.mouse(mouse_x, mouse_y, window_w, window_h, (buttons & SDL_BUTTON_LMASK) != 0,
+                        (buttons & SDL_BUTTON_MMASK) != 0, (buttons & SDL_BUTTON_RMASK) != 0, active);
+        }
         for (std::size_t p = 0; p < pads.size(); ++p) {
             auto* pad = pads[p].get();
             // SDL adaptation of the calibrated FUN_10039c10 (centre 0, dead zone 4096).
@@ -2006,19 +2175,26 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             input.joystick(static_cast<int>(p), axes, active ? mask : 0u, active ? hat : -1);
         }
         const bool typing = sim.native_hud().communication != 0; // DAT_10180388
+        if (modern) modern->before_poll(sim);
         input.poll(sim.pending_elapsed_ticks(game_seconds), sim.native_overlays().input_enabled, typing);
+        if (modern) modern->after_poll(sim, frame_seconds);
         for (const auto& [device, axis] : input.take_recentres()) { // FUN_10034cd0
-            if (input.devices()[static_cast<std::size_t>(device)].kind != NativeInputDeviceKind::Mouse) continue;
+            if (modern || input.devices()[static_cast<std::size_t>(device)].kind != NativeInputDeviceKind::Mouse) continue;
             SDL_GetMouseState(&mouse_x, &mouse_y);
             SDL_WarpMouseInWindow(window.get(), axis == 1 ? window_w / 2 : mouse_x, axis == 0 ? window_h / 2 : mouse_y);
         }
         // The polled key word (DAT_1008de64) goes to the menu (FUN_10063020, which clears it
         // when consumed) unless the message prompt owns the keyboard, then every frame to
         // FUN_100360a0: death and mission-over prompts, the exit timer and GAMEKEY.MAP
-        // (FUN_10038fa0 -> FUN_10036440, which writes the control record).
-        std::uint16_t word = input.key_word();
-        if (word != 0 && !typing && native_menu_key(sim.native_overlays(), word)) word = 0;
-        const auto command = word != 0 ? keymap.lookup_keycode(word) : CommandId::Unknown;
+        // (FUN_10038fa0 -> FUN_10036440, which writes the control record). The modern controls
+        // queue the word with the command they resolved instead.
+        auto [word, command] = modern ? modern->next_key()
+            : std::pair<std::uint16_t, CommandId>{input.key_word(), CommandId::Unknown};
+        if (!modern && word != 0) command = keymap.lookup_keycode(word);
+        if (word != 0 && !typing && native_menu_key(sim.native_overlays(), word)) {
+            word = 0;
+            command = CommandId::Unknown;
+        }
         if (loopback) loopback->frame(sim, word, command);
         else (void)sim.native_frame(word, command);
         for (const auto command : input.record_commands()) sim.dispatch_command(command);
@@ -2091,6 +2267,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         std::printf("realtime: wall=%.4f game_ticks=%u passes=%ld clamped=%ld lost=%.4f busy=%.4f\n",
             static_cast<double>(final_pass_counter - loop_counter) / counter_rate,
             static_cast<unsigned>(sim.simulation_ticks() - loop_ticks), passes, clamped, lost_seconds, busy_seconds);
+        if (modern) print_modern_report(static_cast<double>(final_pass_counter - loop_counter) / counter_rate, input, sim);
         std::fflush(stdout);
     }
     write_mission_results();
@@ -2109,7 +2286,7 @@ void run_shell(ShellRunner& shell) {
     DisplaySettings display = shell.display_settings();
     Window window(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         ShellCanvas::kWidth * window_scale(display), kWindowHeight * window_scale(display),
-        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (display.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u)),
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (display.fullscreen ? static_cast<Uint32>(SDL_WINDOW_FULLSCREEN_DESKTOP) : 0u)),
         SDL_DestroyWindow);
     if (!window) sdl_error("Create shell window");
     Renderer renderer(SDL_CreateRenderer(window.get(), -1, 0), SDL_DestroyRenderer);
@@ -2187,7 +2364,7 @@ void run_shell(ShellRunner& shell) {
         last = now;
         if (!(shell.display_settings() == display)) { // Combat Variables saved new display settings.
             display = shell.display_settings();
-            SDL_SetWindowFullscreen(window.get(), display.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u);
+            SDL_SetWindowFullscreen(window.get(), display.fullscreen ? static_cast<Uint32>(SDL_WINDOW_FULLSCREEN_DESKTOP) : 0u);
             if (!display.fullscreen) {
                 SDL_SetWindowSize(window.get(), ShellCanvas::kWidth * window_scale(display), kWindowHeight * window_scale(display));
                 SDL_SetWindowPosition(window.get(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);

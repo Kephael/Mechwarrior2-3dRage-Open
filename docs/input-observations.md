@@ -639,6 +639,18 @@ the shipped INPUT.MAP binds no joystick controls, so a gamepad does nothing unti
 `joystick1` (as the original); cursor clipping uses `SDL_SetWindowGrab`. The older
 `InputDispatcher` remains for its tests but is no longer used by `mech2 play`.
 
+**Port extension: modern controls.** `ModernControls` (`include/mech2/modern_controls.hpp`,
+[viewer](viewer.md#modern-controls)) is a MechWarrior 5-style keyboard and mouse layout on top
+of this path, with no counterpart in MW2.DLL. It never writes the simulation directly: held
+INPUT.MAP actions go through `NativeInput::hold_action` (applied by `poll` after the bindings,
+with the same pulse edges and the same `DAT_1018548c` gate), the mouse moves the
+`torso_pan`/`torso_tilt` (or `pilot_pan`/`pilot_tilt`) descriptor positions through
+`move_analog`, the throttle lever and zoom use `set_analog`, and commands reach
+`FUN_100360a0` as key words with the command the layout chose. In that mode the cursor is not
+fed to the mouse device (its axes stay at zero, so the absolute torso slots keep the moved
+positions) and key words are queued as keys go down. The Classic scheme, every headless run
+without `--controls modern` and all comparison runs are unchanged.
+
 ## 5. Verification & Test Results
 
 The test suite in [`tests/input_test.cpp`](file:///home/casey/research/mech2/tests/input_test.cpp) verifies:

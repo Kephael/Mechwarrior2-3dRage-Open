@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -615,6 +616,12 @@ void NativeInput::poll(std::int32_t elapsed, bool enabled, bool keyboard_blocked
         if (!b.pulse || !b.previous) record_.set_b(b.target, static_cast<std::uint8_t>(record_.b(b.target) | r));
         b.previous = r;
     }
+    for (auto& h : held_actions_) { // Port extension: hold_action(), as a binding would be.
+        const auto& a = kActions[h.action];
+        if (!enabled && !menu_action(a.name)) continue;
+        if (a.type == 1 || !h.previous) record_.set_b(a.offset, static_cast<std::uint8_t>(record_.b(a.offset) | h.held));
+        h.previous = h.held;
+    }
     for (auto& s : slots_) {
         if (!enabled && !s.menu) continue;
         auto& d = descriptors_[static_cast<std::size_t>(s.descriptor)];
@@ -625,9 +632,7 @@ void NativeInput::poll(std::int32_t elapsed, bool enabled, bool keyboard_blocked
             if (s.last != v || d.delta) d.position = v;
             s.last = v;
         }
-        const std::int32_t p = std::clamp(d.position, -0x10000, 0x10000);
-        const std::int32_t out = (d.range * (p + 0x10000) / 2 + d.min16) >> d.output_shift;
-        record_.set_f(d.target, static_cast<float>(out) * 1.5258789e-05f);
+        write_analog(d);
     }
     // Keyboard vtable +0x18 (FUN_10036fc0): one queued key word per poll.
     key_word_ = 0;
@@ -716,6 +721,68 @@ std::vector<CommandId> NativeInput::record_commands() const {
     for (const auto& [offset, command] : kBytes)
         if (record_.b(offset)) out.push_back(command);
     return out;
+}
+
+void NativeInput::write_analog(const NativeAnalogDescriptor& d) {
+    const std::int32_t p = std::clamp(d.position, -0x10000, 0x10000);
+    const std::int32_t out = (d.range * (p + 0x10000) / 2 + d.min16) >> d.output_shift;
+    record_.set_f(d.target, static_cast<float>(out) * 1.5258789e-05f);
+}
+
+bool NativeInput::hold_action(std::string_view name, bool held) {
+    const int action = native_input_action(name);
+    if (action < 0 || kActions[action].type == 0) return false;
+    auto it = std::find_if(held_actions_.begin(), held_actions_.end(), [&](const HeldAction& h) { return h.action == action; });
+    if (it == held_actions_.end()) {
+        if (!held) return true;
+        // As parse() does for a held _plus/_minus binding: its analog base (or base_delta) slot.
+        if (kActions[action].type == 1) {
+            std::string base(kActions[action].name);
+            auto cut = base.find("_plus");
+            if (cut == std::string::npos) cut = base.find("_minus");
+            if (cut != std::string::npos) {
+                base.resize(cut);
+                int analog = native_input_action(base);
+                if (analog < 0) analog = native_input_action(base + "_delta");
+                if (analog >= 0 && slot_for(analog, {}, 0) < 0) return false;
+            }
+        }
+        held_actions_.push_back({action, false, false});
+        it = held_actions_.end() - 1;
+    }
+    it->held = held;
+    return true;
+}
+
+NativeAnalogDescriptor* NativeInput::analog(std::string_view name) {
+    const int action = native_input_action(name);
+    if (action < 0 || kActions[action].type != 0) return nullptr;
+    const int slot = slot_for(action, {}, 0);
+    if (slot < 0) return nullptr;
+    return &descriptors_[static_cast<std::size_t>(slots_[static_cast<std::size_t>(slot)].descriptor)];
+}
+
+bool NativeInput::move_analog(std::string_view name, double amount) {
+    auto* d = analog(name);
+    if (!d) return false;
+    // A record unit is 2^shift * 0x10000 * 2 / range position steps (the poll's output, inverted).
+    const double steps = amount * std::ldexp(1.0, d->output_shift) * 0x20000 / d->range + d->carry;
+    const double whole = std::trunc(steps);
+    d->carry = steps - whole;
+    d->position = static_cast<std::int32_t>(std::clamp(static_cast<double>(d->position) + whole, -65536.0, 65536.0));
+    if (std::abs(d->position) == 0x10000) d->carry = 0.0;
+    write_analog(*d);
+    return true;
+}
+
+bool NativeInput::set_analog(std::string_view name, double value) {
+    auto* d = analog(name);
+    if (!d) return false;
+    const double steps = (value * 65536.0 * std::ldexp(1.0, d->output_shift) - d->min16) * 2.0 / d->range - 65536.0;
+    d->position = static_cast<std::int32_t>(std::clamp(std::round(steps), -65536.0, 65536.0));
+    d->carry = 0.0;
+    write_analog(*d);
+    return true;
 }
 
 std::vector<std::pair<int, int>> NativeInput::take_recentres() {

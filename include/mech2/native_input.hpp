@@ -106,6 +106,7 @@ struct NativeAnalogDescriptor {
     std::uint8_t accel_shift{};               // +0x1e
     bool delta{};                             // +0x04 points at +0x1a (the name has "_delta")
     int plus{-1}, minus{-1}, reset{-1}, set{-1}; // +0x22/+0x26/+0x2a/+0x2e target offsets
+    double carry{};                           // Port extension: move_analog's fraction of a step.
 };
 // FUN_10038000 analog slot (0x10185498, 0x80 bytes).
 struct NativeAnalogSlot {
@@ -171,6 +172,18 @@ public:
     // Device axis recentres requested by reset actions (driver vtable +0x10): {device, axis}.
     [[nodiscard]] std::vector<std::pair<int, int>> take_recentres();
 
+    // Port extensions for the modern controls (ModernControls), which drive the record by
+    // action name rather than through device conditions.
+    // An INPUT.MAP held (type 1) or pulse (type 2) action held: poll() applies it after the
+    // bindings, a pulse once per hold. A held _plus/_minus action registers its analog slot
+    // as an INPUT.MAP binding would. False for an unknown or analog action.
+    bool hold_action(std::string_view action, bool held);
+    // An analog action's position moved by `amount` in its record units (degrees for the
+    // torso and pilot, the zoom factor, 1/64 of full throttle) or set to `value`, written to
+    // the record at once and clamped to the action's range. The slot is registered if absent.
+    bool move_analog(std::string_view action, double amount);
+    bool set_analog(std::string_view action, double value);
+
     NativeControlRecord& record() noexcept { return record_; }
     const NativeControlRecord& record() const noexcept { return record_; }
     [[nodiscard]] const std::vector<NativeInputDevice>& devices() const noexcept { return devices_; }
@@ -207,6 +220,10 @@ private:
     NativeControlRecord record_;
     std::int8_t add_to_group_{-1};
     std::vector<std::pair<int, int>> recentres_;
+    struct HeldAction { int action{}; bool held{}, previous{}; };
+    std::vector<HeldAction> held_actions_; // hold_action(), in first-use order.
+    NativeAnalogDescriptor* analog(std::string_view action);
+    void write_analog(const NativeAnalogDescriptor& d);
 };
 
 } // namespace mech2

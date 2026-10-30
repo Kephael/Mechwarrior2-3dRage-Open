@@ -520,11 +520,24 @@ int main(int argc, char** argv) {
         check(combat->display().width == 1024 && combat->display().height == 768, "RESOLUTION steps to 1024x768");
         runner.step(300, 443, ShellCombatVariables::kDisplayRowY + 5, true);
         check(combat->display().fullscreen, "DISPLAY turns fullscreen on");
+        // CONTROLS (MECH2CTL.CFG): the modern controls unless the file says otherwise.
+        check(combat->controls() == ControlScheme::Modern, "the controls start modern");
+        runner.step(300, 443, ShellCombatVariables::kControlsRowY + 5, true);
+        check(combat->controls() == ControlScheme::Classic, "CONTROLS switches to the original's");
+        const auto heat = combat->value(ShellCombatVariables::rows()[1]);
+        runner.step(300, 443, ShellCombatVariables::kControlsRowY - 3, true);
+        check(combat->controls() == ControlScheme::Classic && combat->value(ShellCombatVariables::rows()[1]) == !heat,
+              "HEAT TRACKING keeps its band");
+        runner.step(300, 443, ShellCombatVariables::kControlsRowY - 3, true);
         runner.right_click();
         check(!runner.combat_variables() && std::filesystem::exists(tips_save / "MW2SND.CFG") &&
             std::filesystem::exists(tips_save / "MW2DIF.CFG"), "a right click saves MW2SND.CFG and MW2DIF.CFG");
         check(load_display_settings(tips_save) == DisplaySettings{1024, 768, true} &&
               runner.display_settings() == DisplaySettings{1024, 768, true}, "and MECH2DSP.CFG with the display settings");
+        check(load_control_settings(tips_save / kControlSettingsFile).scheme == ControlScheme::Classic &&
+              runner.control_settings().scheme == ControlScheme::Classic &&
+              load_control_settings(tips_save / kControlSettingsFile).bindings == default_modern_bindings(),
+              "and MECH2CTL.CFG with the scheme and the bindings to edit");
         // Clan > Hall of Honor and Help > The Keshik.
         runner.menu_click(centre(bar.bar_box(0)).first, centre(bar.bar_box(0)).second);
         runner.menu_click(centre(bar.item_box(0, 1)).first, centre(bar.item_box(0, 1)).second);

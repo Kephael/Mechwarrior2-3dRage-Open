@@ -202,6 +202,11 @@ public:
     [[nodiscard]] std::int32_t player_weapon_group(std::size_t slot) const noexcept {
         return slot < player_weapon_groups_.size() ? player_weapon_groups_[slot] : -1;
     }
+    // A slot's group (0..2) set directly, as ADD_WEAPON_TO_GROUP_n would with the slot selected
+    // (the modern controls' default groups, a port extension).
+    void set_player_weapon_group(std::size_t slot, std::int32_t group) noexcept {
+        if (slot < player_weapon_groups_.size() && group >= 0 && group < 3) player_weapon_groups_[slot] = group;
+    }
 
     // Native cockpit display state (FUN_1001e3c0 instruments, MFD modes, gauge filters)
     // and this frame's instrument inputs in native units.

@@ -5,7 +5,7 @@ option(MECH2_VIEWER "Build SDL2 mesh inspection frontend when available" ON)
 option(MECH2_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 option(MECH2_VULKAN "Draw play's cockpit triangles with Vulkan when the SDK is available" ON)
 
-add_library(mech2_core src/core.cpp src/assets.cpp src/math.cpp src/scene.cpp src/textures.cpp src/bwd.cpp src/gameplay.cpp src/chassis.cpp src/weapons.cpp src/input.cpp src/terrain.cpp src/audio.cpp src/mission.cpp src/ai.cpp src/hud2d.cpp src/sim.cpp src/movement.cpp src/movement_modifiers.cpp src/thermal.cpp src/native_random.cpp src/native_effects.cpp src/native_metric.cpp src/mover_collision.cpp src/native_gait.cpp src/native_damage.cpp src/vertical.cpp src/jump_controls.cpp src/airborne.cpp src/collision.cpp src/rasterizer.cpp src/npc_physics.cpp src/physics_effects.cpp src/combat.cpp src/cockpit.cpp src/npc_combat.cpp src/mission_orders.cpp src/mission_stats.cpp src/debrief.cpp src/shell_career.cpp src/shell_params.cpp src/smacker.cpp src/mpack.cpp src/shell_ui.cpp src/winfont.cpp src/shell_mechlab.cpp src/shell_sound.cpp src/xmidi.cpp src/shell_controls.cpp src/shell_music.cpp src/native_ai.cpp src/cockpit_messages.cpp src/native_hud.cpp src/native_net.cpp src/native_sound.cpp src/native_camera.cpp src/native_menu.cpp src/native_input.cpp src/native_cheats.cpp src/display_settings.cpp)
+add_library(mech2_core src/core.cpp src/assets.cpp src/math.cpp src/scene.cpp src/textures.cpp src/bwd.cpp src/gameplay.cpp src/chassis.cpp src/weapons.cpp src/input.cpp src/terrain.cpp src/audio.cpp src/mission.cpp src/ai.cpp src/hud2d.cpp src/sim.cpp src/movement.cpp src/movement_modifiers.cpp src/thermal.cpp src/native_random.cpp src/native_effects.cpp src/native_metric.cpp src/mover_collision.cpp src/native_gait.cpp src/native_damage.cpp src/vertical.cpp src/jump_controls.cpp src/airborne.cpp src/collision.cpp src/rasterizer.cpp src/npc_physics.cpp src/physics_effects.cpp src/combat.cpp src/cockpit.cpp src/npc_combat.cpp src/mission_orders.cpp src/mission_stats.cpp src/debrief.cpp src/shell_career.cpp src/shell_params.cpp src/smacker.cpp src/mpack.cpp src/shell_ui.cpp src/winfont.cpp src/shell_mechlab.cpp src/shell_sound.cpp src/xmidi.cpp src/shell_controls.cpp src/shell_music.cpp src/native_ai.cpp src/cockpit_messages.cpp src/native_hud.cpp src/native_net.cpp src/native_sound.cpp src/native_camera.cpp src/native_menu.cpp src/native_input.cpp src/native_cheats.cpp src/display_settings.cpp src/modern_controls.cpp)
 target_include_directories(mech2_core PUBLIC include)
 target_compile_features(mech2_core PUBLIC cxx_std_20)
 set_target_properties(mech2_core PROPERTIES CXX_EXTENSIONS OFF)
@@ -105,6 +105,9 @@ if(BUILD_TESTING)
     add_executable(display_settings_test tests/display_settings_test.cpp)
     target_link_libraries(display_settings_test PRIVATE mech2_core)
     add_test(NAME display_settings COMMAND display_settings_test)
+    add_executable(modern_controls_test tests/modern_controls_test.cpp)
+    target_link_libraries(modern_controls_test PRIVATE mech2_core)
+    add_test(NAME modern_controls COMMAND modern_controls_test)
     add_executable(assets_test tests/assets_test.cpp)
     target_link_libraries(assets_test PRIVATE mech2_core)
     add_test(NAME assets COMMAND assets_test)
@@ -287,6 +290,11 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/interactive_clock_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
                 set_tests_properties(original_interactive_clock PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+                # Wall-clock input on a private Xvfb display; skipped without Xvfb or libXtst.
+                add_test(NAME original_modern_controls_window COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/modern_controls_window_test.py" "$<TARGET_FILE:mech2>"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
+                set_tests_properties(original_modern_controls_window PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
                 if(TARGET mech2_vulkan)
                     add_test(NAME original_gpu_frames COMMAND "${Python3_EXECUTABLE}"
                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu_frames_test.py" "$<TARGET_FILE:mech2>"

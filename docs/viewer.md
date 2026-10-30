@@ -118,6 +118,92 @@ resolutions and widescreen as an extension; native and comparison frames are unt
   (simulation and frame, `--run-seconds`) takes 1.7 ms at 640x480, 3.8 ms at 1920x1080 and
   4.4 ms at 2560x1440; the CPU's part of a 3840x2160 frame is 1.4 ms (`MW2_RENDER_PROFILE`).
 
+## Modern controls
+
+The original drives the cockpit through `INPUT.MAP` (held keys and the mouse cursor's position
+as absolute torso angles) and `GAMEKEY.MAP` (commands, queued as keys are released). The port
+adds a keyboard and mouse layout after MechWarrior 5: Clans as an extension
+(`ModernControls`, `include/mech2/modern_controls.hpp`). It produces only the original's
+inputs: INPUT.MAP actions held by name and analog positions moved in the control record
+(`NativeInput::hold_action`, `move_analog`, `set_analog`), and GAMEKEY.MAP commands with their
+key words, so the simulation sees nothing a keyboard could not have done.
+
+- **Choosing it.** Options > Combat Variables has a CONTROLS row (MODERN / CLASSIC) in the gap
+  under HEAT TRACKING; it is saved in `MECH2CTL.CFG` beside `MW2REG.CFG`, and every mission the
+  shell starts reads it (a save directory without the file gets MODERN). `mech2 play` and
+  `sim-main` take `--controls modern|classic`, `--controls-file MECH2CTL.CFG` and
+  `--mouse-sensitivity X`. A bare `play` run and every headless run keep the original's
+  controls unless `--controls modern` is given.
+- **The mouse** is captured while the controls drive (relative motion, cursor hidden) and freed
+  in the original's menu, a chat line, the death and mission-over prompts, and when the window
+  loses focus. It moves the torso's twist and pitch targets 0.05 degree a count times
+  `mouse_sensitivity`; the torso follows at its own response, as with any input. Pushed past
+  the 'Mech's twist limit, the rest of a sideways move turns the legs (held `legs_pan_plus` /
+  `legs_pan_minus` until the heading has turned that far; `mouse_turns_legs=0` turns it off),
+  so 'Mechs with small or no twist can still aim by mouse.
+- **The throttle** is one lever: W raises it and S lowers it 0.75 a second, through zero into
+  reverse (the record's throttle with its reverse byte). It stops at zero until the key is
+  pressed again. With THROTTLE_DECAY (Keypad +) it returns to zero when neither key is held.
+- **Weapon groups.** The original puts every weapon in group 1 and fires a group once per press
+  (`FUN_10040ff0`'s trigger latch). A held fire button presses its group again whenever one of
+  its weapons is ready, with a frame's release in between; two held groups take turns. As a
+  mission starts, and with M, weapons are grouped by kind: energy, then ballistic, then missiles,
+  each kind present taking the next group (`weapon_groups_by_type=0` keeps the original's).
+  SHIFT+1..3 still add the selected weapon to a group, and Enter still selects the next weapon.
+
+| Keys | Action | Original function |
+| --- | --- | --- |
+| W / S | Throttle up / down (reverse below zero) | Record throttle and reverse byte |
+| A / D | Turn left / right | `legs_pan_minus` / `legs_pan_plus` |
+| X, Keypad 1..9, 0 | Full stop, 10%..90%, 100% | Record throttle |
+| Keypad + | Throttle decay on / off | — |
+| Space | Jump jets | `jumpjet_enabled` |
+| C / F | Centre torso over legs / legs under torso | `torso_pan_reset` / FEET_TO_TORSO |
+| Left Ctrl (held) | Free look with the mouse; released, look ahead | `pilot_pan`, `pilot_tilt`, their resets |
+| Mouse left, 1 | Fire group 1 | `weapon_fire_group_1` |
+| Mouse right, 2 | Fire group 2 | `weapon_fire_group_2` |
+| Mouse button 4, 3 | Fire group 3 | `weapon_fire_group_3` |
+| Mouse button 5, 4 | Fire the selected weapon | `weapon_fire` |
+| Backspace | Group / chain fire | TOGGLE_GROUP_FIRE |
+| M | Weapon groups by kind | — |
+| R, T, Shift+T | Target at reticle, next, previous | TARGET_AT_RETICLE, NEXT_TARGET, PREV_TARGET |
+| E, Q | Nearest enemy, friendly | TARGET_NEAREST_ENEMY, TARGET_FRIENDLY |
+| Wheel, Mouse middle, Z | Zoom in / out, cycle 1x / 2x / 4x | `zoom_factor` |
+| V | First / third person | COCKPIT_VIEW |
+| N, H | Night vision, heat vision | ENHANCED_VISION, INFRARED |
+| K, Shift+K | MASC, jettison ammunition | TOGGLE_MASC, JETTISON_AMMO |
+| P | Power up / shut down | STARTUP_MECH / SHUTDOWN_MECH |
+| G | Autopilot | TOGGLE_AUTOPILOT |
+| Tab, Shift+Tab | Next / previous nav point | NEXT_NAVPOINT, PREV_NAVPOINT |
+| ], [ | Radar zoom in / out | RADAR_ZOOM_IN, RADAR_ZOOM_OUT |
+
+Every other key keeps its original meaning: Esc and the menus, F1..F12, I, O, U, B (the starmate
+menu), the arrows, `,` `.`, `=` `-`, `` ` ``, `/`, `\`, `'`, `;`, Enter and the classic modifier
+combinations. A modified key the original binds (SHIFT+1, Alt+P, CTRL+T) keeps that meaning;
+otherwise modifiers are ignored, so SHIFT+W still drives. Left Ctrl is the free look rather than
+CTRL, so CTRL combinations (CTRL+Q to leave, CTRL+S, CTRL+F1..F8) take Right Ctrl. An open
+menu takes its own keys (a digit with the starmate menu up), and while the original's menu,
+a chat line or a prompt owns the keyboard every key goes to it unchanged. Commands fire as
+keys are pressed rather than released, and their key words still reach `FUN_100360a0`, so
+cheat codes and a pending pause work.
+
+`MECH2CTL.CFG` holds `scheme=modern|classic`, `mouse_sensitivity`, `invert_mouse`,
+`throttle_decay`, `weapon_groups_by_type` and `mouse_turns_legs`, then one
+`bind ACTION INPUT` line per binding; the shell writes the full table so it can be edited.
+ACTION is a modern action (THROTTLE_UP, THROTTLE_DOWN, FULL_STOP, THROTTLE_10..THROTTLE_100,
+THROTTLE_DECAY, FREE_LOOK, FIRE_GROUP_1..3, ZOOM_IN, ZOOM_OUT, CYCLE_ZOOM, TOGGLE_POWER,
+DEFAULT_WEAPON_GROUPS), a GAMEKEY.MAP command in capitals or an INPUT.MAP action in lower case;
+INPUT is a key (A..Z, 0..9, F1..F12, Keypad0..9, Keypad+, Space, Tab, LeftCtrl, ...) or
+MouseLeft, MouseRight, MouseMiddle, Mouse4, Mouse5, WheelUp or WheelDown, with Ctrl+, Shift+
+or Alt+ in front. Any bind line replaces the default table.
+
+Headless scripts (`--input-script`) can drive the modern controls with `--controls modern`:
+`<seconds> move DX DY` (mouse counts), `<seconds> wheel N`, and the mouse buttons by name
+(`10.0 down MouseLeft`); each half second prints `modern t=... throttle=... pan=... tilt=...
+heading=... look=... zoom=... shots=...`, which a timed interactive run (`--run-seconds`) also
+prints as it ends. `tests/modern_controls_window_test.py` drives the interactive window on a
+private Xvfb display through XTEST.
+
 ## GPU renderer
 
 Interactive `mech2 play` (and missions the shell starts) draw the play frame with Vulkan

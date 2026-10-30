@@ -16,6 +16,7 @@
 #include "mech2/fluid_synth.hpp"
 #include "mech2/viewer.hpp"
 #include "mech2/display_settings.hpp"
+#include "mech2/modern_controls.hpp"
 #endif
 #include "mech2/xmidi.hpp"
 
@@ -401,6 +402,8 @@ void usage() {
               << "             [--renderer auto|software|replay|vulkan] (auto: Vulkan for the window, software for screenshots)\n"
               << "             [--resolution WxH] [--fullscreen|--windowed] [--native-display] (modern displays: widescreen\n"
               << "             view and a scaled HUD; the shell keeps its choice in MECH2DSP.CFG)\n"
+              << "             [--controls modern|classic] [--controls-file MECH2CTL.CFG] [--mouse-sensitivity X] (modern\n"
+              << "             keyboard and mouse controls; sim-main reads the shell's MECH2CTL.CFG, default modern)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
@@ -1003,6 +1006,9 @@ int run(int argc, char** argv) {
         int ticks = 60;
         bool fire = true;
         bool modern_display = false, native_display = false;
+        std::optional<mech2::ControlScheme> control_scheme;
+        std::optional<std::filesystem::path> controls_file;
+        std::optional<float> mouse_sensitivity;
         for (int i = 5; i < argc; ++i) {
             const std::string_view opt = argv[i];
             if (opt == "--screenshot") {
@@ -1100,6 +1106,19 @@ int run(int argc, char** argv) {
                 options.fullscreen = opt == "--fullscreen";
             } else if (opt == "--native-display") {
                 native_display = true;
+            } else if (opt == "--controls") {
+                if (++i == argc) throw std::runtime_error("missing control scheme");
+                const std::string_view scheme = argv[i];
+                if (scheme != "modern" && scheme != "classic") throw std::runtime_error("--controls must be modern or classic");
+                control_scheme = scheme == "modern" ? mech2::ControlScheme::Modern : mech2::ControlScheme::Classic;
+            } else if (opt == "--controls-file") {
+                if (++i == argc) throw std::runtime_error("missing MECH2CTL.CFG path");
+                controls_file = argv[i];
+            } else if (opt == "--mouse-sensitivity") {
+                if (++i == argc) throw std::runtime_error("missing mouse sensitivity");
+                mouse_sensitivity = std::stof(argv[i]);
+                if (!(*mouse_sensitivity > 0.0f && *mouse_sensitivity <= 100.0f))
+                    throw std::runtime_error("--mouse-sensitivity must be above 0 and at most 100");
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
@@ -1108,6 +1127,14 @@ int run(int argc, char** argv) {
         // keeps the original's mapping (the 4:3 view stretched over the frame, the HUD's assets by
         // the frame size).
         options.modern_display = (modern_display || !options.screenshot) && !native_display;
+        // The controls (a port extension): MECH2CTL.CFG from --controls-file, or for SimMain's
+        // hand-over the shell's beside mw2prm.cfg (modern when it has none). A bare play run and
+        // any headless run keep the original's controls unless --controls says otherwise.
+        if (controls_file) options.controls = mech2::load_control_settings(*controls_file);
+        else if (shell_params) options.controls = mech2::load_control_settings(shell_params_directory / mech2::kControlSettingsFile);
+        if (control_scheme) options.controls.scheme = *control_scheme;
+        else if (options.screenshot || (!controls_file && !shell_params)) options.controls.scheme = mech2::ControlScheme::Classic;
+        if (mouse_sensitivity) options.controls.mouse_sensitivity = *mouse_sensitivity;
         // SimMain reads mw2snd.cfg and mw2dif.cfg from the current directory; the port's shell
         // writes them beside mw2prm.cfg, so that directory comes first, then the game's.
         const auto read_config = [&](std::string_view wanted, std::vector<std::uint8_t>& target) {

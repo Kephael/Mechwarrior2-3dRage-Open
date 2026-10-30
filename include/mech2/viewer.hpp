@@ -1,5 +1,6 @@
 #pragma once
 #include "mech2/input.hpp"
+#include "mech2/modern_controls.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -67,6 +68,11 @@ struct ViewerOptions {
     // screen with its aspect kept.
     bool fullscreen{false};
     bool fixed_size{false};
+    // Modern keyboard and mouse controls (ModernControls, a port extension) when the scheme is
+    // Modern: the interactive window captures the mouse, and a headless input script may also
+    // move it ("<seconds> move DX DY", "<seconds> wheel N", mouse buttons by ModernInput name).
+    // Classic keeps INPUT.MAP and GAMEKEY.MAP alone.
+    ControlSettings controls{ControlScheme::Classic};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless runs: simulated seconds per update (9.05 game ticks at 0.05). The original

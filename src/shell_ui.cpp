@@ -3072,9 +3072,9 @@ void ShellDialog::draw(ShellCanvas& canvas) const {
 
 ShellCombatVariables::ShellCombatVariables(const MPackDatabase& database, const std::filesystem::path& directory,
     std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg,
-    const DisplaySettings& display)
-    : background_(decode_pcx(database.unpack(3))), font_(parse_vfx_font(database.raw(0x1b))),
-      slider_(parse_vfx_shape_table(database.raw(8))), display_(display) {
+    const DisplaySettings& display, ControlScheme controls)
+    : display_(display), controls_(controls), background_(decode_pcx(database.unpack(3))),
+      font_(parse_vfx_font(database.raw(0x1b))), slider_(parse_vfx_shape_table(database.raw(8))) {
     // fread of 0x3c / 0x17 bytes: a short or missing file leaves the rest as it was (zero).
     std::copy_n(sound_cfg.begin(), std::min(sound_cfg.size(), sound_.size()), sound_.begin());
     std::copy_n(difficulty_cfg.begin(), std::min(difficulty_cfg.size(), difficulty_.size()), difficulty_.begin());
@@ -3125,6 +3125,10 @@ bool ShellCombatVariables::click(int x, int y) {
     }
     if (x >= 393 && x < 493 && y >= kDisplayRowY && y < kDisplayRowY + 20) {
         display_.fullscreen = !display_.fullscreen;
+        return false;
+    }
+    if (x >= 393 && x < 493 && y >= kControlsRowY && y < kControlsRowY + 18) { // Up to OBJECT TEXTURES' band.
+        controls_ = controls_ == ControlScheme::Modern ? ControlScheme::Classic : ControlScheme::Modern;
         return false;
     }
     // FUN_10013b5b: the row whose band holds the point (the text rows are 20 apart, the
@@ -3209,6 +3213,8 @@ ShellCanvas ShellCombatVariables::render() const {
         "~" + format_display_resolution(display_.width, display_.height), plain);
     label(kDisplayRowY, "DISPLAY");
     draw_shell_text(canvas, font_, 443, kDisplayRowY, display_.fullscreen ? "~FULLSCREEN" : "~WINDOW", plain);
+    label(kControlsRowY, "CONTROLS");
+    draw_shell_text(canvas, font_, 443, kControlsRowY, controls_ == ControlScheme::Modern ? "~MODERN" : "~CLASSIC", plain);
     return canvas;
 }
 
@@ -4172,6 +4178,7 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
     dialog_font_ = find_ms_sans_serif(directory_, 8);
     menu_bar_ = ShellMenuBar(shell_dll_, dialog_font_);
     display_ = load_display_settings(save_directory_); // MECH2DSP.CFG (a port extension)
+    controls_ = load_control_settings(save_directory_ / kControlSettingsFile); // MECH2CTL.CFG (likewise)
     for (const auto& folder : {save_directory_, directory_}) // FUN_1000277e: MW2SND.CFG
         if (std::ifstream in(folder / "MW2SND.CFG", std::ios::binary); in) {
             apply_sound_cfg(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
@@ -4341,6 +4348,8 @@ void ShellRunner::close_combat_variables() {
     write("MW2DIF.CFG", combat_->difficulty_cfg());
     display_ = combat_->display();
     save_display_settings(save_directory_, display_);
+    controls_.scheme = combat_->controls();
+    save_control_settings(save_directory_ / kControlSettingsFile, controls_);
     combat_.reset();
     combat_voice_.reset();
     log_.push_back("combat variables saved");
@@ -4399,7 +4408,7 @@ void ShellRunner::menu_command(int id) {
             return std::vector<std::uint8_t>{};
         };
         combat_ = std::make_unique<ShellCombatVariables>(database_, directory_, read_cfg("MW2SND.CFG"), read_cfg("MW2DIF.CFG"),
-                                                         display_);
+                                                         display_, controls_.scheme);
         voices_.push_back(sound_.load(0x66)); // FUN_100028ca: DAT_100545d8, 0x66 at volume 50
         voices_.back()->volume(0x32);
         combat_voice_ = voices_.back();

@@ -141,6 +141,8 @@ void native_overlay_clear(NativeOverlayState& s) noexcept;
 // the menu, and with descriptor flag 1 also Tab (9), Enter (0xd), space, 0xc6..0xc9 and Shift-Tab
 // (0x209). Returns true when the key is consumed (DAT_1008de64 cleared, no GAMEKEY dispatch).
 bool native_menu_key(NativeOverlayState& s, std::int32_t key);
+// Whether native_menu_key would consume `key`, without queueing it.
+[[nodiscard]] bool native_menu_takes_key(const NativeOverlayState& s, std::int32_t key);
 // FUN_100631d0 for one frame: apply open/close requests, then run the first active overlay
 // (FUN_10063260 -> FUN_100633a0), drawing through `canvas` when given. `view_shrunk` is
 // DAT_10178af0; `variant` is DAT_101791e8 for the shape IDs.

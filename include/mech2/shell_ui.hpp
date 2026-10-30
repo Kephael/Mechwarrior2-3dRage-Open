@@ -2,6 +2,7 @@
 
 #include "mech2/assets.hpp"
 #include "mech2/display_settings.hpp"
+#include "mech2/modern_controls.hpp"
 #include "mech2/hud2d.hpp"
 #include "mech2/mpack.hpp"
 #include "mech2/shell_career.hpp"
@@ -729,13 +730,14 @@ private:
 // Port extension: PCX 3's resolution row (320x200 / 640x480 / 1024x768 under CHUNKY
 // EXPLOSIONS, inside the cleared column, with no label) becomes RESOLUTION, cycling through
 // display_resolution_presets(), with DISPLAY (WINDOW / FULLSCREEN) under it; they are kept in
-// MECH2DSP.CFG (DisplaySettings), not in the original's files.
+// MECH2DSP.CFG (DisplaySettings), not in the original's files. CONTROLS (MODERN / CLASSIC) in
+// the gap under HEAT TRACKING picks the ControlScheme kept in MECH2CTL.CFG.
 class ShellCombatVariables {
 public:
     ShellCombatVariables(const MPackDatabase& database, const std::filesystem::path& directory,
         std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg,
-        const DisplaySettings& display = {});
-    static constexpr int kResolutionRowY = 377, kDisplayRowY = 397;
+        const DisplaySettings& display = {}, ControlScheme controls = ControlScheme::Modern);
+    static constexpr int kResolutionRowY = 377, kDisplayRowY = 397, kControlsRowY = 258;
     struct Row { int x, y, w; enum class Kind { Level, OnOff, HighLow, Dishonorable, DishonorableOff, Volume } kind; int offset; bool difficulty; };
     // The rows: x, y, width, how the value reads, its offset, and its file.
     [[nodiscard]] static const std::vector<Row>& rows() noexcept;
@@ -748,11 +750,13 @@ public:
     [[nodiscard]] const std::array<std::uint8_t, 0x3c>& sound_cfg() const noexcept { return sound_; }
     [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_cfg() const noexcept { return difficulty_; }
     [[nodiscard]] const DisplaySettings& display() const noexcept { return display_; }
+    [[nodiscard]] ControlScheme controls() const noexcept { return controls_; }
     [[nodiscard]] std::int32_t value(const Row& row) const noexcept;
 
 private:
     void set(const Row& row, std::int32_t v) noexcept;
     DisplaySettings display_;
+    ControlScheme controls_;
     PcxImage background_;
     VfxFont font_;
     VfxShapeTable slider_;                          // DATABASE 8: knob (0), track (1)
@@ -992,6 +996,9 @@ public:
     // Port extension: the display settings (MECH2DSP.CFG in the save directory), as Combat
     // Variables last saved them; the shell's window and SimMain's follow them.
     [[nodiscard]] const DisplaySettings& display_settings() const noexcept { return display_; }
+    // Port extension: the control settings (MECH2CTL.CFG in the save directory, where SimMain's
+    // hand-over reads them); Combat Variables sets the scheme.
+    [[nodiscard]] const ControlSettings& control_settings() const noexcept { return controls_; }
     // The system arrow (MECH2.EXE's class cursor, LoadCursorA(0, IDC_ARROW)) as ShowCursor
     // leaves it (DAT_10087fb8 clear): hidden at a fresh start, shown on a resume, shown by
     // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
@@ -1072,6 +1079,7 @@ private:
     std::unique_ptr<ShellDialog> dialog_;             // A modal DIALOG template
     std::unique_ptr<ShellCombatVariables> combat_;    // FUN_100028ca's overlay
     DisplaySettings display_;                         // MECH2DSP.CFG (a port extension)
+    ControlSettings controls_;                        // MECH2CTL.CFG (a port extension)
     std::unique_ptr<ShellHallOfHonor> hall_of_honor_; // FUN_10003599's
     std::unique_ptr<ShellKeshik> keshik_;             // FUN_1000f8f0's
     std::unique_ptr<ShellCockpitControls> cockpit_;   // FUN_1000d62f's

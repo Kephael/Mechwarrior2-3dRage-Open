@@ -101,6 +101,48 @@ def check_trainer(executable, project, directory):
     assert re.search(r"sound 0x10000 .* voice", out), "the trainer's first line did not play"
 
 
+def check_modern_controls(executable, project, directory):
+    # ModernControls (a port extension) through the headless script: W / S as one lever that
+    # stops at zero before reversing, X, the keypad presets, A / D, the mouse on the torso and,
+    # past the twist limit, on the legs, the free look, the wheel and auto-repeating fire. The
+    # 'Mech powers up for about 6.5 s first. "modern t=..." reports the effect every 0.5 s.
+    script = Path(directory) / "modern.script"
+    script.write_text("7.0 down W\n9.0 up W\n9.0 down D\n10.0 up D\n10.0 down MouseLeft\n11.0 up MouseLeft\n"
+                      "11.0 down S\n13.0 up S\n13.2 down S\n13.5 up S\n14.0 tap X\n14.5 tap Keypad7\n"
+                      "15.0 down Left_Ctrl\n15.1 move 200 0\n15.7 up Left_Ctrl\n16.0 move 0 -100\n16.2 move 2000 0\n"
+                      "16.5 wheel 2\n")
+    out, _ = play(executable, project, directory, "modern", "--ticks", "360", "--input-script", str(script),
+                  "--controls", "modern")
+    report = {}
+    for line in re.findall(r"^modern (.*)$", out, re.M):
+        fields = dict(field.split("=", 1) for field in line.split())
+        report[float(fields["t"])] = fields
+    at = lambda t, name: report[t][name]
+    num = lambda t, name: float(at(t, name))
+    assert at(6.0, "throttle") == "0.000" and at(6.0, "groups") == "1111121332", \
+        "the power-up holds the throttle; the groups go by weapon kind (energy 1, ballistic 2, missile 3)"
+    assert num(9.0, "throttle") == 1.0, "W raises the lever to full"
+    assert num(10.0, "heading") != 315.0, "D turns the legs"
+    assert int(at(11.0, "shots")) > 3, "the held left button fires group 1 again as it recycles"
+    assert at(13.0, "throttle") == "0.000" and at(13.0, "reverse") == "0", "S stops at zero"
+    assert at(13.5, "reverse") == "1" and 0.1 < num(13.5, "throttle") < 0.35, "pressed again it reverses"
+    assert at(14.0, "throttle") == "0.000", "X stops"
+    assert num(14.5, "throttle") == 0.699, "Keypad7 is 70% (the record's 1/1024 steps)"
+    assert at(15.5, "look") == "10.00,0.00" and at(15.5, "pan") == "0.00", "Left Ctrl's free look turns the head"
+    assert at(16.0, "look") == "0.00,0.00", "and looks ahead again when released"
+    assert num(16.0, "tilt") == 5.0, "the mouse pitches the torso up"
+    assert num(16.5, "pan") == 90.0 and num(17.5, "heading") != num(16.5, "heading"), \
+        "past the twist limit the mouse turns the legs"
+    assert num(17.0, "zoom") == 2.0, "two wheel notches double the zoom"
+    bad = Path(directory) / "mouse.script"
+    bad.write_text("1 move 10 0\n")
+    try:
+        play(executable, project, directory, "bad_mouse", "--ticks", "1", "--input-script", str(bad))
+    except subprocess.CalledProcessError:
+        return
+    raise AssertionError("a mouse line was accepted without --controls modern")
+
+
 def check_autopilot(executable, project, directory):
     # FUN_1001a530 / FUN_10016010: TOGGLE_AUTOPILOT steers along the player's navs and the
     # first arrival (about tick 770) plays sound 0xe7.
@@ -135,6 +177,7 @@ def main():
         check_audio(executable, project, directory)
         check_jets(executable, project, directory)
         check_input(executable, project, directory)
+        check_modern_controls(executable, project, directory)
         check_autopilot(executable, project, directory)
         check_exit(executable, project, directory)
         check_trainer(executable, project, directory)

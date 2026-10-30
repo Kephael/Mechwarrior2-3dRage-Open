@@ -30,6 +30,7 @@ manifests, and architecture documentation.
   - Master 31-weapon catalog (`0x1018e9b8`), 97 `.MEK` loadouts, 161 input commands (`0x1018bed0`), `GAMEKEY.MAP` & `INPUT.MAP`, 55-world terrain environment (`PLNT`, `CLIM`, `LITE`, `HRZM`, `VIEW`, `LTBL`), 411 `SNDS` mixer & WAV exporter, BWD `OBJL` part damage locations, and integrated `Simulation` loop.
 - **Inspection & Playable Frontend**: SDL2 software renderer supporting Z-buffered perspective-correct `.555` `CEL` texture mapping, camera-space directional lighting, wireframe overlay, live 2D HUD overlay, and SDL2 audio callback (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`, `mech2 play`).
   - Vulkan play renderer: interactive `mech2 play` draws on the GPU with shaders that reproduce the software rasteriser per pixel (`--renderer`, [GPU renderer](docs/viewer.md#gpu-renderer)).
+  - Modern keyboard and mouse controls after MechWarrior 5: Clans (WASD throttle and turning, a captured mouse on the torso, mouse-button weapon groups), translated into the original's inputs ([modern controls](docs/viewer.md#modern-controls)).
 
 Milestone 4's reconstructed physics is integrated. The milestone 5/6 audit found
 incorrect field meanings and unsupported fidelity claims in the earlier handoffs.
@@ -60,6 +61,8 @@ ctest --test-dir build-release --output-on-failure
 ./build-release/mech2 shell extracted --save scratch/save
 # Modern resolutions: Options > Combat Variables > RESOLUTION and DISPLAY in the shell, or
 # --resolution 1920x1080 / 3840x2160 and --fullscreen on play and sim-main (docs/viewer.md).
+# Modern keyboard and mouse controls: Options > Combat Variables > CONTROLS (MODERN by default),
+# or --controls modern on play; the bindings are in the save directory's MECH2CTL.CFG.
 
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
 cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON

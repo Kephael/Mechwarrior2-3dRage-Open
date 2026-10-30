@@ -322,14 +322,18 @@ void native_overlay_clear(NativeOverlayState& s) noexcept {
     s.stack.clear();
 }
 
-bool native_menu_key(NativeOverlayState& s, std::int32_t key) {
+bool native_menu_takes_key(const NativeOverlayState& s, std::int32_t key) {
     // FUN_10063930: the first record whose +0x04 is 1.
     const auto it = std::find_if(s.overlays.begin(), s.overlays.end(), [](const auto& o) { return o.active == 1; });
     if (it == s.overlays.end() || !it->loaded || key == 0) return false;
     const auto* descriptor = native_overlay_descriptor(it->id);
     const bool flag1 = descriptor && (descriptor->flags & 1) != 0;
-    const bool taken = key == 0x1b || digit(key) ||
+    return key == 0x1b || digit(key) ||
         (flag1 && (key == 9 || key == 0xd || key == 0x20 || (key >= 0xc6 && key <= 0xc9) || key == 0x209));
+}
+
+bool native_menu_key(NativeOverlayState& s, std::int32_t key) {
+    const bool taken = native_menu_takes_key(s, key);
     if (taken) s.keys.push_back(key);
     return taken;
 }
