@@ -1758,18 +1758,18 @@ Sable Flame.
 New port trace: `MW2_MESSAGE_TRACE=1` prints every `FUN_10030660` request (message id, channel,
 sound, queued); `MW2_EFFECT_TRACE` also lists the effect slots with their radii.
 
-## Clan Wolf: Burning Chrome, Scorching Sand, Silver Staff and Aqua Mist (2026-10-29)
+## Clan Wolf: Burning Chrome, Scorching Sand, Silver Staff and Aquiline Fire (2026-10-29)
 
-Clan 0's seventh to tenth missions (GREYSCN1 Burning Chrome, BROWSCN1 Scorching Sand, SILVSCN1
-Silver Staff, AQUASCN1 Aqua Mist) play to success on both sides and join
-`original_cheat_playthroughs` with their sound starts.
+Clan 0's seventh, eighth, tenth and eleventh missions (GREYSCN1 Burning Chrome, BROWSCN1
+Scorching Sand, SILVSCN1 Silver Staff, AQUASCN1 Aquiline Fire) play to success on both sides and
+join `original_cheat_playthroughs` with their sound starts.
 
 | Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
 |---|---|---|---|---|---|---|
 | GREYSCN1 Burning Chrome | `tools/compare/grey_playthrough.script` | 0.0240 | 420.72 (422.15) | 420.84 | 0.20 (order 1: 1.33) | 29 counts |
 | BROWSCN1 Scorching Sand | `tools/compare/brow_playthrough.script` | 0.0147 | 265.66 | 265.22 | 0.44 | 29 counts |
 | SILVSCN1 Silver Staff | `tools/compare/silv_playthrough.script` | 0.0134 | 177.13 | 177.20 | 0.07 (plant 0.96) | 29 counts |
-| AQUASCN1 Aqua Mist | `tools/compare/aqua_playthrough.script` | 0.0147 | 325.27 | 325.34 | 0.14 | 31 counts |
+| AQUASCN1 Aquiline Fire | `tools/compare/aqua_playthrough.script` | 0.0147 | 325.27 | 325.34 | 0.14 | 31 counts |
 
 - **Burning Chrome.** The Solar Array is nine units of three GTs on a mesa 7600 units up: a pivot
   (S_BSPIVA, 25 points), its panel and the panel's upper part, each with a 4-point rubble GT, and
@@ -1803,17 +1803,17 @@ Silver Staff, AQUASCN1 Aqua Mist) play to success on both sides and join
   phase (57.49 against 58.45); the hangar's varies by 2 s across steps. The chem plant buildings
   are kind 7, so the test needs frames. TORSLOOP: 26 starts on the original, 2 on the port, an
   instance leak the original shares (`docs/original-bugs.md`, Audio).
-- **Aqua Mist.** The Dropship wreck to inspect (order 5) and then destroy (order 8) lies at the east
-  end of the furrow it ploughed, T_BFRRWA, a type-5 terrain mesh with ridges up to 2230 high round
-  it. The reticle ray (`FUN_10010940`, type 5 through `0x1000ddf0`) stops on the furrow from every
-  side at eye level; a raised torso clears it from the north, but the same 0.22 s Down hold gave the
-  original -11.3 degrees against the port's -14.1 and missed the window there. From the furrow's
-  floor west of the wreck the line is clear, and the pick (`DAT_1018e95c`) keeps the last object
-  with `+2 & 0x300` it met, so a torso sweep across the wreck to the twist limit leaves it picked and
-  q, q and i inspect it. Team 3 wakes as the player nears and shoots the wreck: the first original
-  run, which never inspected it, failed when the wreck died with order 15 (defend) still open, so
-  the script kills team 3 first. Team 2's second 'Mech hits its mate 37 times on the port (none on
-  the original), which then chases at 40% of its speed.
+- **Aquiline Fire.** The Dropship wreck to inspect (order 5) and then destroy (order 8) lies at the
+  east end of the furrow it ploughed, T_BFRRWA, a type-5 terrain mesh with ridges up to 2230 high
+  round it. The reticle ray (`FUN_10010940`, type 5 through `0x1000ddf0`) stops on the furrow from
+  every side at eye level; a raised torso clears it from the north, but the same 0.22 s Down hold
+  gave the original -11.3 degrees against the port's -14.1 and missed the window there. From the
+  furrow's floor west of the wreck the line is clear, and the pick (`DAT_1018e95c`) keeps the last
+  object with `+2 & 0x300` it met, so a torso sweep across the wreck to the twist limit leaves it
+  picked and q, q and i inspect it. Team 3 wakes as the player nears and shoots the wreck: the first
+  original run, which never inspected it, failed when the wreck died with order 15 (defend) still
+  open, so the script kills team 3 first. Team 2's second 'Mech hits its mate 37 times on the port
+  (none on the original), which then chases at 40% of its speed.
 - **Without frames** (Debug's `--no-render`) the test skips Burning Chrome: the rubble GTs are
   kind-7 meshes, which collide only once drawn, so the sweeps pass through them and the kills and
   weapon sounds change (the orders do not). Scorching Sand's 'Mech walks into the Mobile HQ (kind
@@ -1867,6 +1867,93 @@ New port traces: `MW2_KILL_TRACE` (each mover destroyed, with its killer), `MW2_
 table and each GT destroyed), `MW2_GAIT_TRACE` (the player's gait states and transition sounds),
 `MW2_SOUND_TRACE` now dumps the pool on a `kBusy` refusal, and `MW2_COLLISION_TRACE` names the
 touched obstacle's flags; `MW2_CHOOSE_TRACE` prints the NPC weapon choices and fire attempts.
+
+## Clan Wolf: Cold Crescent and Golden Spade (2026-10-29)
+
+Clan 0's thirteenth and fifteenth missions (`0x10078bc0[0][12]` CYANSCN1 Cold Crescent,
+`[0][14]` GOLDSCN1 Golden Spade) play to success on both sides and join
+`original_cheat_playthroughs` with their sound starts. With them every Clan Wolf mission is
+covered.
+
+| Mission | Script | Step | Original success (real s) | Port (s) | Worst order | Sound starts matched |
+|---|---|---|---|---|---|---|
+| CYANSCN1 Cold Crescent | `tools/compare/cyan_playthrough.script` | 0.0147 | 803.56 | 804.05 | 0.49 (gate orders 2.5 to 5.5) | 33 counts |
+| GOLDSCN1 Golden Spade | `tools/compare/gold_playthrough.script` | 0.0147 | 414.80 | 415.55 | 1.12 (Nav Omicron) | 33 counts |
+
+Both missions took several original runs: their targets sit behind walls with narrow lines of
+fire, and the original's turns came out a few degrees off the port's and off each other's (a
+0.51 s hold at Golden Spade's start: 317.4 to 319.0 degrees on four runs against the port's
+319.5). The scripts now rely on what holds whatever the angle: slides along fences, the
+autopilot's exact headings, sweeps of the torso and its pitch, and the reticle's sticky pick.
+
+- **Cold Crescent.** The Terraformer core (S_1CCORE, order 7) stands on a pedestal in the middle
+  of the pyramid S_BTFPNT, whose octagonal base is walled to 11630 units on every side but the
+  south-west, where the boom S_1BOOMA (45 points) fills it; a fence with one gate rings the
+  complex. The first script walked timed legs inside and shot the core with a pitch sweep. Two
+  original runs showed why that fails: the 1.13 s turn at 170.00 s fell on the launcher's 10 s
+  screenshot (the delayed key-down shortened it to 91 degrees against the port's 97.5), and the
+  south leg's heading then came out 4 degrees off south, where `FUN_100196a0`'s 0.0625 velocity
+  floor lets x move on the original's 3-tick frames but not on the port's 2.67, so the 'Mech slid
+  down the fence and reached the pyramid 15000 units off the port's spot, 27 degrees off the
+  core's bearing. On a second run a door died to the fight at the gate 1.7 s before the 'Mech
+  entered Nav 2's radius, and script order 33 (either door destroyed) failed order 9; the timed
+  north leg then stopped against the gate post. The route now slides along the fences, which hold
+  it whatever the turns' angles: north along the outside of the east fence until the fence ends at
+  the gate and the 'Mech walks in, down the inside into the south-east corner, and west-north-west
+  south of the vents to 87000 units from the core with the opening on the line. The boom falls to
+  volleys and the core to an LRM strike: CTRL+t (RESET_TARGETTING, `FUN_1001d1b0`) only sets the
+  target's `0x1000`, r from there steps forward to the first live 'Mech and r again back past the
+  navs to the last valid object, which within the sensors' 175000 is the core (flags 0x400; the
+  monorail and the Dropships lie beyond); the lock (`FUN_10041db0`, 16 degrees for 0x16a ticks)
+  builds in 2 s and both LRM 20s kill it. In group-fire mode `FUN_10040ff0` replaces
+  the fire-group byte with Space's, so `;` does nothing and Space fires the selected (LRM) group.
+  The way out slides along the south fence into the corner and up the east fence through the
+  gate (re-entering Nav 2's radius reopens the doors). On the original an enemy 'Mech (mover 7)
+  walked into the player at 155 s and knocked it back; the slides absorbed it. The seek tone
+  MECBYHLX (0xcf) starts once on the original and never on the port: `MW2_SOUND_TRACE` shows the
+  port's request refused, eight 0x32 channels holding footsteps and autocannon fire.
+- **Golden Spade.** The palace to inspect (order 28) and destroy (order 1) stands inside a fence
+  and under a shield dome, TL1SHIEL: a type-6 object 16100 units round whose rays and shots stop
+  on its bounding sphere (`FUN_10010940` takes type 6 through `FUN_10010d10`'s sphere hint), so
+  from outside it neither the reticle nor a volley reaches the palace. The dome hangs under the
+  shield generator S_1ABASE (order 22), a slab in a pit 100000 units north-west, and goes when
+  the generator's intact chunk is swapped for its rubble (`FUN_100254e0` unloads the children,
+  `FUN_10025900`); the port does the same. The script fires at the slab with the torso stepping
+  down from level to its limit, which hits it from the slab or from the rim, then walks north of
+  the palace and lets the autopilot head for Nav Omicron, due south through it, stopping 17500
+  units short: its obstacle walk would otherwise turn it along the fence. The palace's wings
+  stand either side, so the main building is only clear from the north. An upward pitch sweep
+  leaves the reticle's pick on the palace (the last object the ray met before it passed over the
+  roof), and q, q, i inspect it; a second sweep with the volleys brings it down. Original runs
+  showed the other hazards: the roadblock's spikes need the torso swept across them (the start's
+  heading varies), a temple on the walk north-west holds a 'Mech up unless stray shots or a burst
+  take it, and a volley that opens the palace's fence lets the autopilot walk into the gap and
+  stall, so the way to the dustoff backs off north and walks east before the autopilot takes over.
+- **Port bug: the torso's 30-degree limit.** Up held for 0.8 s at the generator tilted the
+  original's torso to 59.9 degrees (the shim's `el` 599, tenths) against the port's 30.0.
+  `FUN_1001a530` copies the record's tilt to the elevation target at `0x1001ae74` with no clamp;
+  only the poller's torso_tilt descriptor bounds it, to -60..60. The port's ±30 was a prototype
+  limit (`docs/physics-movement-observations.md`).
+
+**Checked and not port bugs.**
+- *The original's turns.* The same hold turns the original's 'Mech by a few degrees more or less
+  than the port's, and differently from run to run (Golden Spade's 0.51 s start: 317.4 to 319.0
+  degrees against 319.5); a key-down on the launcher's 10 s screenshot is delayed and shortens
+  the hold (Cold Crescent's first 1.13 s turn: 91 against 97.5 degrees).
+- *Collisions with the fights.* An enemy 'Mech walked into Cold Crescent's player on one
+  original run; a gate door died to the fight before the player entered Nav 2's radius on
+  another, which fails order 9 through script order 33 (the original's doors are shot too).
+- *Cold Crescent's lock seek tone* (MECBYHLX, `FUN_1001e990`): the port's request found eight
+  busy 0x32 channels (`MW2_SOUND_TRACE`).
+
+**Not examined further** (the test leaves both out).
+- Golden Spade's gait sounds differ (WALK2RUN 6 against the original's 11, RUN2WLK 5 against 9,
+  NONFOOT 1030 against 809): the original's first WALK2RUN comes at 70.23 s, the port's at
+  11.60 s, although the first walks match within 300 units.
+- Golden Spade's seek tone plays on the port only (289.63 s, as q targets the palace). A lock
+  builds only with a guided weapon selected (`FUN_10041db0`), and each volley's release steps
+  the selection to the group's next valid slot (`FUN_100417d0`), so the slot selected then
+  decides it; which slot each side had is not traced.
 
 ## Cadet training (TNW/TNJ 1 to 6, 2026-10-24)
 

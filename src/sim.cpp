@@ -2408,8 +2408,10 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         const float pan = controls.torso_pan_deg ? *controls.torso_pan_deg :
             torso_yaw_target_ + controls.torso_yaw * 45 * movement_delta;
         torso_yaw_target_ = std::clamp(pan, -limit, limit);
+        // 0x1001ae74 copies the record's tilt (+0x00) to the elevation target (+0x18) without a
+        // clamp; the poller's torso_tilt descriptor already bounds it to -60..60 degrees.
         torso_pitch_target_ = std::clamp(controls.torso_tilt_deg ? *controls.torso_tilt_deg :
-            torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta, -30.0f, 30.0f);
+            torso_pitch_target_ + controls.torso_pitch * 30 * movement_delta, -60.0f, 60.0f);
         // 0x1001ae22..0x1001ae62: a target past the twist limit (+0xe0) is clamped and written
         // back to the record's pan with its set byte (DAT_1008de6b), so the poller resumes
         // from the limit instead of winding past it.

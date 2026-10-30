@@ -2385,6 +2385,24 @@
         }
       ],
       "notes": "FUN_1003a280 updates a response state {last tick, target, current, duration}: if abs(target - current) < 1e-07 the current takes the target, else current += (now - last) * gap / duration, taking the target when the step would cross it. The gap is in the state's own units; the scalar speed state +0x24..+0x30 holds world units a tick at +0x2c (the shim's csb=, 39.56 for Temper Edge's dropship in flight), so a stopping mover snaps to zero under 1e-7 units a tick. The port applied the snap to its units-a-second speed, 181 times later; FUN_1001a530 turns a mover from its rudder only while +0x2c is non-zero, so its parked movers kept turning about 2.6 s longer (Temper Edge's repair vehicle: original 57.0 s facing 60 degrees, port 60 s facing 12; the dropship's turn ended at 66.98 s on the original). speed_response applies the snap in native units for the player and the NPCs. Summarised in docs/physics-movement-observations.md and docs/gameplay-comparison.md."
+    },
+    {
+      "path": null,
+      "ignored_local_export": true,
+      "topic": "Torso elevation target without a 30-degree clamp (2026-10-29)",
+      "selected_queries": [
+        {
+          "evidence_id": "ev_cf7747635de8321487543578dd2648e56d77fddefb5f27e914b718661fe570f4",
+          "operation": "inspect_native_instruction",
+          "selector": "0x1001ae74",
+          "provider": {
+            "id": "ghidra",
+            "name": "Ghidra",
+            "version": "12.1.2"
+          }
+        }
+      ],
+      "notes": "FUN_1001a530 copies the control record's torso tilt (+0x00, the poller's torso_tilt descriptor, -60..60 degrees) to the elevation target +0x18 at 0x1001ae74 with no clamp of its own. The port clamped the target to +-30 degrees, a prototype limit. Golden Spade's original run showed it: Up held 0.8 s tilted the original's torso to 59.9 degrees (shim el=599) against the port's 30.0. The port now clamps to the descriptor's -60..60. Summarised in docs/physics-movement-observations.md and docs/gameplay-comparison.md."
     }
   ],
   "observations": [

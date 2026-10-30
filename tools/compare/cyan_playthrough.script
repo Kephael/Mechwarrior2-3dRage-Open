@@ -1,0 +1,116 @@
+# CYANSCN1 (Cold Crescent, Clan Wolf 13) to mission success with LEMMY. Two n presses select Nav 1
+# and the autopilot walks north-west; on the way seven Returns select the first LRM 20 (slots 22,
+# 22, 23, 23, 24, 10, 26, then the LRMs), SHIFT+2, Return and SHIFT+2 put both LRMs in group 2 and '
+# takes the selection back to group 0. At 99 s the autopilot goes off and 1 stops the 'Mech, Left
+# for 0.85 s and 0 walk it west to the Terraformer complex's fence, and Right for 0.9 s and 0 send
+# it north-north-west along the fence, which it slides along (entering Nav 2's 12000 units opens the
+# gate's doors, movers 14 and 15, order 9) until the fence ends at the gate and it walks in. 1, Left
+# for 1.94 s and 0 send it south-south-east onto the inside of the east fence, which it slides down
+# into the south-east corner. Right for 1.28 s and 0 walk it west-north-west, south of the vents, to
+# 87000 units from the core S_1CCORE (order 7), which lies in the pyramid S_BTFPNT, an octagon
+# walled on every side but the south-west, where the boom S_1BOOMA fills it. 1 and Right for 1.29 s
+# face the core; group fire (\) and Space every 0.25 s bring the boom down (order 39 fails). '
+# selects the LRMs; CTRL+t clears the target (FUN_1001d1b0), r steps forward to the first live 'Mech
+# and r again back past the navs to the last object within the sensors' 175000, the core; 3 s later
+# (the lock: 16 degrees for 2 s) Space fires both LRMs, which kill it (420 s). Right for 0.96 s and
+# 0 walk the 'Mech east-south-east onto the south fence, which it slides along into the corner; 1,
+# Left for 1.11 s and 0 send it north-north-east up the east fence until it leaves through the gate
+# (re-entering Nav 2's radius reopens the doors), and n, n and a send the autopilot to Nav 1 and on
+# to the dustoff at the start (Nav Nu, order 17). The slides keep the route from depending on the
+# turns' exact angles, which vary by a few degrees on the original. Only the first a falls within
+# 0.35 s of the launcher's 10 s screenshots, which delay an input (the original has taken it on
+# time); times are real seconds; run the port with the original's measured step and the original
+# with --until-exit.
+1.00 down Left_Ctrl
+1.00 down Left_Alt
+1.00 down Left_Shift
+1.25 tap L
+1.50 tap E
+1.75 tap M
+2.00 tap M
+2.25 tap Y
+2.65 up Left_Shift
+2.65 up Left_Alt
+2.65 up Left_Ctrl
+9.00 tap 0
+9.30 tap N
+9.60 tap N
+10.10 tap A
+21.00 tap Return
+21.30 tap Return
+21.60 tap Return
+21.90 tap Return
+22.20 tap Return
+22.50 tap Return
+22.80 tap Return
+23.20 down Left_Shift
+23.30 tap 2
+23.50 up Left_Shift
+23.80 tap Return
+24.20 down Left_Shift
+24.30 tap 2
+24.50 up Left_Shift
+25.00 tap '
+99.00 tap A
+99.30 tap 1
+102.00 down Left
+102.85 up Left
+103.00 tap 0
+168.00 tap 1
+170.50 down Right
+171.41 up Right
+172.00 tap 0
+197.50 tap 1
+199.00 down Left
+200.94 up Left
+201.50 tap 0
+341.50 tap 1
+343.00 down Right
+344.28 up Right
+345.00 tap 0
+396.00 tap 1
+398.00 down Right
+399.29 up Right
+401.00 tap \
+401.50 tap Space
+401.75 tap Space
+402.00 tap Space
+402.25 tap Space
+402.50 tap Space
+402.75 tap Space
+403.00 tap Space
+403.25 tap Space
+403.50 tap Space
+403.75 tap Space
+404.00 tap Space
+404.25 tap Space
+404.50 tap Space
+404.75 tap Space
+405.00 tap Space
+405.25 tap Space
+405.50 tap Space
+405.75 tap Space
+406.00 tap Space
+406.25 tap Space
+406.50 tap Space
+406.75 tap Space
+407.00 tap Space
+407.25 tap Space
+407.50 tap Space
+408.50 tap '
+410.50 down Left_Ctrl
+410.60 tap T
+410.80 up Left_Ctrl
+411.00 tap R
+411.40 tap R
+414.40 tap Space
+416.00 down Right
+416.96 up Right
+417.50 tap 0
+510.50 tap 1
+511.50 down Left
+512.61 up Left
+513.50 tap 0
+652.50 tap N
+653.00 tap N
+653.50 tap A

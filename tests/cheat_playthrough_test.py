@@ -7,8 +7,9 @@ with the team 0 orders completing within a second of the original's times
 the original's frame step (~4.2 ticks): its autopilot bounces off a hill, and the bounce
 depends on the step. Flame Tongue and Blade Splint run at their ~2.4 ticks: the walks rely on
 the axis snap of FUN_100196a0's 0.0625 velocity floor, which depends on the frame length. The
-Clan Wolf campaign's Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome, Scorching Sand, Silver
-Staff and Aqua Mist run here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
+Clan Wolf campaign's other missions (Temper Edge, Sable Flame, Trials 1 to 4, Burning Chrome,
+Scorching Sand, Silver Staff, Aquiline Fire, Cold Crescent, Velvet Hammer and Golden Spade) run
+here too, with the sound starts of the original's MW2_CIF_SOUND logs."""
 import os
 from pathlib import Path
 import re
@@ -119,9 +120,9 @@ RUNS = [
       0x41: 5, 0x50: 4, 0x15a: 1, 0xa1: 1, 0xe7: 3, 0xbb: 3, 0xe4: (27, 3), 0x115: (4, 1), 0x54: 2,
       0x46: 4, 0xf6: (6, 1), 0xd2: (20, 3), 0x13: 1, 0xbd: (16, 2), 0x124: 1, 0x164: 1, 0x125: 1,
       0x84: 1, 0xa2: 1, 0x8d: 1, 0x77: 1}),
-    # Aqua Mist at 0.0147 (the original ran 2.26 ticks a frame; at 0.0124 the 0.16 s twist that aims
-    # at the wreck lands nearer the edge of its 5-degree window and order 8 comes 4 s late): the
-    # orders are within 0.15 s. Team 2's second 'Mech hits its mate 37 times on the port, which then
+    # Aquiline Fire at 0.0147 (the original ran 2.26 ticks a frame; at 0.0124 the 0.16 s twist that
+    # aims at the wreck lands nearer the edge of its 5-degree window and order 8 comes 4 s late):
+    # the orders are within 0.15 s. Team 2's second 'Mech hits its mate 37 times on the port, which then
     # chases the player at 40% speed, so the late footsteps and pulse lasers are left out.
     ("AQUASCN1.BWD", "aqua_playthrough.script", 0.0147,
      {23: 86.53, 3: 88.24, 9: 96.24, 14: 107.50, 11: 150.25, 5: 169.15, 6: 184.03, 7: 192.96,
@@ -130,6 +131,39 @@ RUNS = [
       0x50: 3, 0xe3: (15, 2), 0xbb: (37, 4), 0xe7: 3, 0x94: 1, 0x11a: (4, 2), 0x14f: (5, 1), 0x54: 2,
       0x46: 4, 0xf6: 4, 0xef: 1, 0x3: 1, 0xdc: 1, 0x4: 1, 0x5: 1, 0xe2: (19, 3), 0x13: 1, 0x6: 1,
       0xc7: 1, 0x84: 1, 0x92: 1, 0x96: 1, 0x77: 1}),
+    # Cold Crescent at 0.0147 (the original ran 2.3 to 4.6 ticks a frame, 2.77 overall). The route
+    # slides along the fences, so it does not hang on the turns' exact angles: the original's
+    # 'Mech, which an enemy 'Mech (mover 7) knocked back at 155 s, reaches the gate 4 s earlier,
+    # so the gate's orders (9, 14, 15, 27, 28) have 2.5 to 5.5 s, and the leave order 35 follows
+    # the slides home (6 s). The LRM strike on the core (order 7) and the dustoff land within
+    # 0.5 s. The weapons, impacts and bumps (MECBLDC1 along the fences) follow the fights and the
+    # slides and are left out, and MECBYHLX (the lock's seek tone) too: the port's pool refused
+    # it (eight 0x32 channels of footsteps and autocannon fire) where the original's had room.
+    ("CYANSCN1.BWD", "cyan_playthrough.script", 0.0147,
+     {18: 13.79, 2: 31.81, 8: 98.87, 3: 100.46, 4: 102.50, 12: 135.31, 13: 135.31, 34: 141.79,
+      9: (177.06, 4.0), 28: (181.63, 5.0), 14: (189.13, 4.5), 27: (191.30, 2.5), 15: (213.27, 5.5),
+      7: 419.70, 32: 419.70, 19: 585.81, 35: (652.42, 6.0), 17: 803.56}, 803.56,
+     {0x6d: 1, 0xf7: 3, 0xce: 1, 0xe7: 3, 0x12e: 1, 0xd6: (627, 25), 0x148: (4, 1), 0x103: (1264, 70),
+      0x41: 3, 0x50: 3, 0xfd: 8, 0x97: 1, 0x100: (81, 4), 0x98: 1, 0x11a: (4, 1), 0x14f: (9, 1),
+      0x68: 1, 0x69: 1, 0x54: 1, 0x15f: 4, 0x6b: 1, 0x6c: 1, 0x13: 1, 0xfe: 1, 0x66: 1, 0x84: 1,
+      0x131: 1, 0x46: 3, 0x109: 1, 0x23: 2, 0x108: 1, 0x130: 1, 0x99: 1}),
+    # Golden Spade at 0.0147 (the original's 2.71 ticks): the roadblock falls to a torso sweep, the
+    # shield generator to volleys stepping the torso down (which takes the shield dome with it),
+    # and the palace, seen from the north between its wings, to an inspection off the reticle's
+    # sticky pick and a second sweep; the autopilot reaches Nav Omicron and the dustoff by a route
+    # east of the compound. The orders are within 1.2 s. The fights' weapons and impacts, the
+    # gait transitions, NONFOOT (the lancemates' footsteps; 809 against 1030), TORSLOOP (the
+    # instance leak, docs/original-bugs.md) and the lock's seek tone (the selection a volley
+    # leaves decides whether a guided weapon is selected) are left out.
+    ("GOLDSCN1.BWD", "gold_playthrough.script", 0.0147,
+     {8: 17.49, 33: 30.90, 9: 36.75, 3: 45.81, 5: 49.25, 4: 52.76, 6: 56.24, 41: 56.73, 2: 61.06,
+      26: 61.06, 27: 61.06, 11: 69.02, 22: 169.49, 40: 182.84, 7: 198.76, 34: 198.76, 15: 198.76,
+      10: (250.71, 1.5), 28: 288.67, 29: 288.67, 30: 288.67, 32: 288.67, 36: 288.67, 37: 288.67,
+      1: 298.20, 14: 298.20, 12: (406.58, 1.5), 13: 414.80, 38: 414.80, 39: 414.80}, 414.80,
+     {0x158: 1, 0xaa: 1, 0xf7: 3, 0x100: (15, 2), 0xce: 1, 0x12e: (3, 1), 0x14f: (8, 1), 0xd6: (337, 15),
+      0xe7: 6, 0xa9: 2, 0x49: 2, 0x46: 7, 0xf6: (4, 1), 0x108: 1, 0x22: 1, 0xa6: 1, 0x13: 1, 0x50: 3,
+      0xe5: 6, 0x104: 1, 0x155: 1, 0xe6: (3, 1), 0x78: 1, 0x41: 3, 0x54: 1, 0xa8: 1, 0xdc: 1, 0xa5: 1,
+      0x12d: 1, 0x119: 1, 0x9b: 1, 0x9c: 1, 0x77: 1}),
     # Scorching Sand at 0.0147 (the original's 2.67 ticks): the autopilot crosses to Nav Gamma
     # under fire from the team-4 Jenners, the t and E rounds take the defenders and the walk
     # north and west reaches the hidden dustoff (order 33). The orders are within 0.4 s. The
@@ -164,10 +198,15 @@ RUNS = [
 #   next enemy (order 2 1.9 s late).
 # - Burning Chrome's array rubble (the 4-point SAA* GTs) is kind 7 too: undrawn, the sweeps pass
 #   through it, so its kills and the weapon and impact sounds change (the orders do not).
-# - Silver Staff's Chemical Plant buildings and Aqua Mist's Dropship wreck are kind 7: undrawn,
-#   they are never hit (nor picked by the reticle for the inspection).
+# - Silver Staff's Chemical Plant buildings and Aquiline Fire's Dropship wreck are kind 7:
+#   undrawn, they are never hit (nor picked by the reticle for the inspection).
+# - Cold Crescent's Terraformer pyramid, boom, vents and gate frame are kind 7, and its route
+#   relies on them (the boom stands in the core's line of fire until the volleys bring it down).
+# - Golden Spade's palace fence and the temples beside its routes are kind 7: its pitch sweeps
+#   and the autopilot's obstacle walk depend on them.
 NEEDS_FRAMES = {"TEALSCN1.BWD", "YELLSCN1.BWD", "PINKSCN1.BWD", "RED_SCN1.BWD", "PLUMSCN1.BWD",
-                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD", "SILVSCN1.BWD", "AQUASCN1.BWD"}
+                "BRONSCN1.BWD", "MAROSCN1.BWD", "GREYSCN1.BWD", "SILVSCN1.BWD", "AQUASCN1.BWD",
+                "CYANSCN1.BWD", "GOLDSCN1.BWD"}
 
 
 def run(executable, project, directory, render, world, script, step, orders, success, sounds=None):

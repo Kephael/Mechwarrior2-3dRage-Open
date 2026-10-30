@@ -334,3 +334,12 @@ The port wrote neither back. After `m` it took the held pan again on the next up
 torso swung back to the limit within a second (the shim probe's `tw` cur/target/pan: the
 original stays at 0). With a twist limit under 90 the pan also wound up past the limit, so
 a later short opposite tap did nothing. `sim_test` covers both write-backs.
+
+## The torso elevation target has no 30-degree clamp (2026-10-29)
+
+`FUN_1001a530` copies the control record's torso tilt (`+0x00`, the INPUT.MAP `torso_tilt`
+descriptor) to the elevation target `+0x18` at `0x1001ae74`, with no clamp of its own. Only the
+poller bounds the tilt, to the descriptor's -60..60 degrees. The port clamped the target to
++-30 degrees, a prototype limit. Golden Spade showed the difference: Up held for 0.8 s tilted
+the original's torso to 59.9 degrees (the shim's `el` 599, tenths) against the port's 30.0. The
+port now clamps to -60..60; `sim_test` checks both limits.

@@ -342,16 +342,16 @@ void test_simulation_synthetic() {
     assert(std::abs(sim.state().torso_twist_deg - (-90.0f)) < 0.001f);
     controls.torso_yaw = 0.0f;
 
-    // Torso pitch clamping (-30 to +30 deg)
+    // Torso pitch clamping (the poller's torso_tilt range, -60 to +60 deg)
     controls.torso_pitch = 1.0f;
-    sim.step(2.0f, controls); // Set next-frame target.
-    sim.step(2.0f, controls); // Clamped to +30 deg
-    assert(std::abs(sim.state().torso_pitch_deg - 30.0f) < 0.001f);
+    sim.step(3.0f, controls); // Set next-frame target.
+    sim.step(3.0f, controls); // 30 * 3 = 90 deg -> clamped to +60 deg
+    assert(std::abs(sim.state().torso_pitch_deg - 60.0f) < 0.001f);
 
     controls.torso_pitch = -1.0f;
-    sim.step(3.0f, controls); // Set next-frame target.
-    sim.step(3.0f, controls); // Clamped to -30 deg
-    assert(std::abs(sim.state().torso_pitch_deg - (-30.0f)) < 0.001f);
+    sim.step(5.0f, controls); // Set next-frame target.
+    sim.step(5.0f, controls); // Clamped to -60 deg
+    assert(std::abs(sim.state().torso_pitch_deg - (-60.0f)) < 0.001f);
     controls.torso_pitch = 0.0f;
 
     // Center torso
@@ -654,7 +654,7 @@ void test_simulation_archive(const std::string& prj_path) {
         assert(sim.state().current_heat >= 0.0f);
         assert(sim.state().heading_deg >= 0.0f && sim.state().heading_deg < 360.0f);
         assert(sim.state().torso_twist_deg >= -90.0f && sim.state().torso_twist_deg <= 90.0f);
-        assert(sim.state().torso_pitch_deg >= -30.0f && sim.state().torso_pitch_deg <= 30.0f);
+        assert(sim.state().torso_pitch_deg >= -60.0f && sim.state().torso_pitch_deg <= 60.0f);
     }
 
     // 5. Verify AI Manager, SceneTaskRunner, and HUD overlay integration in Simulation
