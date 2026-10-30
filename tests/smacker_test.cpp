@@ -513,9 +513,18 @@ int main(int argc, char** argv) {
         check(combat->value(ShellCombatVariables::rows()[0]) == (level + 1) % 3, "a click steps the level");
         runner.step(300, 350, 138, true);             // The music slider's left end
         check(combat->value(ShellCombatVariables::rows()[10]) == 0, "the music slider takes the click's place");
+        // The port's display rows (MECH2DSP.CFG): RESOLUTION steps through the presets and
+        // DISPLAY toggles fullscreen.
+        check(combat->display() == DisplaySettings{}, "the display settings start at 640x480 in a window");
+        runner.step(300, 443, ShellCombatVariables::kResolutionRowY + 5, true);
+        check(combat->display().width == 1024 && combat->display().height == 768, "RESOLUTION steps to 1024x768");
+        runner.step(300, 443, ShellCombatVariables::kDisplayRowY + 5, true);
+        check(combat->display().fullscreen, "DISPLAY turns fullscreen on");
         runner.right_click();
         check(!runner.combat_variables() && std::filesystem::exists(tips_save / "MW2SND.CFG") &&
             std::filesystem::exists(tips_save / "MW2DIF.CFG"), "a right click saves MW2SND.CFG and MW2DIF.CFG");
+        check(load_display_settings(tips_save) == DisplaySettings{1024, 768, true} &&
+              runner.display_settings() == DisplaySettings{1024, 768, true}, "and MECH2DSP.CFG with the display settings");
         // Clan > Hall of Honor and Help > The Keshik.
         runner.menu_click(centre(bar.bar_box(0)).first, centre(bar.bar_box(0)).second);
         runner.menu_click(centre(bar.item_box(0, 1)).first, centre(bar.item_box(0, 1)).second);

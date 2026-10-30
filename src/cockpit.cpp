@@ -48,7 +48,9 @@ math::Vec3 CockpitCamera::world_to_camera(const math::Vec3& v) const noexcept {
     const auto& e=transform_.translation;
     return direction_to_camera({v.x-e.x,v.y-e.y,v.z-e.z});
 }
-float CockpitCamera::focal_length(float width) const noexcept { return std::floor(width*.5f)*normalized_focal_; }
+float CockpitCamera::focal_length(float width) const noexcept {
+    return std::floor((projection_width_>0?projection_width_:width)*.5f)*normalized_focal_;
+}
 float CockpitCamera::fov_deg() const noexcept { return std::atan(1.0f/normalized_focal_)*360.0f/pi; }
 std::optional<math::Vec3> CockpitCamera::camera_to_screen(const math::Vec3& p,float w,float h) const noexcept {
     const float f=focal_length(w);
@@ -72,7 +74,13 @@ void CockpitCamera::set_projection_scale(float normalized_focal,float vertical_s
 void CockpitCamera::set_aspect_ratio(float v) noexcept { if(std::isfinite(v)&&v>0){aspect_=v;vertical_scale_=1.3333334f/v;} }
 void CockpitCamera::set_viewport(int width,int height) noexcept {
     if(width<=0||height<=0)return;
-    set_aspect_ratio(static_cast<float>(width)/height);
+    viewport_width_=static_cast<float>(width);
+    viewport_height_=static_cast<float>(height);
+    projection_width_=0;
+    if(square_pixels_&&width*3!=height*4){
+        set_aspect_ratio(1.3333334f);
+        projection_width_=std::min(static_cast<float>(width),static_cast<float>(height)*4.0f/3.0f);
+    } else set_aspect_ratio(static_cast<float>(width)/height);
     if(!clip_override_)near_=focal_length(static_cast<float>(width))*.5f+1.0f;
 }
 void CockpitCamera::set_clip_planes(float n,float f) noexcept {
@@ -82,7 +90,12 @@ bool CockpitCamera::is_sphere_visible(const math::Vec3& center,float radius) con
     const auto p=world_to_camera(center);const float r=std::max(0.0f,radius);
     if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)||!std::isfinite(r))return false;
     if(p.z+r<near_||p.z-r>far_)return false;
-    const float tx=1.0f/normalized_focal_,ty=tx/(aspect_*vertical_scale_);
+    float tx=1.0f/normalized_focal_,ty=tx/(aspect_*vertical_scale_);
+    if(projection_width_>0){ // Square pixels: the frame's own half extents over the focal length.
+        const float f=focal_length(viewport_width_);
+        tx=viewport_width_*.5f/f;
+        ty=viewport_height_*.5f/(f*vertical_scale_);
+    }
     return std::abs(p.x)<=p.z*tx+r*std::sqrt(1+tx*tx) &&
            std::abs(p.y)<=p.z*ty+r*std::sqrt(1+ty*ty);
 }
@@ -177,7 +190,7 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
     fb.clear(sky.r,sky.g,sky.b); // clear depth as well: framebuffer is reused across frames
     const float horizon=camera.horizon_screen_y(static_cast<float>(fb.height()));
     const int split=static_cast<int>(std::clamp(horizon,0.0f,static_cast<float>(fb.height())));
-    for(int y=split;y<fb.height();++y)for(int x=0;x<fb.width();++x)fb.set_pixel(x,y,ground.r,ground.g,ground.b);
+    fb.fill_rect(0,split,fb.width(),fb.height(),ground.r,ground.g,ground.b);
     if(!sky_ground)return;
     auto& g=*sky_ground;
     // The flags precede the horizon switch, so the HRZM gouraud band (FUN_10064930,
@@ -425,9 +438,11 @@ public:
     FramebufferHudCanvas(SoftwareFramebuffer& fb,const CockpitResources& res,const Palette& palette,
                          const CockpitCamera& camera,int resolution,const Simulation& sim,const Scene* world,
                          const SceneMaterialContext* materials,const SunLight* sun,const PlanetEnvironment* planet,
-                         std::int32_t player_root,bool hide_player,const CockpitRenderOptions& render_options)
+                         std::int32_t player_root,bool hide_player,const CockpitRenderOptions& render_options,
+                         const NativeDisplayHudMapping& mapping)
         :fb_(fb),res_(res),palette_(palette),camera_(camera),sim_(sim),world_(world),materials_(materials),
-         sun_(sun),planet_(planet),player_root_(player_root),hide_player_(hide_player),render_options_(render_options) {
+         sun_(sun),planet_(planet),player_root_(player_root),hide_player_(hide_player),render_options_(render_options),
+         map_(mapping) {
         const auto index=static_cast<std::size_t>(std::clamp(resolution,0,2));
         font_=res.hud_fonts[index]?&*res.hud_fonts[index]:res.hud_fonts[0]?&*res.hud_fonts[0]:res.font?&*res.font:nullptr;
         camera_.set_viewport(fb.width(),fb.height());
@@ -510,18 +525,29 @@ public:
         const bool front=p.z>camera_.near_clip();
         const float z=std::max(std::abs(p.z),1.0e-7f);
         NativeHudProjection out{std::floor(w*.5f)+f*p.x/z,std::floor(h*.5f)-f*camera_.vertical_scale()*p.y/z,p.z,false};
+        if(!map_.identity){ // Frame pixels back to the HUD's mode.
+            out.x=(out.x-static_cast<float>(map_.offset_x))/map_.scale_x;
+            out.y=(out.y-static_cast<float>(map_.offset_y))/map_.scale_y;
+            out.visible=front&&out.x>=0&&out.x<static_cast<float>(map_.width)&&out.y>=0&&out.y<static_cast<float>(map_.height);
+            return out;
+        }
         out.visible=front&&out.x>=0&&out.x<w&&out.y>=0&&out.y<h;
         return out;
     }
-    float focal_length() const override { return camera_.focal_length(static_cast<float>(fb_.width())); }
-    std::int32_t viewport_width() const override { return fb_.width(); }
+    float focal_length() const override {
+        return camera_.focal_length(static_cast<float>(fb_.width()))/map_.scale_x;
+    }
+    std::int32_t viewport_width() const override { return map_.identity?fb_.width():map_.width; }
     float vertical_scale() const override { return camera_.vertical_scale(); }
     void fill(const NativeHudRect& pane,std::uint8_t color) override {
         for(int y=pane.y0;y<=pane.y1;++y)for(int x=pane.x0;x<=pane.x1;++x)put(x,y,color,pane);
     }
-    bool view(const NativeHudView& v,const NativeHudRect& pane) override {
+    bool view(const NativeHudView& v,const NativeHudRect& hud_pane) override {
         if(!world_||!materials_||!sun_||!planet_)return false;
-        if(v.ortho){render_ortho(v,*v.ortho,pane);return true;}
+        if(v.ortho){render_ortho(v,*v.ortho,hud_pane);return true;}
+        // A scaled HUD renders the view at the frame's resolution, over the pane's blocks.
+        const auto corner=map_.block(hud_pane.x0,hud_pane.y0),end=map_.block(hud_pane.x1,hud_pane.y1);
+        const NativeHudRect pane{corner[0],corner[1],end[2]-1,end[3]-1};
         const int w=pane.width(),h=pane.height();
         if(w<2||h<2)return false;
         CockpitRenderOptions options=render_options_;
@@ -549,7 +575,7 @@ public:
             render_sky_and_horizon(sub,camera,*planet_,*materials_);
         }
         render_world_scene_geometry(sub,camera,*world_,*materials_,*sun_,*planet_,options);
-        blit(sub,pane);
+        blit_frame(sub,pane);
         return true;
     }
 private:
@@ -744,8 +770,9 @@ private:
         SoftwareFramebuffer sub(w,h);
         for(int y=0;y<h;++y)for(int x=0;x<w;++x){
             const int fx=pane.x0+x,fy=pane.y0+y;
-            if(fx<0||fy<0||fx>=fb_.width()||fy>=fb_.height())continue;
-            const auto c=fb_.get_pixel(fx,fy);
+            const auto b=map_.block(fx,fy); // The block's first frame pixel stands for it.
+            if(b[0]<0||b[1]<0||b[0]>=fb_.width()||b[1]>=fb_.height())continue;
+            const auto c=fb_.get_pixel(b[0],b[1]);
             sub.set_pixel(x,y,c.r,c.g,c.b);
         }
         sub.set_depth_test(false);
@@ -798,11 +825,24 @@ private:
         }
         blit(sub,pane);
     }
-    void blit(const SoftwareFramebuffer& sub,const NativeHudRect& pane) {
+    // `pane` in frame pixels.
+    void blit_frame(const SoftwareFramebuffer& sub,const NativeHudRect& pane) {
         for(int y=0;y<sub.height();++y)for(int x=0;x<sub.width();++x){
             const auto c=sub.get_pixel(x,y);
             if(pane.x0+x>=0&&pane.x0+x<fb_.width()&&pane.y0+y>=0&&pane.y0+y<fb_.height())fb_.set_pixel(pane.x0+x,pane.y0+y,c.r,c.g,c.b);
         }
+    }
+    // `pane` in HUD pixels: each sub pixel fills its block.
+    void blit(const SoftwareFramebuffer& sub,const NativeHudRect& pane) {
+        if(map_.identity){blit_frame(sub,pane);return;}
+        for(int y=0;y<sub.height();++y)for(int x=0;x<sub.width();++x){
+            const auto c=sub.get_pixel(x,y);
+            fill_block(pane.x0+x,pane.y0+y,c);
+        }
+    }
+    void fill_block(int x,int y,const RgbColor& c) {
+        const auto b=map_.block(x,y);
+        fb_.fill_rect(b[0],b[1],b[2],b[3],c.r,c.g,c.b);
     }
     const VfxShape* find(std::int32_t id) const {
         const auto it=res_.hud_shapes.find(id);
@@ -810,6 +850,11 @@ private:
         return &it->second.shapes.front();
     }
     void put(int x,int y,std::uint8_t index,const NativeHudRect& clip) {
+        if(!map_.identity){
+            if(x<clip.x0||x>clip.x1||y<clip.y0||y>clip.y1||x<0||y<0||x>=map_.width||y>=map_.height)return;
+            fill_block(x,y,palette_.colors[index]);
+            return;
+        }
         if(x<clip.x0||x>clip.x1||y<clip.y0||y>clip.y1||x<0||y<0||x>=fb_.width()||y>=fb_.height())return;
         const auto c=palette_.colors[index];
         fb_.set_pixel(x,y,c.r,c.g,c.b);
@@ -828,6 +873,7 @@ private:
     const CockpitRenderOptions& render_options_;
     const VfxFont* font_{};
     std::uint8_t text_color_{14}; // 0x10179520 is the identity map until a text color is set.
+    NativeDisplayHudMapping map_;
 };
 } // namespace
 
@@ -840,7 +886,8 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
         const auto v=static_cast<std::uint8_t>(i);
         fallback.colors[i]={v,v,v};
     }
-    const auto layout=native_hud_layout(resources.has_layout?&resources.layout:nullptr,fb.width(),fb.height(),options.hud_panels);
+    const auto mapping=native_display_hud_mapping(fb.width(),fb.height(),options.modern_display);
+    const auto layout=native_hud_layout(resources.has_layout?&resources.layout:nullptr,mapping.width,mapping.height,options.hud_panels);
     NativeHudState local=sim.native_hud();
     auto& state=options.hud_state?*options.hud_state:local;
     if(!state.animations_loaded){ // PITF -> MW2PIT.BWD ANM2 (FUN_10002120) at mech load.
@@ -849,10 +896,10 @@ void render_cockpit_hud_and_mfds(SoftwareFramebuffer& fb,const CockpitCamera& ca
     }
     const auto player=options.player_scene_root>=0?options.player_scene_root:options.ignored_scene_root;
     FramebufferHudCanvas canvas(fb,resources,palette?*palette:fallback,camera,layout.resolution,sim,world,materials,sun,planet,
-                                player,options.ignored_scene_root>=0,options);
+                                player,options.ignored_scene_root>=0,options,mapping);
     if(options.enable_hud)draw_native_hud(state,layout,sim.native_hud_input(),resources.paperdoll,canvas,options.hud_panels,options.hud_random);
     // FUN_100631d0 runs after the main view and FUN_10018c70; DAT_10178af0 is this frame's glitch shrink.
-    if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,fb.width(),fb.height(),layout.variant);
+    if(options.overlays)native_overlay_frame(*options.overlays,state.present_rect.has_value(),&canvas,mapping.width,mapping.height,layout.variant);
     draw_native_hud_text(sim.hud_text(),layout,canvas,sim.simulation_ticks(),canvas.text_color()); // FUN_10002cf0
     if(sim.pause_picture())draw_native_pause_picture(layout,canvas); // FUN_10034f70
 }
@@ -883,7 +930,7 @@ RenderProfile render_profile;
 
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     render_profile.start();
-    CockpitCamera view=camera;view.set_viewport(fb.width(),fb.height());
+    CockpitCamera view=camera;view.set_square_pixels(options.modern_display);view.set_viewport(fb.width(),fb.height());
     render_sky_and_horizon(fb,view,planet,materials,options.sky);
     render_profile.lap(0);
     Scene combined;

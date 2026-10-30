@@ -489,19 +489,18 @@ SoftwareFramebuffer::SoftwareFramebuffer(int width, int height)
                std::numeric_limits<float>::infinity()) {}
 
 void SoftwareFramebuffer::clear(std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
+    if (backend_) {
+        // The backend clears the whole frame; any later read reads its pixels back.
+        flush_layer();
+        backend_->fill({0, 0, width_ - 1, height_ - 1}, r, g, b);
+        backend_->clear_depth();
+        return;
+    }
     const std::size_t count = static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_);
     for (std::size_t i = 0; i < count; ++i) {
         rgb_[i * 3 + 0] = r;
         rgb_[i * 3 + 1] = g;
         rgb_[i * 3 + 2] = b;
-    }
-    if (backend_) {
-        // The whole frame becomes the pending layer; the backend clears its depth.
-        std::fill(coverage_.begin(), coverage_.end(), std::uint8_t{1});
-        layer_bounds_ = {0, 0, width_ - 1, height_ - 1};
-        layer_dirty_ = true;
-        backend_->clear_depth();
-        return;
     }
     std::fill(zbuffer_.begin(), zbuffer_.end(), std::numeric_limits<float>::infinity());
 }
@@ -573,6 +572,36 @@ void SoftwareFramebuffer::set_pixel(int x, int y, std::uint8_t r, std::uint8_t g
     rgb_[idx + 1] = g;
     rgb_[idx + 2] = b;
     if (backend_) cover(pixel, x, y);
+}
+
+void SoftwareFramebuffer::fill_rect(int x0, int y0, int x1, int y1, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept {
+    x0 = std::max(x0, 0);
+    y0 = std::max(y0, 0);
+    x1 = std::min(x1, width_);
+    y1 = std::min(y1, height_);
+    if (x0 >= x1 || y0 >= y1) return;
+    // A large rectangle goes to the backend as a fill (after the pixels pending before it), a
+    // small one joins the CPU layer: a full frame of layer would be copied up every frame.
+    if (backend_ && static_cast<long long>(x1 - x0) * (y1 - y0) >= 4096) {
+        flush_layer();
+        backend_->fill({x0, y0, x1 - 1, y1 - 1}, r, g, b);
+        return;
+    }
+    for (int y = y0; y < y1; ++y) {
+        const std::size_t row = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_);
+        for (int x = x0; x < x1; ++x) {
+            const std::size_t idx = (row + static_cast<std::size_t>(x)) * 3u;
+            rgb_[idx + 0] = r;
+            rgb_[idx + 1] = g;
+            rgb_[idx + 2] = b;
+        }
+        if (backend_) std::fill(coverage_.begin() + static_cast<std::ptrdiff_t>(row + static_cast<std::size_t>(x0)),
+                                coverage_.begin() + static_cast<std::ptrdiff_t>(row + static_cast<std::size_t>(x1)), std::uint8_t{1});
+    }
+    if (backend_) { // The bounds set_pixel would leave: its two opposite corners.
+        cover(static_cast<std::size_t>(y0) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x0), x0, y0);
+        cover(static_cast<std::size_t>(y1 - 1) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x1 - 1), x1 - 1, y1 - 1);
+    }
 }
 
 RgbColor SoftwareFramebuffer::get_pixel(int x, int y) const noexcept {
@@ -1055,6 +1084,10 @@ void SoftwareReplayBackend::layer(std::span<const std::uint8_t> rgb, std::span<c
 }
 
 void SoftwareReplayBackend::clear_depth() { target_->clear_depth(); }
+
+void SoftwareReplayBackend::fill(const std::array<int, 4>& rect, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    target_->fill_rect(rect[0], rect[1], rect[2] + 1, rect[3] + 1, r, g, b);
+}
 
 void SoftwareReplayBackend::read_back(std::span<std::uint8_t> rgb, std::span<float> depth) {
     if (std::getenv("MW2_RENDER_TRACE")) std::fprintf(stderr, "render: read-back\n");

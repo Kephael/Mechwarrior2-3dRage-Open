@@ -75,6 +75,49 @@ Recovered camera, lighting and HUD details and remaining fidelity gaps are in
 [cockpit observations](cockpit-rendering-observations.md). A headless screenshot of
 the reconstruction is not an original-game reference capture.
 
+## Modern displays
+
+The original draws at 320x200, 640x480 or 1024x768 (`FUN_100023b0` picks the HUD's shapes
+and fonts by size) and maps its 4:3 view onto whatever frame it has. The port adds modern
+resolutions and widescreen as an extension; native and comparison frames are untouched.
+
+- **Choosing a resolution.** `mech2 play` and `mech2 sim-main` take `--resolution WxH` (320x200
+  to 7680x4320), `--fullscreen` (a borderless window over the whole screen) and `--windowed`.
+  In the shell, Options > Combat Variables has two rows the original's picture left empty under
+  CHUNKY EXPLOSIONS: RESOLUTION (a click steps through 640x480, 1024x768, 800x600, 1280x720,
+  1280x960, 1600x900, 1600x1200, 1920x1080, 2560x1440, 3440x1440 and 3840x2160) and DISPLAY
+  (WINDOW / FULLSCREEN). They are saved in `MECH2DSP.CFG` beside `MW2REG.CFG` in the save
+  directory (`resolution=WxH`, `fullscreen=0|1`), not in the original's files, and every
+  mission the shell starts gets them. The shell's own window grows to the largest whole
+  multiple of its 640x499 that fits the resolution, or fills the screen, scaled in whole steps.
+- **Window and frame.** A window opens at the chosen size and the frame follows the window's
+  drawable size (high-density displays get their own pixels). In fullscreen the frame renders
+  at the chosen resolution and is scaled to the screen with its aspect kept (black bars when the
+  shapes differ), in software and on Vulkan.
+- **Widescreen view** (`CockpitCamera::set_square_pixels`). The native mapping stretches the 4:3
+  view over the frame (vertical scale `(h / w) * 4/3`, 0x10002370). With modern displays a frame
+  that is not 4:3 gets square pixels: the focal length comes from its 4:3 part (the height's 4:3
+  width, or the width when the frame is narrower), so 16:9 shows more to the sides with the
+  same vertical view, and 5:4 more above and below. Culling uses the frame's own extents.
+- **HUD** (`native_display_hud_mapping`). A frame that is not a native size lays the HUD,
+  messages and in-game menus out for 1024x768 (640x480 when the frame has fewer than 768 rows)
+  and draws each HUD pixel as a block of the frame's centred 4:3 part, nearest-neighbour:
+  1920x1080 scales the 1024x768 HUD by 1.40625, 3840x2160 by 2.8125. Projected markers are
+  mapped back into the HUD's coordinates, the target view renders at the frame's resolution,
+  and the radar map at the HUD's.
+- **When it applies.** The interactive window always uses it, as does any `--resolution`;
+  `--native-display` turns it off (the original's stretched mapping and size-matched HUD).
+  A 4:3 frame and the native sizes come out the same either way, and screenshots and
+  comparison runs at 640x480 are unchanged.
+- **Level of detail.** Models pick their level from the frame's focal length, as natively, so a
+  larger frame shows finer levels further out. The level drawn is also the one kind-2 and
+  kind-7 collisions use, as in the original at 1024x768.
+- **Cost.** The frame's clear and the flat ground below the horizon go to the GPU as fills
+  (`FramebufferBackend::fill`, below) rather than as a CPU layer the size of the frame, which
+  at 3840x2160 had cost 13 ms of CPU and a 25 MB upload a frame. On an RTX 4080 a play pass
+  (simulation and frame, `--run-seconds`) takes 1.7 ms at 640x480, 3.8 ms at 1920x1080 and
+  4.4 ms at 2560x1440; the CPU's part of a 3840x2160 frame is 1.4 ms (`MW2_RENDER_PROFILE`).
+
 ## GPU renderer
 
 Interactive `mech2 play` (and missions the shell starts) draw the play frame with Vulkan
@@ -85,7 +128,8 @@ given, and `--renderer software` forces it for the window as well.
 - **Deferred frames.** `SoftwareFramebuffer::begin_deferred` sends each triangle, with the
   ATI3DCIF state the software path applies, to a `FramebufferBackend`. CPU 2D drawing (sky,
   HUD, canopy, text) is collected as layers and composited in order before the next
-  triangle. A read of a pixel no layer wrote, or of the whole frame or z-buffer, reads the
+  triangle. The frame's clear and flat rectangles of 4096 pixels or more go as fills
+  (`vkCmdClearAttachments`, exact to the pixel) after the pending layer. A read of a pixel no layer wrote, or of the whole frame or z-buffer, reads the
   GPU's work back once and the rest of that frame rasterises in software.
 - **Same pixels.** Conservative rasterisation brings every touched pixel to the fragment
   shader, which re-evaluates the software rasteriser's edge functions, its inclusive -1e-5

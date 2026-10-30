@@ -10,7 +10,30 @@
 namespace {
 void check(bool condition,const char* message){if(!condition)throw std::runtime_error(message);}
 bool close(float a,float b,float epsilon=1e-3f){return std::abs(a-b)<=epsilon;}
+// Modern displays (a port extension): square pixels on frames that are not 4:3.
+void square_pixel_tests(){
+    mech2::CockpitCamera native,square;
+    square.set_square_pixels(true);
+    native.set_viewport(640,480);square.set_viewport(640,480);
+    check(close(native.focal_length(640),square.focal_length(640))&&close(native.vertical_scale(),square.vertical_scale())&&
+          close(square.vertical_scale(),1),"a 4:3 frame is the same with square pixels");
+    square.set_viewport(1920,1080);
+    check(close(square.focal_length(1920),720)&&close(square.vertical_scale(),1),
+          "a 16:9 frame takes its focal length from its 4:3 part (1440 wide)");
+    auto edge=square.camera_to_screen({4.0f/3.0f*1000.0f,0,1000},1920,1080);
+    check(edge&&close(edge->x,960+960),"the 4:3 view's edge lands at the 4:3 part's edge");
+    auto top=square.camera_to_screen({0,750,1000},1920,1080);
+    check(top&&close(top->y,540-540),"the vertical view matches the native 4:3 one");
+    check(square.is_sphere_visible({1250,0,1000},1)&&!native.is_sphere_visible({1250,0,1000},1),
+          "the wider frame shows a point outside the 4:3 view");
+    native.set_viewport(1920,1080);
+    check(close(native.focal_length(1920),960)&&close(native.vertical_scale(),.75f),
+          "without square pixels the 4:3 view stretches over the frame");
+    square.set_viewport(1280,1024);
+    check(close(square.focal_length(1280),640)&&close(square.vertical_scale(),1),"a 5:4 frame keeps its width's view");
+}
 void camera_tests(){
+    square_pixel_tests();
     mech2::CockpitCamera camera;
     camera.set_viewport(321,201);
     check(close(camera.focal_length(321),160),"native odd viewport uses integer half width");

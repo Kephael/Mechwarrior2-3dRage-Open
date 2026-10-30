@@ -138,7 +138,8 @@ with the display size `DAT_10178af4` `{w, h}`.
   `native_hud_resolution`/`native_hud_variant`, `NativeHudLayout::resolution`/`variant`.
   This matches a single native call for a fixed window. A host size other than
   320x200, 640x480, 1024x768 (within 7) or 512x384 gets the 320x200 shapes and font,
-  as natively.
+  as natively. Modern displays (a port extension, [viewer](viewer.md#modern-displays)) lay
+  the HUD out for 1024x768 or 640x480 instead and draw it scaled into the frame's 4:3 part.
 
 **Callbacks and power state.** `FUN_1001e610` runs every frame for the player.
 `DAT_101814a0` (TOGGLE_HUD) gates everything. Mover `+0xa0` is the power state:

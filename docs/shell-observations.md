@@ -1198,7 +1198,8 @@ procedure (`FUN_1001d610`). The menu item greys while it runs.
 | 456 | NO COLLISION DAMAGE | MW2DIF +3 | Set: ~OFF; clear: "ON (Dishonorable)" |
 
 PCX 3's resolution row (320x200 / 640x480 / 1024x768) lies in the cleared rectangle and has
-no entry. MW2SND.CFG's remaining fields: +0 0x10000, +0x10 0xf, +0x28 9, +0x2c the video
+no entry. The port uses that space for RESOLUTION and DISPLAY rows of its own (modern display
+settings in `MECH2DSP.CFG`, [viewer](viewer.md#modern-displays)). MW2SND.CFG's remaining fields: +0 0x10000, +0x10 0xf, +0x28 9, +0x2c the video
 driver name ("vesa480.dll" on the disc).
 
 **Exit.** A right press (`FUN_100011c0`) or a key: MW2SND.CFG and MW2DIF.CFG are written

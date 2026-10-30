@@ -15,6 +15,7 @@
 #ifdef MECH2_HAS_VIEWER
 #include "mech2/fluid_synth.hpp"
 #include "mech2/viewer.hpp"
+#include "mech2/display_settings.hpp"
 #endif
 #include "mech2/xmidi.hpp"
 
@@ -398,6 +399,8 @@ void usage() {
               << "             [--step S] (headless: S simulated seconds per update, default 0.05; --ticks counts updates)\n"
               << "             [--run-seconds S] [--frame-stall-ms N] (interactive loop: timed exit with a clock report; a slow renderer)\n"
               << "             [--renderer auto|software|replay|vulkan] (auto: Vulkan for the window, software for screenshots)\n"
+              << "             [--resolution WxH] [--fullscreen|--windowed] [--native-display] (modern displays: widescreen\n"
+              << "             view and a scaled HUD; the shell keeps its choice in MECH2DSP.CFG)\n"
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
@@ -546,6 +549,10 @@ int run(int argc, char** argv) {
             const auto save = save_directory.empty() ? game : save_directory;
             std::vector<std::string> args{argv[0], "sim-main", (game / "MW2.PRJ").string(), (save / "mw2prm.cfg").string(),
                 "--mission-results", (save / "mw2msn.cfg").string(), "--mission-stats", (save / "MW2CAR.CFG").string()};
+            // The display settings Combat Variables keeps (a port extension).
+            const auto display = runner->display_settings();
+            args.insert(args.end(), {"--resolution", mech2::format_display_resolution(display.width, display.height),
+                                     display.fullscreen ? "--fullscreen" : "--windowed"});
             std::vector<char*> pointers;
             for (auto& arg : args) pointers.push_back(arg.data());
             pointers.push_back(nullptr);
@@ -995,6 +1002,7 @@ int run(int argc, char** argv) {
         options.game_directory = std::filesystem::path(argv[2]).parent_path();
         int ticks = 60;
         bool fire = true;
+        bool modern_display = false, native_display = false;
         for (int i = 5; i < argc; ++i) {
             const std::string_view opt = argv[i];
             if (opt == "--screenshot") {
@@ -1080,10 +1088,26 @@ int run(int argc, char** argv) {
             } else if (opt == "--hold") {
                 if (++i == argc) throw std::runtime_error("missing keyboard control name");
                 options.held.emplace_back(argv[i]);
+            } else if (opt == "--resolution") {
+                if (++i == argc) throw std::runtime_error("missing resolution");
+                const auto size = mech2::parse_display_resolution(argv[i]);
+                if (!size) throw std::runtime_error("--resolution must be WIDTHxHEIGHT (320x200 to 7680x4320)");
+                options.width = size->first;
+                options.height = size->second;
+                options.fixed_size = true;
+                modern_display = true;
+            } else if (opt == "--fullscreen" || opt == "--windowed") {
+                options.fullscreen = opt == "--fullscreen";
+            } else if (opt == "--native-display") {
+                native_display = true;
             } else {
                 throw std::runtime_error("unknown play option: " + std::string(opt));
             }
         }
+        // Modern displays for the interactive window and any chosen resolution; --native-display
+        // keeps the original's mapping (the 4:3 view stretched over the frame, the HUD's assets by
+        // the frame size).
+        options.modern_display = (modern_display || !options.screenshot) && !native_display;
         // SimMain reads mw2snd.cfg and mw2dif.cfg from the current directory; the port's shell
         // writes them beside mw2prm.cfg, so that directory comes first, then the game's.
         const auto read_config = [&](std::string_view wanted, std::vector<std::uint8_t>& target) {

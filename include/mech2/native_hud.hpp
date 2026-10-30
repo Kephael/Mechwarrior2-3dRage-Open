@@ -69,6 +69,20 @@ struct NativeHudRect {
 [[nodiscard]] std::array<std::int32_t, 2> native_pane_fraction(const NativeHudRect& pane,
     std::int32_t fx, std::int32_t fy) noexcept;
 
+// Modern displays (a port extension, not in MW2.DLL): a frame that is not one of the native
+// sizes lays the HUD out for a native 4:3 mode, 1024x768 when the frame holds it at full size and
+// 640x480 otherwise, and draws each of its pixels as a block of the frame's centred 4:3 part.
+// Native sizes, frames under 640x480 and !modern map one to one.
+struct NativeDisplayHudMapping {
+    int width{}, height{};      // The mode the HUD lays out for.
+    float scale_x{1.0f}, scale_y{1.0f};
+    int offset_x{}, offset_y{}; // The 4:3 part's corner in the frame.
+    bool identity{true};
+    // The frame rectangle [x0, x1) x [y0, y1) a HUD pixel covers.
+    [[nodiscard]] std::array<int, 4> block(int x, int y) const noexcept;
+};
+[[nodiscard]] NativeDisplayHudMapping native_display_hud_mapping(int width, int height, bool modern) noexcept;
+
 struct NativeHudLayout {
     int width{320}, height{200};
     int resolution{};  // DAT_101791e4: shape/font IDs are base + resolution.

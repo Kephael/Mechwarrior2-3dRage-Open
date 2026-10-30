@@ -58,6 +58,8 @@ cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
 ctest --test-dir build-release --output-on-failure
 ./build-release/mech2 shell extracted --save scratch/save
+# Modern resolutions: Options > Combat Variables > RESOLUTION and DISPLAY in the shell, or
+# --resolution 1920x1080 / 3840x2160 and --fullscreen on play and sim-main (docs/viewer.md).
 
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
 cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON

@@ -45,6 +45,7 @@ public:
     void layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
                const std::array<int, 4>& bounds) override;
     void clear_depth() override;
+    void fill(const std::array<int, 4>& rect, std::uint8_t r, std::uint8_t g, std::uint8_t b) override;
     void read_back(std::span<std::uint8_t> rgb, std::span<float> depth) override;
 
     // Ends the frame on the window.

@@ -48,6 +48,22 @@ using Window = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;
 [[noreturn]] void sdl_error(const char* operation) {
     throw std::runtime_error(std::string(operation) + ": " + SDL_GetError());
 }
+// The play window: resizable, or a borderless desktop-sized one; pixels at the display's own
+// density either way, so a scaled desktop does not shrink the frame.
+Uint32 play_window_flags(const ViewerOptions& options) {
+    return SDL_WINDOW_ALLOW_HIGHDPI | (options.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
+}
+
+// The largest rectangle of the frame's aspect centred in the renderer's output.
+SDL_Rect fitted_rect(SDL_Renderer* renderer, int width, int height) {
+    int out_w = width, out_h = height;
+    SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+    if (width <= 0 || height <= 0 || out_w <= 0 || out_h <= 0) return {0, 0, out_w, out_h};
+    const double scale = std::min(static_cast<double>(out_w) / width, static_cast<double>(out_h) / height);
+    const int w = static_cast<int>(std::lround(width * scale)), h = static_cast<int>(std::lround(height * scale));
+    return {(out_w - w) / 2, (out_h - h) / 2, w, h};
+}
+
 void sdl_check(int status, const char* operation) {
     if (status != 0) sdl_error(operation);
 }
@@ -815,7 +831,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 #ifdef MECH2_HAS_VULKAN
         if (options.renderer == "auto" || options.renderer == "vulkan") {
             window.reset(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                          options.width, options.height, SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN));
+                                          options.width, options.height, play_window_flags(options) | SDL_WINDOW_VULKAN));
             try {
                 if (!window) throw std::runtime_error(std::string("no Vulkan window: ") + SDL_GetError());
                 SDL_Window* vulkan_window = window.get();
@@ -848,7 +864,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (!gpu) {
 #endif
         window.reset(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                      options.width, options.height, SDL_WINDOW_RESIZABLE));
+                                      options.width, options.height, play_window_flags(options)));
         if (!window) sdl_error("Create play window");
         renderer.reset(SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_SOFTWARE));
         if (!renderer) sdl_error("Create play renderer");
@@ -875,8 +891,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STATIC, LaunchScreen::kWidth, LaunchScreen::kHeight), SDL_DestroyTexture);
         if (!picture) return;
         SDL_UpdateTexture(picture.get(), nullptr, screen.rgb.data(), LaunchScreen::kWidth * 3);
+        SDL_SetRenderDrawColor(renderer.get(), 0, 0, 0, 255);
         SDL_RenderClear(renderer.get());
-        SDL_RenderCopy(renderer.get(), picture.get(), nullptr, nullptr);
+        const auto target = fitted_rect(renderer.get(), LaunchScreen::kWidth, LaunchScreen::kHeight);
+        SDL_RenderCopy(renderer.get(), picture.get(), nullptr, &target);
         SDL_RenderPresent(renderer.get());
         SDL_PumpEvents();
     };
@@ -1109,6 +1127,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                                                                               : mek_entry.filename);
     launch_tick();
     CockpitRenderOptions render_options;
+    render_options.modern_display = options.modern_display;
     render_options.hud_state = &sim.native_hud();
     render_options.hud_random = &sim.native_random();
     // FUN_10027460: SKYGND.PAR is a loose file keyed by the mission name's first 4 bytes.
@@ -1294,7 +1313,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         }
 #endif
         sdl_check(SDL_UpdateTexture(texture.get(), nullptr, framebuffer->rgb().data(), width * 3), "Update cockpit framebuffer");
-        sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, nullptr), "Present cockpit framebuffer");
+        // A frame of another size than the window (a fullscreen --resolution) keeps its aspect.
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        const auto target = fitted_rect(renderer, width, height);
+        sdl_check(SDL_RenderCopy(renderer, texture.get(), nullptr, &target), "Present cockpit framebuffer");
         SDL_RenderPresent(renderer);
     };
 
@@ -2046,6 +2069,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         else
 #endif
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
+        if (options.fullscreen && options.fixed_size) { // The chosen resolution, scaled to the screen.
+            width = options.width;
+            height = options.height;
+        }
         if (width > 0 && height > 0) render_sim_frame(renderer.get(), width, height, texture);
         if (options.frame_stall_ms > 0) SDL_Delay(static_cast<Uint32>(options.frame_stall_ms));
         // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
@@ -2072,14 +2099,23 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 void run_shell(ShellRunner& shell) {
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) sdl_error("Initialize SDL video");
     struct VideoCleanup { ~VideoCleanup() { SDL_QuitSubSystem(SDL_INIT_VIDEO); } } video_cleanup;
-    // The client area: the menu bar (ShellMenuBar) above the 640 x 480 frame.
+    // The client area: the menu bar (ShellMenuBar) above the 640 x 480 frame. The display
+    // settings (a port extension) size the window: the largest whole multiple of the client
+    // area that fits the chosen resolution, or the whole screen, scaled in whole steps.
     constexpr int kWindowHeight = ShellMenuBar::kHeight + ShellCanvas::kHeight;
+    const auto window_scale = [](const DisplaySettings& display) {
+        return std::max(1, std::min(display.width / ShellCanvas::kWidth, display.height / kWindowHeight));
+    };
+    DisplaySettings display = shell.display_settings();
     Window window(SDL_CreateWindow("MechWarrior 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        ShellCanvas::kWidth, kWindowHeight, SDL_WINDOW_RESIZABLE), SDL_DestroyWindow);
+        ShellCanvas::kWidth * window_scale(display), kWindowHeight * window_scale(display),
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (display.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u)),
+        SDL_DestroyWindow);
     if (!window) sdl_error("Create shell window");
     Renderer renderer(SDL_CreateRenderer(window.get(), -1, 0), SDL_DestroyRenderer);
     if (!renderer) sdl_error("Create shell renderer");
     SDL_RenderSetLogicalSize(renderer.get(), ShellCanvas::kWidth, kWindowHeight);
+    SDL_RenderSetIntegerScale(renderer.get(), SDL_TRUE);
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     Texture texture(SDL_CreateTexture(renderer.get(), SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING,
         ShellCanvas::kWidth, kWindowHeight), SDL_DestroyTexture);
@@ -2149,6 +2185,14 @@ void run_shell(ShellRunner& shell) {
         const auto now = SDL_GetTicks();
         shell.step(static_cast<double>(now - last), mouse_x, mouse_y - ShellMenuBar::kHeight, click, key);
         last = now;
+        if (!(shell.display_settings() == display)) { // Combat Variables saved new display settings.
+            display = shell.display_settings();
+            SDL_SetWindowFullscreen(window.get(), display.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u);
+            if (!display.fullscreen) {
+                SDL_SetWindowSize(window.get(), ShellCanvas::kWidth * window_scale(display), kWindowHeight * window_scale(display));
+                SDL_SetWindowPosition(window.get(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            }
+        }
         for (const auto& line : shell.take_log()) std::cout << "shell: " << line << '\n';
         if (shell.launch() || shell.quit()) running = false; // ShellMain returns 0x401 or 0x402.
         if (have_audio && shell.movie() != audio_movie) {

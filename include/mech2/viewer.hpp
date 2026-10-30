@@ -58,6 +58,15 @@ struct ViewerOptions {
     // draws the triangles on the GPU. "auto": Vulkan for the interactive window when it
     // initialises, software otherwise (screenshots and comparisons stay on the reference).
     std::string renderer{"auto"};
+    // Modern displays (a port extension): square pixels on frames that are not 4:3 and the HUD
+    // drawn scaled from a native mode (CockpitRenderOptions::modern_display). On for the
+    // interactive window and for --resolution; native frames are unchanged either way.
+    bool modern_display{false};
+    // A desktop-sized borderless window. The frame renders at `width` x `height` when
+    // `fixed_size` is set (--resolution), else at the window's size, and is scaled to the
+    // screen with its aspect kept.
+    bool fullscreen{false};
+    bool fixed_size{false};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless runs: simulated seconds per update (9.05 game ticks at 0.05). The original

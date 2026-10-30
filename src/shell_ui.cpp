@@ -10,6 +10,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 
 namespace mech2 {
 
@@ -3070,9 +3071,10 @@ void ShellDialog::draw(ShellCanvas& canvas) const {
 }
 
 ShellCombatVariables::ShellCombatVariables(const MPackDatabase& database, const std::filesystem::path& directory,
-    std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg)
+    std::span<const std::uint8_t> sound_cfg, std::span<const std::uint8_t> difficulty_cfg,
+    const DisplaySettings& display)
     : background_(decode_pcx(database.unpack(3))), font_(parse_vfx_font(database.raw(0x1b))),
-      slider_(parse_vfx_shape_table(database.raw(8))) {
+      slider_(parse_vfx_shape_table(database.raw(8))), display_(display) {
     // fread of 0x3c / 0x17 bytes: a short or missing file leaves the rest as it was (zero).
     std::copy_n(sound_cfg.begin(), std::min(sound_cfg.size(), sound_.size()), sound_.begin());
     std::copy_n(difficulty_cfg.begin(), std::min(difficulty_cfg.size(), difficulty_.size()), difficulty_.begin());
@@ -3113,6 +3115,18 @@ void ShellCombatVariables::set(const Row& row, std::int32_t v) noexcept {
 }
 
 bool ShellCombatVariables::click(int x, int y) {
+    // The port's display rows share the value rows' band (x 393..492, 20 high).
+    if (x >= 393 && x < 493 && y >= kResolutionRowY && y < kResolutionRowY + 20) {
+        const auto presets = display_resolution_presets();
+        const auto current = std::find(presets.begin(), presets.end(), std::pair{display_.width, display_.height});
+        const auto next = current == presets.end() || current + 1 == presets.end() ? presets.begin() : current + 1;
+        std::tie(display_.width, display_.height) = *next;
+        return false;
+    }
+    if (x >= 393 && x < 493 && y >= kDisplayRowY && y < kDisplayRowY + 20) {
+        display_.fullscreen = !display_.fullscreen;
+        return false;
+    }
     // FUN_10013b5b: the row whose band holds the point (the text rows are 20 apart, the
     // sliders 21 high).
     for (const auto& row : rows()) {
@@ -3185,6 +3199,16 @@ ShellCanvas ShellCombatVariables::render() const {
             break;
         }
     }
+    // The port's display rows: labels ending where the picture's labels end (x 361), values
+    // centred on the value column.
+    const auto label = [&](int y, const std::string& text) {
+        draw_shell_text(canvas, font_, 361 - shell_text_width(font_, text), y, text, plain);
+    };
+    label(kResolutionRowY, "RESOLUTION");
+    draw_shell_text(canvas, font_, 443, kResolutionRowY,
+        "~" + format_display_resolution(display_.width, display_.height), plain);
+    label(kDisplayRowY, "DISPLAY");
+    draw_shell_text(canvas, font_, 443, kDisplayRowY, display_.fullscreen ? "~FULLSCREEN" : "~WINDOW", plain);
     return canvas;
 }
 
@@ -4147,6 +4171,7 @@ ShellRunner::ShellRunner(std::filesystem::path game_directory, std::filesystem::
         if (std::filesystem::exists(directory_ / name)) { shell_dll_ = read_file(directory_ / name); break; }
     dialog_font_ = find_ms_sans_serif(directory_, 8);
     menu_bar_ = ShellMenuBar(shell_dll_, dialog_font_);
+    display_ = load_display_settings(save_directory_); // MECH2DSP.CFG (a port extension)
     for (const auto& folder : {save_directory_, directory_}) // FUN_1000277e: MW2SND.CFG
         if (std::ifstream in(folder / "MW2SND.CFG", std::ios::binary); in) {
             apply_sound_cfg(std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {}));
@@ -4314,6 +4339,8 @@ void ShellRunner::close_combat_variables() {
     write("MW2SND.CFG", combat_->sound_cfg());
     apply_sound_cfg(combat_->sound_cfg());
     write("MW2DIF.CFG", combat_->difficulty_cfg());
+    display_ = combat_->display();
+    save_display_settings(save_directory_, display_);
     combat_.reset();
     combat_voice_.reset();
     log_.push_back("combat variables saved");
@@ -4371,7 +4398,8 @@ void ShellRunner::menu_command(int id) {
                     return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
             return std::vector<std::uint8_t>{};
         };
-        combat_ = std::make_unique<ShellCombatVariables>(database_, directory_, read_cfg("MW2SND.CFG"), read_cfg("MW2DIF.CFG"));
+        combat_ = std::make_unique<ShellCombatVariables>(database_, directory_, read_cfg("MW2SND.CFG"), read_cfg("MW2DIF.CFG"),
+                                                         display_);
         voices_.push_back(sound_.load(0x66)); // FUN_100028ca: DAT_100545d8, 0x66 at volume 50
         voices_.back()->volume(0x32);
         combat_voice_ = voices_.back();

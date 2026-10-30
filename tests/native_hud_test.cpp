@@ -7,6 +7,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <utility>
+#include <array>
 
 using namespace mech2;
 
@@ -885,6 +887,25 @@ void resolution_variants() {
     check(native_hud_resolution(646, 480) == 1 && native_hud_resolution(647, 480) == 0, "distance 6 matches, 7 does not");
     check(native_hud_resolution(1030, 768) == 2 && native_hud_resolution(1024, 775) == 0, "1024x768 window of 7");
     check(native_hud_resolution(800, 600) == 0 && native_hud_resolution(512, 384) == 0, "unmatched sizes keep 0");
+    { // Modern displays (a port extension): the HUD laid out for a native mode, drawn scaled.
+        for (const auto& [w, h] : {std::pair{320, 200}, {640, 480}, {1024, 768}, {512, 384}, {1920, 1080}})
+            check(native_display_hud_mapping(w, h, false).identity, "without modern displays the HUD maps one to one");
+        for (const auto& [w, h] : {std::pair{320, 200}, {640, 480}, {1024, 768}, {1026, 770}, {600, 400}})
+            check(native_display_hud_mapping(w, h, true).identity, "native sizes and small frames map one to one");
+        const auto hd = native_display_hud_mapping(1920, 1080, true);
+        check(!hd.identity && hd.width == 1024 && hd.height == 768 && std::abs(hd.scale_x - 1.40625f) < 1e-6f &&
+              hd.offset_x == 240 && hd.offset_y == 0, "1920x1080 draws the 1024x768 HUD in its centred 4:3 part");
+        const auto uhd = native_display_hud_mapping(3840, 2160, true);
+        check(uhd.width == 1024 && std::abs(uhd.scale_y - 2.8125f) < 1e-6f && uhd.offset_x == 480,
+              "3840x2160 scales it 2.8125 times");
+        const auto wide = native_display_hud_mapping(1280, 720, true);
+        check(wide.width == 640 && wide.height == 480 && std::abs(wide.scale_x - 1.5f) < 1e-6f && wide.offset_x == 160,
+              "a frame under 768 rows takes the 640x480 HUD");
+        const auto block = hd.block(1023, 767);
+        check(block[0] == 240 + 1438 && block[2] == 1680 && block[3] == 1080, "the last HUD pixel ends at the 4:3 part's corner");
+        check(native_display_hud_mapping(640, 480, true).block(5, 7) == std::array<int, 4>{5, 7, 6, 8},
+              "an identity block is one pixel");
+    }
     check(native_hud_variant(512, 384) == 1 && native_hud_variant(640, 480) == 1 && native_hud_variant(1024, 768) == 2 &&
           native_hud_variant(800, 600) == 0 && native_hud_variant(513, 384) == 0, "DAT_101791e8 variants");
     const auto layout = native_hud_layout(nullptr, 512, 384);

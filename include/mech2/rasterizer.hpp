@@ -165,6 +165,9 @@ public:
     virtual void layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
                        const std::array<int, 4>& bounds) = 0;
     virtual void clear_depth() = 0;
+    // One color over the inclusive rectangle {x0, y0, x1, y1}, in order with the triangles and
+    // layers (the frame's clear and large flat fills, which then need no CPU layer).
+    virtual void fill(const std::array<int, 4>& rect, std::uint8_t r, std::uint8_t g, std::uint8_t b) = 0;
     virtual void read_back(std::span<std::uint8_t> rgb, std::span<float> depth) = 0;
 };
 
@@ -197,6 +200,8 @@ public:
     bool depth_test_enabled() const noexcept { return depth_test_; }
 
     void set_pixel(int x, int y, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept;
+    // set_pixel over [x0, x1) x [y0, y1), clipped to the frame, a row at a time.
+    void fill_rect(int x0, int y0, int x1, int y1, std::uint8_t r, std::uint8_t g, std::uint8_t b) noexcept;
     RgbColor get_pixel(int x, int y) const noexcept;
 
     void draw_line(float x0, float y0, float x1, float y1,
@@ -270,6 +275,7 @@ public:
     void layer(std::span<const std::uint8_t> rgb, std::span<const std::uint8_t> coverage,
                const std::array<int, 4>& bounds) override;
     void clear_depth() override;
+    void fill(const std::array<int, 4>& rect, std::uint8_t r, std::uint8_t g, std::uint8_t b) override;
     void read_back(std::span<std::uint8_t> rgb, std::span<float> depth) override;
     const SoftwareFramebuffer& frame() const noexcept { return *target_; }
 

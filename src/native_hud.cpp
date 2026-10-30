@@ -1041,6 +1041,35 @@ int native_hud_variant(int width, int height) noexcept {
     return width == 0x200 && height == 0x180 ? 1 : native_hud_resolution(width, height);
 }
 
+NativeDisplayHudMapping native_display_hud_mapping(int width, int height, bool modern) noexcept {
+    NativeDisplayHudMapping m;
+    m.width = width;
+    m.height = height;
+    constexpr std::array<std::array<int, 2>, 4> native{{{320, 200}, {512, 384}, {640, 480}, {1024, 768}}};
+    const bool native_size = std::any_of(native.begin(), native.end(), [&](const auto& n) {
+        return std::abs(n[0] - width) + std::abs(n[1] - height) < 7;
+    });
+    if (!modern || native_size || width < 640 || height < 480) return m;
+    const bool large = width >= 1024 && height >= 768;
+    m.width = large ? 1024 : 640;
+    m.height = large ? 768 : 480;
+    const float scale = std::min(static_cast<float>(width) / static_cast<float>(m.width),
+                                 static_cast<float>(height) / static_cast<float>(m.height));
+    m.scale_x = m.scale_y = scale;
+    m.offset_x = (width - static_cast<int>(std::lround(static_cast<float>(m.width) * scale))) / 2;
+    m.offset_y = (height - static_cast<int>(std::lround(static_cast<float>(m.height) * scale))) / 2;
+    m.identity = false;
+    return m;
+}
+
+std::array<int, 4> NativeDisplayHudMapping::block(int x, int y) const noexcept {
+    if (identity) return {x, y, x + 1, y + 1};
+    return {offset_x + static_cast<int>(std::floor(static_cast<float>(x) * scale_x)),
+            offset_y + static_cast<int>(std::floor(static_cast<float>(y) * scale_y)),
+            offset_x + static_cast<int>(std::floor(static_cast<float>(x + 1) * scale_x)),
+            offset_y + static_cast<int>(std::floor(static_cast<float>(y + 1) * scale_y))};
+}
+
 NativeHudRect native_scale_rect(const NativeHudRect& r, int width, int height) noexcept {
     const std::int64_t ex = width - 1, ey = height - 1; // DAT_10178aac / DAT_10178aec
     return {round16(ex * fraction(r.x0, 319)), round16(ey * fraction(r.y0, 199)),

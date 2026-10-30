@@ -111,11 +111,12 @@ struct VulkanRenderer::Impl {
     std::array<ImageResource, kLayerSlots> layers;
     int width{}, height{};
 
-    enum class Kind { Draw, Layer, ClearDepth };
+    enum class Kind { Draw, Layer, ClearDepth, Fill };
     struct Command {
         Kind kind{};
         std::uint32_t pipeline{}, first{}, count{}, slot{};
         std::array<int, 4> bounds{};
+        std::array<std::uint8_t, 3> color{}; // Fill
     };
     struct Upload {
         VkImage image{};
@@ -991,6 +992,14 @@ struct VulkanRenderer::Impl {
                                    0, sizeof(Push), &push);
                 vkCmdDraw(command, 3, 1, 0, 0);
                 vkCmdSetScissor(command, 0, 1, &full);
+            } else if (entry.kind == Kind::Fill) {
+                // UNORM: k / 255 converts back to k exactly.
+                VkClearAttachment clear{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
+                clear.clearValue.color = {{entry.color[0] / 255.0f, entry.color[1] / 255.0f, entry.color[2] / 255.0f, 1.0f}};
+                const VkClearRect rect{{{entry.bounds[0], entry.bounds[1]},
+                                        {static_cast<std::uint32_t>(entry.bounds[2] - entry.bounds[0] + 1),
+                                         static_cast<std::uint32_t>(entry.bounds[3] - entry.bounds[1] + 1)}}, 0, 1};
+                vkCmdClearAttachments(command, 1, &clear, 1, &rect);
             } else {
                 VkClearAttachment clear{VK_IMAGE_ASPECT_DEPTH_BIT, 0, {}};
                 clear.clearValue.depthStencil = {1.0f, 0};
@@ -1027,12 +1036,23 @@ struct VulkanRenderer::Impl {
             barrier(target_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+            // A frame of another aspect than the window (a fullscreen --resolution) keeps its
+            // shape: the rest of the image is cleared to black.
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(command, target_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &whole);
+            const double fit = std::min(static_cast<double>(swapchain_extent.width) / width,
+                                        static_cast<double>(swapchain_extent.height) / height);
+            const auto fit_w = static_cast<std::int32_t>(std::lround(width * fit));
+            const auto fit_h = static_cast<std::int32_t>(std::lround(height * fit));
+            const auto fit_x = (static_cast<std::int32_t>(swapchain_extent.width) - fit_w) / 2;
+            const auto fit_y = (static_cast<std::int32_t>(swapchain_extent.height) - fit_h) / 2;
             VkImageBlit blit{};
             blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             blit.srcOffsets[1] = {width, height, 1};
             blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            blit.dstOffsets[1] = {static_cast<std::int32_t>(swapchain_extent.width),
-                                  static_cast<std::int32_t>(swapchain_extent.height), 1};
+            blit.dstOffsets[0] = {fit_x, fit_y, 0};
+            blit.dstOffsets[1] = {fit_x + fit_w, fit_y + fit_h, 1};
             vkCmdBlitImage(command, color.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target_image,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
             barrier(target_image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -1149,6 +1169,12 @@ void VulkanRenderer::layer(std::span<const std::uint8_t> rgb, std::span<const st
 void VulkanRenderer::clear_depth() {
     impl_->commands.push_back({Impl::Kind::ClearDepth, 0, 0, 0, 0, {}});
     ++impl_->stats.depth_clears;
+}
+
+void VulkanRenderer::fill(const std::array<int, 4>& rect, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
+    const int x0 = std::clamp(rect[0], 0, impl_->width - 1), y0 = std::clamp(rect[1], 0, impl_->height - 1);
+    const int x1 = std::clamp(rect[2], x0, impl_->width - 1), y1 = std::clamp(rect[3], y0, impl_->height - 1);
+    impl_->commands.push_back({Impl::Kind::Fill, 0, 0, 0, 0, {x0, y0, x1, y1}, {r, g, b}});
 }
 
 void VulkanRenderer::read_back(std::span<std::uint8_t> rgb, std::span<float> depth) {
