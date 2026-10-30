@@ -1,0 +1,21 @@
+# 30-second AMY_SCN1 engagement for the side-by-side video (make_comparison_video.sh), Mad
+# Dog. Power state 2 comes at 6.3 to 7.5 s, so the throttle waits for 8 s. The target (the
+# nearest enemy, Star1-Mech2 in both games) closes from about 600 m straight ahead and passes
+# on the right at under 100 m by 27 s.
+8.0  tap  0          # THROTTLE_FULL
+8.5  tap  E          # TARGET_NEAREST_ENEMY
+12.0 down .          # torso_pan_plus: put the target under the crosshair
+12.3 up   .
+14.0 down Space      # weapon_fire
+15.0 up   Space
+17.0 down Space
+18.0 up   Space
+20.0 down Space
+21.0 up   Space
+23.0 tap  5          # THROTTLE_5
+24.0 down .          # follow the target as it passes on the right
+25.0 up   .
+25.5 down Space
+26.5 up   Space
+28.0 down Space
+29.0 up   Space

@@ -3,6 +3,7 @@
 
 usage: run_original_script.py SCRIPT OUT_DIR [--seconds 60] [--interval 5] [--mission amy_scn1]
                               [--sound] [--until-exit] [--max-seconds 600]
+                              [--video] [--video-fps 60]
                               [--refresh] [--no-cache] [--print-key]
 
 Launches the original through tools/ati3dcif_shim/run_original.sh (sound off with -s unless
@@ -14,7 +15,9 @@ keys go to the Wine desktop through XTest with the pointer parked at the centre 
 orig%03d.png every --interval seconds of mission time. With --until-exit the capture goes
 on past the script until SimMain tears the renderer down (ATI3DCIF_Term in cif.log) or the
 process exits, at most --max-seconds, and the exit files MW2CAR.CFG / MW2MSN.CFG are copied
-to OUT_DIR when the game rewrote them.
+to OUT_DIR when the game rewrote them. --video also records the game area continuously
+(ffmpeg x11grab at --video-fps, from before frame 0 with wall-clock frame times) and cuts it
+to orig-video.mkv, which starts at t = 0 and ends with the capture.
 
 Runs are cached in scratch/original-cache (MW2_ORIGINAL_CACHE_DIR), keyed by everything that
 decides what the original does and what is captured: the script's bytes, the options, the
@@ -34,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -145,7 +149,8 @@ def cache_inputs(args):
         "script": file_digest(args.script),
         "options": {"seconds": args.seconds, "interval": args.interval, "mission": args.mission,
                     "sound": args.sound, "until_exit": args.until_exit,
-                    "max_seconds": args.max_seconds if args.until_exit else None},
+                    "max_seconds": args.max_seconds if args.until_exit else None,
+                    "video_fps": args.video_fps if args.video else None},
         "environment": {name: value for name, value in sorted(os.environ.items())
                         if name.startswith("MW2_CIF_") or name in ("MW2_DESKTOP", "MW2_DLL_OVERRIDES")},
         "probe_every": os.environ.get("MW2_CIF_PROBE_EVERY", "5"),
@@ -199,6 +204,8 @@ def main():
     ap.add_argument("--sound", action="store_true", help="sound on (no -s) and the shim's WAIL32 call log")
     ap.add_argument("--until-exit", action="store_true", help="keep capturing until SimMain exits")
     ap.add_argument("--max-seconds", type=float, default=600.0)
+    ap.add_argument("--video", action="store_true", help="also record the game area into orig-video.mkv")
+    ap.add_argument("--video-fps", type=int, default=60)
     ap.add_argument("--refresh", action="store_true", help="run the original even when cached; replace the entry")
     ap.add_argument("--no-cache", action="store_true", help="neither read nor write the run cache")
     ap.add_argument("--print-key", action="store_true", help="print the cache key and its inputs, then stop")
@@ -230,6 +237,45 @@ def main():
     return 0
 
 
+def display_up():
+    return subprocess.run(["xdpyinfo", "-display", DISPLAY], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, check=False).returncode == 0
+
+
+def start_grab(path, fps):
+    """Grabs the 640x480 game area losslessly; frame times are the wall clock (-copyts keeps
+    them), so the cut can be placed at frame 0 afterwards."""
+    path.unlink(missing_ok=True)
+    return subprocess.Popen(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "x11grab",
+                             "-use_wallclock_as_timestamps", "1", "-framerate", str(fps), "-video_size", "640x480",
+                             "-i", f"{DISPLAY}+0,0", "-copyts", "-c:v", "libx264rgb", "-qp", "0",
+                             "-preset", "ultrafast", str(path)])
+
+
+def stop_grab(grabber):
+    if grabber and grabber.poll() is None:
+        grabber.send_signal(signal.SIGINT)  # ffmpeg finishes the file on SIGINT
+        try:
+            grabber.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            grabber.kill()
+
+
+def cut_video(raw, path, t0_wall, seconds, fps):
+    """Cuts the grab to [frame 0, frame 0 + seconds] at a constant fps."""
+    probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", str(raw)],
+                           capture_output=True, text=True, check=False).stdout.strip()
+    if not probe:
+        return
+    offset = t0_wall - float(probe)
+    if offset < 0:
+        raise SystemExit(f"the video grab started {-offset:.2f} s after frame 0")
+    path.unlink(missing_ok=True)
+    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{offset:.3f}", "-i", str(raw),
+                    "-t", f"{seconds:.3f}", "-vf", f"fps={fps}", "-c:v", "libx264", "-crf", "10", "-preset", "fast",
+                    "-pix_fmt", "yuv444p", str(path)], check=False)
+
+
 def record(args, events, out, say, produced):
     """Runs the original under Wine; `produced` collects the files written to out. Returns
     False when the game went away before the script's end (without --until-exit), a run not
@@ -255,18 +301,26 @@ def record(args, events, out, say, produced):
     runner = subprocess.Popen(["bash", str(ROOT / "tools/ati3dcif_shim/run_original.sh"), "--seconds", str(int(budget)),
                                "--interval", "1", "--log", str(out / "original-run.log"), "--"] + game_args,
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    # Wait for the mission loop's first frame.
+    # Wait for the mission loop's first frame. The video grab starts as soon as the display
+    # answers, so it is running by then; frame 0's wall-clock time places the cut.
+    raw_video = out / "orig-video-raw.mkv"
+    grabber = None
     start = time.monotonic()
     while True:
         if runner.poll() is not None:
+            stop_grab(grabber)
             raise SystemExit("the original exited before its first frame:\n" + (runner.stdout.read() or ""))
+        if args.video and grabber is None and display_up():
+            grabber = start_grab(raw_video, args.video_fps)
         if cif.exists() and re.search(r"^frame 0 ", cif.read_text(errors="replace"), re.M):
             break
         if time.monotonic() - start > args.load_timeout:
             runner.terminate()
+            stop_grab(grabber)
             raise SystemExit("no frame 0 within the load timeout")
         time.sleep(0.02)
     t0 = time.monotonic()
+    t0_wall = time.time()
     say(f"original: frame 0 after {t0 - start:.1f} s of loading")
     x = XTest(DISPLAY)
     x.move(320, 240)
@@ -322,6 +376,14 @@ def record(args, events, out, say, produced):
             if action == "tap":
                 releases.append((at + 0.1, key))  # Held 0.1 s; the port holds a tap as long.
             say(f"t={at:.2f} {action} {key}")
+    if grabber:
+        end_wall = time.time()
+        stop_grab(grabber)
+        cut_video(raw_video, out / "orig-video.mkv", t0_wall, end_wall - t0_wall, args.video_fps)
+        raw_video.unlink(missing_ok=True)
+        if (out / "orig-video.mkv").exists():
+            produced.append("orig-video.mkv")
+        say(f"video orig-video.mkv: {end_wall - t0_wall:.2f} s from frame 0 at {args.video_fps} fps")
     time.sleep(0.2)
     for r in releases:
         x.key(r[1], False)
