@@ -10,10 +10,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <vector>
 
@@ -36,6 +38,26 @@ const std::uint32_t kLayerFrag[] = {
 void check(VkResult result, const char* what) {
     if (result != VK_SUCCESS)
         throw std::runtime_error(std::string("Vulkan: ") + what + " failed (VkResult " + std::to_string(result) + ")");
+}
+
+bool has_extension(VkPhysicalDevice device, const char* name) {
+    std::uint32_t count = 0;
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateDeviceExtensionProperties(device, nullptr, &count, available.data());
+    return std::any_of(available.begin(), available.end(), [name](const VkExtensionProperties& extension) {
+        return std::strcmp(extension.extensionName, name) == 0;
+    });
+}
+
+bool drives_a_screen(VkPhysicalDevice device) {
+    if (!has_extension(device, VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME)) return false;
+    VkPhysicalDeviceDrmPropertiesEXT drm{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRM_PROPERTIES_EXT};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    properties.pNext = &drm;
+    vkGetPhysicalDeviceProperties2(device, &properties);
+    return drm.hasPrimary && drm_card_has_screen("/sys/dev/char/" + std::to_string(drm.primaryMajor) + ':' +
+                                                 std::to_string(drm.primaryMinor));
 }
 
 // One vertex as the shaders read it: C3D_VTCF's fields reordered, plus the texture slot and
@@ -273,8 +295,11 @@ struct VulkanRenderer::Impl {
             if (!suitable(devices[i], family)) continue;
             VkPhysicalDeviceProperties properties;
             vkGetPhysicalDeviceProperties(devices[i], &properties);
-            int score = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2
-                      : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 1 : 0;
+            int score = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 4
+                      : properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 0;
+            // Between equals a window goes to the GPU driving the screens: from any other GPU
+            // each frame has to be copied across to reach them.
+            if (surface && drives_a_screen(devices[i])) ++score;
             if (wanted && *wanted) {
                 const std::string text = wanted;
                 const bool index_match = text.find_first_not_of("0123456789") == std::string::npos &&
@@ -309,15 +334,10 @@ struct VulkanRenderer::Impl {
         features.pNext = &v12;
         std::vector<const char*> extensions;
         if (surface) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-        std::uint32_t count = 0;
-        vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, nullptr);
-        std::vector<VkExtensionProperties> available(count);
-        vkEnumerateDeviceExtensionProperties(physical, nullptr, &count, available.data());
-        for (const auto& extension : available)
-            if (std::strcmp(extension.extensionName, VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME) == 0) {
-                extensions.push_back(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
-                conservative = true;
-            }
+        if (has_extension(physical, VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME)) {
+            extensions.push_back(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
+            conservative = true;
+        }
         VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         info.pNext = &features;
         info.queueCreateInfoCount = 1;
@@ -1148,6 +1168,16 @@ struct VulkanRenderer::Impl {
         submitted_this_frame = false;
     }
 };
+
+bool drm_card_has_screen(const std::filesystem::path& card) {
+    std::error_code error;
+    for (std::filesystem::directory_iterator entry(card, error), end; !error && entry != end; entry.increment(error)) {
+        std::ifstream status(entry->path() / "status");
+        std::string state;
+        if (status >> state && state == "connected") return true;
+    }
+    return false;
+}
 
 VulkanRenderer::VulkanRenderer(const VulkanPresentTarget* target) : impl_(std::make_unique<Impl>(target)) {}
 VulkanRenderer::~VulkanRenderer() = default;

@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -129,15 +131,34 @@ void run(const char* name, int width, int height, const Scene& scene, const Text
     check(result.max_difference <= allowed_difference, std::string(name) + ": the GPU frame differs from the reference");
 }
 
+void test_drm_card_has_screen() {
+    const auto card = std::filesystem::temp_directory_path() / ("mech2-drm-card-test-" + std::to_string(random()));
+    const auto connector = [&](const char* name, const char* status) {
+        std::filesystem::create_directories(card / name);
+        std::ofstream(card / name / "status") << status << '\n';
+    };
+    check(!drm_card_has_screen(card), "a missing card has no screen");
+    std::filesystem::create_directories(card / "power");
+    std::ofstream(card / "dev") << "226:2\n";
+    check(!drm_card_has_screen(card), "a card without connectors has no screen");
+    connector("card2-DP-5", "disconnected");
+    connector("card2-DP-6", "unknown");
+    check(!drm_card_has_screen(card), "only a connected connector counts");
+    connector("card2-DP-4", "connected");
+    check(drm_card_has_screen(card), "a connected connector is a screen");
+    std::filesystem::remove_all(card);
+}
+
 } // namespace
 
 int main() {
+    test_drm_card_has_screen();
     std::unique_ptr<VulkanRenderer> gpu;
     try {
         gpu = std::make_unique<VulkanRenderer>();
     } catch (const std::exception& error) {
         std::cout << "skipped: " << error.what() << '\n';
-        return 77;
+        return failures ? 1 : 77;
     }
     std::cout << "GPU: " << gpu->device_name() << '\n';
     const Textures textures;

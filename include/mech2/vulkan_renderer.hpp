@@ -3,6 +3,7 @@
 #include "mech2/rasterizer.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -21,14 +22,19 @@ struct VulkanPresentTarget {
     std::function<std::pair<int, int>()> drawable_size;
 };
 
+// Whether a DRM card has a screen plugged in, from its sysfs directory
+// (/sys/dev/char/MAJOR:MINOR, one cardN-CONNECTOR/status per output).
+bool drm_card_has_screen(const std::filesystem::path& card);
+
 // The play frame's triangles on the GPU. A SoftwareFramebuffer in deferred mode feeds it
 // (FramebufferBackend): triangles keep the ATI3DCIF state the software rasteriser applies,
 // and the CPU's 2D drawing arrives as layers in order. Shaders reproduce the software
 // rasteriser's per-pixel rules, so frames match the reference up to edge and rounding pixels.
 //
 // Offscreen without a target (tests, screenshots); otherwise it presents to the window,
-// scaling the frame to the drawable size. MW2_VULKAN_DEVICE picks a GPU by index or by part of
-// its name. Construction throws std::runtime_error when Vulkan cannot be used.
+// scaling the frame to the drawable size. A discrete GPU comes first; between equals a window
+// goes to the GPU driving the screens. MW2_VULKAN_DEVICE picks a GPU by index or by part of its
+// name instead. Construction throws std::runtime_error when Vulkan cannot be used.
 class VulkanRenderer final : public FramebufferBackend {
 public:
     explicit VulkanRenderer(const VulkanPresentTarget* target = nullptr);

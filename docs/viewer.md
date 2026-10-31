@@ -235,6 +235,12 @@ when a GPU offers Vulkan 1.2 with descriptor indexing (`src/vulkan_renderer.cpp`
 software rasteriser stays the reference: screenshots use it unless `--renderer vulkan` is
 given, and `--renderer software` forces it for the window as well.
 
+A discrete GPU comes first. Between equal GPUs a window goes to the one with a screen plugged
+in (`VK_EXT_physical_device_drm` names the card, and its connectors' sysfs `status` says so),
+because frames from any other GPU are copied across to reach the screen. Offscreen runs have
+no window and take the first of the equals. `MW2_VULKAN_DEVICE` overrides all of this, and the
+startup line `renderer: Vulkan on ...` names the GPU in use.
+
 - **Deferred frames.** `SoftwareFramebuffer::begin_deferred` sends each triangle, with the
   ATI3DCIF state the software path applies, to a `FramebufferBackend`. CPU 2D drawing (sky,
   HUD, canopy, text) is collected as layers and composited in order before the next
