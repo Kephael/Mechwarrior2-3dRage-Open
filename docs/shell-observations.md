@@ -1200,7 +1200,7 @@ procedure (`FUN_1001d610`). The menu item greys while it runs.
 PCX 3's resolution row (320x200 / 640x480 / 1024x768) lies in the cleared rectangle and has
 no entry. The port uses that space for RESOLUTION and DISPLAY rows of its own (modern display
 settings in `MECH2DSP.CFG`, [viewer](viewer.md#modern-displays)), and the gap at y 258 under
-HEAT TRACKING for CONTROLS (MODERN / CLASSIC, `MECH2CTL.CFG`, [viewer](viewer.md#modern-controls)). MW2SND.CFG's remaining fields: +0 0x10000, +0x10 0xf, +0x28 9, +0x2c the video
+HEAT TRACKING for CONTROLS (MODERN / CLASSIC, `MECH2CTL.CFG`, [viewer](viewer.md#modern-controls)); it also appends Modern Controls to MENU 0x68's Options popup (ID 0x9cf0). MW2SND.CFG's remaining fields: +0 0x10000, +0x10 0xf, +0x28 9, +0x2c the video
 driver name ("vesa480.dll" on the disc).
 
 **Exit.** A right press (`FUN_100011c0`) or a key: MW2SND.CFG and MW2DIF.CFG are written

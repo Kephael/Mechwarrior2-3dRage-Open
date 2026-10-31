@@ -538,6 +538,121 @@ int main(int argc, char** argv) {
               runner.control_settings().scheme == ControlScheme::Classic &&
               load_control_settings(tips_save / kControlSettingsFile).bindings == default_modern_bindings(),
               "and MECH2CTL.CFG with the scheme and the bindings to edit");
+        // Options > Modern Controls (MECH2CTL.CFG): the options, the table and its waits.
+        check(bar.popups()[1].items.back().id == ShellMenuBar::kModernControlsItem, "Options ends with Modern Controls");
+        const auto modern_item = bar.popups()[1].items.size() - 1;
+        const auto open_modern = [&] {
+            runner.menu_click(centre(bar.bar_box(1)).first, centre(bar.bar_box(1)).second);
+            runner.menu_click(centre(bar.item_box(1, modern_item)).first, centre(bar.item_box(1, modern_item)).second);
+        };
+        using ModernClick = ShellModernControls::Click;
+        const auto cell_click = [&](ModernClick what, int row = -1, int column = -1, bool right = false) {
+            for (const auto& c : runner.modern_controls()->cells())
+                if (c.click == what && c.row == row && c.column == column) {
+                    runner.step(1, c.x + c.w / 2, c.y + c.h / 2, false);
+                    if (right) runner.right_click();
+                    else runner.step(1, c.x + c.w / 2, c.y + c.h / 2, true);
+                    return true;
+                }
+            return false;
+        };
+        const auto chords = [&](std::string_view action) {
+            std::string out;
+            for (const auto* b : runner.modern_controls()->bindings(std::string(action)))
+                out += modern_chord_name(b->input, b->modifiers) + " ";
+            return out;
+        };
+        const auto row_of = [&](std::string_view action) {
+            const auto& list = runner.modern_controls()->actions();
+            return static_cast<int>(std::find(list.begin(), list.end(), action) - list.begin());
+        };
+        open_modern();
+        check(runner.modern_controls() && runner.modern_controls()->settings() == runner.control_settings(), "Modern Controls opens with the saved settings");
+        check(runner.modern_controls()->settings().scheme == ControlScheme::Classic, "the scheme Combat Variables saved");
+        runner.menu_click(centre(bar.bar_box(1)).first, centre(bar.bar_box(1)).second);
+        check(!bar.popups()[1].items[0].enabled && !bar.popups()[1].items[modern_item].enabled,
+              "the rest of the menu greys while it holds the inputs");
+        runner.menu_click(centre(bar.bar_box(1)).first, centre(bar.bar_box(1)).second);
+        const auto settings = [&]() -> const ControlSettings& { return runner.modern_controls()->settings(); };
+        check(cell_click(ModernClick::Scheme) && settings().scheme == ControlScheme::Modern, "the scheme steps");
+        check(cell_click(ModernClick::Sensitivity) && settings().mouse_sensitivity == 1.25f, "the sensitivity steps");
+        check(cell_click(ModernClick::Invert) && settings().invert_mouse, "invert turns on");
+        check(cell_click(ModernClick::Decay) && settings().throttle_decay, "decay turns on");
+        check(cell_click(ModernClick::Groups) && !settings().weapon_groups_by_type, "groups by kind turn off");
+        check(cell_click(ModernClick::Legs) && !settings().mouse_turns_legs, "mouse turns legs turns off");
+        for (int i = 0; i < 8; ++i) cell_click(ModernClick::Sensitivity);
+        check(settings().mouse_sensitivity == 1.0f, "the sensitivities wrap");
+        const auto up = row_of("THROTTLE_UP");
+        check(cell_click(ModernClick::Binding, up, 0) && runner.control_capture(), "a click on an input waits for one");
+        runner.control_input(0x0c, true); // I
+        runner.control_input(0x0c, false);
+        check(!runner.control_capture() && chords("THROTTLE_UP") == "I ", "a key replaces the input");
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(modern_input::kMouseRight, true);
+        check(chords("THROTTLE_UP") == "I MouseRight " && chords("FIRE_GROUP_2") == "2 ", "a mouse button is added and leaves its old action");
+        check(runner.modern_controls()->notice().find("Fire Group 2") != std::string::npos, "and says so");
+        const auto left = row_of("legs_pan_minus");
+        cell_click(ModernClick::Binding, left, 0);
+        runner.control_input(modern_input::kLeftShift, true);
+        runner.control_input(0x0a, true); // G
+        runner.control_input(0x0a, false);
+        runner.control_input(modern_input::kLeftShift, false);
+        check(chords("legs_pan_minus") == "Shift+G ", "a chord takes its held modifier");
+        cell_click(ModernClick::Binding, left, 1);
+        runner.control_input(modern_input::kRightAlt, true);
+        check(runner.control_capture(), "a modifier alone waits for its release or a key");
+        runner.control_input(modern_input::kRightAlt, false);
+        check(!runner.control_capture() && chords("legs_pan_minus") == "Shift+G RightAlt ", "and binds as it is let go");
+        cell_click(ModernClick::Binding, left, 1);
+        runner.control_wheel(1);
+        check(chords("legs_pan_minus") == "Shift+G WheelUp " && chords("ZOOM_IN").empty(), "a wheel notch binds during a wait");
+        cell_click(ModernClick::Binding, left, 1);
+        runner.control_input(0x29, true); // Escape: the wait ends with it and Escape stays the original's.
+        check(runner.control_capture(), "Escape is not an input to bind");
+        runner.type('\x1b');
+        check(!runner.control_capture() && runner.modern_controls() && chords("legs_pan_minus") == "Shift+G WheelUp ", "and cancels the wait, not the screen");
+        check(cell_click(ModernClick::Binding, left, 1, true) && chords("legs_pan_minus") == "Shift+G ", "a right click clears an input");
+        const auto last = static_cast<int>(runner.modern_controls()->actions().size()) - 1;
+        check(!cell_click(ModernClick::Binding, last, 0), "the last action starts below the table");
+        while (cell_click(ModernClick::Down)) {}
+        check(cell_click(ModernClick::Binding, last, 0), "PAGE DOWN reaches it");
+        runner.type('\x1b');
+        runner.control_wheel(30);
+        runner.key_code(0xc5);
+        runner.key_code(0xc2);
+        check(cell_click(ModernClick::Binding, 0, 0), "Home returns to the top");
+        runner.type('\x1b');
+        const auto saved_before = load_control_settings(tips_save / kControlSettingsFile);
+        check(cell_click(ModernClick::Abort) && !runner.modern_controls() &&
+              load_control_settings(tips_save / kControlSettingsFile) == saved_before &&
+              runner.control_settings() == saved_before, "ABORT keeps nothing");
+        open_modern();
+        cell_click(ModernClick::Scheme);
+        cell_click(ModernClick::Binding, up, 0);
+        runner.control_input(0x0c, true);
+        runner.type('\x1b');
+        check(!runner.modern_controls() && load_control_settings(tips_save / kControlSettingsFile) == saved_before, "neither does Escape");
+        open_modern();
+        cell_click(ModernClick::Invert);
+        cell_click(ModernClick::Binding, up, 0);
+        runner.control_input(0x0c, true);
+        check(cell_click(ModernClick::Accept) && !runner.modern_controls(), "ACCEPT ends the screen");
+        const auto saved = load_control_settings(tips_save / kControlSettingsFile);
+        check(saved == runner.control_settings() && saved.invert_mouse && saved.bindings != default_modern_bindings(),
+              "and writes MECH2CTL.CFG");
+        check(std::any_of(saved.bindings.begin(), saved.bindings.end(), [](const ModernBinding& b) {
+                  return modern_action_name(b) == "THROTTLE_UP" && modern_chord_name(b.input, b.modifiers) == "I"; }), "with the new input");
+        open_modern();
+        check(chords("THROTTLE_UP") == "I " && cell_click(ModernClick::Reset) &&
+              runner.modern_controls()->settings().bindings == default_modern_bindings(), "RESET DEFAULTS restores the table");
+        check(runner.modern_controls()->settings().invert_mouse, "and leaves the options");
+        cell_click(ModernClick::Accept);
+        runner.menu_click(centre(bar.bar_box(1)).first, centre(bar.bar_box(1)).second);
+        runner.menu_click(centre(bar.item_box(1, 0)).first, centre(bar.item_box(1, 0)).second);
+        check(runner.combat_variables() != nullptr, "Combat Variables opens again");
+        open_modern();
+        check(!runner.modern_controls(), "Modern Controls waits for Combat Variables, which saves the same scheme");
+        runner.right_click();
         // Clan > Hall of Honor and Help > The Keshik.
         runner.menu_click(centre(bar.bar_box(0)).first, centre(bar.bar_box(0)).second);
         runner.menu_click(centre(bar.item_box(0, 1)).first, centre(bar.item_box(0, 1)).second);

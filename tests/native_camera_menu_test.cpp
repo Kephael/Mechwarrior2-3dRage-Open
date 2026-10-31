@@ -1,6 +1,7 @@
 #include "mech2/native_camera.hpp"
 #include "mech2/native_menu.hpp"
 #include "mech2/native_sound.hpp"
+#include "mech2/port_menu.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/physics_effects.hpp"
 #include <cmath>
@@ -133,6 +134,84 @@ void descriptors(){
     key(credits,0x1b);check(credits.stack.size()==1,"programmer page returns to index");
 }
 }
+// The port's rows are off unless bound, stepped like the recovered ones, and only Accept keeps them.
+void port_settings(){
+    const auto has=[](const MenuCanvas& canvas,std::string_view text){
+        return std::find(canvas.texts.begin(),canvas.texts.end(),text)!=canvas.texts.end();};
+    const auto drawn=[](NativeOverlayState& s){MenuCanvas canvas;native_overlay_frame(s,false,&canvas,640,480,0);return canvas;};
+    using S=NativeMenuSetting;
+    NativeOverlayState native;native_overlay_open(native,4);frame(native);frame(native);
+    check(!has(drawn(native),"Controls"),"the recovered MAIN MENU has no Controls row");
+    key(native,'2');frame(native);
+    check(native.stack.back()==2 && !has(drawn(native),"Resolution"),"the recovered GRAPHICS has no Resolution row");
+    check(native_menu_geometry(640,480,0).row_height==native_menu_geometry(640,480,0,4,6).row_height,
+        "the recovered pages keep the descriptor's rows");
+    check(native_menu_geometry(640,480,0,4,7).row_height<native_menu_geometry(640,480,0).row_height,
+        "a longer page gets shorter rows in the same pane");
+
+    PortMenuSettings settings{{1024,768,false},{ControlScheme::Modern}};
+    NativeOverlayState s;bind_port_menu(s,settings);native_overlay_open(s,4);frame(s);frame(s);
+    {const auto main=drawn(s);
+    check(has(main,"Controls") && has(main,"Flee to Windows"),"the bound MAIN MENU adds Controls");}
+    check(!take_port_menu_changes(s,settings),"nothing to take before a setter runs");
+    key(s,'2');frame(s);
+    check(s.stack.back()==2 && has(drawn(s),"1024x768") && has(drawn(s),"Window"),"GRAPHICS shows the current display");
+    key(s,'4');
+    check(has(drawn(s),"800x600"),"Resolution steps to the next preset");
+    key(s,'5');
+    check(has(drawn(s),"Fullscreen"),"Display steps to Fullscreen");
+    key(s,0x1b);frame(s);
+    check(s.stack.back()==0 && !take_port_menu_changes(s,settings),"Esc keeps nothing");
+    key(s,'2');frame(s);
+    check(has(drawn(s),"1024x768"),"the rows read the settings again");
+    key(s,'4');key(s,'5');key(s,'0');frame(s);
+    auto next=take_port_menu_changes(s,settings);
+    check(next && next->display==DisplaySettings{800,600,true} && next->controls==settings.controls,"Accept takes the display");
+    check(!take_port_menu_changes(s,*next),"and once");
+    settings=*next;
+    key(s,'6');frame(s);
+    check(s.stack.back()==29 && has(drawn(s),"Modern") && has(drawn(s),"1.00"),"Controls shows the current settings");
+    key(s,'2');key(s,'3');key(s,'4');key(s,'5');key(s,'6');key(s,'1');
+    check(has(drawn(s),"Classic") && has(drawn(s),"1.25"),"the rows step");
+    key(s,0x1b);frame(s);
+    check(!take_port_menu_changes(s,settings),"Esc keeps the controls too");
+    key(s,'6');frame(s);
+    key(s,'2');key(s,'3');key(s,'4');key(s,'5');key(s,'6');key(s,'1');key(s,'0');frame(s);
+    next=take_port_menu_changes(s,settings);
+    check(next && next->display==settings.display && next->controls.scheme==ControlScheme::Classic &&
+        next->controls.mouse_sensitivity==1.25f && next->controls.invert_mouse && next->controls.throttle_decay &&
+        !next->controls.weapon_groups_by_type && !next->controls.mouse_turns_legs,"Accept takes every control row");
+    check(next->controls.bindings==settings.controls.bindings,"and the bindings stay");
+
+    // Accepting GRAPHICS leaves the Controls rows alone, whatever Throttle Decay shows meanwhile.
+    PortMenuSettings session{{1024,768,false},{ControlScheme::Modern}};
+    NativeOverlayState k;bind_port_menu(k,session);native_overlay_open(k,4);frame(k);frame(k);
+    k.engine[static_cast<std::size_t>(S::ThrottleDecay)]=1; // As the viewer mirrors Keypad +.
+    key(k,'2');frame(k);key(k,'4');key(k,'0');frame(k);
+    next=take_port_menu_changes(k,session);
+    check(next && next->display.width==800 && next->controls==session.controls,"a page's Accept takes its own rows only");
+
+    // Sizes and sensitivities from elsewhere stay until another is chosen, and the steps wrap.
+    PortMenuSettings custom{{1366,768,false},{ControlScheme::Classic}};
+    custom.controls.mouse_sensitivity=0.3f;
+    NativeOverlayState c;bind_port_menu(c,custom);native_overlay_open(c,4);frame(c);frame(c);
+    key(c,'2');frame(c);
+    check(has(drawn(c),"1366x768"),"a custom size is offered");
+    key(c,'4');check(has(drawn(c),"640x480"),"before the presets");
+    key(c,0x1b);frame(c);
+    key(c,'2');frame(c);
+    for(int i=0;i<12;++i)key(c,'4');
+    check(has(drawn(c),"1366x768"),"the steps wrap to it");
+    key(c,'0');frame(c);
+    check(!take_port_menu_changes(c,custom),"accepting it changes nothing");
+    key(c,'6');frame(c);
+    check(has(drawn(c),"0.30"),"a custom sensitivity is offered");
+    key(c,'2');key(c,'0');frame(c);
+    next=take_port_menu_changes(c,custom);
+    check(next && next->controls.mouse_sensitivity==0.5f,"in its place among the others");
+    check(next->controls.scheme==ControlScheme::Classic && next->display==custom.display,"changing nothing else");
+    check(c.engine[static_cast<std::size_t>(S::MouseSensitivity)]==1,"and the choices no longer hold it");
+}
 // FUN_1003bab0 / FUN_1003ba10: the Sky, Ground and Filter values round-trip through the file.
 void sound_config(){
     NativeOverlayState s;native_overlay_open(s,4);frame(s);frame(s);
@@ -198,4 +277,4 @@ void graphics_registry(){
     check(format_graphics_registry(values)=="Sky=0\nGround=1\n","graphics registry format");
     check(parse_graphics_registry(format_graphics_registry({1,0,1}))==NativeGraphicsRegistry{1,0,1},"graphics registry round trip");
 }
-int main(){try{camera();script();menu();descriptors();graphics_registry();sound_config();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(){try{camera();script();menu();descriptors();port_settings();graphics_registry();sound_config();std::cout<<"native camera and menu tests passed\n";}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

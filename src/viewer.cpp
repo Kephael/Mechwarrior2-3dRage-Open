@@ -10,6 +10,7 @@
 #include "mech2/sim.hpp"
 #include "mech2/native_net.hpp"
 #include "mech2/native_input.hpp"
+#include "mech2/port_menu.hpp"
 
 #ifdef MECH2_HAS_VULKAN
 #include "mech2/vulkan_renderer.hpp"
@@ -36,7 +37,9 @@
 #include <stdexcept>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace mech2 {
@@ -706,6 +709,8 @@ public:
     }
     void wheel(int steps) { controls_.wheel(steps); }
     void motion(float dx, float dy) { controls_.motion(dx, dy); }
+    void set_options(const ControlSettings& settings) noexcept { controls_.set_options(settings); }
+    [[nodiscard]] bool throttle_decay() const noexcept { return controls_.throttle_decay(); }
     // The original owns the keyboard in its menu, a chat line and the death and mission-over
     // prompts.
     bool update_passthrough(Simulation& sim) {
@@ -1272,6 +1277,11 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         engine[static_cast<std::size_t>(NativeMenuSetting::Music)] = kNativeSoundMaster;
         native_apply_sound_config(engine, options.sound_config); // SimMain's mw2snd.cfg (0x10009112).
     }
+    // Port extension: the menu's Resolution, Display and Controls rows, in the window only (native
+    // and comparison runs keep the recovered pages).
+    const bool port_menu = options.modern_display && !options.screenshot;
+    PortMenuSettings port_settings{{options.width, options.height, options.fullscreen}, options.controls};
+    if (port_menu) bind_port_menu(sim.native_overlays(), port_settings);
     if (!options.difficulty_config.empty()) sim.set_difficulty_config(options.difficulty_config); // 0x100092e8
     render_options.hud_panels = sim.difficulty_config()[9] != 0; // FUN_1001e3c0: config +9
     std::int64_t camera_clock = sim.simulation_ticks();
@@ -2081,6 +2091,58 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (options.controls.weapon_groups_by_type) modern->default_groups(sim);
     }
     bool mouse_captured = false;
+    // Keys down as the menu turned the modern controls off: they acted on the press, so their
+    // release queues no word for the original's controls (the menu would take it again).
+    std::array<bool, SDL_NUM_SCANCODES> pressed_under_modern{};
+    // The frame of a fullscreen window with a chosen resolution, scaled to the screen.
+    std::optional<std::pair<int, int>> fullscreen_frame;
+    if (options.fullscreen && options.fixed_size) fullscreen_frame = std::pair{options.width, options.height};
+    // The menu's port rows as Accept sets them: the window follows at once, and the controls
+    // change under the open menu, which owns the keyboard either way.
+    const auto apply_port_settings = [&](const PortMenuSettings& next) {
+        if (!(next.display == port_settings.display)) {
+            SDL_SetWindowFullscreen(window.get(), next.display.fullscreen ? static_cast<Uint32>(SDL_WINDOW_FULLSCREEN_DESKTOP) : 0u);
+            if (next.display.fullscreen) {
+                fullscreen_frame = std::pair{next.display.width, next.display.height};
+            } else {
+                fullscreen_frame.reset();
+                SDL_SetWindowResizable(window.get(), SDL_TRUE); // Opened fullscreen, it was not.
+                SDL_SetWindowSize(window.get(), next.display.width, next.display.height);
+                SDL_SetWindowPosition(window.get(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+            }
+            if (options.settings_directory) save_display_settings(*options.settings_directory, next.display);
+        }
+        if (next.controls != port_settings.controls) {
+            const bool modern_now = next.controls.scheme == ControlScheme::Modern;
+            if (modern_now != modern.has_value()) {
+                if (modern_now) {
+                    SDL_SetWindowGrab(window.get(), SDL_FALSE);
+                    // The cursor no longer feeds the mouse: its axes centre (the torso's resets
+                    // would read them back otherwise) and its buttons let go.
+                    input.mouse(1, 1, 2, 2, false, false, false, true);
+                    input.mouse(0, 0, 1, 1, false, false, false, false);
+                    modern.emplace(next.controls, input, keymap);
+                } else {
+                    modern.reset();
+                    SDL_SetRelativeMouseMode(SDL_FALSE);
+                    int count = 0;
+                    const Uint8* keys = SDL_GetKeyboardState(&count);
+                    for (int code = 0; code < std::min<int>(count, SDL_NUM_SCANCODES); ++code)
+                        pressed_under_modern[static_cast<std::size_t>(code)] = keys[code] != 0;
+                }
+                mouse_captured = false;
+            } else if (modern) {
+                modern->set_options(next.controls);
+            }
+            // A new way to fire: the groups the modern controls start a mission with.
+            if (modern && next.controls.weapon_groups_by_type &&
+                (port_settings.controls.scheme != ControlScheme::Modern || !port_settings.controls.weapon_groups_by_type))
+                modern->default_groups(sim);
+            if (options.settings_directory)
+                save_control_settings(*options.settings_directory / kControlSettingsFile, next.controls);
+        }
+        port_settings = next;
+    };
     bool running = true;
     // SimMain's elapsed ticks (DAT_1017ef9c) come from the clock, not a fixed frame step: the
     // loop advances the simulation by the wall-clock time since the previous pass (the step
@@ -2130,7 +2192,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 const auto key = pc_key(event.key.keysym.scancode);
                 if (!key) continue;
                 if (event.type == SDL_KEYDOWN) input.key_down(key->scancode, key->extended);
-                else input.key_up(key->scancode, key->extended, native_key_word(*key, event.key.keysym.mod));
+                else input.key_up(key->scancode, key->extended,
+                    std::exchange(pressed_under_modern[event.key.keysym.scancode], false) ? std::uint16_t{0}
+                                                                                         : native_key_word(*key, event.key.keysym.mod));
             }
         }
         // Device polls (FUN_10034d50, FUN_10039a40) and FUN_10038c60.
@@ -2245,11 +2309,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         else
 #endif
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
-        if (options.fullscreen && options.fixed_size) { // The chosen resolution, scaled to the screen.
-            width = options.width;
-            height = options.height;
-        }
+        if (fullscreen_frame) std::tie(width, height) = *fullscreen_frame; // Scaled to the screen.
+        // The row shows the throttle decay as Keypad + last left it.
+        if (port_menu && modern) sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::ThrottleDecay)] = modern->throttle_decay();
         if (width > 0 && height > 0) render_sim_frame(renderer.get(), width, height, texture);
+        if (port_menu)
+            if (const auto next = take_port_menu_changes(sim.native_overlays(), port_settings)) apply_port_settings(*next);
         if (options.frame_stall_ms > 0) SDL_Delay(static_cast<Uint32>(options.frame_stall_ms));
         // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
         // only the remainder of the budget is slept.
@@ -2268,6 +2333,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             static_cast<double>(final_pass_counter - loop_counter) / counter_rate,
             static_cast<unsigned>(sim.simulation_ticks() - loop_ticks), passes, clamped, lost_seconds, busy_seconds);
         if (modern) print_modern_report(static_cast<double>(final_pass_counter - loop_counter) / counter_rate, input, sim);
+        int window_w{}, window_h{};
+        SDL_GetWindowSize(window.get(), &window_w, &window_h);
+        std::printf("settings window=%dx%d fullscreen=%d relative=%d scheme=%s sensitivity=%.2f invert=%d decay=%d groups=%d legs=%d\n",
+            window_w, window_h, port_settings.display.fullscreen,
+            SDL_GetRelativeMouseMode() == SDL_TRUE, modern ? "modern" : "classic", port_settings.controls.mouse_sensitivity,
+            port_settings.controls.invert_mouse, modern ? modern->throttle_decay() : port_settings.controls.throttle_decay,
+            port_settings.controls.weapon_groups_by_type, port_settings.controls.mouse_turns_legs);
         std::fflush(stdout);
     }
     write_mission_results();
@@ -2339,6 +2411,17 @@ void run_shell(ShellRunner& shell) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_QUIT) shell.flee(); // The Clan menu's "Flee to Windows".
+            // Modern Controls: raw inputs for rebinding. While it waits for one, a mouse button
+            // goes to it alone, not to the menu bar or as a click.
+            if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+                if (event.key.repeat == 0)
+                    shell.control_input(static_cast<ModernInput>(event.key.keysym.scancode), event.type == SDL_KEYDOWN);
+            } else if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) && shell.control_capture()) {
+                shell.control_input(static_cast<ModernInput>(0x200 + event.button.button), event.type == SDL_MOUSEBUTTONDOWN);
+                continue;
+            } else if (event.type == SDL_MOUSEWHEEL) {
+                shell.control_wheel(event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y : event.wheel.y);
+            }
             // Window coordinates; the game's are 19 rows lower (the menu bar).
             if (event.type == SDL_MOUSEMOTION) { mouse_x = event.motion.x; mouse_y = event.motion.y; }
             // FUN_10001335 takes the press, not the release.

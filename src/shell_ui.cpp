@@ -8,9 +8,11 @@
 #include <ctime>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <stdexcept>
 #include <string_view>
 #include <tuple>
+#include <utility>
 
 namespace mech2 {
 
@@ -3903,6 +3905,246 @@ ShellCanvas ShellCockpitControls::render() const {
     return canvas;
 }
 
+namespace {
+
+// What the table calls the default actions; any other action shows its file name.
+std::string modern_action_label(const std::string& action) {
+    static const std::map<std::string, std::string, std::less<>> kLabels{
+        {"THROTTLE_UP", "Throttle Up"}, {"THROTTLE_DOWN", "Throttle Down"}, {"legs_pan_minus", "Turn Left"},
+        {"legs_pan_plus", "Turn Right"}, {"FULL_STOP", "Full Stop"}, {"jumpjet_enabled", "Jump Jets"},
+        {"torso_pan_reset", "Centre Torso"}, {"FEET_TO_TORSO", "Centre Legs"}, {"FREE_LOOK", "Free Look"},
+        {"THROTTLE_DECAY", "Throttle Decay"}, {"TOGGLE_MASC", "MASC"}, {"JETTISON_AMMO", "Jettison Ammo"},
+        {"TOGGLE_POWER", "Power"}, {"TOGGLE_AUTOPILOT", "Autopilot"}, {"NEXT_NAVPOINT", "Next Nav Point"},
+        {"PREV_NAVPOINT", "Previous Nav Point"}, {"FIRE_GROUP_1", "Fire Group 1"}, {"FIRE_GROUP_2", "Fire Group 2"},
+        {"FIRE_GROUP_3", "Fire Group 3"}, {"weapon_fire", "Fire Weapon"}, {"TOGGLE_GROUP_FIRE", "Group / Chain Fire"},
+        {"DEFAULT_WEAPON_GROUPS", "Groups by Kind"}, {"TARGET_AT_RETICLE", "Target at Reticle"},
+        {"NEXT_TARGET", "Next Target"}, {"PREV_TARGET", "Previous Target"}, {"TARGET_NEAREST_ENEMY", "Nearest Enemy"},
+        {"TARGET_FRIENDLY", "Target Friendly"}, {"ZOOM_IN", "Zoom In"}, {"ZOOM_OUT", "Zoom Out"},
+        {"CYCLE_ZOOM", "Cycle Zoom"}, {"COCKPIT_VIEW", "First / Third Person"}, {"ENHANCED_VISION", "Night Vision"},
+        {"INFRARED", "Heat Vision"}, {"RADAR_ZOOM_IN", "Radar Zoom In"}, {"RADAR_ZOOM_OUT", "Radar Zoom Out"},
+    };
+    if (action.starts_with("THROTTLE_") && std::isdigit(static_cast<unsigned char>(action[9])))
+        return "Throttle " + action.substr(9) + "%";
+    const auto it = kLabels.find(action);
+    return it != kLabels.end() ? it->second : action;
+}
+
+// Under the logo (its rows end at 85): the title, two columns of options, a line of help, the
+// table and its buttons.
+constexpr int kControlsTitleY = 88, kControlsRowH = 13, kControlsOptionsY = kControlsTitleY + kControlsRowH;
+constexpr int kControlsLabelX = 20, kControlsValueX = 190, kControlsColumn = 320, kControlsValueW = 100;
+constexpr int kControlsHelpY = kControlsOptionsY + 3 * kControlsRowH;
+constexpr int kTableY = kControlsHelpY + 2 * kControlsRowH, kTableInputX = 230, kTableInputW = 150;
+
+} // namespace
+
+ShellModernControls::ShellModernControls(const MPackDatabase& database, const std::filesystem::path& directory, ControlSettings settings)
+    : font_(parse_vfx_font(database.raw(0x20))), palette_(decode_pcx(database.unpack(4)).palette), settings_(std::move(settings)) {
+    logo_ = open_slot(directory, "amwlogo1", 0x78, 4, 8);
+    const auto add = [&](const std::vector<ModernBinding>& table) {
+        for (const auto& b : table) {
+            auto name = modern_action_name(b);
+            if (std::find(actions_.begin(), actions_.end(), name) == actions_.end()) actions_.push_back(std::move(name));
+        }
+    };
+    add(default_modern_bindings());
+    add(settings_.bindings);
+}
+
+std::vector<const ModernBinding*> ShellModernControls::bindings(const std::string& action) const {
+    std::vector<const ModernBinding*> out;
+    for (const auto& b : settings_.bindings)
+        if (modern_action_name(b) == action) out.push_back(&b);
+    return out;
+}
+
+std::vector<ShellModernControls::Cell> ShellModernControls::cells() const {
+    std::vector<Cell> out;
+    const int text_h = static_cast<int>(font_.point_height);
+    out.push_back({ShellCanvas::kWidth / 2, kControlsTitleY, 0, text_h, "~MODERN CONTROLS"});
+    const auto option = [&](int index, const char* label, std::string value, Click click) {
+        const int x = (index / 3) * kControlsColumn, y = kControlsOptionsY + (index % 3) * kControlsRowH;
+        out.push_back({x + kControlsLabelX, y, 0, text_h, label});
+        out.push_back({x + kControlsValueX, y, kControlsValueW, kControlsRowH, "~" + std::move(value), 1, click});
+    };
+    const auto on_off = [](bool on) { return std::string(on ? "ON" : "OFF"); };
+    option(0, "CONTROL SCHEME", settings_.scheme == ControlScheme::Modern ? "MODERN" : "CLASSIC", Click::Scheme);
+    option(1, "MOUSE SENSITIVITY", format_mouse_sensitivity(settings_.mouse_sensitivity), Click::Sensitivity);
+    option(2, "INVERT MOUSE", on_off(settings_.invert_mouse), Click::Invert);
+    option(3, "THROTTLE DECAY", on_off(settings_.throttle_decay), Click::Decay);
+    option(4, "WEAPON GROUPS BY KIND", on_off(settings_.weapon_groups_by_type), Click::Groups);
+    option(5, "MOUSE TURNS LEGS", on_off(settings_.mouse_turns_legs), Click::Legs);
+    const auto help = capturing() ? std::string("~PRESS A KEY, CHORD, MOUSE BUTTON OR WHEEL (ESCAPE CANCELS)")
+        : !notice_.empty() ? "~" + notice_ : std::string("~CLICK AN INPUT TO CHANGE IT, RIGHT CLICK TO CLEAR IT");
+    out.push_back({ShellCanvas::kWidth / 2, kControlsHelpY, 0, text_h, help, capturing() || !notice_.empty() ? 1 : 2});
+    const int head = kTableY - kControlsRowH;
+    out.push_back({kControlsLabelX, head, 0, text_h, "ACTION", 2});
+    out.push_back({kTableInputX, head, kTableInputW, text_h, "~INPUT", 2});
+    out.push_back({kTableInputX + kTableInputW, head, kTableInputW, text_h, "~SECOND INPUT", 2});
+    const auto visible = std::min<int>(kVisibleRows, static_cast<int>(actions_.size()) - scroll_);
+    for (int i = 0; i < visible; ++i) {
+        const int row = scroll_ + i, y = kTableY + i * kControlsRowH;
+        const auto& action = actions_[static_cast<std::size_t>(row)];
+        const auto bound = bindings(action);
+        out.push_back({kControlsLabelX, y, 0, text_h, modern_action_label(action)});
+        for (int column = 0; column < 2; ++column) {
+            const bool waiting = capture_row_ == row && capture_column_ == column;
+            std::string text = waiting ? "PRESS..." : "--";
+            if (!waiting && static_cast<std::size_t>(column) < bound.size())
+                text = modern_chord_name(bound[static_cast<std::size_t>(column)]->input, bound[static_cast<std::size_t>(column)]->modifiers);
+            out.push_back({kTableInputX + column * kTableInputW, y, kTableInputW, kControlsRowH, "~" + text, waiting ? 1 : text == "--" ? 2 : 0,
+                Click::Binding, row, column});
+        }
+    }
+    const int bottom = kTableY + kVisibleRows * kControlsRowH + 3;
+    const auto button = [&](int x, int w, const char* label, Click click) {
+        out.push_back({x, bottom, w, kControlsRowH + 2, std::string("~") + label, 0, click});
+    };
+    button(kControlsLabelX, 120, "RESET DEFAULTS", Click::Reset);
+    button(160, 130, "ACCEPT AND EXIT", Click::Accept);
+    button(300, 60, "ABORT", Click::Abort);
+    if (scroll_ > 0) button(460, 60, "PAGE UP", Click::Up);
+    if (scroll_ + kVisibleRows < static_cast<int>(actions_.size())) button(540, 80, "PAGE DOWN", Click::Down);
+    return out;
+}
+
+void ShellModernControls::scroll(int rows) noexcept {
+    scroll_ = std::clamp(scroll_ + rows, 0, std::max(0, static_cast<int>(actions_.size()) - kVisibleRows));
+}
+
+void ShellModernControls::clear(int row, int column) {
+    const auto bound = bindings(actions_[static_cast<std::size_t>(row)]);
+    if (static_cast<std::size_t>(column) >= bound.size()) return;
+    settings_.bindings.erase(settings_.bindings.begin() + (bound[static_cast<std::size_t>(column)] - settings_.bindings.data()));
+}
+
+void ShellModernControls::bind(ModernInput input, std::uint8_t modifiers) {
+    const auto row = std::exchange(capture_row_, -1);
+    lone_modifier_.reset();
+    const auto& action = actions_[static_cast<std::size_t>(row)];
+    auto made = parse_modern_binding(action, modern_chord_name(input, modifiers));
+    if (!made) {
+        notice_ = "THAT INPUT CANNOT BE BOUND";
+        return;
+    }
+    notice_.clear();
+    // An input drives one action: a second binding would never be reached.
+    std::erase_if(settings_.bindings, [&](const ModernBinding& b) {
+        if (b.input != input || b.modifiers != modifiers) return false;
+        if (auto other = modern_action_name(b); other != action)
+            notice_ = modern_chord_name(input, modifiers) + " NO LONGER: " + modern_action_label(other);
+        return true;
+    });
+    const auto bound = bindings(action);
+    if (static_cast<std::size_t>(capture_column_) < bound.size())
+        settings_.bindings[static_cast<std::size_t>(bound[static_cast<std::size_t>(capture_column_)] - settings_.bindings.data())] = *made;
+    else
+        settings_.bindings.push_back(*made);
+}
+
+void ShellModernControls::input(ModernInput input, bool down) {
+    namespace mi = modern_input;
+    const bool modifier = input >= mi::kLeftCtrl && input <= mi::kRightAlt;
+    if (modifier) modifier_down_[static_cast<std::size_t>(input - mi::kLeftCtrl)] = down;
+    if (!capturing()) return;
+    const auto held = [&](ModernInput a, ModernInput b) {
+        return modifier_down_[static_cast<std::size_t>(a - mi::kLeftCtrl)] || modifier_down_[static_cast<std::size_t>(b - mi::kLeftCtrl)];
+    };
+    if (modifier) { // A modifier alone binds as it is let go; with another input it is a chord's.
+        if (down) lone_modifier_ = input;
+        else if (lone_modifier_ == input) bind(input, 0);
+        return;
+    }
+    if (!down) return;
+    if (input == 0x29) return; // Escape reaches key(), which cancels; it stays the original's.
+    bind(input, static_cast<std::uint8_t>((held(mi::kLeftCtrl, mi::kRightCtrl) ? kModernCtrl : 0) |
+                                          (held(mi::kLeftShift, mi::kRightShift) ? kModernShift : 0) |
+                                          (held(mi::kLeftAlt, mi::kRightAlt) ? kModernAlt : 0)));
+}
+
+void ShellModernControls::wheel(int steps) {
+    if (capturing()) {
+        if (steps != 0) input(steps > 0 ? modern_input::kWheelUp : modern_input::kWheelDown, true);
+        return;
+    }
+    scroll(-steps * 3);
+}
+
+void ShellModernControls::key_code(std::uint32_t code) {
+    if (capturing()) return;
+    if (code == 0xc2) scroll_ = 0;
+    else if (code == 0xc4) scroll(-kVisibleRows);
+    else if (code == 0xc5) scroll(kVisibleRows);
+}
+
+ShellModernControls::Result ShellModernControls::key(char c) {
+    Result out;
+    if (c != '\x1b') return out;
+    if (capturing()) {
+        capture_row_ = -1;
+        lone_modifier_.reset();
+    } else out.close = true;
+    return out;
+}
+
+ShellModernControls::Result ShellModernControls::click(int x, int y, bool right) {
+    Result out;
+    for (const auto& c : cells()) {
+        if (!c.click || x < c.x || x >= c.x + c.w || y < c.y || y >= c.y + c.h) continue;
+        if (right) {
+            if (*c.click == Click::Binding) clear(c.row, c.column);
+            return out;
+        }
+        notice_.clear();
+        switch (*c.click) {
+        case Click::Scheme:
+            settings_.scheme = settings_.scheme == ControlScheme::Modern ? ControlScheme::Classic : ControlScheme::Modern;
+            break;
+        case Click::Sensitivity: {
+            const auto values = modern_mouse_sensitivities(settings_.mouse_sensitivity);
+            const auto at = std::find(values.begin(), values.end(), settings_.mouse_sensitivity);
+            settings_.mouse_sensitivity = at + 1 == values.end() ? values.front() : *(at + 1);
+            break;
+        }
+        case Click::Invert: settings_.invert_mouse = !settings_.invert_mouse; break;
+        case Click::Decay: settings_.throttle_decay = !settings_.throttle_decay; break;
+        case Click::Groups: settings_.weapon_groups_by_type = !settings_.weapon_groups_by_type; break;
+        case Click::Legs: settings_.mouse_turns_legs = !settings_.mouse_turns_legs; break;
+        case Click::Binding:
+            capture_row_ = c.row;
+            capture_column_ = c.column;
+            lone_modifier_.reset();
+            break;
+        case Click::Up: scroll(-kVisibleRows); break;
+        case Click::Down: scroll(kVisibleRows); break;
+        case Click::Reset: settings_.bindings = default_modern_bindings(); break;
+        case Click::Accept: out.close = out.save = true; break;
+        case Click::Abort: out.close = true; break;
+        }
+        return out;
+    }
+    return out;
+}
+
+void ShellModernControls::advance(double ms) {
+    if (logo_) logo_->advance(ms);
+}
+
+ShellCanvas ShellModernControls::render() const {
+    ShellCanvas canvas; // As Cockpit Controls: black, with PCX 4's palette.
+    canvas.palette = palette_;
+    if (logo_) logo_->draw(canvas);
+    auto plain = identity_remap(), highlight = identity_remap(), dim = identity_remap();
+    highlight[0] = dim[0] = 0xff;
+    highlight[1] = 0x10;
+    dim[1] = 7;
+    for (const auto& c : cells()) {
+        const auto& remap = c.ink == 1 ? highlight : c.ink == 2 ? dim : plain;
+        draw_shell_text(canvas, font_, !c.text.empty() && c.text[0] == '~' ? c.x + c.w / 2 : c.x, c.y, c.text, remap);
+    }
+    return canvas;
+}
+
 ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font) : font_(std::move(font)) {
     // MENUITEMTEMPLATE: a header of two words, then items: flags; an ID unless MF_POPUP
     // (0x10); a wide string. MF_END (0x80) closes a popup, or the bar on a popup.
@@ -3933,6 +4175,8 @@ ShellMenuBar::ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optiona
         popups_.push_back(std::move(popup));
         if (flags & 0x80) break;
     }
+    // Port extension: the modern controls' screen, under the original's Options items.
+    if (popups_.size() > 1) popups_[1].items.push_back({kModernControlsItem, "&Modern Controls..."});
 }
 
 void ShellMenuBar::enable_all(bool on) noexcept {
@@ -4309,6 +4553,9 @@ void ShellRunner::sync_menu(ShellMenuBar& bar) const {
     if (hall_of_honor_) bar.enable(0x9c42, false);
     if (keshik_) bar.enable(0x9c92, false);
     if (cockpit_) bar.enable(0x9c4b, false);
+    // Combat Variables' CONTROLS row saves the same scheme, and Cockpit Controls runs first.
+    if (combat_ || cockpit_) bar.enable(ShellMenuBar::kModernControlsItem, false);
+    if (modern_controls_) bar.enable_all(false); // Modal: it holds the raw inputs.
     bar.check(0x9c72, quick_tips_);
 }
 
@@ -4363,10 +4610,31 @@ void ShellRunner::cockpit_result(const ShellCockpitControls::Result& result) {
     }
 }
 
+void ShellRunner::modern_controls_result(const ShellModernControls::Result& result) {
+    if (result.save) {
+        controls_ = modern_controls_->settings();
+        save_control_settings(save_directory_ / kControlSettingsFile, controls_);
+        log_.push_back("modern controls saved");
+    }
+    if (result.close) modern_controls_.reset();
+}
+
+void ShellRunner::control_input(ModernInput input, bool down) {
+    if (modern_controls_ && !box_ && !cockpit_) modern_controls_->input(input, down);
+}
+
+void ShellRunner::control_wheel(int steps) {
+    if (modern_controls_ && !box_ && !cockpit_) modern_controls_->wheel(steps);
+}
+
 void ShellRunner::right_click() {
     if (box_ || dialog_) return;
     if (cockpit_) {
         cockpit_result(cockpit_->click(last_mouse_x_, last_mouse_y_, true));
+        return;
+    }
+    if (modern_controls_) {
+        modern_controls_result(modern_controls_->click(last_mouse_x_, last_mouse_y_, true));
         return;
     }
     if (combat_) close_combat_variables();
@@ -4422,6 +4690,9 @@ void ShellRunner::menu_command(int id) {
         break;
     case 0x9c4b: // Cockpit Controls
         cockpit_ = std::make_unique<ShellCockpitControls>(database_, directory_, save_directory_, shell_dll_, joysticks_);
+        break;
+    case ShellMenuBar::kModernControlsItem:
+        modern_controls_ = std::make_unique<ShellModernControls>(database_, directory_, controls_);
         break;
     default:
         log_.push_back("menu command " + hex(static_cast<std::uint32_t>(id)) + " is not ported yet");
@@ -4801,8 +5072,17 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         return;
     }
     if (cockpit_) { // FUN_1000d97f
+        last_mouse_x_ = mouse_x; // Where a right click lands.
+        last_mouse_y_ = mouse_y;
         cockpit_->advance(ms);
         if (click) cockpit_result(cockpit_->click(mouse_x, mouse_y));
+        return;
+    }
+    if (modern_controls_) {
+        last_mouse_x_ = mouse_x;
+        last_mouse_y_ = mouse_y;
+        modern_controls_->advance(ms);
+        if (click) modern_controls_result(modern_controls_->click(mouse_x, mouse_y));
         return;
     }
     // FUN_100039f5 / FUN_1000f9d2: any press or key closes the Hall of Honor and the Keshik.
@@ -5012,7 +5292,8 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
 
 void ShellRunner::key_code(std::uint32_t code) {
     if (box_) return;
-    if (archive_) {
+    if (modern_controls_ && !cockpit_) modern_controls_->key_code(code);
+    else if (archive_) {
         if (archive_->key(code)) post(archive_from_, 0x40b);
     } else if (briefing_screen_) briefing_screen_->key(code);
     else if (debrief_screen_) debrief_screen_->key(code);
@@ -5025,6 +5306,10 @@ void ShellRunner::type(char c) {
     }
     if (cockpit_ && !box_) {
         cockpit_result(cockpit_->key(c));
+        return;
+    }
+    if (modern_controls_ && !box_) {
+        modern_controls_result(modern_controls_->key(c));
         return;
     }
     if (dialog_) {
@@ -5059,6 +5344,7 @@ ShellCanvas ShellRunner::frame(int mouse_x, int mouse_y) const {
 
 ShellCanvas ShellRunner::screen_frame(int mouse_x, int mouse_y) const {
     if (cockpit_) return cockpit_->render();
+    if (modern_controls_) return modern_controls_->render();
     if (keshik_) return keshik_->render();
     if (hall_of_honor_) return hall_of_honor_->render();
     if (combat_) return combat_->render();

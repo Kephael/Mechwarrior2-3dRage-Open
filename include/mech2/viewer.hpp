@@ -73,6 +73,10 @@ struct ViewerOptions {
     // move it ("<seconds> move DX DY", "<seconds> wheel N", mouse buttons by ModernInput name).
     // Classic keeps INPUT.MAP and GAMEKEY.MAP alone.
     ControlSettings controls{ControlScheme::Classic};
+    // Where the in-game menu's Resolution, Display and Controls rows save what they change
+    // (MECH2DSP.CFG and MECH2CTL.CFG): the shell's save directory for its missions; without it
+    // they last for the run. The rows themselves come with modern displays in the window.
+    std::optional<std::filesystem::path> settings_directory;
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless runs: simulated seconds per update (9.05 game ticks at 0.05). The original

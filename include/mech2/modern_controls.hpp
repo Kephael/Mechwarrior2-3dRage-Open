@@ -95,6 +95,10 @@ inline constexpr float kModernDegreesPerCount = 0.05f;
 // A missing or unreadable file gives the defaults.
 [[nodiscard]] ControlSettings load_control_settings(const std::filesystem::path& file);
 void save_control_settings(const std::filesystem::path& file, const ControlSettings& settings);
+// The sensitivities the game's menus step through, with `current` in its place when it is
+// another value (a hand-edited file or --mouse-sensitivity).
+[[nodiscard]] std::vector<float> modern_mouse_sensitivities(float current);
+[[nodiscard]] std::string format_mouse_sensitivity(float value);
 
 // MechWarrior 5's groups by weapon kind: energy weapons, then ballistic, then missiles, each
 // kind present taking the next group (0..2) so the first two buttons always fire something.
@@ -141,6 +145,9 @@ public:
     [[nodiscard]] bool take_default_groups() noexcept;
 
     [[nodiscard]] const ControlSettings& settings() const noexcept { return settings_; }
+    // The in-game menu's changes: everything but the scheme and the bindings, which keep the
+    // pressed inputs' pointers good.
+    void set_options(const ControlSettings& settings) noexcept;
     [[nodiscard]] bool throttle_decay() const noexcept { return decay_; }
     [[nodiscard]] bool free_look() const noexcept { return free_look_ > 0; }
 

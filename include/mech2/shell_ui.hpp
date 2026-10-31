@@ -883,6 +883,58 @@ private:
     bool editing_{};                  // FUN_1000989e's name entry
 };
 
+// Options > Modern Controls (a port extension; the item follows MENU 0x68's own): the rest of
+// MECH2CTL.CFG that Combat Variables' CONTROLS row leaves out, laid out as Cockpit Controls is
+// (black, PCX 4's palette, font 0x20, the burning logo). The option rows step on a click and a
+// table lists each action with two inputs. A click on an input waits for the next key, chord
+// (modifiers held, or one alone as it is let go), mouse button or wheel notch, and takes it from
+// any action that held it; Escape cancels that wait, a right click clears the input. ACCEPT saves.
+class ShellModernControls {
+public:
+    ShellModernControls(const MPackDatabase& database, const std::filesystem::path& directory, ControlSettings settings);
+    struct Result {
+        bool close{}, save{};
+    };
+    Result click(int x, int y, bool right = false);
+    Result key(char c);                // Escape cancels a wait, else ends the screen unsaved.
+    void key_code(std::uint32_t code); // 0xc2 Home, 0xc4 Page Up, 0xc5 Page Down
+    void wheel(int steps);             // Scrolls the table, or is a wheel input during a wait.
+    void input(ModernInput input, bool down);
+    void advance(double ms);
+    [[nodiscard]] bool capturing() const noexcept { return capture_row_ >= 0; }
+    [[nodiscard]] ShellCanvas render() const;
+    [[nodiscard]] const ControlSettings& settings() const noexcept { return settings_; }
+    enum class Click { Scheme, Sensitivity, Invert, Decay, Groups, Legs, Binding, Up, Down, Reset, Accept, Abort };
+    struct Cell {
+        int x{}, y{}, w{}, h{};
+        std::string text;
+        int ink{};                    // 0 plain, 1 highlighted, 2 dim
+        std::optional<Click> click{};
+        int row{-1}, column{-1};      // Click::Binding
+    };
+    [[nodiscard]] std::vector<Cell> cells() const;
+    [[nodiscard]] const std::vector<std::string>& actions() const noexcept { return actions_; }
+    // The inputs bound to an action, in the file's order.
+    [[nodiscard]] std::vector<const ModernBinding*> bindings(const std::string& action) const;
+    [[nodiscard]] const std::string& notice() const noexcept { return notice_; }
+    static constexpr int kVisibleRows = 22;
+
+private:
+    void bind(ModernInput input, std::uint8_t modifiers);
+    void clear(int row, int column);
+    void scroll(int rows) noexcept;
+    VfxFont font_;
+    Palette palette_;
+    std::unique_ptr<ShellSlot> logo_;
+    ControlSettings settings_;
+    std::vector<std::string> actions_; // Default table's order, then the file's other actions.
+    int scroll_{};
+    int capture_row_{-1}, capture_column_{};
+    std::array<bool, 7> modifier_down_{}; // HID 0xe0..0xe6
+    std::optional<ModernInput> lone_modifier_; // Pressed during a wait with nothing since.
+    std::string notice_;
+};
+
 // The shell window's menu bar (MENU 0x68, `LoadMenuA` / `SetMenu` in ShellMain): "&Clan",
 // "&Options" and "&Help" with their items, drawn in Windows 95's system colours above the
 // 640 x 480 client area. Coordinates are the window's: the bar is rows 0..kHeight-1 and
@@ -891,6 +943,7 @@ private:
 class ShellMenuBar {
 public:
     static constexpr int kHeight = 19;
+    static constexpr int kModernControlsItem = 0x9cf0; // The port's, added to Options.
     struct Item { int id{}; std::string text; bool separator{}, enabled{true}, checked{}; };
     struct Popup { std::string text; bool enabled{true}; std::vector<Item> items; };
     ShellMenuBar(std::span<const std::uint8_t> shell_dll, std::optional<WinFont> font);
@@ -997,8 +1050,14 @@ public:
     // Variables last saved them; the shell's window and SimMain's follow them.
     [[nodiscard]] const DisplaySettings& display_settings() const noexcept { return display_; }
     // Port extension: the control settings (MECH2CTL.CFG in the save directory, where SimMain's
-    // hand-over reads them); Combat Variables sets the scheme.
+    // hand-over reads them); Combat Variables sets the scheme, Options > Modern Controls the rest.
     [[nodiscard]] const ControlSettings& control_settings() const noexcept { return controls_; }
+    [[nodiscard]] const ShellModernControls* modern_controls() const noexcept { return modern_controls_.get(); }
+    // For the viewers: a key by its scancode (ModernInput) or a mouse button, going down or up,
+    // and wheel notches, all for Modern Controls. A capture takes every input until it ends.
+    void control_input(ModernInput input, bool down);
+    void control_wheel(int steps);
+    [[nodiscard]] bool control_capture() const noexcept { return modern_controls_ && modern_controls_->capturing(); }
     // The system arrow (MECH2.EXE's class cursor, LoadCursorA(0, IDC_ARROW)) as ShowCursor
     // leaves it (DAT_10087fb8 clear): hidden at a fresh start, shown on a resume, shown by
     // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
@@ -1083,9 +1142,11 @@ private:
     std::unique_ptr<ShellHallOfHonor> hall_of_honor_; // FUN_10003599's
     std::unique_ptr<ShellKeshik> keshik_;             // FUN_1000f8f0's
     std::unique_ptr<ShellCockpitControls> cockpit_;   // FUN_1000d62f's
+    std::unique_ptr<ShellModernControls> modern_controls_; // A port extension
     void cockpit_result(const ShellCockpitControls::Result& result);
     std::shared_ptr<ShellVoice> combat_voice_;        // DAT_100545d8
     void close_combat_variables();
+    void modern_controls_result(const ShellModernControls::Result& result);
     void apply_sound_cfg(std::span<const std::uint8_t> cfg);
     [[nodiscard]] int music_volume() const noexcept;
     std::int32_t music_level_{0x10000};               // DAT_10087f5c

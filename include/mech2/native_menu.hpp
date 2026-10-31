@@ -31,6 +31,8 @@ enum class NativeMenuSetting : std::int32_t {
     Effects,          // 0x10199510: channel 0
     Voice,            // 0x10199538: channel 1
     LightAmplification, ImageEnhancement, Hud, AutoEject, // Overlay 5 GAMEKEY getters/setters.
+    // Port extension (NativeOverlayState::port_settings); MW2.DLL has no such variables.
+    Resolution, DisplayMode, Controls, MouseSensitivity, InvertMouse, ThrottleDecay, WeaponGroupsByKind, MouseTurnsLegs,
     Count
 };
 inline constexpr std::size_t kNativeMenuSettings = static_cast<std::size_t>(NativeMenuSetting::Count);
@@ -89,7 +91,7 @@ struct NativeOverlayState {
     std::int32_t key{};            // DAT_100874e0: this frame's menu key
     std::vector<std::int32_t> keys; // Consumed DAT_1008de64 codes still to be read, one per frame.
     std::vector<std::int32_t> stack; // Descriptor +0x08/+0x0c page stack (at most 8).
-    std::array<NativeMenuPageState, 29> pages{};
+    std::array<NativeMenuPageState, 30> pages{}; // The recovered 29 and the port's CONTROLS.
     std::array<std::int32_t, kNativeMenuSettings> values{}; // Value record +0x04
     // The engine variables the getters read and setters write (DAT_10182508 and so on). The host
     // seeds and reads back the ones it models.
@@ -108,6 +110,11 @@ struct NativeOverlayState {
     bool command_context_bound{};
     std::int32_t lance_members{5};
     std::array<bool,5> command_available{true,true,true,true,true};
+    // Port extension (port_menu.hpp): GRAPHICS gains Resolution and Display and MAIN MENU a
+    // CONTROLS page, drawn with as many rows as they need. Off, every page is the recovered one.
+    bool port_settings{};
+    // A setting with labels takes that many choices, its value indexing them.
+    std::array<std::vector<std::string>, kNativeMenuSettings> choice_labels{};
 };
 
 // SimMain's mw2snd.cfg (0x10009112, 0x3c bytes into DAT_101839e8..): +4 effects, +8 voice
@@ -157,8 +164,9 @@ struct NativeMenuGeometry {
     std::array<std::int32_t, 2> title{}, cursor{}, number{}, value{}; // Pane-relative (+0x48..+0x64)
     std::int32_t row_height{};                                        // +0x44
 };
+// `rows` above the descriptor's fits a longer page into the same pane (the port's pages).
 [[nodiscard]] NativeMenuGeometry native_menu_geometry(std::int32_t width, std::int32_t height,
-    std::uint32_t frame_bounds, std::int32_t overlay = 4);
+    std::uint32_t frame_bounds, std::int32_t overlay = 4, std::int32_t rows = 0);
 
 // The REG_DWORD values Sky, Ground and Filter under HKLM\Software\Activision\MechWarrior 2:
 // the menu setters 0x100639d0/0x10063a40/0x10063aa0 save through FUN_1003bab0 and the getters

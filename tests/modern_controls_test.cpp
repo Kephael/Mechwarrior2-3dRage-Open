@@ -386,6 +386,42 @@ void test_fire_groups() {
 
 } // namespace
 
+// The in-game menu's rows: applied under a running ModernControls, pressed inputs intact.
+void test_menu_options() {
+    check(modern_mouse_sensitivities(1.0f).size() == 9 && modern_mouse_sensitivities(1.0f)[3] == 1.0f, "the menus' sensitivities");
+    const auto custom = modern_mouse_sensitivities(1.1f);
+    check(custom.size() == 10 && custom[4] == 1.1f, "another sensitivity takes its place among them");
+    check(format_mouse_sensitivity(1.25f) == "1.25" && format_mouse_sensitivity(0.5f) == "0.50", "two decimals");
+
+    Rig rig;
+    auto& controls = rig.modern;
+    const auto bound = controls.settings().bindings;
+    check(controls.press(key('W')) == false, "W drives");
+    auto next = controls.settings();
+    next.mouse_sensitivity = 2.0f;
+    next.invert_mouse = true;
+    next.throttle_decay = true;
+    next.mouse_turns_legs = false;
+    next.weapon_groups_by_type = false;
+    next.bindings.clear();
+    next.scheme = ControlScheme::Classic;
+    controls.set_options(next);
+    check(controls.settings().mouse_sensitivity == 2.0f && controls.settings().invert_mouse && controls.throttle_decay() &&
+          !controls.settings().mouse_turns_legs && !controls.settings().weapon_groups_by_type, "the options apply");
+    check(controls.settings().bindings == bound && controls.settings().scheme == ControlScheme::Modern,
+          "the bindings and scheme stay for the pressed inputs");
+    check(controls.release(key('W')) == false, "W lets go of its binding");
+    next.throttle_decay = false;
+    controls.set_options(next);
+    check(!controls.throttle_decay(), "the decay turns off");
+    rig.frame();
+    const float pan = rig.f(c::kTorsoPan), tilt = rig.f(c::kTorsoTilt);
+    controls.motion(100.0f, 100.0f);
+    rig.frame();
+    check(near(rig.f(c::kTorsoPan) - pan, 100.0 * kModernDegreesPerCount * 2.0, 0.01), "the new sensitivity moves the torso");
+    check(near(rig.f(c::kTorsoTilt) - tilt, 100.0 * kModernDegreesPerCount * 2.0, 0.01), "and inverted, down pitches up");
+}
+
 int main() {
     test_names();
     test_settings();
@@ -395,6 +431,7 @@ int main() {
     test_leg_turns();
     test_keys();
     test_fire_groups();
+    test_menu_options();
     std::cout << "modern controls tests passed\n";
     return 0;
 }

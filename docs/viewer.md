@@ -90,6 +90,12 @@ resolutions and widescreen as an extension; native and comparison frames are unt
   directory (`resolution=WxH`, `fullscreen=0|1`), not in the original's files, and every
   mission the shell starts gets them. The shell's own window grows to the largest whole
   multiple of its 640x499 that fits the resolution, or fills the screen, scaled in whole steps.
+- **Changing it in a mission.** The in-game menu's GRAPHICS page gains Resolution and Display
+  rows under the original's three (Esc, 2). They step with the digit, space or the arrows like
+  the other rows; Accept applies them at once and Esc leaves them. A size that came from
+  elsewhere (`--resolution`, an edited file) stays offered, ahead of the presets. A mission the
+  shell started saves the change to `MECH2DSP.CFG`, where the shell and the next mission read
+  it; a bare `play` keeps it for the run.
 - **Window and frame.** A window opens at the chosen size and the frame follows the window's
   drawable size (high-density displays get their own pixels). In fullscreen the frame renders
   at the chosen resolution and is scaled to the screen with its aspect kept (black bars when the
@@ -134,6 +140,21 @@ key words, so the simulation sees nothing a keyboard could not have done.
   `sim-main` take `--controls modern|classic`, `--controls-file MECH2CTL.CFG` and
   `--mouse-sensitivity X`. A bare `play` run and every headless run keep the original's
   controls unless `--controls modern` is given.
+- **Changing it in the shell.** Options > Modern Controls edits the rest of `MECH2CTL.CFG`: the
+  scheme, mouse sensitivity, invert mouse, throttle decay, weapon groups by kind and mouse turns
+  legs step on a click, and a table lists every action with two inputs. A click on an input waits
+  for the next key, chord, mouse button or wheel notch; a modifier alone binds as it is let go.
+  An input bound elsewhere moves to the new action, and the line above the table says what it
+  left. A right click clears an input and Escape cancels the wait (Escape stays the original's
+  menu key). RESET DEFAULTS restores the table, ACCEPT AND EXIT saves, ABORT and Escape do not.
+- **Changing it in a mission.** The in-game menu's MAIN MENU gains Controls, numbered after the
+  original's rows (Esc, 6): Control Scheme, Mouse Sensitivity, Invert Mouse, Throttle Decay,
+  Weapons by Kind and Mouse Turns Legs, kept by Accept and saved to `MECH2CTL.CFG` as the display
+  rows are. They apply at once: the scheme changes under the open menu, and turning on the modern
+  scheme or Weapons by Kind groups the weapons as a mission start would. Throttle Decay shows what
+  Keypad + last left. The bindings are edited in the shell only. With the modern controls a key
+  acts on its press and with the original's on its release, so a key down across a change to
+  classic queues no second word. Native frames and headless runs keep the recovered menu.
 - **The mouse** is captured while the controls drive (relative motion, cursor hidden) and freed
   in the original's menu, a chat line, the death and mission-over prompts, and when the window
   loses focus. It moves the torso's twist and pitch targets 0.05 degree a count times
@@ -189,7 +210,8 @@ cheat codes and a pending pause work.
 
 `MECH2CTL.CFG` holds `scheme=modern|classic`, `mouse_sensitivity`, `invert_mouse`,
 `throttle_decay`, `weapon_groups_by_type` and `mouse_turns_legs`, then one
-`bind ACTION INPUT` line per binding; the shell writes the full table so it can be edited.
+`bind ACTION INPUT` line per binding; the shell writes the full table, and the file can also be
+edited by hand for actions the table does not list by default.
 ACTION is a modern action (THROTTLE_UP, THROTTLE_DOWN, FULL_STOP, THROTTLE_10..THROTTLE_100,
 THROTTLE_DECAY, FREE_LOOK, FIRE_GROUP_1..3, ZOOM_IN, ZOOM_OUT, CYCLE_ZOOM, TOGGLE_POWER,
 DEFAULT_WEAPON_GROUPS), a GAMEKEY.MAP command in capitals or an INPUT.MAP action in lower case;
@@ -202,7 +224,9 @@ Headless scripts (`--input-script`) can drive the modern controls with `--contro
 (`10.0 down MouseLeft`); each half second prints `modern t=... throttle=... pan=... tilt=...
 heading=... look=... zoom=... shots=...`, which a timed interactive run (`--run-seconds`) also
 prints as it ends. `tests/modern_controls_window_test.py` drives the interactive window on a
-private Xvfb display through XTEST.
+private Xvfb display through XTEST, and `tests/settings_window_test.py` drives the in-game menu's
+rows through SimMain's hand-over and the shell's Modern Controls the same way (a bare Xvfb has no
+window manager to honour fullscreen, so that row is checked to its setting and saved file).
 
 ## GPU renderer
 

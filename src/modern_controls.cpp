@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <sstream>
 
@@ -248,7 +249,7 @@ ControlSettings parse_control_settings(std::string_view text, std::vector<std::s
 
 std::string format_control_settings(const ControlSettings& s) {
     std::ostringstream out;
-    out << "# MechWarrior 2 port: control settings (CONTROLS on Options > Combat Variables picks the scheme).\n"
+    out << "# MechWarrior 2 port: control settings (Options > Modern Controls in the shell edits them).\n"
         << "scheme=" << (s.scheme == ControlScheme::Modern ? "modern" : "classic") << '\n'
         << "mouse_sensitivity=" << s.mouse_sensitivity << '\n'
         << "invert_mouse=" << (s.invert_mouse ? 1 : 0) << '\n'
@@ -273,6 +274,19 @@ void save_control_settings(const std::filesystem::path& file, const ControlSetti
     std::ofstream(file, std::ios::binary) << format_control_settings(settings);
 }
 
+std::vector<float> modern_mouse_sensitivities(float current) {
+    std::vector<float> values{0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 4.0f};
+    if (std::find(values.begin(), values.end(), current) == values.end())
+        values.insert(std::lower_bound(values.begin(), values.end(), current), current);
+    return values;
+}
+
+std::string format_mouse_sensitivity(float value) {
+    std::ostringstream out;
+    out << std::fixed << std::setprecision(2) << value;
+    return out.str();
+}
+
 std::array<std::int32_t, kNativeWeaponSlots> modern_default_weapon_groups(std::span<const NativeNpcWeaponSlot> slots) {
     std::array<std::int32_t, kNativeWeaponSlots> groups{};
     std::array<std::int32_t, 3> kind_group{-1, -1, -1};
@@ -293,6 +307,15 @@ ModernControls::ModernControls(ControlSettings settings) : settings_(std::move(s
     }
     holds_[native_input_action("legs_pan_minus")];
     holds_[native_input_action("legs_pan_plus")];
+}
+
+void ModernControls::set_options(const ControlSettings& settings) noexcept {
+    settings_.mouse_sensitivity = settings.mouse_sensitivity;
+    settings_.invert_mouse = settings.invert_mouse;
+    settings_.throttle_decay = settings.throttle_decay;
+    settings_.weapon_groups_by_type = settings.weapon_groups_by_type;
+    settings_.mouse_turns_legs = settings.mouse_turns_legs;
+    decay_ = settings.throttle_decay;
 }
 
 std::uint8_t ModernControls::modifiers() const noexcept {
