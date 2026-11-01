@@ -636,10 +636,23 @@ int main(int argc, char** argv) {
               runner.modern_controls()->notice().find("WILL NOT FIRE WITH LeftCtrl") != std::string::npos, "a chord through a bound modifier warns");
         cell_click(ModernClick::Binding, up, 1);
         runner.control_input(modern_input::kRightCtrl, true);
-        runner.control_input(0x0e, true);
-        runner.control_input(0x0e, false);
+        runner.control_input(0x0d, true); // J
+        runner.control_input(0x0d, false);
         runner.control_input(modern_input::kRightCtrl, false);
-        check(runner.modern_controls()->notice().empty(), "Right Ctrl is still a modifier");
+        check(chords("THROTTLE_UP") == "I Ctrl+J " && runner.modern_controls()->notice().empty(), "Right Ctrl is still a modifier");
+        // The input the clicked cell already holds changes nothing; the row's other one moves into it.
+        cell_click(ModernClick::Binding, up, 0);
+        runner.control_input(0x0c, true); // I
+        runner.control_input(0x0c, false);
+        check(chords("THROTTLE_UP") == "I Ctrl+J ", "a cell's own input leaves the row alone");
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(0x0c, true);
+        runner.control_input(0x0c, false);
+        check(chords("THROTTLE_UP") == "I ", "the row's other input replaces the clicked one and stays once");
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(0x0d, true);
+        runner.control_input(0x0d, false);
+        check(chords("THROTTLE_UP") == "I J ", "an empty cell takes an input");
         // A wait gives way to the flee box, whose buttons the mouse must reach.
         cell_click(ModernClick::Binding, up, 1);
         check(runner.control_capture(), "a wait begins");
@@ -648,6 +661,16 @@ int main(int argc, char** argv) {
         runner.type('n');
         check(!runner.message() && !runner.quit() && runner.control_capture(), "and it resumes when the box says no");
         runner.type('\x1b');
+        // Alt+F4 is let go under its box: Alt is no longer held, and did not bind alone.
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(modern_input::kLeftAlt, true);
+        runner.flee();
+        runner.control_input(modern_input::kLeftAlt, false);
+        runner.type('n');
+        check(runner.control_capture() && chords("THROTTLE_UP") == "I J ", "a modifier let go under the box binds nothing");
+        runner.control_input(0x0e, true); // K
+        runner.control_input(0x0e, false);
+        check(chords("THROTTLE_UP") == "I K ", "and is not held afterwards");
         const auto saved_before = load_control_settings(tips_save / kControlSettingsFile);
         check(cell_click(ModernClick::Abort) && !runner.modern_controls() &&
               load_control_settings(tips_save / kControlSettingsFile) == saved_before &&

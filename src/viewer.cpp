@@ -2421,6 +2421,9 @@ void run_shell(ShellRunner& shell) {
                 // It hears a held key once: Escape's repeats would go on from cancelling a wait to
                 // closing the screen, and a bound key's would act on it.
                 if (event.key.repeat != 0 && shell.modern_controls()) continue;
+                // A window losing the keyboard hears its held keys go up first (SDL_ResetKeyboard):
+                // Alt+Tab ends a wait and binds nothing.
+                if (shell.control_capture() && !SDL_GetKeyboardFocus()) shell.type('\x1b');
                 const bool waiting = shell.control_capture();
                 shell.control_input(static_cast<ModernInput>(event.key.keysym.scancode), event.type == SDL_KEYDOWN);
                 if (waiting) { // The wait takes the key, which goes no further; Escape cancels it.

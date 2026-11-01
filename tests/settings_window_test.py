@@ -44,6 +44,7 @@ class Display:
         self.x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
         self.x11.XFlush.argtypes = [ctypes.c_void_p]
         self.x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        self.x11.XSetInputFocus.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
         self.xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
         self.xtst.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
         self.xtst.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
@@ -87,6 +88,11 @@ class Display:
     def click(self, x, y):
         self.move_to(x, y)
         self.press(BUTTON_LEFT)
+
+    def set_focus(self, on):
+        # Off is what a window manager's Alt+Tab does to the window; on is back to following the pointer.
+        self.x11.XSetInputFocus(self.d, 1 if on else 0, 0, 0)   # PointerRoot / None, RevertToNone, CurrentTime
+        self.x11.XFlush(self.d)
 
     def env(self):
         env = dict(os.environ, DISPLAY=self.name, SDL_VIDEODRIVER="x11", SDL_AUDIODRIVER="dummy")
@@ -357,6 +363,31 @@ def shell_held_escape(x, executable, project, save):
     print("shell Modern Controls: a held Esc cancels the wait and no more")
 
 
+def shell_focus_lost_in_wait(x, executable, project, save):
+    # Alt+Tab during a wait: the focus leaves with Alt down, and the release SDL reports then binds
+    # nothing. A lone modifier let go with the focus kept still binds.
+    with controls_page(x, executable, project, save) as page:
+        x.click(page.input_1, page.row(4))      # FULL_STOP
+        x.key("Shift_L", 1)
+        time.sleep(0.2)
+        x.key("Shift_L", 0)
+        time.sleep(0.2)
+        x.click(page.input_1, page.row(3))      # Turn Right
+        x.key("Alt_L", 1)
+        time.sleep(0.2)
+        x.set_focus(False)
+        time.sleep(0.5)
+        x.key("Alt_L", 0)
+        time.sleep(0.2)
+        x.set_focus(True)
+        time.sleep(0.5)
+        page.accept(x)
+    controls = read(save, "MECH2CTL.CFG")
+    assert "bind FULL_STOP LeftShift\n" in controls, f"a lone modifier binds\n{controls}"
+    assert "bind legs_pan_plus D\n" in controls and "LeftAlt" not in controls, f"losing the focus bound Left Alt\n{controls}"
+    print("shell Modern Controls: losing the focus in a wait binds nothing")
+
+
 def main(executable, project):
     if not shutil.which("Xvfb") or not ctypes.util.find_library("Xtst") or not ctypes.util.find_library("X11"):
         print("settings window test skipped: no Xvfb or libXtst")
@@ -380,6 +411,7 @@ def main(executable, project):
             shell_bindings(x, executable, project, save)
             shell_bound_key_goes_no_further(x, executable, project, save)
             shell_held_escape(x, executable, project, save)
+            shell_focus_lost_in_wait(x, executable, project, save)
         print("settings window test passed")
         return 0
     finally:

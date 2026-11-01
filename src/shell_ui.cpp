@@ -4028,6 +4028,10 @@ void ShellModernControls::bind(ModernInput input, std::uint8_t modifiers) {
         return;
     }
     notice_.clear();
+    auto bound = bindings(action);
+    std::optional<ModernBinding> replaced;
+    if (static_cast<std::size_t>(capture_column_) < bound.size()) replaced = *bound[static_cast<std::size_t>(capture_column_)];
+    if (replaced == made) return;
     // An input drives one action: a second binding would never be reached.
     std::erase_if(settings_.bindings, [&](const ModernBinding& b) {
         if (b.input != input || b.modifiers != modifiers) return false;
@@ -4035,11 +4039,8 @@ void ShellModernControls::bind(ModernInput input, std::uint8_t modifiers) {
             notice_ = modern_chord_name(input, modifiers) + " NO LONGER: " + modern_action_label(other);
         return true;
     });
-    const auto bound = bindings(action);
-    if (static_cast<std::size_t>(capture_column_) < bound.size())
-        settings_.bindings[static_cast<std::size_t>(bound[static_cast<std::size_t>(capture_column_)] - settings_.bindings.data())] = *made;
-    else
-        settings_.bindings.push_back(*made);
+    if (replaced) *std::find(settings_.bindings.begin(), settings_.bindings.end(), *replaced) = *made;
+    else settings_.bindings.push_back(*made);
     // A modifier key with an action of its own is no modifier in a mission
     // (ModernControls::modifiers), so a chord made with it would not fire with it.
     namespace mi = modern_input;
@@ -4072,6 +4073,13 @@ void ShellModernControls::input(ModernInput input, bool down) {
     bind(input, static_cast<std::uint8_t>((held(mi::kLeftCtrl, mi::kRightCtrl) ? kModernCtrl : 0) |
                                           (held(mi::kLeftShift, mi::kRightShift) ? kModernShift : 0) |
                                           (held(mi::kLeftAlt, mi::kRightAlt) ? kModernAlt : 0)));
+}
+
+void ShellModernControls::track_modifier(ModernInput input, bool down) {
+    namespace mi = modern_input;
+    if (input < mi::kLeftCtrl || input > mi::kRightAlt) return;
+    modifier_down_[static_cast<std::size_t>(input - mi::kLeftCtrl)] = down;
+    if (!down && lone_modifier_ == input) lone_modifier_.reset();
 }
 
 void ShellModernControls::wheel(int steps) {
@@ -4632,7 +4640,9 @@ void ShellRunner::modern_controls_result(const ShellModernControls::Result& resu
 }
 
 void ShellRunner::control_input(ModernInput input, bool down) {
-    if (modern_controls_ && !box_ && !cockpit_) modern_controls_->input(input, down);
+    if (!modern_controls_ || cockpit_) return;
+    if (box_) modern_controls_->track_modifier(input, down);
+    else modern_controls_->input(input, down);
 }
 
 void ShellRunner::control_wheel(int steps) {

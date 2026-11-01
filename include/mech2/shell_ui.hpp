@@ -900,6 +900,7 @@ public:
     void key_code(std::uint32_t code); // 0xc2 Home, 0xc4 Page Up, 0xc5 Page Down
     void wheel(int steps);             // Scrolls the table, or is a wheel input during a wait.
     void input(ModernInput input, bool down);
+    void track_modifier(ModernInput input, bool down); // While a box takes the inputs: binds nothing.
     void advance(double ms);
     [[nodiscard]] bool capturing() const noexcept { return capture_row_ >= 0; }
     [[nodiscard]] ShellCanvas render() const;

@@ -95,7 +95,9 @@ resolutions and widescreen as an extension; native and comparison frames are unt
   the other rows; Accept applies them at once and Esc leaves them. A size that came from
   elsewhere (`--resolution`, an edited file) stays offered, ahead of the presets. A mission the
   shell started saves the change to `MECH2DSP.CFG`, where the shell and the next mission read
-  it; a bare `play` keeps it for the run.
+  it; a bare `play` keeps it for the run. The Resolution row holds the last chosen size, not the
+  frame's: a window resized by hand keeps its row, and `--fullscreen` with no `--resolution` draws
+  at the screen's size, while the row shows the default, until a row is changed.
 - **Window and frame.** A window opens at the chosen size and the frame follows the window's
   drawable size (high-density displays get their own pixels). In fullscreen the frame renders
   at the chosen resolution and is scaled to the screen with its aspect kept (black bars when the
@@ -144,7 +146,8 @@ key words, so the simulation sees nothing a keyboard could not have done.
   scheme, mouse sensitivity, invert mouse, throttle decay, weapon groups by kind and mouse turns
   legs step on a click, and a table lists every action with two inputs. A click on an input waits
   for the next key, chord, mouse button or wheel notch; a modifier alone binds as it is let go.
-  The key goes no further than the wait, and a held key is heard once. A chord made with a
+  The key goes no further than the wait, a held key is heard once, and losing the window's focus
+  ends the wait. A chord made with a
   modifier key that has its own action is kept, and the line above the table says it will not
   fire with that key (Left Ctrl is the free look, so Ctrl+K takes Right Ctrl).
   An input bound elsewhere moves to the new action, and the line above the table says what it
