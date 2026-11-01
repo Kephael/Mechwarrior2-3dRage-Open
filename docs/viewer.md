@@ -144,6 +144,9 @@ key words, so the simulation sees nothing a keyboard could not have done.
   scheme, mouse sensitivity, invert mouse, throttle decay, weapon groups by kind and mouse turns
   legs step on a click, and a table lists every action with two inputs. A click on an input waits
   for the next key, chord, mouse button or wheel notch; a modifier alone binds as it is let go.
+  The key goes no further than the wait, and a held key is heard once. A chord made with a
+  modifier key that has its own action is kept, and the line above the table says it will not
+  fire with that key (Left Ctrl is the free look, so Ctrl+K takes Right Ctrl).
   An input bound elsewhere moves to the new action, and the line above the table says what it
   left. A right click clears an input and Escape cancels the wait (Escape stays the original's
   menu key). RESET DEFAULTS restores the table, ACCEPT AND EXIT saves, ABORT and Escape do not.
@@ -154,7 +157,8 @@ key words, so the simulation sees nothing a keyboard could not have done.
   scheme or Weapons by Kind groups the weapons as a mission start would. Throttle Decay shows what
   Keypad + last left. The bindings are edited in the shell only. With the modern controls a key
   acts on its press and with the original's on its release, so a key down across a change to
-  classic queues no second word. Native frames and headless runs keep the recovered menu.
+  classic queues no second word. Control options on the command line last for the run, and the
+  file stays as the shell saved it. Native frames and headless runs keep the recovered menu.
 - **The mouse** is captured while the controls drive (relative motion, cursor hidden) and freed
   in the original's menu, a chat line, the death and mission-over prompts, and when the window
   loses focus. It moves the torso's twist and pitch targets 0.05 degree a count times
@@ -202,7 +206,8 @@ Every other key keeps its original meaning: Esc and the menus, F1..F12, I, O, U,
 menu), the arrows, `,` `.`, `=` `-`, `` ` ``, `/`, `\`, `'`, `;`, Enter and the classic modifier
 combinations. A modified key the original binds (SHIFT+1, Alt+P, CTRL+T) keeps that meaning;
 otherwise modifiers are ignored, so SHIFT+W still drives. Left Ctrl is the free look rather than
-CTRL, so CTRL combinations (CTRL+Q to leave, CTRL+S, CTRL+F1..F8) take Right Ctrl. An open
+CTRL, so CTRL combinations (CTRL+Q to leave, CTRL+S, CTRL+F1..F8) take Right Ctrl; any modifier
+key bound to an action of its own stops being a modifier the same way. An open
 menu takes its own keys (a digit with the starmate menu up), and while the original's menu,
 a chat line or a prompt owns the keyboard every key goes to it unchanged. Commands fire as
 keys are pressed rather than released, and their key words still reach `FUN_100360a0`, so
@@ -211,7 +216,8 @@ cheat codes and a pending pause work.
 `MECH2CTL.CFG` holds `scheme=modern|classic`, `mouse_sensitivity`, `invert_mouse`,
 `throttle_decay`, `weapon_groups_by_type` and `mouse_turns_legs`, then one
 `bind ACTION INPUT` line per binding; the shell writes the full table, and the file can also be
-edited by hand for actions the table does not list by default.
+edited by hand for actions the table does not list by default. A file with no `bind` lines gets
+the defaults; a table cleared in the shell is saved with `bindings=none`.
 ACTION is a modern action (THROTTLE_UP, THROTTLE_DOWN, FULL_STOP, THROTTLE_10..THROTTLE_100,
 THROTTLE_DECAY, FREE_LOOK, FIRE_GROUP_1..3, ZOOM_IN, ZOOM_OUT, CYCLE_ZOOM, TOGGLE_POWER,
 DEFAULT_WEAPON_GROUPS), a GAMEKEY.MAP command in capitals or an INPUT.MAP action in lower case;

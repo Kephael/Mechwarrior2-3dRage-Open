@@ -11,6 +11,7 @@ key's press and the original's on its release, so a key down across the change i
 The shell: Options > Modern Controls rebinds through the window's raw keys, buttons and wheel.
 Skipped (77) without Xvfb or libXtst.
 """
+import contextlib
 import ctypes
 import ctypes.util
 import os
@@ -231,23 +232,79 @@ def to_modern_fullscreen(x, executable, project, save):
     print("classic to modern and fullscreen under the menu: taken live and saved")
 
 
-def shell_bindings(x, executable, project, save):
-    # 640 x 499 in the middle of the screen; rows are the shell's (the window's 19 lower).
+def decay_row(x, executable, project, save):
+    # Keypad + moves the decay for the run and the row shows it; putting the row back to the saved
+    # value has to take, although it equals what the file says.
+    assert "throttle_decay=0" in read(save, "MECH2CTL.CFG")
+    game, at = mission(x, executable, project, save, "--resolution", "800x600", "--windowed", "--run-seconds", "20")
+    at(9.0)
+    x.tap("KP_Add")     # On for this run.
+    x.tap("Escape")
+    x.tap("6")
+    x.tap("4")          # The row shows On: Off.
+    x.tap("0")
+    x.tap("Escape")
+    s, clock, modern, out = finish(game)
+    assert s[8] == "0", f"the row turned the decay back off\n{s[0]}"
+    assert "throttle_decay=0" in read(save, "MECH2CTL.CFG")
+    print("throttle decay row: takes back what Keypad + did")
+
+
+def command_line_controls(x, executable, project, save):
+    # Control options on the command line are for the run: the rows apply, the shell's file stays.
+    before = read(save, "MECH2CTL.CFG")
+    assert "mouse_sensitivity=1.25" in before and "invert_mouse=1" in before, before
+    game, at = mission(x, executable, project, save, "--resolution", "800x600", "--windowed", "--run-seconds", "20",
+                       "--mouse-sensitivity", "3")
+    at(9.0)
+    x.tap("Escape")
+    x.tap("6")
+    x.tap("3")          # Invert off.
+    x.tap("0")
+    x.tap("Escape")
+    s, clock, modern, out = finish(game)
+    assert float(s[6]) == 3.0 and s[7] == "0", f"the run takes the option and the row\n{s[0]}"
+    assert read(save, "MECH2CTL.CFG") == before, "MECH2CTL.CFG took a command line's options"
+    print("command-line controls: last for the run")
+
+
+class ControlsPage:
+    """Where Modern Controls' rows are: 640 x 499 in the middle of the screen, rows the shell's (the window's 19 lower)."""
     left, top = (SCREEN[0] - 640) // 2, (SCREEN[1] - 499) // 2
+    input_1, input_2 = left + 305, left + 455
+
+    def row(self, n):
+        return self.top + 166 + 19 + 6 + n * 13     # 6: to the row's centre.
+
+    def accept(self, x):
+        x.click(self.left + 225, self.top + 166 + 22 * 13 + 3 + 6 + 19)     # ACCEPT AND EXIT
+        time.sleep(0.5)
+
+
+@contextlib.contextmanager
+def controls_page(x, executable, project, save):
+    """A fresh shell on the default bindings with Options > Modern Controls open."""
+    page = ControlsPage()
     (save / "MECH2DSP.CFG").write_text("resolution=640x480\nfullscreen=0\n")
-    (save / "MECH2CTL.CFG").unlink()
+    (save / "MECH2CTL.CFG").unlink(missing_ok=True)
     game = subprocess.Popen([executable, "shell", str(Path(project).parent), "--save", str(save)], env=x.env(),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        table = 166 + 19 + 6            # The first table row's centre.
-        row = lambda n: top + table + n * 13
-        input_1, input_2 = left + 305, left + 455
         time.sleep(3.0)
-        x.click(left + 320, top + 300)  # Skips the movie.
+        x.click(page.left + 320, page.top + 300)    # Skips the movie.
         time.sleep(1.5)
-        x.click(left + 60, top + 9)     # Options
-        x.click(left + 90, top + 82)    # Modern Controls
+        x.click(page.left + 60, page.top + 9)       # Options
+        x.click(page.left + 90, page.top + 82)      # Modern Controls
         time.sleep(0.5)
+        yield page
+    finally:
+        game.kill()  # A polite end is "Flee to Windows", with its question.
+        game.wait()
+
+
+def shell_bindings(x, executable, project, save):
+    with controls_page(x, executable, project, save) as page:
+        row, input_1, input_2 = page.row, page.input_1, page.input_2
         x.click(input_1, row(0))        # THROTTLE_UP: a key.
         x.tap("i")
         x.click(input_2, row(0))        # A mouse button, which goes no further than the binding.
@@ -262,11 +319,7 @@ def shell_bindings(x, executable, project, save):
         x.press(WHEEL_UP)
         x.click(input_1, row(3))        # Turn Right: Esc cancels, the screen stays.
         x.tap("Escape")
-        x.click(left + 225, top + 166 + 22 * 13 + 3 + 6 + 19)  # ACCEPT AND EXIT
-        time.sleep(0.5)
-    finally:
-        game.kill()  # A polite end is "Flee to Windows", with its question.
-        game.wait()
+        page.accept(x)
     controls = read(save, "MECH2CTL.CFG")
     for line in ("bind THROTTLE_UP I", "bind THROTTLE_UP MouseRight", "bind THROTTLE_DOWN Shift+G",
                  "bind legs_pan_minus WheelUp", "bind legs_pan_plus D"):
@@ -274,6 +327,34 @@ def shell_bindings(x, executable, project, save):
     for line in ("bind THROTTLE_UP W", "bind FIRE_GROUP_2 MouseRight", "bind THROTTLE_DOWN S", "bind ZOOM_IN WheelUp"):
         assert line + "\n" not in controls, f"'{line}' stayed\n{controls}"
     print("shell Modern Controls: keys, buttons, chords and the wheel rebind through the window")
+
+
+def shell_bound_key_goes_no_further(x, executable, project, save):
+    # A key the wait takes is not also the screen's: bound, Page Down must not scroll the table.
+    with controls_page(x, executable, project, save) as page:
+        x.click(page.input_1, page.row(4))      # FULL_STOP.
+        x.tap("Next")
+        x.click(page.input_2, page.row(5))      # The row under it, if the table stayed put: jump jets.
+        x.tap("j")
+        page.accept(x)
+    controls = read(save, "MECH2CTL.CFG")
+    for line in ("bind FULL_STOP PageDown", "bind jumpjet_enabled J"):
+        assert line + "\n" in controls, f"no '{line}': the table moved\n{controls}"
+    print("shell Modern Controls: a bound key does nothing else")
+
+
+def shell_held_escape(x, executable, project, save):
+    # Esc cancels a wait; held, its repeats must not go on to close the screen and lose the edits.
+    with controls_page(x, executable, project, save) as page:
+        x.click(page.input_1, page.row(0))      # THROTTLE_UP, kept below.
+        x.tap("i")
+        x.click(page.input_1, page.row(3))      # Turn Right: cancelled.
+        x.tap("Escape", 1.5)                    # Past the keyboard's repeat delay.
+        page.accept(x)
+    controls = read(save, "MECH2CTL.CFG") if (save / "MECH2CTL.CFG").exists() else ""
+    for line in ("bind THROTTLE_UP I", "bind legs_pan_plus D"):
+        assert line + "\n" in controls, f"no '{line}': a held Esc closed the screen\n{controls}"
+    print("shell Modern Controls: a held Esc cancels the wait and no more")
 
 
 def main(executable, project):
@@ -294,7 +375,11 @@ def main(executable, project):
             in_menu_changes(x, executable, project, save)
             to_classic(x, executable, project, save)
             to_modern_fullscreen(x, executable, project, save)
+            decay_row(x, executable, project, save)
+            command_line_controls(x, executable, project, save)
             shell_bindings(x, executable, project, save)
+            shell_bound_key_goes_no_further(x, executable, project, save)
+            shell_held_escape(x, executable, project, save)
         print("settings window test passed")
         return 0
     finally:

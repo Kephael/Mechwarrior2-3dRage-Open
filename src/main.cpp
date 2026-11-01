@@ -1136,6 +1136,7 @@ int run(int argc, char** argv) {
         else if (options.screenshot || (!controls_file && !shell_params)) options.controls.scheme = mech2::ControlScheme::Classic;
         if (mouse_sensitivity) options.controls.mouse_sensitivity = *mouse_sensitivity;
         if (shell_params) options.settings_directory = shell_params_directory;
+        options.controls_for_run = controls_file || control_scheme || mouse_sensitivity;
         // SimMain reads mw2snd.cfg and mw2dif.cfg from the current directory; the port's shell
         // writes them beside mw2prm.cfg, so that directory comes first, then the game's.
         const auto read_config = [&](std::string_view wanted, std::vector<std::uint8_t>& target) {

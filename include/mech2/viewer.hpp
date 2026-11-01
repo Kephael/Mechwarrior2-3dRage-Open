@@ -77,6 +77,9 @@ struct ViewerOptions {
     // (MECH2DSP.CFG and MECH2CTL.CFG): the shell's save directory for its missions; without it
     // they last for the run. The rows themselves come with modern displays in the window.
     std::optional<std::filesystem::path> settings_directory;
+    // Control options came from the command line: the Controls rows then last for the run, and
+    // MECH2CTL.CFG stays as the shell saved it.
+    bool controls_for_run{};
     std::optional<std::filesystem::path> shot_dir;
     float shot_interval{5.0f};
     // Headless runs: simulated seconds per update (9.05 game ticks at 0.05). The original

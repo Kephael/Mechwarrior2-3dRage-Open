@@ -1057,12 +1057,13 @@ public:
     // and wheel notches, all for Modern Controls. A capture takes every input until it ends.
     void control_input(ModernInput input, bool down);
     void control_wheel(int steps);
-    [[nodiscard]] bool control_capture() const noexcept { return modern_controls_ && modern_controls_->capturing(); }
+    [[nodiscard]] bool control_capture() const noexcept { return !box_ && modern_controls_ && modern_controls_->capturing(); }
     // The system arrow (MECH2.EXE's class cursor, LoadCursorA(0, IDC_ARROW)) as ShowCursor
     // leaves it (DAT_10087fb8 clear): hidden at a fresh start, shown on a resume, shown by
     // 0x40e, 0x407 (flag set) and 0x412, hidden by 0x415 and 0x416 and by a mouse move over
-    // a full-screen movie (WM_MOUSEMOVE with FUN_100088f7).
-    [[nodiscard]] bool cursor_shown() const noexcept { return cursor_shown_; }
+    // a full-screen movie (WM_MOUSEMOVE with FUN_100088f7). Modern Controls is clicked, so it
+    // shows the arrow whatever is under it.
+    [[nodiscard]] bool cursor_shown() const noexcept { return cursor_shown_ || modern_controls_; }
     // The shell's samples. With output on, each step mixes its time into a buffer that
     // take_sound() hands over (ShellSound::kRate, 16-bit mono).
     [[nodiscard]] ShellSound& sound() noexcept { return sound_; }
@@ -1077,8 +1078,8 @@ public:
     [[nodiscard]] const ShellHallOfHonor* hall_of_honor() const noexcept { return hall_of_honor_.get(); }
     [[nodiscard]] const ShellKeshik* keshik() const noexcept { return keshik_.get(); }
     [[nodiscard]] const ShellCockpitControls* cockpit_controls() const noexcept { return cockpit_.get(); }
-    // A right-button press (FUN_100011c0): it closes Combat Variables.
-    void right_click();
+    // A right-button press (FUN_100011c0) in the game's coordinates: it closes Combat Variables.
+    void right_click(int mouse_x, int mouse_y);
     // HKLM\Software\Activision\MechWarrior 2's QuickTips and ShowDialog (FUN_1001d052, both
     // 1 when missing), kept in the save directory's MW2SHELL.REG ("QuickTips=1" lines).
     [[nodiscard]] bool quick_tips() const noexcept { return quick_tips_; }
@@ -1167,6 +1168,7 @@ private:
     std::optional<WinFont> dialog_font_;              // MS Sans Serif 8, when one is installed
     bool quit_{};
     bool cursor_shown_{};
+    bool key_taken_{}; // type() closed Modern Controls: the press is not one for the screen under it.
     void sound_tick();                                // The samples' per-tick work
     void cue(const ShellSoundCue& c);
     std::shared_ptr<ShellVoice> typing_voice();

@@ -239,6 +239,9 @@ ControlSettings parse_control_settings(std::string_view text, std::vector<std::s
                 ok = flag(settings.weapon_groups_by_type);
             } else if (key == "mouse_turns_legs") {
                 ok = flag(settings.mouse_turns_legs);
+            } else if (key == "bindings") { // A table cleared on purpose: no lines alone means the defaults.
+                ok = value == "none";
+                any_binding = any_binding || ok;
             }
         }
         if (!ok && rejected) rejected->emplace_back(l);
@@ -259,6 +262,7 @@ std::string format_control_settings(const ControlSettings& s) {
         << "# The modern scheme's bindings: \"bind ACTION INPUT\". ACTION is a modern action, a GAMEKEY.MAP\n"
         << "# command or an INPUT.MAP action; INPUT is a key or mouse name, Ctrl+ / Shift+ / Alt+ in front.\n"
         << "# Keys bound here lose their original meaning; every other key keeps it.\n";
+    if (s.bindings.empty()) out << "bindings=none\n";
     for (const auto& b : s.bindings) out << "bind " << modern_action_name(b) << ' ' << modern_chord_name(b.input, b.modifiers) << '\n';
     return out.str();
 }

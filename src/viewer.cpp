@@ -2138,7 +2138,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (modern && next.controls.weapon_groups_by_type &&
                 (port_settings.controls.scheme != ControlScheme::Modern || !port_settings.controls.weapon_groups_by_type))
                 modern->default_groups(sim);
-            if (options.settings_directory)
+            if (options.settings_directory && !options.controls_for_run)
                 save_control_settings(*options.settings_directory / kControlSettingsFile, next.controls);
         }
         port_settings = next;
@@ -2310,8 +2310,12 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 #endif
         sdl_check(SDL_GetRendererOutputSize(renderer.get(), &width, &height), "Read play window size");
         if (fullscreen_frame) std::tie(width, height) = *fullscreen_frame; // Scaled to the screen.
-        // The row shows the throttle decay as Keypad + last left it.
-        if (port_menu && modern) sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::ThrottleDecay)] = modern->throttle_decay();
+        // The row shows the throttle decay as Keypad + last left it, and its changes are from that:
+        // a row put back to the saved value still has to take.
+        if (port_menu && modern) {
+            sim.native_overlays().engine[static_cast<std::size_t>(NativeMenuSetting::ThrottleDecay)] = modern->throttle_decay();
+            port_settings.controls.throttle_decay = modern->throttle_decay();
+        }
         if (width > 0 && height > 0) render_sim_frame(renderer.get(), width, height, texture);
         if (port_menu)
             if (const auto next = take_port_menu_changes(sim.native_overlays(), port_settings)) apply_port_settings(*next);
@@ -2414,8 +2418,15 @@ void run_shell(ShellRunner& shell) {
             // Modern Controls: raw inputs for rebinding. While it waits for one, a mouse button
             // goes to it alone, not to the menu bar or as a click.
             if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
-                if (event.key.repeat == 0)
-                    shell.control_input(static_cast<ModernInput>(event.key.keysym.scancode), event.type == SDL_KEYDOWN);
+                // It hears a held key once: Escape's repeats would go on from cancelling a wait to
+                // closing the screen, and a bound key's would act on it.
+                if (event.key.repeat != 0 && shell.modern_controls()) continue;
+                const bool waiting = shell.control_capture();
+                shell.control_input(static_cast<ModernInput>(event.key.keysym.scancode), event.type == SDL_KEYDOWN);
+                if (waiting) { // The wait takes the key, which goes no further; Escape cancels it.
+                    if (event.type == SDL_KEYDOWN && event.key.keysym.scancode == SDL_SCANCODE_ESCAPE) shell.type('\x1b');
+                    continue;
+                }
             } else if ((event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) && shell.control_capture()) {
                 shell.control_input(static_cast<ModernInput>(0x200 + event.button.button), event.type == SDL_MOUSEBUTTONDOWN);
                 continue;
@@ -2429,7 +2440,8 @@ void run_shell(ShellRunner& shell) {
                 mouse_x = event.button.x; mouse_y = event.button.y;
                 if (!shell.menu_click(mouse_x, mouse_y)) click = true;
             }
-            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) shell.right_click();
+            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT)
+                shell.right_click(event.button.x, event.button.y - ShellMenuBar::kHeight);
             if (event.type == SDL_KEYDOWN) {
                 key = true;
                 if (event.key.keysym.sym == SDLK_RETURN) shell.type('\r');

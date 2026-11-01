@@ -529,7 +529,7 @@ int main(int argc, char** argv) {
         check(combat->controls() == ControlScheme::Classic && combat->value(ShellCombatVariables::rows()[1]) == !heat,
               "HEAT TRACKING keeps its band");
         runner.step(300, 443, ShellCombatVariables::kControlsRowY - 3, true);
-        runner.right_click();
+        runner.right_click(443, ShellCombatVariables::kControlsRowY - 3);
         check(!runner.combat_variables() && std::filesystem::exists(tips_save / "MW2SND.CFG") &&
             std::filesystem::exists(tips_save / "MW2DIF.CFG"), "a right click saves MW2SND.CFG and MW2DIF.CFG");
         check(load_display_settings(tips_save) == DisplaySettings{1024, 768, true} &&
@@ -549,9 +549,13 @@ int main(int argc, char** argv) {
         const auto cell_click = [&](ModernClick what, int row = -1, int column = -1, bool right = false) {
             for (const auto& c : runner.modern_controls()->cells())
                 if (c.click == what && c.row == row && c.column == column) {
+                    if (right) { // It lands where it says, wherever the last step left the mouse.
+                        runner.step(1, 0, 0, false);
+                        runner.right_click(c.x + c.w / 2, c.y + c.h / 2);
+                        return true;
+                    }
                     runner.step(1, c.x + c.w / 2, c.y + c.h / 2, false);
-                    if (right) runner.right_click();
-                    else runner.step(1, c.x + c.w / 2, c.y + c.h / 2, true);
+                    runner.step(1, c.x + c.w / 2, c.y + c.h / 2, true);
                     return true;
                 }
             return false;
@@ -622,6 +626,28 @@ int main(int argc, char** argv) {
         runner.key_code(0xc2);
         check(cell_click(ModernClick::Binding, 0, 0), "Home returns to the top");
         runner.type('\x1b');
+        // Left Ctrl is the free look, so it is no CTRL in a mission: the chord stays, and the line says so.
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(modern_input::kLeftCtrl, true);
+        runner.control_input(0x0e, true); // K
+        runner.control_input(0x0e, false);
+        runner.control_input(modern_input::kLeftCtrl, false);
+        check(chords("THROTTLE_UP").find("Ctrl+K") != std::string::npos &&
+              runner.modern_controls()->notice().find("WILL NOT FIRE WITH LeftCtrl") != std::string::npos, "a chord through a bound modifier warns");
+        cell_click(ModernClick::Binding, up, 1);
+        runner.control_input(modern_input::kRightCtrl, true);
+        runner.control_input(0x0e, true);
+        runner.control_input(0x0e, false);
+        runner.control_input(modern_input::kRightCtrl, false);
+        check(runner.modern_controls()->notice().empty(), "Right Ctrl is still a modifier");
+        // A wait gives way to the flee box, whose buttons the mouse must reach.
+        cell_click(ModernClick::Binding, up, 1);
+        check(runner.control_capture(), "a wait begins");
+        runner.flee();
+        check(runner.message() && !runner.control_capture(), "the flee box takes the mouse from it");
+        runner.type('n');
+        check(!runner.message() && !runner.quit() && runner.control_capture(), "and it resumes when the box says no");
+        runner.type('\x1b');
         const auto saved_before = load_control_settings(tips_save / kControlSettingsFile);
         check(cell_click(ModernClick::Abort) && !runner.modern_controls() &&
               load_control_settings(tips_save / kControlSettingsFile) == saved_before &&
@@ -652,12 +678,17 @@ int main(int argc, char** argv) {
         check(runner.combat_variables() != nullptr, "Combat Variables opens again");
         open_modern();
         check(!runner.modern_controls(), "Modern Controls waits for Combat Variables, which saves the same scheme");
-        runner.right_click();
+        runner.right_click(10, 300);
         // Clan > Hall of Honor and Help > The Keshik.
         runner.menu_click(centre(bar.bar_box(0)).first, centre(bar.bar_box(0)).second);
         runner.menu_click(centre(bar.item_box(0, 1)).first, centre(bar.item_box(0, 1)).second);
         check(runner.hall_of_honor() && !runner.hall_of_honor()->rows().empty() &&
             !runner.hall_of_honor()->rows()[0].pilot.empty(), "the Hall of Honor lists the career");
+        open_modern();
+        check(runner.modern_controls() != nullptr, "Modern Controls opens over it");
+        runner.type('\x1b');
+        runner.step(10, -1, -1, false, true);
+        check(!runner.modern_controls() && runner.hall_of_honor(), "Esc closes Modern Controls and not the Hall under it");
         runner.step(10, -1, -1, false, true);
         check(!runner.hall_of_honor(), "a key closes it");
         runner.menu_click(centre(bar.bar_box(2)).first, centre(bar.bar_box(2)).second);
@@ -672,6 +703,13 @@ int main(int argc, char** argv) {
     {
         ShellRunner runner(directory, save);
         check(!runner.cursor_shown(), "the arrow starts hidden");
+        const auto& start_bar = runner.menu_bar();
+        const auto start_click = [&](const ShellMenuBar::Box& b) { runner.menu_click(b.x + b.w / 2, b.y + b.h / 2); };
+        start_click(start_bar.bar_box(1));
+        start_click(start_bar.item_box(1, start_bar.popups()[1].items.size() - 1));
+        check(runner.modern_controls() && runner.cursor_shown(), "Modern Controls shows it");
+        runner.type('\x1b');
+        check(!runner.modern_controls() && !runner.cursor_shown(), "and hides it again as it closes");
         runner.post(0x40e);
         runner.step(0, -1, -1, false);
         check(runner.cursor_shown(), "the main menu shows it");

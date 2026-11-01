@@ -111,6 +111,10 @@ void test_settings() {
     const auto path = std::filesystem::temp_directory_path() / "mech2_modern_controls_test.cfg";
     save_control_settings(path, s);
     check(load_control_settings(path) == s, "the file round-trips");
+    ControlSettings cleared;
+    cleared.bindings.clear();
+    check(parse_control_settings(format_control_settings(cleared)).bindings.empty(), "a table cleared on purpose stays cleared");
+    check(parse_control_settings("bindings=none\nbind THROTTLE_UP Up\n").bindings.size() == 1, "and bind lines still count");
     std::filesystem::remove(path);
     check(load_control_settings(path) == ControlSettings{}, "a missing file gives the defaults");
 }

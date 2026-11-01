@@ -4040,6 +4040,18 @@ void ShellModernControls::bind(ModernInput input, std::uint8_t modifiers) {
         settings_.bindings[static_cast<std::size_t>(bound[static_cast<std::size_t>(capture_column_)] - settings_.bindings.data())] = *made;
     else
         settings_.bindings.push_back(*made);
+    // A modifier key with an action of its own is no modifier in a mission
+    // (ModernControls::modifiers), so a chord made with it would not fire with it.
+    namespace mi = modern_input;
+    for (const auto& [key, bit] : {std::pair{mi::kLeftCtrl, kModernCtrl}, std::pair{mi::kRightCtrl, kModernCtrl},
+                                   std::pair{mi::kLeftShift, kModernShift}, std::pair{mi::kRightShift, kModernShift},
+                                   std::pair{mi::kLeftAlt, kModernAlt}, std::pair{mi::kRightAlt, kModernAlt}}) {
+        if (!(modifiers & bit) || !modifier_down_[static_cast<std::size_t>(key - mi::kLeftCtrl)]) continue;
+        for (const auto& b : settings_.bindings)
+            if (b.input == key)
+                notice_ = modern_chord_name(input, modifiers) + " WILL NOT FIRE WITH " + modern_chord_name(key, 0) + ": IT IS " +
+                          modern_action_label(modern_action_name(b));
+    }
 }
 
 void ShellModernControls::input(ModernInput input, bool down) {
@@ -4627,14 +4639,14 @@ void ShellRunner::control_wheel(int steps) {
     if (modern_controls_ && !box_ && !cockpit_) modern_controls_->wheel(steps);
 }
 
-void ShellRunner::right_click() {
+void ShellRunner::right_click(int mouse_x, int mouse_y) {
     if (box_ || dialog_) return;
     if (cockpit_) {
-        cockpit_result(cockpit_->click(last_mouse_x_, last_mouse_y_, true));
+        cockpit_result(cockpit_->click(mouse_x, mouse_y, true));
         return;
     }
     if (modern_controls_) {
-        modern_controls_result(modern_controls_->click(last_mouse_x_, last_mouse_y_, true));
+        modern_controls_result(modern_controls_->click(mouse_x, mouse_y, true));
         return;
     }
     if (combat_) close_combat_variables();
@@ -5043,6 +5055,7 @@ void ShellRunner::sound_tick() {
 }
 
 void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key) {
+    if (std::exchange(key_taken_, false)) key = false;
     // AIL mixes in the background, whatever the shell is doing.
     sound_clock_ += ms * ShellSound::kRate / 1000.0;
     const auto frames = static_cast<std::size_t>(sound_clock_);
@@ -5072,7 +5085,7 @@ void ShellRunner::step(double ms, int mouse_x, int mouse_y, bool click, bool key
         return;
     }
     if (cockpit_) { // FUN_1000d97f
-        last_mouse_x_ = mouse_x; // Where a right click lands.
+        last_mouse_x_ = mouse_x;
         last_mouse_y_ = mouse_y;
         cockpit_->advance(ms);
         if (click) cockpit_result(cockpit_->click(mouse_x, mouse_y));
@@ -5310,6 +5323,7 @@ void ShellRunner::type(char c) {
     }
     if (modern_controls_ && !box_) {
         modern_controls_result(modern_controls_->key(c));
+        key_taken_ = !modern_controls_;
         return;
     }
     if (dialog_) {
