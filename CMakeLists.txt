@@ -300,6 +300,19 @@ if(BUILD_TESTING)
                     "${CMAKE_CURRENT_SOURCE_DIR}/tests/settings_window_test.py" "$<TARGET_FILE:mech2>"
                     "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ")
                 set_tests_properties(original_settings_window PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+                # Real fullscreen under a private kwin_wayland --virtual, input through its EIS socket;
+                # skipped without KWin or libei.
+                pkg_check_modules(LIBEI QUIET IMPORTED_TARGET libei-1.0)
+                set(MECH2_EIS_INPUT)
+                if(TARGET PkgConfig::LIBEI)
+                    add_executable(eis_input tests/eis_input.cpp)
+                    target_link_libraries(eis_input PRIVATE PkgConfig::LIBEI)
+                    set(MECH2_EIS_INPUT "$<TARGET_FILE:eis_input>")
+                endif()
+                add_test(NAME original_fullscreen_window COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fullscreen_window_test.py" "$<TARGET_FILE:mech2>"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/extracted/MW2.PRJ" ${MECH2_EIS_INPUT})
+                set_tests_properties(original_fullscreen_window PROPERTIES TIMEOUT 900 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
                 if(TARGET mech2_vulkan)
                     add_test(NAME original_gpu_frames COMMAND "${Python3_EXECUTABLE}"
                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/gpu_frames_test.py" "$<TARGET_FILE:mech2>"

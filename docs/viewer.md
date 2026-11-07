@@ -236,6 +236,14 @@ prints as it ends. `tests/modern_controls_window_test.py` drives the interactive
 private Xvfb display through XTEST, and `tests/settings_window_test.py` drives the in-game menu's
 rows through SimMain's hand-over and the shell's Modern Controls the same way (a bare Xvfb has no
 window manager to honour fullscreen, so that row is checked to its setting and saved file).
+`tests/fullscreen_window_test.py` checks fullscreen itself under a private `kwin_wayland --virtual`
+with its own runtime directory and D-Bus session, so nothing reaches the desktop: KWin's scripting
+reports the window's state and geometry, ScreenShot2 the composited pixels, and keys and the
+mouse go in through KWin's EIS socket (`tests/eis_input.cpp`, built when libei is found). Its
+screens are 3840x2160 at scale 1.45 and a second one at scale 1. It covers missions started
+fullscreen on both renderers, the Resolution row, minimising and aiming while fullscreen, the shell
+kept fullscreen through its mission and back, and the Fullscreen row with the window moved between
+the two screens. Without KWin, kscreen-doctor, python-dbus or libei it is skipped.
 
 ## GPU renderer
 
