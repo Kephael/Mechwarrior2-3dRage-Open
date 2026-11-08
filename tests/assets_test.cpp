@@ -1,5 +1,8 @@
 #include "mech2/assets.hpp"
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <random>
@@ -172,12 +175,45 @@ void material_tests() {
     check(flat.render_mode() == 0 && flat.color_or_binding() == 42, "flat color index");
     check(flat.texture_binding() == -1, "flat texture binding is -1");
 }
+
+// FUN_10028ed0: face normals come from the winding, not from the stored record normal.
+void face_normal_tests() {
+    const auto near=[](const std::array<double,3>& n,double x,double y,double z){
+        return std::abs(n[0]-x)<1e-9 && std::abs(n[1]-y)<1e-9 && std::abs(n[2]-z)<1e-9;};
+    std::vector<mech2::Vertex> v(5);
+    v[0].x=0;v[0].z=0; v[1].x=0;v[1].z=10; v[2].x=10;v[2].z=10; v[3].x=10;v[3].z=0;
+    const std::vector<std::uint16_t> tri{0,1,2},tri_back{2,1,0};
+    // (0,0,0) -> (0,0,10) -> (10,0,10): (C - B) x (B - A) = (10,0,0) x (0,0,10) points down.
+    check(near(mech2::native_face_normal(v,tri),0,-1,0),"a triangle's normal is (C - B) x (B - A)");
+    check(near(mech2::native_face_normal(v,tri_back),0,1,0),"reversing the winding flips the normal");
+    // T_1LINE's quad: its stored normal is (0, 1, 0), which the loader negates to (0, -1, 0); its
+    // winding faces up, so the original draws it from above.
+    v[0].x=8565;v[0].z=-138; v[1].x=8565;v[1].z=300; v[2].x=-7315;v[2].z=300; v[3].x=-7315;v[3].z=-138;
+    const std::vector<std::uint16_t> quad{0,1,2,3};
+    check(near(mech2::native_face_normal(v,quad),0,1,0),"a polygon's normal follows its longest edge and winding");
+    check(near(mech2::native_face_normal(v,std::vector<std::uint16_t>{0,1}),1,0,0),"two vertices keep (1, 0, 0)");
+    v[4]=v[0];
+    check(near(mech2::native_face_normal(v,std::vector<std::uint16_t>{0,4,0,4}),1,0,0),"a polygon without length keeps (1, 0, 0)");
+
+    // parse_wtb: a quad stored with a normal against its winding gets the winding's normal.
+    auto b=fixture(false,4);
+    const std::int32_t corners[4][2]{{0,0},{10,0},{10,10},{0,10}}; // Winding faces up.
+    for(int i=0;i<4;++i){put32(b,32+i*40,static_cast<std::uint32_t>(corners[i][0]));put32(b,32+i*40+4,0);
+        put32(b,32+i*40+8,static_cast<std::uint32_t>(corners[i][1]));}
+    const auto face=32+4*40;
+    const double up=1.0;std::memcpy(&b[static_cast<std::size_t>(face+14)],&up,8); // Stored +y, negated to -y.
+    const auto parsed=mech2::parse_wtb(b);
+    const auto& f=parsed[0].faces[0];
+    check(std::abs(f.normal_x)<1e-9 && std::abs(f.normal_y-1)<1e-9 && std::abs(f.normal_z)<1e-9,
+          "parse_wtb takes the winding's normal over the stored one");
+}
 }
 int main(int argc,char** argv) {
     try {
         archive_tests();
         cel_pal_tests();
         material_tests();
+        face_normal_tests();
         for (const bool compact : {false,true}) for (std::uint16_t corners : std::vector<std::uint16_t>{3,4,5,6,7}) {
             auto b=fixture(compact,corners);
             const auto meshes=mech2::parse_wtb(b);
@@ -213,6 +249,36 @@ int main(int argc,char** argv) {
                 if(e.category=="PAL") {++pals;mech2::decode_pal(data);}
             }
             check(wtbs==6574 && bwds==1672 && cels==1404 && pals==161,"ATI project resource counts");
+            // The Clan Wolf slalom's course stripes: one face whose stored normal points down
+            // (after the loader's negation) while its winding, which the original uses, points up.
+            const auto line=std::find_if(project.entries().begin(),project.entries().end(),
+                [](const auto& e){return e.filename=="T_1LINE.WTB";});
+            check(line!=project.entries().end() && mech2::parse_wtb(project.data(*line))[0].faces[0].normal_y>0.99,
+                  "T_1LINE faces up, so the slalom's course stripes are drawn from above");
+            // 1,402 shipped faces (298 meshes: SCR1 ground tiles, effects, T_1LINE) store a normal
+            // against their winding; the rest agree with it.
+            std::size_t agree=0,against=0;
+            for(const auto& e:project.entries()) {
+                if(e.category!="POLY")continue;
+                const auto data=project.data(e);
+                const auto parsed=mech2::parse_wtb(data);
+                std::size_t o=0;
+                for(const auto& m:parsed) {
+                    const auto start=o;o+=m.raw.size();
+                    if(m.flags==3)continue;
+                    std::size_t r=32+m.vertices.size()*40;
+                    for(const auto& face:m.faces) {
+                        if(face.indices.size()>=3) {
+                            double stored[3];
+                            std::memcpy(stored,&data[start+r+6],24);
+                            const double d=-(stored[0]*face.normal_x+stored[1]*face.normal_y+stored[2]*face.normal_z);
+                            if(d>0.5)++agree;else if(d<-0.5)++against;
+                        }
+                        r+=face.raw.size();
+                    }
+                }
+            }
+            check(agree==148447 && against==1402,"face normals from the winding agree with 148,447 stored ones");
             std::cout<<"Corpus: "<<project.entries().size()<<" entries, "<<wtbs<<" WTB, "<<bwds<<" BWD, "
                      <<cels<<" CEL, "<<pals<<" PAL, "<<meshes<<" meshes, "<<vertices<<" vertices, "<<faces<<" faces\n";
         }

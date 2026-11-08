@@ -86,5 +86,15 @@ struct Palette {
 Palette decode_pal(std::span<const std::uint8_t> data);
 
 std::vector<Chunk> parse_bwd(std::span<const std::uint8_t> data);
+// Face normals come from native_face_normal, not from the records' stored normals.
 std::vector<Mesh> parse_wtb(std::span<const std::uint8_t> data);
+// FUN_10028ed0, which FUN_100294f0 runs on every face as the WTBO loader FUN_1003fce0 finishes:
+// the face's unit normal from its own vertices, replacing the one stored at record +6 (the back-face
+// test reads only this one). A triangle takes FUN_1002f470(v0, v1, v2) = (C - B) x (B - A),
+// normalised. A larger polygon takes the edge A -> B with the largest FUN_1002f390 length (the
+// first, walking the edges back from v0 -> v[n-1]), then each other vertex C from the last back,
+// keeping the normal of the largest truncated cross product and stopping at one of 17 or more.
+// Fewer than 3 vertices, or a polygon whose edges all have length 0, keep (1, 0, 0). A
+// zero-area triangle divides by zero, as the original does.
+std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices);
 } // namespace mech2

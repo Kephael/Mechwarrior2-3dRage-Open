@@ -44,7 +44,7 @@ polygon by inspecting the high nibble `face_attr & 0xf000`:
 | `0x4000` | 4 | `FUN_10027070` (`0x10027070`) | `FUN_10027070(n, verts, attr & 0xff, clip)` — Smooth Gouraud vertex-colored polygon |
 | `0x5000` | 5 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, (attr >> 8) & 0xf, 0, 1, clip, 0)` — Perspective-correct lit textured polygon (no texel alpha) |
 | `0x6000` | 6 | `FUN_1002bd20` (`0x1002bd20`) | Sets `DAT_10182534 = 1` (color-key transparency), calls `FUN_1002bd20(..., persp=1, alpha=0)`, restores `DAT_10182534` |
-| `0x7000` | 7 | `FUN_1002bd20` (`0x1002bd20`) | Canopy reflection / translucent polygon (`persp=0`). When `(attr & 0xff) == 0x8c` (`binding 396`), rotates UVs via `FUN_1002bcd0` |
+| `0x7000` | 7 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, (attr >> 8) & 0xf, 0, 0, clip, 0)` — affine textured polygon, opaque like mode 5 (`FUN_100649e0` sets no blend state). Binding `0x8c` (396, the canopy glass) passes the sky scroll (`DAT_10182434`) and the camera turn (`-(+0xc + +0x10)`) instead, and `FUN_1002bcd0` rotates its UVs; with the sky option off it is the flat colour `DAT_10182724` |
 | `0x8000` | 8 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, 0x0f, 0, 0, clip, 1)` — Affine unlit fullbright texture (texel alpha) |
 | `0x9000` | 9 | `FUN_1002bd20` (`0x1002bd20`) | `FUN_1002bd20(attr & 0xff, n, verts, (attr >> 8) & 0xf, 0, 1, clip, 1)` — Perspective-correct lit textured polygon (texel alpha) |
 | `0xa000` | 10 | `FUN_1002bd20` (`0x1002bd20`) | Sets `DAT_10182534 = 1` (color-key transparency), calls `FUN_1002bd20(..., persp=1, alpha=1)`, restores `DAT_10182534` |

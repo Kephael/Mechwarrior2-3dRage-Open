@@ -20,7 +20,7 @@ The high nibble (`attr >> 12`) selects the rasterization path and shader model:
 | `0x4` | 4 | `FUN_10027070` | Gouraud vertex-colored shaded polygon |
 | `0x5` | 5 | `FUN_1002bd20` | Standard textured polygon; texture binding `(attr & 0xff) + 256`; lighting in `(attr >> 8) & 0x0f` |
 | `0x6` | 6 | `FUN_1002bd20` | Textured polygon with 1-bit alpha punch-through / color-key test (`DAT_10182534 = 1`) |
-| `0x7` | 7 | `FUN_100649e0` | Alpha-blended / translucent texture; used for cockpit canopy reflections and energy beams |
+| `0x7` | 7 | `FUN_1002bd20` | Affine textured polygon, opaque (no texel alpha, no blend state in `FUN_100649e0`); binding `0x8c` is the canopy glass, which maps the scrolling sky turned with the camera as a reflection |
 | `0x8` | 8 | `FUN_1002bd20` | Fullbright / unlit textured polygon (`0x0f` ambient lighting) |
 | `0x9` | 9 | `FUN_1002bd20` | Textured polygon with per-vertex lighting calculation |
 | `0xa` | 10 | `FUN_1002bd20` | Textured polygon with per-vertex lighting and alpha test |
@@ -28,7 +28,7 @@ The high nibble (`attr >> 12`) selects the rasterization path and shader model:
 | `0xf` | 15 | `FUN_1002c5e0` | Solid color extracted from texture table color palette slot `(attr & 0xff) + 256` |
 
 In the full corpus of 150,046 faces, `0x5000` (mode 5, standard texturing) accounts for 110,359 faces (73.5%),
-and `0x7000` (mode 7, alpha/canopy texturing) accounts for 19,851 faces (13.2%). Flat shading (modes 0, 1, 4)
+and `0x7000` (mode 7, affine texturing; most of the Timber Wolf and the canopy glass) accounts for 19,851 faces (13.2%). Flat shading (modes 0, 1, 4)
 accounts for 17,239 faces (11.5%).
 
 ## Texture binding architecture

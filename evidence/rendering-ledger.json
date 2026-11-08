@@ -437,6 +437,29 @@
     "0x10009a68"
    ],
    "conclusion": "FUN_1002ac00 (mission start, 0x100096d4) loads PAL 1 into the display palette and sets DAT_10182764 = DAT_10182770 = 16 without FUN_1002a860, so DAT_10086880 stays zero. FUN_1002a910 steps only the display palette; when a fade ends with DAT_1018277c == 0 it sets DAT_10182768 and FUN_1002a820 loads slot DAT_10182770 through FUN_1002a860 (display entries and the float table). DAT_10182770 is written only by FUN_1002abe0 and FUN_1002ac00 (a flash's FUN_1002a970 does not). FUN_1001c170 runs after the main loop (0x10009a68). Shim probe pal on MAROSCN1: slot 16 at frame 0, fade from frame 5 with 57 frames, slot 0 and index 4 = (0,0,60) at frame 65."
+  },
+  {
+   "id": "face_normals_from_winding",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1003fce0",
+    "0x100294f0",
+    "0x10028ed0",
+    "0x1002f470",
+    "0x1002b370"
+   ],
+   "conclusion": "FUN_1003fce0 copies each WTBO face's negated stored normal (record +6) into the runtime face, then FUN_100294f0 runs FUN_10028ed0 on every face, which replaces it from the vertices: a triangle takes FUN_1002f470(v0,v1,v2) = unit (C-B)x(B-A); a larger polygon takes its longest FUN_1002f390 edge A->B (first of equals, walking v0->v[n-1]->...->v0) and each other vertex C from the last back, keeping the largest truncated cross product and stopping at one of 17 or more; under 3 vertices or no edge length it stays (1,0,0). FUN_1002b370's back-face test reads this normal. 1,402 of 149,945 shipped faces store a normal against their winding (T_1LINE among them, the Clan Wolf slalom's course stripes); the original's TNW2 frame at 63 s shows the stripe, which the port culled until it took the winding (native_face_normal)."
+  },
+  {
+   "id": "mode7_opaque",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x10026b30",
+    "0x10026d3a",
+    "0x1002bd20",
+    "0x100649e0"
+   ],
+   "conclusion": "Mode 7 calls FUN_1002bd20(attr & 0xff, n, verts, light, 0, 0, clip, 0): mode 5's call with affine UVs. FUN_100649e0 sets ATI3DCIF states 8, 6, 5, 10 and 7 only, so nothing blends. Binding 0x8c passes the sky scroll DAT_10182434 * DAT_1017b654 and -(camera +0xc + +0x10) for the canopy reflection, or with the sky off draws flat DAT_10182724. The original's TNW2 frame at 10 s shows the instructor Timber Wolf's torso (603 of 616 faces mode 7) solid from behind; the port, which drew mode 7 at 210/255, showed the sky through it."
   }
  ],
  "queries": [
@@ -1307,6 +1330,94 @@
    "operation": "procedure_pseudo_code",
    "parameters": {
     "procedure": "0x1002bc10"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_2847382dc94533838535004051110e562ef6e30da1a872c96d151b63fa724973",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1000a3b0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_50d58dfb2bcce572952ec16f63a889083296230512fac5bb93ff61a3c3d378c8",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002b370"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_88cbfb26f77c58658aca2d023ee49eafc73d410f082965c8fa482de9b459642e",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1003fce0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_44454fd6d284057c6c07fba28060f3df7d46ac63a0f19227018c59c9f310566f",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10028ed0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_a375cc54f5b3b763a299d0b09b04b324da3d59512fabb05624446515ee3faf98",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x1002f470"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_299f323656c8563420af6a4f33c2a96457da448ee318511fb7ee6d91a95fd904",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10029300"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_3f08d346cc4708065bd170436c6af0faccea9cbed989f6800e93f80e1fb92f67",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x10026b30"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_1bdb7d440dbb260846b92537697e17ff5cbbd9ff1c8ce967c42ba5908635b6aa",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100649e0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_f193c50a92e74c301fb9bb2b4375a381298d0ecbf0694a4acc7797118447b25c",
+   "operation": "procedure_pseudo_code",
+   "parameters": {
+    "procedure": "0x100360a0"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_8c6eab14e93910a4f0620caf03f19ad8bb9d22623042fe594c525bd4d61540aa",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x1002f470"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_d5383fab37df8055b70856b8cbfdc0c2010814a8020ebdde9d6dfee517aac56e",
+   "operation": "procedure_assembly",
+   "parameters": {
+    "procedure": "0x10026b30"
    },
    "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
   }

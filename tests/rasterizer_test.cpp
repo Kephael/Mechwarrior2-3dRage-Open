@@ -169,9 +169,19 @@ void test_software_rasterizer_modes() {
         check(mode6.r == 0 && mode6.g == 0 && mode6.b == 0, "Mode 6 has no texel alpha: clear texels draw");
     }
 
-    // 4. Mode 7 (0x708c): Canopy glass alpha-blending + UV rotation
+    // 4. Mode 7 (0x708c): canopy glass with UV rotation
     fb.rasterize_polygon(0x708c, quad_near, 32.0f, ctx, true);
     check(fb.zbuffer()[32 * 64 + 32] < 1.5f, "Mode 7 closer canopy quad updated Z-buffer");
+    {
+        // FUN_10026b30 draws mode 7 through FUN_1002bd20 like mode 5 (affine, no texel alpha) and
+        // FUN_100649e0 sets no blend state: the texel replaces the background. The port once drew
+        // every mode 7 face at 210/255, so a Timber Wolf's torso showed the sky behind it.
+        mech2::SoftwareFramebuffer drawn(64, 64);
+        drawn.clear(255, 0, 0);
+        drawn.rasterize_polygon(0x7f00, quad_near, 32.0f, ctx, false);
+        const auto mode7 = drawn.get_pixel(32, 32);
+        check(mode7.r == 40 && mode7.g == 200 && mode7.b == 240, "Mode 7 is opaque");
+    }
 
     // 5. Mode 15 (0xf000): Solid color from texture average
     fb.clear(0, 0, 0);

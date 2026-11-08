@@ -665,7 +665,22 @@ a capacity check. `FUN_10029b30` picks a LOD and clears its vertex `+0x24/+0x28 
 caches, then runs `FUN_1002b370` on each face until `DAT_100e4ea8` clears.
 
 `FUN_1002b370`:
-- It back-face tests against the camera point.
+- It back-face tests against the camera point: the polygon is drawn when (vertex 0 − eye) · face
+  normal is negative. That normal is not the one stored in the WTBO face record. `FUN_1003fce0`
+  copies the negated record normal (+6) into the face, but as the load finishes `FUN_100294f0`
+  runs `FUN_10028ed0` on every face and replaces it from the vertices (`native_face_normal`):
+  - a triangle takes `FUN_1002f470(v0, v1, v2)`, the unit (C − B) × (B − A);
+  - a larger polygon takes its longest edge A → B by `FUN_1002f390` (the first one, walking
+    v0 → v[n−1] → … → v1 → v0), then each other vertex C from the last back, keeping the normal
+    of the largest truncated cross product (`__ftol`) and stopping at one of 17 or more;
+  - fewer than 3 vertices, or no edge with length, keep (1, 0, 0).
+
+  Of the 149,945 shipped faces of 3+ vertices, 148,447 store a normal that agrees with their
+  winding and 1,402 one against it (298 meshes: the scrolling-ground tiles, many weapon and
+  explosion effects, `T_1LINE`); 82 are zero-area triangles, whose 0/0 normal draws nothing. Until 2026-11-07 the port tested the stored normal, so those faces were culled from the
+  side the original draws them. `T_1LINE` is the course stripe of the Clan Wolf slalom (training
+  course 2): its stored normal points down and its winding up, so the port drew no stripes on
+  the course. Test: `assets_test` (the rule, and the counts over `MW2.PRJ`).
 - It rejects polygons whose vertices are all nearer than `+0x3c` or all beyond `+0x40`.
   It clips the near plane with `FUN_1002ad40`, interpolating from the nearer vertex.
 - It drops polygons that lie wholly outside one edge.

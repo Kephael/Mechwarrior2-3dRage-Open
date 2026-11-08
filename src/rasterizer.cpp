@@ -976,6 +976,9 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
     const bool perspective_uv = !force_affine_textures && materials.texture_perspective && (mode == 5 || mode == 9 || mode == 11 ||
         (!native_affine_keyed_modes && color_key_black));
     const bool bilinear_filter = materials.texture_filter;
+    // Mode 7 (FUN_10026b30 at 0x10026d3a) is FUN_1002bd20 with affine UVs and no texel alpha, as
+    // opaque as mode 5: FUN_100649e0 sets no blend state. Binding 0x8c is the canopy glass, which
+    // maps the scrolling sky (DAT_10182434) turned with the camera as a reflection.
     const bool is_canopy_mode7 = (mode == 7);
     const bool unlit_mode = (!enable_lighting || mode == 8 || mode == 11 ||
                              (mode == 7 && light_nib > 0x0e));
@@ -1036,7 +1039,7 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
             sv.g = static_cast<float>(fallback_tint.g) * shade;
             sv.b = static_cast<float>(fallback_tint.b) * shade;
         }
-        sv.a = is_canopy_mode7 ? 210.0f : 255.0f;
+        sv.a = 255.0f;
         screen_verts.push_back(sv);
     }
 
@@ -1055,7 +1058,7 @@ void SoftwareFramebuffer::rasterize_screen_polygon(
             perspective_uv,
             bilinear_filter,
             texel_alpha,
-            is_canopy_mode7,
+            false,
             color_key_black);
     }
 }

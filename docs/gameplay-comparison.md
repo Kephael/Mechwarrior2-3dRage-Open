@@ -2138,3 +2138,22 @@ did not.
 - **Marginal passes vary.** Course 3's stationary pass on single fire gave each sphere about
   three hits for its three hit points, and two of seven original runs left one alive. Group
   fire doubles the hits.
+
+## Clan Wolf course 2 and the instructor, seen (2026-11-07)
+
+Playing the Clan Wolf slalom (`TNW2SCN1`), the user found nothing marking the course and the
+instructor's Timber Wolf see-through from behind. Frames from the cached original runs and one
+new run (`tnw2_playthrough.script`, captures at 0, 5 and 10 s) against the port at `--step
+0.01326` showed two rendering bugs; the orders were already right.
+- **The course.** The turns are reach orders on type-0 navs (`TNW2GOU1..5`, radius 1500,
+  between each pair of posts), so neither game chimes or marks them (`FUN_1000a3b0` marks only
+  navs that exist); the original's sound log has no sound at any turn. What marks the course
+  is five `T_1LINE` stripes on the ground (`TNW1MAP1` objects 18..22), which the original draws
+  (its 63 s frame) and the port did not: the stripe's stored face normal points down and its
+  winding up, and the original takes the winding (`FUN_10028ed0`,
+  [cockpit rendering](cockpit-rendering-observations.md)). The port draws them since.
+- **The instructor.** From behind at 10 s, the original's Timber Wolf torso is solid and the
+  port's showed the sky through it. 603 of the model's 616 faces are mode 7, which the port drew
+  at 210/255 opacity as if every one were canopy glass; `FUN_10026b30` draws mode 7 through
+  `FUN_1002bd20` like mode 5 with affine UVs, and `FUN_100649e0` sets no blend state. Mode 7 is
+  opaque now, and the two frames match. Test: `rasterizer_test`.

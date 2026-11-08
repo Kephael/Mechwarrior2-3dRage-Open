@@ -1,6 +1,8 @@
 #include "mech2/assets.hpp"
+#include "mech2/native_metric.hpp"
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
@@ -160,6 +162,61 @@ std::vector<Chunk> parse_bwd(Bytes data) {
     return result;
 }
 
+std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices) {
+    std::array<double, 3> normal{1.0, 0.0, 0.0};
+    const auto point=[&](std::uint16_t index) {
+        const auto& v=vertices[index];
+        return std::array<double, 3>{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+    };
+    // FUN_1002f470: the normal of (C - B) x (B - A), and its unnormalised length truncated (__ftol).
+    const auto cross=[&](std::uint16_t a, std::uint16_t b, std::uint16_t c, std::array<double, 3>& out) {
+        const auto pa=point(a), pb=point(b), pc=point(c);
+        const double ux=pb[0]-pa[0], uy=pb[1]-pa[1], uz=pb[2]-pa[2];
+        const double wx=pc[0]-pb[0], wy=pc[1]-pb[1], wz=pc[2]-pb[2];
+        const double nx=wy*uz-wz*uy, ny=wz*ux-wx*uz, nz=wx*uy-wy*ux;
+        const double length=std::sqrt(nx*nx+ny*ny+nz*nz);
+        out={nx/length, ny/length, nz/length};
+        return static_cast<long long>(length);
+    };
+    const auto count=indices.size();
+    if (count<3) return normal;
+    if (count==3) {
+        cross(indices[0], indices[1], indices[2], normal);
+        return normal;
+    }
+    // The longest edge by FUN_1002f390, walking v0 -> v[n-1] -> ... -> v1 -> v0; the best length is
+    // kept as a float and compared with the helper's unrounded result, so the first of equals wins.
+    float longest=0.0f;
+    std::uint16_t a=0, b=0;
+    auto current=indices[0];
+    for (std::size_t k=count; k-->0;) {
+        const auto previous=current;
+        current=indices[k];
+        const auto pp=point(previous), pc=point(current);
+        const double length=native_approximate_length_unrounded({static_cast<float>(pp[0]-pc[0]),
+            static_cast<float>(pp[1]-pc[1]), static_cast<float>(pp[2]-pc[2])});
+        if (static_cast<double>(longest)<length) {
+            longest=static_cast<float>(length);
+            a=current;
+            b=previous;
+        }
+    }
+    if (std::abs(longest)<1e-7f) return normal;
+    long long best=-1;
+    for (std::size_t k=count; k-->0;) {
+        const auto c=indices[k];
+        if (c==a || c==b) continue; // The original compares vertex addresses.
+        std::array<double, 3> candidate{};
+        const auto quality=cross(a, b, c, candidate);
+        if (best<quality) {
+            normal=candidate;
+            best=quality;
+        }
+        if (quality>=0x11) break;
+    }
+    return normal;
+}
+
 std::vector<Mesh> parse_wtb(Bytes data) {
     if (data.empty()) invalid("empty WTBO payload");
     std::vector<Mesh> result;
@@ -205,17 +262,20 @@ std::vector<Mesh> parse_wtb(Bytes data) {
             Face face;
             face.raw=record;
             face.attr=u16(record, 0);
-            if (!compact) {
-                // Face normals are negated per FUN_1003fce0
-                face.normal_x = -f64(record, 6);
-                face.normal_y = -f64(record, 14);
-                face.normal_z = -f64(record, 22);
-            }
             face.indices.reserve(count);
             for (std::size_t i=0; i<count; ++i) {
                 const auto index=u16(record,face_header+i*2);
                 if (index>=vertex_count) invalid("WTBO vertex index outside mesh");
                 face.indices.push_back(index);
+            }
+            if (!compact) {
+                // FUN_1003fce0 copies the negated stored normal (record +6), but FUN_100294f0 then
+                // replaces it from the vertices. 1,402 shipped faces store the opposite of their
+                // winding (T_1LINE, the course stripes of the Clan Wolf slalom, among them).
+                const auto normal=native_face_normal(mesh.vertices, face.indices);
+                face.normal_x = normal[0];
+                face.normal_y = normal[1];
+                face.normal_z = normal[2];
             }
             if (!compact && (face.attr >> 12) == 4) {
                 for (const auto index : face.indices) {
