@@ -52,18 +52,22 @@ public:
     // 0x10002370 sets vertical scale to (height / width) * 1.3333334.
     void set_aspect_ratio(float aspect) noexcept;
     void set_viewport(int width, int height) noexcept;
-    // Modern displays (a port extension): square pixels on a frame that is not 4:3. The
-    // native mapping stretches the 4:3 view over any frame (0x10002370's vertical scale);
-    // with square pixels the focal length comes from the frame's 4:3 part instead (the
-    // height's 4:3 width, or the width when the frame is narrower), so a wide frame shows
-    // more to the sides and a tall one more above and below. A 4:3 frame is unchanged.
-    void set_square_pixels(bool enabled) noexcept { square_pixels_ = enabled; }
-    bool square_pixels() const noexcept { return square_pixels_; }
+    // Modern displays (a port extension). A frame that is not 4:3 gets square pixels: the
+    // native mapping stretches the 4:3 view over any frame (0x10002370's vertical scale), here
+    // the focal length comes from the frame's 4:3 part instead (the height's 4:3 width, or the
+    // width when the frame is narrower), so a wide frame shows more to the sides and a tall one
+    // more above and below. Every frame keeps 640x480's near plane (default_near): natively it
+    // is half the focal length in pixels, which from 1280x960 up cuts away the window frames.
+    void set_modern_display(bool enabled) noexcept { modern_display_ = enabled; }
+    bool modern_display() const noexcept { return modern_display_; }
 private:
+    // FUN_1002e820: horizontal focal * 0.5 + 1, with the focal length of `width` (on a modern
+    // display, of a 640x480 frame).
+    float default_near(float width) const noexcept;
     math::Transform transform_;
     float yaw_{}, pitch_{}, normalized_focal_{1.0f}, near_{64.0f}, far_{150000.0f}, aspect_{1.6f}, vertical_scale_{0.833333375f};
     bool clip_override_{};
-    bool square_pixels_{};
+    bool modern_display_{};
     float projection_width_{}; // The focal length's width with square pixels; 0 uses the caller's.
     float viewport_width_{}, viewport_height_{};
 };
@@ -138,9 +142,9 @@ struct CockpitRenderOptions {
     // polygon ray reads: each drawn object's id and its level's first mesh, when set.
     std::vector<std::pair<std::int32_t, std::size_t>>* drawn_levels{};
     // Modern displays (a port extension; off for every native and comparison frame): the main
-    // view uses square pixels (CockpitCamera::set_square_pixels) and the HUD, menus and
-    // messages are laid out for a native 4:3 mode and drawn scaled into the frame's centred
-    // 4:3 part (native_display_hud_mapping).
+    // view uses square pixels and 640x480's near plane (CockpitCamera::set_modern_display),
+    // and the HUD, menus and messages are laid out for a native 4:3 mode and drawn scaled
+    // into the frame's centred 4:3 part (native_display_hud_mapping).
     bool modern_display{false};
 };
 

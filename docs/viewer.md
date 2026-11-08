@@ -102,11 +102,17 @@ resolutions and widescreen as an extension; native and comparison frames are unt
   drawable size (high-density displays get their own pixels). In fullscreen the frame renders
   at the chosen resolution and is scaled to the screen with its aspect kept (black bars when the
   shapes differ), in software and on Vulkan.
-- **Widescreen view** (`CockpitCamera::set_square_pixels`). The native mapping stretches the 4:3
+- **Widescreen view** (`CockpitCamera::set_modern_display`). The native mapping stretches the 4:3
   view over the frame (vertical scale `(h / w) * 4/3`, 0x10002370). With modern displays a frame
   that is not 4:3 gets square pixels: the focal length comes from its 4:3 part (the height's 4:3
   width, or the width when the frame is narrower), so 16:9 shows more to the sides with the
   same vertical view, and 5:4 more above and below. Culling uses the frame's own extents.
+- **Near plane.** Natively the near distance is half the focal length plus one (`FUN_1002e820`),
+  a focal length in pixels: 161 at 640x480, 257 at 1024x768, 961 at 3840x2160. The cockpit
+  window frames are the player's REPR-4 model about 160 to 320 in front of the eye, so from
+  1280x960 up that near plane cuts them away, as it still does with `--native-display`. The ATI
+  edition draws only at 640x480 (its shell blanks the resolution row), so modern displays keep
+  that frame's near distance at every size, scaled by the cockpit zoom like the focal length.
 - **HUD** (`native_display_hud_mapping`). A frame that is not a native size lays the HUD,
   messages and in-game menus out for 1024x768 (640x480 when the frame has fewer than 768 rows)
   and draws each HUD pixel as a block of the frame's centred 4:3 part, nearest-neighbour:
@@ -115,8 +121,8 @@ resolutions and widescreen as an extension; native and comparison frames are unt
   and the radar map at the HUD's.
 - **When it applies.** The interactive window always uses it, as does any `--resolution`;
   `--native-display` turns it off (the original's stretched mapping and size-matched HUD).
-  A 4:3 frame and the native sizes come out the same either way, and screenshots and
-  comparison runs at 640x480 are unchanged.
+  640x480 comes out the same either way, a 4:3 frame differs only by its near plane, and
+  screenshots and comparison runs at 640x480 are unchanged.
 - **Level of detail.** Models pick their level from the frame's focal length, as natively, so a
   larger frame shows finer levels further out. The level drawn is also the one kind-2 and
   kind-7 collisions use, as in the original at 1024x768.

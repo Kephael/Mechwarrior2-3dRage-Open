@@ -968,6 +968,10 @@ player's REPR-4 model. They are not 2D art.
   60 ticks held still. The overhead band, the diagonal arm struts and the lower V frame
   match in place and colour. The window's top edge is about 15 px lower in the port.
   Hardware Gouraud interpolation is not reproduced bit for bit.
+- The frames lie about 160 to 320 in front of the eye, just past 640x480's near plane (161;
+  `FUN_1002e820` takes half the focal length in pixels). Larger native frames move it out
+  and cut them (1024x768 keeps only the lower ring), so modern displays keep 640x480's near
+  plane ([viewer](viewer.md#modern-displays)).
 
 
 ## Backdrop, damage levels and the damage flash

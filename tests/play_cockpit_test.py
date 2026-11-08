@@ -27,6 +27,15 @@ def bitmap(path):
     return pixels
 
 
+def pixels(path):
+    """Width, height and the 32-bit rows of an SDL screenshot of any size."""
+    data = path.read_bytes()
+    offset = struct.unpack_from("<I", data, 10)[0]
+    width, height = struct.unpack_from("<ii", data, 18)
+    assert struct.unpack_from("<H", data, 28)[0] == 32, "Unexpected screenshot format"
+    return width, abs(height), data[offset:offset + width * abs(height) * 4]
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
@@ -56,7 +65,25 @@ def main():
                             "--screenshot", str(output)], check=True, env=env, timeout=30)
             prompts.append(bitmap(output))
         assert prompts[0] != prompts[1], "Message prompt did not close after Enter"
-    print("Headless mission cockpit, native dimensions, moving frame and network prompt passed")
+        # Modern displays keep 640x480's near plane, so a 4:3 frame twice the size shows the same
+        # view, cockpit window frames included: the native near plane, half the focal length in
+        # pixels, cut the Timber Wolf's away at 1280x960 (9.8% of points differ, 1.9% kept). Three
+        # seconds in, standing: at the start the frames sit further out. The HUD is off since it
+        # is laid out per size (and a command renders every update, so the run is kept short).
+        views = {}
+        for size in ("640x480", "1280x960"):
+            output = Path(directory) / f"window-frames-{size}.bmp"
+            subprocess.run([executable, "play", project, "TNW2SCN1.BWD", "TBR00STD.MEK", "--ticks", "60",
+                            "--command", "TOGGLE_HUD", "--resolution", size, "--screenshot", str(output)],
+                           check=True, env=env, timeout=120, stdout=subprocess.DEVNULL)
+            views[size] = pixels(output)
+        (width, height, small), (_, _, large) = views["640x480"], views["1280x960"]
+        differ = sum(max(abs(small[i + c] - large[j + c]) for c in range(3)) > 48
+                     for y in range(height) for x in range(width)
+                     for i, j in [((y * width + x) * 4, ((2 * y + 1) * 2 * width + 2 * x + 1) * 4)])
+        assert differ < width * height // 25, \
+            f"1280x960 differs from 640x480 at {100 * differ / (width * height):.1f}% of points (window frames cut?)"
+    print("Headless mission cockpit, native dimensions, moving frame, network prompt and window frames at 1280x960 passed")
 
 
 if __name__ == "__main__":

@@ -52,9 +52,15 @@ float CockpitCamera::focal_length(float width) const noexcept {
     return std::floor((projection_width_>0?projection_width_:width)*.5f)*normalized_focal_;
 }
 float CockpitCamera::fov_deg() const noexcept { return std::atan(1.0f/normalized_focal_)*360.0f/pi; }
+float CockpitCamera::default_near(float width) const noexcept {
+    // The ATI edition draws only at 640x480 (its shell blanks the resolution row), where this is
+    // 161; the player's REPR-4 window frames lie about 160..320 in front of the eye.
+    const float focal=modern_display_?std::floor(640.0f*.5f)*normalized_focal_:focal_length(width);
+    return focal*.5f+1.0f;
+}
 std::optional<math::Vec3> CockpitCamera::camera_to_screen(const math::Vec3& p,float w,float h) const noexcept {
     const float f=focal_length(w);
-    const float near_z=clip_override_?near_:f*.5f+1.0f;
+    const float near_z=clip_override_?near_:default_near(w);
     if(!std::isfinite(p.x)||!std::isfinite(p.y)||!std::isfinite(p.z)||p.z<near_z||p.z>far_||w<=0||h<=0)return std::nullopt;
     return math::Vec3{std::floor(w*.5f)+f*p.x/p.z,std::floor(h*.5f)-f*vertical_scale_*p.y/p.z,p.z};
 }
@@ -77,11 +83,11 @@ void CockpitCamera::set_viewport(int width,int height) noexcept {
     viewport_width_=static_cast<float>(width);
     viewport_height_=static_cast<float>(height);
     projection_width_=0;
-    if(square_pixels_&&width*3!=height*4){
+    if(modern_display_&&width*3!=height*4){
         set_aspect_ratio(1.3333334f);
         projection_width_=std::min(static_cast<float>(width),static_cast<float>(height)*4.0f/3.0f);
     } else set_aspect_ratio(static_cast<float>(width)/height);
-    if(!clip_override_)near_=focal_length(static_cast<float>(width))*.5f+1.0f;
+    if(!clip_override_)near_=default_near(static_cast<float>(width));
 }
 void CockpitCamera::set_clip_planes(float n,float f) noexcept {
     if(std::isfinite(n)&&std::isfinite(f)&&n>0&&f>n){near_=n;far_=f;clip_override_=true;}
@@ -930,7 +936,7 @@ RenderProfile render_profile;
 
 void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& camera,const CockpitResources& resources,const Simulation& sim,const Scene* world,const SceneMaterialContext& materials,const PlanetEnvironment& planet,const ClimateEnvironment&,const SunLight& sun,const Scene*,const CockpitRenderOptions& options) {
     render_profile.start();
-    CockpitCamera view=camera;view.set_square_pixels(options.modern_display);view.set_viewport(fb.width(),fb.height());
+    CockpitCamera view=camera;view.set_modern_display(options.modern_display);view.set_viewport(fb.width(),fb.height());
     render_sky_and_horizon(fb,view,planet,materials,options.sky);
     render_profile.lap(0);
     Scene combined;

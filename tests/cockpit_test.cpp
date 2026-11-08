@@ -13,7 +13,7 @@ bool close(float a,float b,float epsilon=1e-3f){return std::abs(a-b)<=epsilon;}
 // Modern displays (a port extension): square pixels on frames that are not 4:3.
 void square_pixel_tests(){
     mech2::CockpitCamera native,square;
-    square.set_square_pixels(true);
+    square.set_modern_display(true);
     native.set_viewport(640,480);square.set_viewport(640,480);
     check(close(native.focal_length(640),square.focal_length(640))&&close(native.vertical_scale(),square.vertical_scale())&&
           close(square.vertical_scale(),1),"a 4:3 frame is the same with square pixels");
@@ -32,8 +32,25 @@ void square_pixel_tests(){
     square.set_viewport(1280,1024);
     check(close(square.focal_length(1280),640)&&close(square.vertical_scale(),1),"a 5:4 frame keeps its width's view");
 }
+// The native near plane is half the focal length in pixels; modern displays keep 640x480's,
+// which leaves the cockpit window frames (160..320 in front of the eye) in view.
+void modern_near_plane_tests(){
+    mech2::CockpitCamera native,modern;
+    modern.set_modern_display(true);
+    native.set_viewport(640,480);modern.set_viewport(640,480);
+    check(close(native.near_clip(),161)&&close(modern.near_clip(),161),"640x480 keeps the native near plane");
+    native.set_viewport(1024,768);modern.set_viewport(1024,768);
+    check(close(native.near_clip(),257)&&close(modern.near_clip(),161),"a modern 1024x768 frame keeps 640x480's near plane");
+    native.set_viewport(3840,2160);modern.set_viewport(3840,2160);
+    check(close(native.near_clip(),961)&&close(modern.near_clip(),161),"a modern 3840x2160 frame keeps 640x480's near plane");
+    check(modern.camera_to_screen({0,0,200},3840,2160)&&!native.camera_to_screen({0,0,200},3840,2160),
+          "a point 200 in front of the eye projects on a modern frame");
+    modern.set_projection_scale(2,modern.vertical_scale());modern.set_viewport(3840,2160);
+    check(close(modern.near_clip(),321),"the cockpit zoom still scales the modern near plane");
+}
 void camera_tests(){
     square_pixel_tests();
+    modern_near_plane_tests();
     mech2::CockpitCamera camera;
     camera.set_viewport(321,201);
     check(close(camera.focal_length(321),160),"native odd viewport uses integer half width");
