@@ -248,6 +248,14 @@ The flow is ported in `native_net_frame`, which returns requests the caller appl
     SPACEBAR then runs `FUN_1002d1c0(1, 0)`.
 - With the exit prompt showing, MAIN_MENU (0x33) opens overlay 4 and EXIT_SIM (0x59)
   exits (`DAT_1017f098` = 1, `DAT_1017f09c` = 0x29a). Other commands are dropped.
+- Without it, every command goes to `FUN_10036440`, and EXIT_SIM exits there too: its
+  case byte (`0x10036e3c + 0x59`) is 0x3f, case `0x10036b43`, which sets `DAT_1017f098` = 1
+  and adds 2 to `DAT_1017f09c`. `SimMain` loops while `DAT_1017f09c` < 3 and adds 1 on the
+  first pass that ends with `DAT_1017f098` set, so CTRL-Q leaves a mission at any time after
+  the current pass, as at the prompt (`ev_a9d16d684cff8099c0c4e689c509d5a18787e032b1750e563836e64d7f58eff2`,
+  `ev_b0b973374586fac28190603aa8f75af1fa9918daa9ea3305d3eb08bef7aa3701`,
+  `ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db`). The port missed
+  this case until 2026-11-08 (`Simulation::dispatch_command`).
 - `DAT_10184848` (mission over, `0x1000b32e`) and `DAT_10195ae0` (`0x100619cb`) take the
   CTRL-Q path at once.
 - In single player the per-frame key also goes to the cheat matcher `FUN_10035940`,

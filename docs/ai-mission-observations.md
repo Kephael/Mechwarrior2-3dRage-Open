@@ -312,7 +312,8 @@ whose `+0x38` is already nonzero: for the player team (`DAT_101807f8`), with deb
 `DAT_10184838` clear, no message playing (`DAT_101839cc`) and `DAT_10184848` still clear,
 it clears `DAT_10184834` and `DAT_1018481c` and sets `DAT_10184848`. `FUN_100360a0` then
 shows "Press CTRL-Q to exit..." and exits (`DAT_1017f098`) 0x71c ticks later or on
-CTRL-Q (`ev_f937e69d8709462e98ec713f7d4f807ccefe5344d10e0f87215dcc8c51ef4337`). The
+CTRL-Q (`ev_f937e69d8709462e98ec713f7d4f807ccefe5344d10e0f87215dcc8c51ef4337`), which also
+exits before the prompt ([network observations](network-observations.md)). The
 `DAT_1017f5ac` success override is only set by the cheat matcher `FUN_10035940`
 (`0x10035bf6`, the `icanthackit` code), ported as
 `NativeOrderSystem::set_success_override` (see the cheat table in

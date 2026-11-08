@@ -324,9 +324,15 @@ void ModernControls::set_options(const ControlSettings& settings) noexcept {
 
 std::uint8_t ModernControls::modifiers() const noexcept {
     // In passthrough every modifier key is the original's again (CTRL-Q at the exit prompt).
+    return modifier_state(passthrough_);
+}
+
+std::uint8_t ModernControls::held_modifiers() const noexcept { return modifier_state(true); }
+
+std::uint8_t ModernControls::modifier_state(bool bound_too) const noexcept {
     const auto down = [&](ModernInput key) {
         const auto i = static_cast<std::size_t>(key - mi::kLeftCtrl);
-        return modifier_down_[i] && (passthrough_ || !modifier_bound_[i]);
+        return modifier_down_[i] && (bound_too || !modifier_bound_[i]);
     };
     std::uint8_t m = 0;
     if (down(mi::kLeftCtrl) || down(mi::kRightCtrl)) m |= kModernCtrl;

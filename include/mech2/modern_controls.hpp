@@ -122,7 +122,8 @@ public:
     void set_passthrough(bool passthrough);
     [[nodiscard]] bool passthrough() const noexcept { return passthrough_; }
     // A key or button press. `word` is the key's native word with modifiers() applied (0 for
-    // none), `classic` its GAMEKEY.MAP command and `menu` whether an open menu takes the word.
+    // none), `classic` its GAMEKEY.MAP command and `menu` whether the key goes to the original
+    // whatever its binding: an open menu takes the word, or it is CTRL-Q.
     // True when the key belongs to the original: the caller passes it to NativeInput. Either
     // way the word is queued for next_key().
     bool press(ModernInput input, std::uint16_t word = 0, CommandId classic = CommandId::Unknown, bool menu = false);
@@ -134,6 +135,9 @@ public:
     // free look on Left Ctrl, CTRL combinations take Right Ctrl), or from all of them in
     // passthrough.
     [[nodiscard]] std::uint8_t modifiers() const noexcept;
+    // CTRL / SHIFT / ALT from every held modifier key, bound or not (CTRL-Q with the free
+    // look's Left Ctrl).
+    [[nodiscard]] std::uint8_t held_modifiers() const noexcept;
 
     // Before NativeInput::poll: held actions and the fire-group triggers.
     void before_poll(NativeInput& input, const ModernFrameContext& context);
@@ -153,6 +157,7 @@ public:
 
 private:
     const ModernBinding* find(ModernInput input, std::uint8_t modifiers) const;
+    [[nodiscard]] std::uint8_t modifier_state(bool bound_too) const noexcept;
     void activate(const ModernBinding& b, std::uint16_t word);
     void deactivate(const ModernBinding& b);
     void release_all();

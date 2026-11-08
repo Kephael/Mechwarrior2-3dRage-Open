@@ -215,8 +215,9 @@ Every other key keeps its original meaning: Esc and the menus, F1..F12, I, O, U,
 menu), the arrows, `,` `.`, `=` `-`, `` ` ``, `/`, `\`, `'`, `;`, Enter and the classic modifier
 combinations. A modified key the original binds (SHIFT+1, Alt+P, CTRL+T) keeps that meaning;
 otherwise modifiers are ignored, so SHIFT+W still drives. Left Ctrl is the free look rather than
-CTRL, so CTRL combinations (CTRL+Q to leave, CTRL+S, CTRL+F1..F8) take Right Ctrl; any modifier
-key bound to an action of its own stops being a modifier the same way. An open
+CTRL, so CTRL combinations (CTRL+S, CTRL+F1..F8) take Right Ctrl; any modifier key bound to an
+action of its own stops being a modifier the same way. CTRL+Q is the exception: it leaves the
+mission with either Ctrl at any time, as the original's does (`FUN_10036440` case 0x59). An open
 menu takes its own keys (a digit with the starmate menu up), and while the original's menu,
 a chat line or a prompt owns the keyboard every key goes to it unchanged. Commands fire as
 keys are pressed rather than released, and their key words still reach `FUN_100360a0`, so

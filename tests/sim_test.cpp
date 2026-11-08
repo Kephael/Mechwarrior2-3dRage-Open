@@ -176,6 +176,13 @@ void test_commands() {
     plain.dispatch_command(mech2::CommandId::JettisonAmmo);
     plain.step(1.0f/181.0f,{});
     assert(plain.loadout().weapons[0].ammo_count==0 && shown(plain,"Ammo for current weapon jettisoned"));
+    // CTRL-Q exits at any time, not only at the prompts (FUN_10036440 case 0x59, 0x10036b43).
+    mech2::Simulation quit;
+    quit.init_mech(loadout,{});
+    (void)quit.native_frame(0x0171,mech2::CommandId::Unknown);
+    assert(!quit.net_flow().exit && !quit.net_flow().exit_prompt);
+    (void)quit.native_frame(0x0171,mech2::CommandId::ExitSim);
+    assert(quit.net_flow().exit && !quit.net_flow().mission_over);
     // PAUSE_GAME pauses with its picture; the next key unpauses.
     (void)plain.native_frame(0x4500,mech2::CommandId::PauseGame);
     assert(plain.native_paused() && plain.pause_picture());

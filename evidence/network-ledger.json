@@ -160,6 +160,50 @@
       "parameters": {
         "procedure": "0x10002cf0"
       }
+    },
+    {
+      "evidence_id": "ev_f193c50a92e74c301fb9bb2b4375a381298d0ecbf0694a4acc7797118447b25c",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x100360a0"
+      }
+    },
+    {
+      "evidence_id": "ev_a9d16d684cff8099c0c4e689c509d5a18787e032b1750e563836e64d7f58eff2",
+      "operation": "procedure_assembly",
+      "parameters": {
+        "procedure": "0x10036440"
+      }
+    },
+    {
+      "evidence_id": "ev_b0b973374586fac28190603aa8f75af1fa9918daa9ea3305d3eb08bef7aa3701",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036e3c",
+        "length": 96
+      }
+    },
+    {
+      "evidence_id": "ev_f74b9fe84a239603c1fcddecdf1bcecbafe26b4c5c2c713660541e2b3e506d66",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036e04",
+        "length": 8
+      }
+    },
+    {
+      "evidence_id": "ev_cbabf2a9e17ae479c6bbd9b6db5a322e0edfcb6b64ea781b7178bd812bf260db",
+      "operation": "procedure_pseudo_code",
+      "parameters": {
+        "procedure": "0x10009040"
+      }
+    },
+    {
+      "evidence_id": "ev_5a52a35d5a7e89ec6e63e63ec1b18c309b166d430ffe5ac5182eee78215aa428",
+      "operation": "xrefs",
+      "parameters": {
+        "address": "0x1017f09c"
+      }
     }
   ],
   "asm_reads": "SimMain 0x1000927e..0x10009314 and 0x10009750..0x10009a59, FUN_10035ed0 echo 0x10035ff0..0x10036050, FUN_100332a0 0x100332c5..0x100332fe, FUN_10033330 notices 0x10033bcd..0x10033cce, FUN_10032700 SS 0x10032938..0x10032971, FUN_100343a0, FUN_10034a00 and FUN_10034640 0x10034640..0x10034700 from /tmp/mw2.asm. Strings 0x1017f194, 0x10184328..0x10184640 and 0x10184bc0..0x10184c50 and DAT_101842d8 (0x24) from .data.",
@@ -262,6 +306,18 @@
         "0x1017d6f8"
       ],
       "conclusion": "Two 9-dword slots. A free slot is taken first, then the lowest priority not above the new one (< 0x29a), ties to the later expiry. Font is at least 1. Expiry frees the slot."
+    },
+    {
+      "id": "exit_sim_any_time",
+      "evidence_type": "observed-static",
+      "locations": [
+        "0x100360a0",
+        "0x10036440",
+        "0x10036b43",
+        "0x10036e3c",
+        "0x10009040"
+      ],
+      "conclusion": "Without an exit prompt FUN_100360a0 passes every command to FUN_10036440, whose case byte for EXIT_SIM (0x59) is 0x3f: 0x10036b43 sets DAT_1017f098 = 1 and adds 2 to DAT_1017f09c. SimMain loops while DAT_1017f09c < 3 and adds 1 on the first pass ending with DAT_1017f098 set, so CTRL-Q leaves a mission at any time after the current pass. Ported in Simulation::dispatch_command (2026-11-08)."
     }
   ],
   "imports": {

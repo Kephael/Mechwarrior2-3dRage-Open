@@ -2157,3 +2157,11 @@ new run (`tnw2_playthrough.script`, captures at 0, 5 and 10 s) against the port 
   at 210/255 opacity as if every one were canopy glass; `FUN_10026b30` draws mode 7 through
   `FUN_1002bd20` like mode 5 with affine UVs, and `FUN_100649e0` sets no blend state. Mode 7 is
   opaque now, and the two frames match. Test: `rasterizer_test`.
+- **CTRL-Q.** The user's CTRL-Q at the end of a mission did nothing under the modern controls.
+  At the "Press CTRL-Q to exit..." prompt it worked in every setup tried, a private
+  `kwin_wayland` at 3840x2160 and scale 1.45, fullscreen on Vulkan with the user's control table
+  included. Before the prompt it did nothing in either scheme, and the original exits there too:
+  `FUN_10036440` case 0x59 sets `DAT_1017f098` whenever no prompt is up
+  ([network observations](network-observations.md)). The port now exits on EXIT_SIM at any time,
+  and the modern controls take CTRL-Q with the free look's Left Ctrl as well as Right Ctrl.
+  Tests: `sim_test`, `modern_controls_test`, `play_runtime_test` (`check_quit`).

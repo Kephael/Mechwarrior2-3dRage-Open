@@ -694,13 +694,26 @@ public:
             if (controls_.release(input) && pc) input_.key_up(pc->scancode, pc->extended, 0);
             return;
         }
-        const auto m = controls_.modifiers();
-        const auto mod = static_cast<Uint16>(((m & kModernCtrl) ? KMOD_RCTRL : 0) | ((m & kModernShift) ? KMOD_LSHIFT : 0) |
-                                             ((m & kModernAlt) ? KMOD_LALT : 0));
-        const std::uint16_t word = pc ? native_key_word(*pc, mod) : 0;
-        const auto classic = word != 0 ? keymap_.lookup_keycode(word) : CommandId::Unknown;
-        if (controls_.press(input, word, classic, native_menu_takes_key(overlays, word)) && pc)
-            input_.key_down(pc->scancode, pc->extended);
+        const auto key_word = [&](std::uint8_t m) -> std::uint16_t {
+            if (!pc) return 0;
+            return native_key_word(*pc, static_cast<Uint16>(((m & kModernCtrl) ? KMOD_RCTRL : 0) |
+                                                            ((m & kModernShift) ? KMOD_LSHIFT : 0) |
+                                                            ((m & kModernAlt) ? KMOD_LALT : 0)));
+        };
+        std::uint16_t word = key_word(controls_.modifiers());
+        auto classic = word != 0 ? keymap_.lookup_keycode(word) : CommandId::Unknown;
+        bool original = native_menu_takes_key(overlays, word);
+        // CTRL-Q quits with either Ctrl, the free look's Left Ctrl too: the original takes
+        // EXIT_SIM at any time (FUN_10036440 case 0x59), not only at its prompts.
+        if (controls_.held_modifiers() != controls_.modifiers()) {
+            const auto quit = key_word(controls_.held_modifiers());
+            if (quit != 0 && keymap_.lookup_keycode(quit) == CommandId::ExitSim) {
+                word = quit;
+                classic = CommandId::ExitSim;
+                original = true;
+            }
+        }
+        if (controls_.press(input, word, classic, original) && pc) input_.key_down(pc->scancode, pc->extended);
     }
     void button(Uint8 button, bool down) {
         const auto input = static_cast<ModernInput>(0x200 + button);

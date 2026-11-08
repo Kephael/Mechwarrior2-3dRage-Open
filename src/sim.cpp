@@ -1479,6 +1479,9 @@ void Simulation::dispatch_command(CommandId command) {
     switch (command) {
     case CommandId::MainMenu: native_overlay_open(native_overlays_, 4); return;   // 0x100367f4: FUN_10062ab0(4)
     case CommandId::UserMenu: native_overlay_toggle(native_overlays_, 5); return; // 0x10036803: FUN_10062ae0(5)
+    // 0x10036b43: CTRL-Q at any time sets DAT_1017f098 and adds 2 to DAT_1017f09c, which
+    // SimMain's pass then raises to 3, ending its loop after this pass (as the prompt's 0x29a).
+    case CommandId::ExitSim: net_flow_.exit = true; return;
     case CommandId::StarmateMenu:
     case CommandId::StarmateOneMenu:
     case CommandId::StarmateTwoMenu:

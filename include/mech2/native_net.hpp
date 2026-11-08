@@ -120,7 +120,7 @@ struct NativeNetFlow {
     std::int32_t view{};       // DAT_1018484c: 1 tracking, 2 regenerate prompt, 3 waiting.
     bool advance{};            // DAT_10182990: SPACEBAR advances the tracking camera.
     std::int32_t tracked{};    // DAT_10182998
-    bool exit{};               // DAT_1017f098 = 1 with DAT_1017f09c = 0x29a.
+    bool exit{};               // DAT_1017f098 = 1 with DAT_1017f09c = 0x29a, or CTRL-Q (FUN_10036440 case 0x59).
 };
 struct NativeNetFrameInput {
     std::int64_t now{};                 // DAT_1017ef94

@@ -90,6 +90,20 @@ def check_exit(executable, project, directory):
     assert 200 < int(match.group(1)) < 9000, f"unexpected exit tick {match.group(1)}"
 
 
+def check_quit(executable, project, directory):
+    # CTRL-Q leaves a mission at any time (FUN_10036440 case 0x59, 0x10036b43), not only at the
+    # "Press CTRL-Q to exit" prompts. Under the modern controls either Ctrl does, the free look's
+    # Left Ctrl too. The run stops on the tap, 3.2 s in at 20 updates a second.
+    for scheme, ctrl in (("classic", "Left_Ctrl"), ("modern", "Left_Ctrl"), ("modern", "Right_Ctrl")):
+        script = Path(directory) / f"quit_{scheme}_{ctrl}.script"
+        script.write_text(f"3.0 down {ctrl}\n3.2 tap Q\n3.5 up {ctrl}\n")
+        out, _ = play(executable, project, directory, f"quit_{scheme}", "--ticks", "200", "--input-script", str(script),
+                      "--controls", scheme)
+        match = re.search(r"^exit at tick (\d+)(.*)$", out, re.M)
+        assert match and 62 <= int(match[1]) <= 68 and not match[2], \
+            f"{scheme} controls, {ctrl}+Q mid-mission: {match[0] if match else 'no exit'}"
+
+
 def check_trainer(executable, project, directory):
     # tnw1SCN1's order 8 (trn1_01S) succeeds at once: keating\TRN1_01S.SFL plays as a voice
     # (FUN_1000a590 / FUN_10008ec0), so the message queue still has its voice port.
@@ -180,6 +194,7 @@ def main():
         check_modern_controls(executable, project, directory)
         check_autopilot(executable, project, directory)
         check_exit(executable, project, directory)
+        check_quit(executable, project, directory)
         check_trainer(executable, project, directory)
         check_launch(executable, project, directory)
     print("play runtime test passed")

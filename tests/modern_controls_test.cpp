@@ -314,6 +314,12 @@ void test_keys() {
     check(rig.modern.release(key('W')), "passthrough lets the held keys go");
     check(rig.modern.press(key('A'), 'a', CommandId::ToggleAutopilot), "and forwards new ones");
     rig.modern.release(key('A'));
+    rig.modern.set_passthrough(false);
+    rig.modern.press(mi::kLeftCtrl);
+    check(rig.modern.free_look() && rig.modern.modifiers() == 0 && rig.modern.held_modifiers() == kModernCtrl,
+          "Left Ctrl is the free look, still held for CTRL-Q");
+    rig.modern.release(mi::kLeftCtrl);
+    rig.modern.set_passthrough(true);
     rig.modern.press(mi::kLeftCtrl);
     check(rig.modern.modifiers() == kModernCtrl && !rig.modern.free_look(), "Left Ctrl is CTRL again (CTRL-Q at the prompts)");
     rig.modern.release(mi::kLeftCtrl);
