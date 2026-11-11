@@ -4,6 +4,7 @@
 #include "mech2/physics_effects.hpp"
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -11,11 +12,66 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace mech2 {
 namespace {
+
+// std::from_chars for a float, which Apple's libc++ lacks: the longest prefix of `text` that
+// is a number sets `out`, and anything else leaves it alone. As from_chars reads it: an
+// optional '-', then digits with an optional fraction and exponent, or "inf" / "infinity" /
+// "nan" in any case; no leading space, no '+', no hexadecimal; a number outside a float's
+// range sets nothing. The digits go through strtof, which rounds as from_chars does (the
+// program stays in the "C" locale).
+void parse_float_prefix(std::string_view text,float& out) {
+    const auto lower=[&](std::size_t i){return static_cast<char>(std::tolower(static_cast<unsigned char>(text[i])));};
+    const auto digit=[&](std::size_t i){return i<text.size()&&text[i]>='0'&&text[i]<='9';};
+    const auto word=[&](std::size_t at,std::string_view w){
+        if(text.size()-at<w.size())return false;
+        for(std::size_t i=0;i<w.size();++i)if(lower(at+i)!=w[i])return false;
+        return true;
+    };
+    std::size_t at=!text.empty()&&text[0]=='-'?1:0,end=0;
+    bool decimal=false,nonzero=false;
+    if(word(at,"infinity"))end=at+8;
+    else if(word(at,"inf"))end=at+3;
+    else if(word(at,"nan"))end=at+3;
+    else {
+        std::size_t i=at;
+        while(digit(i))++i;
+        bool digits=i>at;
+        if(i<text.size()&&text[i]=='.') {
+            const auto fraction=i+1;
+            i=fraction;
+            while(digit(i))++i;
+            digits=digits||i>fraction;
+        }
+        if(!digits)return;
+        decimal=true;
+        for(std::size_t k=at;k<i;++k)nonzero=nonzero||(text[k]>='1'&&text[k]<='9');
+        end=i;
+        if(i<text.size()&&(text[i]=='e'||text[i]=='E')) {
+            auto exponent=i+1;
+            if(exponent<text.size()&&(text[exponent]=='+'||text[exponent]=='-'))++exponent;
+            if(digit(exponent)) {
+                while(digit(exponent))++exponent;
+                end=exponent;
+            }
+        }
+    }
+    char buffer[64];
+    if(end==0||end>=sizeof buffer)return;
+    std::copy_n(text.data(),end,buffer);
+    buffer[end]=0;
+    char* stop=nullptr;
+    const float value=std::strtof(buffer,&stop);
+    if(stop!=buffer+end)return;
+    // Out of a float's range, from_chars reports an error and stores nothing.
+    if(decimal&&(std::isinf(value)||(value==0.0f&&nonzero)))return;
+    out=value;
+}
 using Bytes=std::span<const std::uint8_t>;
 std::uint16_t u16(Bytes b,std::size_t at) {
     if(at>b.size()||b.size()-at<2)throw std::runtime_error("short scene field");
@@ -309,7 +365,7 @@ std::vector<NativeMeshRange> native_mesh_levels(const SceneObject& object) {
             const auto underscore=mesh.name.find('_');
             if(underscore!=std::string::npos) {
                 const auto suffix=std::string_view(mesh.name).substr(underscore+1);
-                std::from_chars(suffix.data(),suffix.data()+suffix.size(),threshold);
+                parse_float_prefix(suffix,threshold);
             }
         }
         if(levels.empty()||lod)levels.push_back({i,i+1,threshold});

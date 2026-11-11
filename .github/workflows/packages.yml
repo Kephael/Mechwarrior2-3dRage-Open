@@ -43,8 +43,9 @@ jobs:
             unzip
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0
       - name: Test
         run: ctest --test-dir build --output-on-failure
       - name: Package
@@ -93,8 +94,9 @@ jobs:
         run: brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
       - name: Configure
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
-        run: cmake --build build
+        run: cmake --build build -- -k 0
       - name: Test
         run: ctest --test-dir build --output-on-failure
       - name: Package

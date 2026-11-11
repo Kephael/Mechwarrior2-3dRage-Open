@@ -161,7 +161,11 @@ Not yet run anywhere:
 - **Everything on macOS**: the build, the bundle, `dylibbundler`, the MoltenVK driver file,
   the signature, the disk image. `bwd_test`'s case fix is the only macOS-relevant thing a
   run here exercised.
-- **The workflow itself.** One known unknown: on the macOS runners `vulkan_renderer_test`
+- **The workflow beyond its first failure.** The first macOS runs (Xcode 16.4) stopped at
+  `std::from_chars` for a float, which Apple's libc++ does not have; `src/scene.cpp` now reads
+  a level-of-detail mesh's distance with its own `parse_float_prefix`, which agrees with
+  `from_chars` on 20 million random strings and on `scene_test`'s table. The build step now
+  keeps going (`-k 0`) so one run lists every such error. One known unknown: on the macOS runners `vulkan_renderer_test`
   may find MoltenVK and compare its frames with the software reference for the first time.
 
 ## Open

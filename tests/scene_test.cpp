@@ -2,6 +2,8 @@
 #include "mech2/scene.hpp"
 #include "scene_fixture.hpp"
 #include <algorithm>
+#include <limits>
+#include <cassert>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -164,6 +166,48 @@ void subtree_pose() {
 }
 // FUN_100260a0(mover, 1): located parts take the variant-1 POLY and subtype on their
 // variant-0 objects; location-0 and 0x70 nodes are hidden; absent variants fall back.
+void mesh_levels() {
+    // A level-of-detail mesh's switch distance is the number after the first '_' of its
+    // name, read as std::from_chars reads a float (these are its results); the port has its
+    // own reader because Apple's libc++ has none for floats.
+    const float inf=std::numeric_limits<float>::infinity();
+    const std::pair<const char*,float> cases[]={
+        {"120",120.0f},{"1.5e3",1500.0f},{"-2",-2.0f},{"+5",0.0f},{" 7",0.0f},{"0x10",0.0f},{"12abc",12.0f},
+        {"",0.0f},{"INFO",inf},{".5",0.5f},{"5.",5.0f},{"1e",1.0f},{"1e+",1.0f},{"-",0.0f},{".",0.0f},
+        {"-.25e-1x",-0.025f},{"3000000000",3.0e9f},{"1e39",0.0f},{"0.1",0.1f},{"16777217",16777216.0f},
+        {"1e-46",0.0f},{"-inf",-inf},{"Infinity9",inf},{"0.000",0.0f},{"1_2",1.0f}};
+    mech2::SceneObject object;
+    for(const auto& [suffix,expected]:cases) {
+        mech2::Mesh mesh;
+        mesh.name=std::string("M_")+suffix;
+        mesh.flags=0x1000;
+        object.meshes={mesh};
+        const auto levels=mech2::native_mesh_levels(object);
+        if(levels.size()!=1||levels.front().threshold!=expected)
+            std::cerr<<"mesh level \""<<suffix<<"\": "<<levels.front().threshold<<" not "<<expected<<'\n';
+        assert(levels.size()==1&&levels.front().threshold==expected);
+    }
+    // FUN_10029120: the levels are ordered by distance, equal ones in mesh order.
+    object.meshes.clear();
+    for(const char* name:{"M_300","M_100","N_300","M_200"}) {
+        mech2::Mesh mesh;
+        mesh.name=name;
+        mesh.flags=0x1000;
+        object.meshes.push_back(std::move(mesh));
+    }
+    const auto ordered=mech2::native_mesh_levels(object);
+    assert(ordered.size()==4&&ordered[0].begin==1&&ordered[1].begin==3&&ordered[2].begin==0&&ordered[3].begin==2);
+    mech2::Mesh nan;
+    nan.name="M_nanometre";
+    nan.flags=0x1000;
+    object.meshes={nan};
+    assert(std::isnan(mech2::native_mesh_levels(object).front().threshold));
+    // Without the flag the meshes are one level at distance 0, whatever their names say.
+    object.meshes[0].flags=0;
+    object.meshes[0].name="M_120";
+    assert(mech2::native_mesh_levels(object).size()==1&&mech2::native_mesh_levels(object).front().threshold==0.0f);
+}
+
 void wreck_parts() {
     using mech2::math::make_transform;
     const auto part=[](std::int32_t id,std::int32_t parent,std::uint16_t mesh,std::uint32_t flags,float y) {
@@ -460,6 +504,6 @@ void face_sprites() {
 }
 
 int main(int argc,char** argv) {
-    try {face_sprites();scrolling_ground();synthetic();subtree_pose();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
+    try {face_sprites();scrolling_ground();synthetic();subtree_pose();mesh_levels();wreck_parts();control_chunks();if(argc>1)corpus(argv[1]);std::cout<<"Scene tests passed\n";}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }
