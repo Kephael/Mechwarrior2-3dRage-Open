@@ -184,7 +184,7 @@ private:
     bool cycle_zoom_{};
     bool default_groups_{};
     bool powered_down_{};
-    float twist_limit_{90}, heading_{};
+    float twist_limit_{90};
     std::optional<float> last_heading_;
     float leg_turn_{};                      // Degrees the legs still owe the mouse (+ right).
     int firing_group_{-1}, last_group_{-1};

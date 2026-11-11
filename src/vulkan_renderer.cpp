@@ -245,6 +245,18 @@ struct VulkanRenderer::Impl {
                     layer_names.push_back("VK_LAYER_KHRONOS_validation");
         }
         VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        // macOS: the loader lists MoltenVK, a layered implementation, only when asked to.
+        {
+            std::uint32_t count = 0;
+            vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+            std::vector<VkExtensionProperties> available(count);
+            vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+            for (const auto& extension : available)
+                if (std::strcmp(extension.extensionName, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) == 0) {
+                    extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+                    info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+                }
+        }
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
@@ -338,6 +350,8 @@ struct VulkanRenderer::Impl {
             extensions.push_back(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
             conservative = true;
         }
+        // A device that offers VK_KHR_portability_subset must have it enabled (MoltenVK).
+        if (has_extension(physical, "VK_KHR_portability_subset")) extensions.push_back("VK_KHR_portability_subset");
         VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         info.pNext = &features;
         info.queueCreateInfoCount = 1;

@@ -34,7 +34,6 @@ std::uint32_t float_bits(float value) noexcept {
     std::memcpy(&bits, &value, sizeof(bits));
     return bits;
 }
-constexpr std::int32_t kWindowPane = -1;
 
 // DAT_10181068: each instrument's +0x08 (set through +0x50 at 0x1001e436), a mission-clock
 // tick the weapon rows' power-up callback FUN_1001ec70 waits for. The rows come up one by

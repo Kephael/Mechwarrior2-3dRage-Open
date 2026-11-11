@@ -329,5 +329,22 @@
       "ASAN_OPTIONS": "detect_leaks=0",
       "UBSAN_OPTIONS": "halt_on_error=1"
     }
+  },
+  "packaging_2026_11_11_default_build": {
+    "status": "passed",
+    "date": "2026-11-11",
+    "suite_results": "91/91 tests passed (Release, GCC 16, ctest -j 12, 1747 s), the playthrough, GPU frame and window tests included",
+    "log": "scratch/packaging-2026-11-11-tests.log",
+    "log_sha256": "2921949d7686da927baafb7954497a23e13a5452aa96542d0b132c531fa113ef",
+    "scope": "The packaging change of 2026-11-11 (docs/packaging.md) on Linux only: main() moved to src/entry.cpp over the mech2_app library, the run command and src/launcher.cpp (launcher_test), the per-user folder in the SoundFont and font lookups, the Vulkan portability extensions. clang 23 builds the tree with no warnings and the sanitizer build with none; launcher_test passes in both.",
+    "not_covered": "Nothing has been built or run for macOS, the package has not run on Windows itself, and the GitHub workflow has not run."
+  },
+  "packaging_2026_11_11_windows_under_wine": {
+    "status": "passed with one difference",
+    "date": "2026-11-11",
+    "suite_results": "Windows x86_64 zip cross-built on Linux (llvm-mingw 20261104, clang 23, libc++; MSYS2 UCRT64 SDL2 2.32.10, FluidSynth 2.6.2, Vulkan loader 1.4.363) and run from the unpacked zip under Wine 11.21: 79/79 C++ tests (asset tests and vulkan_renderer_test included), play_cockpit_test, play_runtime_test and sim_main_handover_test pass; 15 of 16 cheat playthroughs match the Linux results to the hundredth of a second",
+    "difference": "CYANSCN1 (Cold Crescent): sound 0x14f (WLK2STOP) starts 7 times against the test's 9 +- 1. long double arithmetic and exact functions match Linux bit for bit; sin, cos, atan and pow differ in the last bit between glibc and Wine's C library. GCC and clang on Linux agree on all 16.",
+    "scope": "docs/packaging.md. Logs were kept in the session scratchpad only.",
+    "not_covered": "Windows itself (Wine's C library is not Microsoft's), the workflow's GCC build, the remaining Python suites (scripted missions, training and Jade Falcon playthroughs, window tests)."
   }
 }

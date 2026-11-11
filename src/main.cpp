@@ -14,6 +14,7 @@
 #include "mech2/textures.hpp"
 #ifdef MECH2_HAS_VIEWER
 #include "mech2/fluid_synth.hpp"
+#include "mech2/launcher.hpp"
 #include "mech2/viewer.hpp"
 #include "mech2/display_settings.hpp"
 #include "mech2/modern_controls.hpp"
@@ -22,6 +23,8 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -33,6 +36,8 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 
 namespace {
 using Bytes = std::span<const std::uint8_t>;
@@ -371,6 +376,9 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
               << "  Mission Status: " << (sim.mission_manager().is_success() ? "SUCCESS" : (sim.mission_manager().is_failed() ? "FAILED" : "IN_PROGRESS")) << '\n';
 }
 
+// Set by the windowed entry point: errors go to a dialog, since nobody sees a console.
+bool gui_start = false;
+
 void usage() {
     std::cout << "MechWarrior 2 ATI reconstruction: the game (mech2 shell) and its tools\n"
               << "  mech2 info <MW2.PRJ>\n"
@@ -407,6 +415,8 @@ void usage() {
               << "  mech2 debrief <mw2msn.cfg> <mw2car.cfg> [--difficulty MW2DIF.CFG] [--star SLOTS:TONS[:T1,T2...]]\n"
               << "               [--career MW2REG.CFG --pilot N [--mode 0|1|2] [--write]] [--params mw2prm.cfg]\n"
               << "  mech2 sim-main <MW2.PRJ> <mw2prm.cfg> [play options] (MECH2.EXE's hand-over: mission and stars from the shell)\n"
+              << "  mech2 run [game directory] (the packaged start: the game from the folder named, remembered or\n"
+              << "            found beside the program or in the per-user folder, with its saves in that folder)\n"
               << "  mech2 shell <game directory> [--save DIR] [--mouse X,Y] [--click] [--key] [--type TEXT] [--enter]\n"
               << "              [--wait MS]... [--screenshot out.ppm] (MW2REG.CFG is read from and written to --save)\n"
               << "              [--menu X,Y] [--window] (a click at window X,Y over the menu bar; the bar in the shot)\n"
@@ -453,6 +463,32 @@ int run(int argc, char** argv) {
         argc = static_cast<int>(sim_main_storage.size());
         argv = sim_main_argv.data();
         command = "play";
+    }
+    if (command == "run") {
+        // The packaged start (a port extension): MECH2.EXE's loop on the player's own copy of
+        // the game, found as launcher.hpp describes, with the saves in the per-user folder.
+#ifdef MECH2_HAS_VIEWER
+        if (argc > 3) throw std::runtime_error("run takes one game directory at most");
+        const auto data = mech2::user_data_directory();
+        if (data.empty()) throw std::runtime_error("no per-user folder: APPDATA or HOME is not set");
+        const auto folders = mech2::choose_launch_folders(mech2::program_directory(), data, std::getenv("MECH2_GAME_DIR"),
+            argc == 3 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+        if (!folders) {
+            const auto text = argc == 3 ? std::string(argv[2]) + " does not hold the game.\n\n" + mech2::missing_game_message(data)
+                                        : mech2::missing_game_message(data);
+            std::cerr << text << '\n';
+            if (gui_start) mech2::missing_game_dialog(text, data / "game");
+            return 2;
+        }
+        std::cout << "run: game " << folders->game.string() << ", saves " << folders->save.string() << '\n';
+        std::vector<std::string> args{argv[0], "shell", folders->game.string(), "--save", folders->save.string()};
+        std::vector<char*> pointers;
+        for (auto& arg : args) pointers.push_back(arg.data());
+        pointers.push_back(nullptr);
+        return run(static_cast<int>(args.size()), pointers.data());
+#else
+        throw std::runtime_error("this build has no SDL window; run needs one");
+#endif
     }
     if (command == "rng") {
         if (argc != 4) throw std::runtime_error("rng needs seed and count");
@@ -716,9 +752,9 @@ int run(int argc, char** argv) {
         // A loose VFX shape table (the shell's LAUNCH\\ and SMK\\ pictures) as PPM, coloured
         // by its own VFX_shape_colors over black (or an optional PAL file).
         if (argc < 5) throw std::runtime_error("shp needs <file.SHP> <shape> <output.ppm> [palette.PAL]");
-        const auto read = [](const char* path) {
+        const auto read = [](const std::filesystem::path& path) {
             std::ifstream in(path, std::ios::binary);
-            if (!in) throw std::runtime_error(std::string("cannot read ") + path);
+            if (!in) throw std::runtime_error("cannot read " + path.string());
             return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
         };
         const auto table = mech2::parse_vfx_shape_table(read(argv[2]), argv[2]);
@@ -741,9 +777,9 @@ int run(int argc, char** argv) {
     if (command == "debrief") {
         // MW2SHELL FUN_1000dd8d over SimMain's exit files.
         if (argc < 4) throw std::runtime_error("debrief needs mw2msn.cfg and mw2car.cfg");
-        const auto read = [](const char* path) {
+        const auto read = [](const std::filesystem::path& path) {
             std::ifstream in(path, std::ios::binary);
-            if (!in) throw std::runtime_error(std::string("cannot read ") + path);
+            if (!in) throw std::runtime_error("cannot read " + path.string());
             return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)), {});
         };
         const auto results = mech2::decode_mission_results(read(argv[2]));
@@ -787,7 +823,7 @@ int run(int argc, char** argv) {
             } else throw std::runtime_error("unknown debrief option: " + std::string(opt));
         }
         // FUN_1000f159: without a career file the pilot is a scratch record.
-        std::vector<mech2::PilotRecord> pilots = career_path ? mech2::decode_career(read(career_path->c_str()))
+        std::vector<mech2::PilotRecord> pilots = career_path ? mech2::decode_career(read(*career_path))
                                                             : mech2::default_career();
         if (career_path && (pilot_index < 0 || pilot_index >= static_cast<std::int32_t>(pilots.size())))
             throw std::runtime_error("--career needs --pilot 0..19");
@@ -1301,9 +1337,40 @@ int run(int argc, char** argv) {
 
 } // namespace
 
-int main(int argc, char** argv) try {
+// The program proper; src/entry.cpp holds main().
+int mech2_main(int argc, char** argv) try {
     return run(argc, argv);
 } catch (const std::exception& error) {
     std::cerr << "mech2: " << error.what() << '\n';
+#ifdef MECH2_HAS_VIEWER
+    if (gui_start) mech2::error_dialog(error.what());
+#endif
     return 1;
+}
+
+// The windowed program (Windows' mech2w.exe, the macOS bundle): with no arguments it is
+// `mech2 run`, its output kept in the per-user folder's mech2.log.
+int mech2_gui_main(int argc, char** argv) {
+    // Finder passed -psn_<serial> to a bundle before macOS 10.9.
+    const bool bare = argc < 2 || (argc == 2 && std::string_view(argv[1]).starts_with("-psn_"));
+    if (!bare) return mech2_main(argc, argv);
+    gui_start = true;
+    if (const auto data = mech2::user_data_directory(); !data.empty()) {
+        std::error_code error;
+        std::filesystem::create_directories(data, error);
+        // Both streams append to one file, emptied first, so neither writes over the other.
+        const auto log = (data / "mech2.log").string();
+        std::ofstream(log, std::ios::trunc).close();
+        // Line by line, so the log is whole after a crash; Windows has no line buffering
+        // (it reads _IOLBF as full buffering), so there each write goes straight out.
+#ifdef _WIN32
+        if (std::freopen(log.c_str(), "a", stdout)) std::setvbuf(stdout, nullptr, _IONBF, 0);
+#else
+        if (std::freopen(log.c_str(), "a", stdout)) std::setvbuf(stdout, nullptr, _IOLBF, 1024);
+#endif
+        if (std::freopen(log.c_str(), "a", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+    std::string program = argc > 0 ? argv[0] : "mech2", command = "run";
+    char* arguments[] = {program.data(), command.data(), nullptr};
+    return mech2_main(2, arguments);
 }

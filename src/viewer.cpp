@@ -2571,4 +2571,43 @@ void run_shell(ShellRunner& shell) {
     if (have_audio) SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 
+std::filesystem::path program_directory() {
+    char* base = SDL_GetBasePath();
+    if (!base) return {};
+    std::filesystem::path path(base);
+    SDL_free(base);
+    // SDL ends the path with a separator; drop the empty last element.
+    return path.has_filename() ? path : path.parent_path();
+}
+
+void missing_game_dialog(const std::string& text, const std::filesystem::path& folder) {
+    const SDL_MessageBoxButtonData buttons[] = {
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Open the folder"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
+    };
+    const SDL_MessageBoxData box{SDL_MESSAGEBOX_INFORMATION, nullptr, "MechWarrior 2", text.c_str(), 2, buttons, nullptr};
+    int pressed = 0;
+    if (SDL_ShowMessageBox(&box, &pressed) != 0 || pressed != 1) return;
+#ifdef _WIN32
+    const std::string target = folder.string(); // ShellExecute takes the path as it is.
+#else
+    std::string target = "file://";
+    for (const unsigned char c : folder.string()) {
+        const bool plain = std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~';
+        if (plain) target.push_back(static_cast<char>(c));
+        else {
+            char escaped[4];
+            std::snprintf(escaped, sizeof escaped, "%%%02X", c);
+            target += escaped;
+        }
+    }
+#endif
+    if (SDL_OpenURL(target.c_str()) != 0) std::cerr << "cannot open " << folder.string() << ": " << SDL_GetError() << '\n';
+}
+
+void error_dialog(const std::string& text) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "MechWarrior 2", text.c_str(), nullptr);
+}
+
+
 } // namespace mech2

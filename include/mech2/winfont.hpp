@@ -33,8 +33,8 @@ struct WinFont {
 [[nodiscard]] std::vector<WinFont> parse_fon(std::span<const std::uint8_t> bytes);
 
 // The 96-dpi "MS Sans Serif" (sserife.fon) at `points`, looked for in $MECH2_FONT_DIR,
-// the game directory, Windows' Fonts folder and Wine's fonts (whose sserife.fon is Wine's
-// own metric-compatible font). The size GDI would pick: the nearest character height.
+// the game directory, the per-user folder (launcher.hpp), Windows' Fonts folder and Wine's
+// fonts (whose sserife.fon is Wine's own metric-compatible font). The size GDI would pick: the nearest character height.
 [[nodiscard]] std::optional<WinFont> find_ms_sans_serif(const std::filesystem::path& game_directory, int points);
 
 } // namespace mech2

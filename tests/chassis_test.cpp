@@ -2,6 +2,7 @@
 #include "mech2/hud2d.hpp"
 #include "mech2/sim.hpp"
 
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -65,7 +66,7 @@ struct Fixture {
         std::random_device random;
         for (int attempt = 0; attempt < 100; ++attempt) {
             directory = std::filesystem::temp_directory_path() /
-                        ("mech2-chassis-" + std::to_string(random()));
+                        ("mech2-chassis-" + std::to_string(std::rand()));
             if (std::filesystem::create_directory(directory)) return;
         }
         throw std::runtime_error("cannot create chassis fixture directory");

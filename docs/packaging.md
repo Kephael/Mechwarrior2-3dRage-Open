@@ -1,0 +1,176 @@
+# Packaging
+
+The port is packaged as an engine without game data: a zip for Windows and a disk image for
+macOS, each holding the program and the libraries it loads. The player supplies their own
+copy of the ATI 3D Rage edition. None of this is the original's; MECH2.EXE was installed by
+InstallShield into one folder and started from it.
+
+## The packaged start
+
+A double-clicked program gets no arguments, so `mech2 run [game directory]` is the start a
+package uses (`src/launcher.cpp`, `include/mech2/launcher.hpp`):
+
+- **Game folder.** A folder holds the game when it has `MW2.PRJ`, `DATABASE.MW2` and
+  `MW2SHELL.DLL`, the three files the shell opens first. The folders tried, in order: the
+  one named on the command line (then remembered in `gamedir.txt`), `MECH2_GAME_DIR`, the
+  remembered one, `game` beside the program, the program's folder, and `game` in the
+  per-user folder. One level inside each is tried too, for a copied `MECH2` folder.
+- **Per-user folder.** `%APPDATA%\mech2` on Windows, `~/Library/Application Support/mech2`
+  on macOS, `$XDG_DATA_HOME/mech2` (or `~/.local/share/mech2`) on Linux. It holds `save`
+  (what `--save` takes: pilots, settings, the mission hand-over files), `game`, and
+  `mech2.log`. A SoundFont or `sserife.fon` dropped there is found as well.
+- **Nothing found.** The player is told which folder to copy the game into, and that folder
+  already exists. The windowed program shows this as a dialog with a button that opens the
+  folder; the command-line tool prints it. The exit code is 2.
+
+With the folders found, `run` is `mech2 shell <game> --save <per-user>/save`: MECH2.EXE's
+loop of shell, mission and shell again.
+
+`src/entry.cpp` is `main()` for two programs built from the same library (`mech2_app`):
+
+- `mech2`, the command-line tool, unchanged.
+- The windowed program, built with `MECH2_GUI_ENTRY`: `mech2w.exe` on Windows (no console
+  window) and the executable of `Mech2.app` on macOS. Started bare it is `mech2 run` with its
+  output in `mech2.log` and its errors in a dialog; with arguments it is the command-line
+  tool.
+
+## Windows
+
+- **Toolchain: MinGW-w64, not MSVC.** The port reproduces the original's x87 arithmetic with
+  `long double` in about a hundred places (collision heights, the metric tables, the camera,
+  the HUD). MinGW's `long double` is the x87's 80 bits; MSVC's is 64, so an MSVC build would
+  round those steps differently. The CMake files accept MSVC's flags but nothing has been
+  built with it.
+- **Manifest** (`packaging/windows/mech2.manifest`, in both programs): UTF-8 as the process
+  code page, so `argv`, the environment and `std::filesystem` agree on non-ASCII paths, and
+  per-monitor DPI awareness, so a 3840x2160 window is that many pixels.
+- **SDL's `main`.** `sdl2.pc` asks for `-Dmain=SDL_main`, `SDL2main` and `-mwindows`. The
+  build removes the three: `src/entry.cpp` is `main()` and each program picks its subsystem.
+- **DLLs.** `packaging/windows/bundle_dlls.cmake` runs at install time. It reads each
+  program's imports with `objdump`, copies every DLL found in the toolchain's folders
+  (`MECH2_DLL_DIRS`) beside the programs, and repeats for the copies. A DLL found in none of
+  those folders is Windows' own. The Vulkan loader (`vulkan-1.dll`) is shipped too: the
+  programs import it, so without it they would not start on a machine with no Vulkan driver,
+  where they should fall back to software drawing.
+- **Licences.** Under MSYS2 the script asks `pacman` which package owns each DLL and copies
+  that package's `share/licenses` folder into `licenses/`.
+
+```
+# In an MSYS2 UCRT64 shell
+pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,SDL2,fluidsynth,vulkan-headers,vulkan-loader,shaderc}
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+(cd build && cpack)        # build/mech2-<version>-windows-x86_64.zip
+```
+
+From Linux the same package cross-builds with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
+(the `ucrt` release for x86_64 Linux) and MSYS2's libraries, and Wine runs it:
+
+```
+packaging/windows/fetch_msys2.py <msys2 folder> SDL2 fluidsynth vulkan-loader vulkan-headers
+cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE=packaging/windows/toolchain-llvm-mingw.cmake \
+    -DLLVM_MINGW_ROOT=<llvm-mingw folder> -DMSYS2_ROOT=<msys2 folder>
+cmake --build build-win && (cd build-win && cpack)
+```
+
+That build is clang with libc++ where the workflow's is GCC with libstdc++, and without
+`pacman` it carries no licence texts.
+
+## macOS
+
+- **Two architectures.** On Apple Silicon `long double` is 64 bits, so the arm64 build's
+  extended-precision steps round differently from the original's and from the other
+  platforms'. The x86_64 build keeps the 80 bits and runs on Apple Silicon under Rosetta.
+  How far an arm64 mission drifts from an x86_64 one has not been measured.
+- **Bundle.** `Mech2.app` (`packaging/macos/Info.plist.in`). `packaging/macos/bundle_dylibs.cmake`
+  runs at install time: `dylibbundler` copies the Homebrew libraries into
+  `Contents/Frameworks` and repoints the executable at them, and the app is signed ad hoc,
+  which Apple Silicon needs to run anything.
+- **Vulkan.** macOS has no Vulkan driver; MoltenVK translates to Metal. The bundle carries
+  the Vulkan loader and `libMoltenVK.dylib`, with an ICD file in
+  `Contents/Resources/vulkan/icd.d` that names it. The renderer asks for
+  `VK_KHR_portability_enumeration` and enables `VK_KHR_portability_subset` when a device
+  offers it, as the loader requires for a layered driver. Without a usable device the game
+  draws in software, as everywhere.
+- **Not notarized.** The app is not signed with a Developer ID, so Gatekeeper refuses the
+  first double-click; the player opens it from the context menu or allows it in System
+  Settings.
+- **Minimum system.** The bundled libraries are Homebrew's for the build machine, so the app
+  needs that macOS version or later (macOS 15 from the workflow's runners).
+
+```
+brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+(cd build && cpack)        # build/mech2-<version>-macos-<arch>.dmg
+```
+
+## Continuous integration
+
+`.github/workflows/packages.yml` builds, runs the tests that need no game files, packages
+and uploads on every push and pull request: Windows x86_64 (`windows-2025`, MSYS2 UCRT64,
+GCC), macOS arm64 (`macos-15`) and macOS x86_64 (`macos-15-intel`). Each job then checks its
+package away from the toolchain: the Windows programs run with only `System32` on the path,
+no library in the macOS bundle loads from Homebrew's folders, the bundle's signature
+verifies, and `run` with no game files returns 2 and creates the per-user folder. The
+packages are workflow artifacts; nothing publishes a release.
+
+## What has and has not been run
+
+On Linux (2026-11-11):
+
+- GCC 16 and clang 23 build the tree with no warnings; clang's three (`heading_`,
+  `kWindowPane`, `kNone`, all unused) and its reading of `-Wno-missing-field-initializers`
+  before `-Wextra` are fixed. The Release suite passes on the restructured build, the
+  playthroughs included (`evidence/validation-status.json`,
+  `packaging_2026_11_11_default_build`).
+- `launcher_test` covers the folder choice; `mech2 run` starts the shell on the game files
+  under a private X server and prints the copy-here message without them.
+
+The Windows package, cross-built on Linux and run under Wine 11.21 (not on Windows):
+
+- llvm-mingw's clang 23 builds it with no warnings. Building for Windows found three
+  things, now fixed: POSIX `random()` in four tests; a `path::c_str()` (wide on Windows)
+  passed as `const char*` in `debrief`; and `bwd_test` expecting two files whose names
+  differ only in case, which a Windows or macOS volume cannot hold.
+- `mech2.exe` is a console program and `mech2w.exe` a windowed one, both with the manifest.
+  The zip is 10 MB: the two programs and 22 DLLs.
+- From the unpacked zip: all 79 C++ tests pass, those that read the game files included,
+  and `vulkan_renderer_test` ran on a real device through Wine's Vulkan.
+  `play_cockpit_test`, `play_runtime_test` and `sim_main_handover_test` pass.
+- `mech2w.exe` started bare shows the dialog with both buttons and writes `mech2.log`; with
+  `MECH2_GAME_DIR` set it opens the shell, loads FluidSynth and plays the intro.
+- **The simulation is not bit-identical with Linux's.** Of the 16 cheat playthroughs, 15 end
+  at the same hundredth of a second as on Linux with every count in tolerance. Cold
+  Crescent (804 s, the longest fight) starts WLK2STOP 7 times where the test allows 9 +- 1.
+  `long double` arithmetic and the exact functions (`sqrt`, `floor`, `fmod`) give the same
+  bits as on Linux; the transcendental ones (`sin`, `cos`, `atan`, `pow`) differ in the last
+  bit between glibc and the Windows C library, and a long fight amplifies that. GCC and
+  clang on Linux agree on all 16, so it is the library and not the compiler. Wine's C
+  library is not Microsoft's, so Windows itself may differ again.
+
+Not yet run anywhere:
+
+- **Windows itself**: the package has only run under Wine. Unchecked there: the DPI
+  manifest on a scaled screen, Vulkan presentation, real audio, the "Open the folder" button.
+- **The workflow's Windows build** (GCC, libstdc++, MSYS2's own environment) and its licence
+  copying through `pacman`.
+- **Everything on macOS**: the build, the bundle, `dylibbundler`, the MoltenVK driver file,
+  the signature, the disk image. `bwd_test`'s case fix is the only macOS-relevant thing a
+  run here exercised.
+- **The workflow itself.** One known unknown: on the macOS runners `vulkan_renderer_test`
+  may find MoltenVK and compare its frames with the software reference for the first time.
+
+## Open
+
+- **Music out of the box.** No package carries a SoundFont, so the menu music is silent
+  until the player adds one.
+- **readline.** MSYS2's FluidSynth loads GNU readline (`libreadline8.dll`, GPL-3), which the
+  zip therefore carries. Whoever publishes the zip should either accept that or build
+  FluidSynth without readline.
+- **The repository has no licence file**, so the packages state none for the port itself.
+- No installer, no icon, no Linux package beyond a plain `.tar.gz` of the binary, no
+  Windows-on-ARM build.

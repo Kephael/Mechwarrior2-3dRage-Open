@@ -10,7 +10,6 @@ namespace {
 using K = NativeMenuKind;
 using C = NativeMenuCallback;
 using S = NativeMenuSetting;
-constexpr auto kNone = S::Count;
 constexpr std::string_view kAccept = "Accept (Esc to cancel)";
 
 #include "native_menu_data.inc"

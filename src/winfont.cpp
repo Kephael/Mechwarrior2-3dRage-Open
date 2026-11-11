@@ -1,4 +1,5 @@
 #include "mech2/winfont.hpp"
+#include "mech2/launcher.hpp"
 
 #include <cstdlib>
 #include <fstream>
@@ -95,6 +96,7 @@ std::optional<WinFont> find_ms_sans_serif(const std::filesystem::path& game_dire
     std::vector<std::filesystem::path> folders;
     if (const char* dir = std::getenv("MECH2_FONT_DIR")) folders.emplace_back(dir);
     folders.push_back(game_directory);
+    if (const auto data = user_data_directory(); !data.empty()) folders.push_back(data); // launcher.hpp
     if (const char* windows = std::getenv("WINDIR")) folders.push_back(std::filesystem::path(windows) / "Fonts");
     for (const char* dir : {"C:/Windows/Fonts", "/usr/share/wine/fonts", "/usr/local/share/wine/fonts",
              "/opt/wine-stable/share/wine/fonts", "/opt/wine-staging/share/wine/fonts", "/usr/lib/wine/fonts"})

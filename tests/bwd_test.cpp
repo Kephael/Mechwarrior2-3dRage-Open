@@ -1,4 +1,5 @@
 #include "mech2/bwd.hpp"
+#include <cstdlib>
 #include <algorithm>
 #include <fstream>
 #include <iostream>
@@ -50,7 +51,7 @@ struct Fixture {
     Fixture() {
         std::random_device random;
         for (unsigned i = 0; i < 100; ++i) {
-            directory = std::filesystem::temp_directory_path() / ("mech2-bwd-test-" + std::to_string(random()));
+            directory = std::filesystem::temp_directory_path() / ("mech2-bwd-test-" + std::to_string(std::rand()));
             if (std::filesystem::create_directory(directory)) return;
         }
         throw std::runtime_error("cannot create fixture directory");
@@ -148,7 +149,13 @@ void rejects_malformed() {
     f.file("empty.BWD", doc());
     rejects([&] { visit("../empty"); }); rejects([&] { visit("..\\empty"); }); rejects([&] { visit("/empty"); });
     rejects([&] { visit("C:empty"); }); rejects([&] { visit(""); });
-    f.file("EMPTY.bwd", doc()); rejects([&] { visit("empty"); });
+    // Two names that differ only in case are ambiguous. Windows and macOS volumes hold one
+    // file for both, so there the second write replaces the first and nothing is ambiguous.
+    f.file("EMPTY.bwd", doc());
+    if (std::filesystem::exists(f.directory / "empty.BWD") &&
+        !std::filesystem::equivalent(f.directory / "empty.BWD", f.directory / "EMPTY.bwd"))
+        rejects([&] { visit("empty"); });
+    else visit("empty");
     f.file("chain.BWD", doc({reference("leaf")})); f.file("leaf.BWD", doc());
     options.max_depth = 0; rejects([&] { visit("chain"); });
     options.max_depth = 64; options.max_documents = 1; rejects([&] { visit("chain"); });

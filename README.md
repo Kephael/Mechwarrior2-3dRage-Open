@@ -68,6 +68,10 @@ ctest --test-dir build-release --output-on-failure
 # or Esc > Controls in a mission, or --controls modern on play; Options > Modern Controls edits
 # the mouse options and the bindings, kept in the save directory's MECH2CTL.CFG.
 
+# A start that finds the game files itself (what the Windows and macOS packages use): the
+# folder named once, MECH2_GAME_DIR, or ~/.local/share/mech2/game; saves in ~/.local/share/mech2/save.
+./build-release/mech2 run extracted
+
 # Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
 cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
 cmake --build build-sanitize
@@ -98,6 +102,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 ## Documentation and evidence
 
 - [Milestones](MILESTONES.md)
+- [Packaging for Windows and macOS](docs/packaging.md)
 - [Established Findings & Architecture Summary](docs/established-findings.md)
 - [Evidence Index](evidence/index.json) (212 retained REA/Ghidra records across 7 bundles)
 - [3D Polygon Rasterization and ATI3DCIF Pipeline Observations](docs/rasterizer-observations.md)

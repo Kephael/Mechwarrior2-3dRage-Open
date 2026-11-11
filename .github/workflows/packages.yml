@@ -1,0 +1,125 @@
+# Builds, tests and packages the engine for Windows and macOS (docs/packaging.md).
+# The packages hold no game data. Tests that need the game files are not registered here:
+# CMake adds them only when extracted/ exists.
+name: packages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows x86_64 (MinGW-w64 UCRT)
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      # GCC, as on Linux: its long double is the x87's 80 bits, which the port's arithmetic
+      # relies on (MSVC's is 64).
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-fluidsynth
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-vulkan-loader
+            mingw-w64-ucrt-x86_64-shaderc
+            unzip
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: cd build && cpack
+      - name: Check the package runs without the toolchain
+        run: |
+          mkdir check && cd check
+          unzip -q ../build/mech2-*-windows-x86_64.zip
+          cd mech2-*
+          ls
+          test -f mech2w.exe && test -f SDL2.dll && test -f README.txt
+          # Only Windows' own folder on the path: every other DLL must be in the package.
+          env PATH="/c/Windows/System32" ./mech2.exe --help > help.txt
+          head -3 help.txt
+          # No game files: the run command says where they go and returns 2.
+          status=0
+          env PATH="/c/Windows/System32" APPDATA="$(cygpath -w "$PWD/appdata")" ./mech2.exe run || status=$?
+          test "$status" -eq 2
+          test -d appdata/mech2/game
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mech2-windows-x86_64
+          path: build/mech2-*-windows-x86_64.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple Silicon: long double is 64 bits there, so the simulation's extended-precision
+          # steps round differently from the original's (docs/packaging.md).
+          - runner: macos-15
+            arch: arm64
+          # Intel, and Apple Silicon under Rosetta: the x87's 80 bits, as on Linux and Windows.
+          - runner: macos-15-intel
+            arch: x86_64
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the libraries
+        run: brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package
+        run: cd build && cpack
+      - name: Check the app is self-contained
+        run: |
+          hdiutil attach build/mech2-*-macos-${{ matrix.arch }}.dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
+          app="$RUNNER_TEMP/mech2/Mech2.app"
+          codesign --verify --deep --strict "$app"
+          # Nothing in the bundle may load from Homebrew's folders.
+          if find "$app" -type f \( -name '*.dylib' -o -path '*/MacOS/*' \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)'; then
+            echo "the bundle still loads libraries from outside itself" >&2
+            exit 1
+          fi
+          test -f "$app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json"
+          "$app/Contents/MacOS/Mech2" --help > "$RUNNER_TEMP/help.txt"
+          head -3 "$RUNNER_TEMP/help.txt"
+          # No game files: the run command says where they go and returns 2.
+          status=0
+          HOME="$RUNNER_TEMP/home" "$app/Contents/MacOS/Mech2" run || status=$?
+          test "$status" -eq 2
+          test -d "$RUNNER_TEMP/home/Library/Application Support/mech2/game"
+          hdiutil detach "$RUNNER_TEMP/mech2"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mech2-macos-${{ matrix.arch }}
+          path: build/mech2-*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error

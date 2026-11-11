@@ -1,4 +1,5 @@
 #include "mech2/assets.hpp"
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -30,7 +31,7 @@ struct TemporaryArchive {
     TemporaryArchive() {
         std::random_device random;
         for(unsigned attempt=0;attempt<100;++attempt) {
-            directory=std::filesystem::temp_directory_path()/("mech2-assets-test-"+std::to_string(random()));
+            directory=std::filesystem::temp_directory_path()/("mech2-assets-test-"+std::to_string(std::rand()));
             if(std::filesystem::create_directory(directory)) {path=directory/"fixture.prj";return;}
         }
         throw std::runtime_error("cannot create temporary test directory");

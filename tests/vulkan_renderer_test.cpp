@@ -132,7 +132,7 @@ void run(const char* name, int width, int height, const Scene& scene, const Text
 }
 
 void test_drm_card_has_screen() {
-    const auto card = std::filesystem::temp_directory_path() / ("mech2-drm-card-test-" + std::to_string(random()));
+    const auto card = std::filesystem::temp_directory_path() / ("mech2-drm-card-test-" + std::to_string(std::rand()));
     const auto connector = [&](const char* name, const char* status) {
         std::filesystem::create_directories(card / name);
         std::ofstream(card / name / "status") << status << '\n';

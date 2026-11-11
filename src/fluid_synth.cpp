@@ -1,4 +1,5 @@
 #include "mech2/fluid_synth.hpp"
+#include "mech2/launcher.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -13,8 +14,10 @@ namespace mech2 {
 
 std::filesystem::path find_soundfont(const std::filesystem::path& game_directory) {
     if (const char* env = std::getenv("MECH2_SOUNDFONT"); env && *env && std::filesystem::exists(env)) return env;
-    for (const auto& folder : {game_directory, std::filesystem::path("/usr/share/soundfonts"),
+    // The per-user folder is where a packaged game's player can drop one (launcher.hpp).
+    for (const auto& folder : {game_directory, user_data_directory(), std::filesystem::path("/usr/share/soundfonts"),
              std::filesystem::path("/usr/share/sounds/sf2"), std::filesystem::path("/usr/local/share/soundfonts")}) {
+        if (folder.empty()) continue;
         std::error_code error;
         std::vector<std::filesystem::path> found;
         for (const auto& file : std::filesystem::directory_iterator(folder, error)) {

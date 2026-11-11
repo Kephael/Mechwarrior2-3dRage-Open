@@ -119,5 +119,13 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 class ShellRunner;
 // The ported shell in a 640 x 480 window, from main menu on, until the window closes.
 void run_shell(ShellRunner& shell);
+// The packaged start (launcher.hpp). The folder of the executable, or a macOS bundle's
+// Resources; empty when SDL cannot tell.
+[[nodiscard]] std::filesystem::path program_directory();
+// "The game files were not found": `text` with a button that opens `folder` in the file
+// manager, where the player is to copy them.
+void missing_game_dialog(const std::string& text, const std::filesystem::path& folder);
+// An error for a player who started the program without a console.
+void error_dialog(const std::string& text);
 
 } // namespace mech2
