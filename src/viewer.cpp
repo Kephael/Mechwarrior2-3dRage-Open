@@ -956,6 +956,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
                 };
                 gpu = std::make_unique<VulkanRenderer>(&target);
                 std::cout << "renderer: Vulkan on " << gpu->device_name() << '\n';
+                if (!gpu->pixel_exact())
+                    std::cout << "renderer: no conservative rasterisation on this device; pixels on triangle edges can "
+                                 "differ from the software renderer's (--renderer software draws those)\n";
             } catch (const std::exception& error) {
                 if (options.renderer == "vulkan") throw;
                 std::cerr << "renderer: Vulkan unavailable (" << error.what() << "); drawing in software\n";

@@ -94,6 +94,17 @@ That build is clang with libc++ where the workflow's is GCC with libstdc++, and 
   `VK_KHR_portability_enumeration` and enables `VK_KHR_portability_subset` when a device
   offers it, as the loader requires for a layered driver. Without a usable device the game
   draws in software, as everywhere.
+- **Not pixel-exact.** The Vulkan renderer equals the software one because the fragment
+  shader repeats its coverage test, and that needs `VK_EXT_conservative_rasterization` to
+  bring every pixel a triangle touches to the shader. Metal has no such mode, so on a Mac
+  the device's own coverage rule decides first and pixels whose centre lies on a triangle's
+  edge can be lost. Forced on an RTX 4080 (`MW2_VULKAN_NO_CONSERVATIVE=1`) that is 6 to 110
+  of a 320x240 scene's 76,800 pixels. The first run on GitHub's Apple GPU showed the same
+  coverage and also small arithmetic differences (texels up to 9 levels off, 6% of depths
+  not bit-equal), which suggests Metal does not keep the shader's `precise` arithmetic.
+  `VulkanRenderer::pixel_exact` reports this, play says so when it starts, and
+  `--renderer software` draws the reference picture. `vulkan_renderer_test` prints its
+  differences and skips on such a device.
 - **Not notarized.** The app is not signed with a Developer ID, so Gatekeeper refuses the
   first double-click; the player opens it from the context menu or allows it in System
   Settings.
@@ -158,15 +169,18 @@ Not yet run anywhere:
   manifest on a scaled screen, Vulkan presentation, real audio, the "Open the folder" button.
 - **The workflow's Windows build** (GCC, libstdc++, MSYS2's own environment) and its licence
   copying through `pacman`.
-- **Everything on macOS**: the build, the bundle, `dylibbundler`, the MoltenVK driver file,
-  the signature, the disk image. `bwd_test`'s case fix is the only macOS-relevant thing a
-  run here exercised.
+- **The macOS package**: the bundle, `dylibbundler`, the MoltenVK driver file, the
+  signature, the disk image. The build and the tests have run on GitHub's macOS runners
+  (see below); nothing has run on a Mac with a screen.
 - **The workflow beyond its first failure.** The first macOS runs (Xcode 16.4) stopped at
   `std::from_chars` for a float, which Apple's libc++ does not have; `src/scene.cpp` now reads
   a level-of-detail mesh's distance with its own `parse_float_prefix`, which agrees with
   `from_chars` on 20 million random strings and on `scene_test`'s table. The build step now
-  keeps going (`-k 0`) so one run lists every such error. One known unknown: on the macOS runners `vulkan_renderer_test`
-  may find MoltenVK and compare its frames with the software reference for the first time.
+  keeps going (`-k 0`) so one run lists every such error. With that fixed both macOS jobs
+  built and passed 49 of 50 tests; `vulkan_renderer_test` failed on arm64 for the reason
+  above and aborted without output on x86_64, where it now reports the stage it was in.
+  The tests now run after the package and its checks. Still unknown: what aborts on the x86_64
+  runner, and whether the game itself would abort there instead of falling back to software.
 
 ## Open
 

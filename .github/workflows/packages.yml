@@ -46,8 +46,6 @@ jobs:
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
         run: cmake --build build -- -k 0
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
       - name: Package
         run: cd build && cpack
       - name: Check the package runs without the toolchain
@@ -70,6 +68,9 @@ jobs:
           name: mech2-windows-x86_64
           path: build/mech2-*-windows-x86_64.zip
           if-no-files-found: error
+      # Last, so a failing test still leaves the package and its checks above to look at.
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -97,8 +98,6 @@ jobs:
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
         run: cmake --build build -- -k 0
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
       - name: Package
         run: cd build && cpack
       - name: Check the app is self-contained
@@ -125,3 +124,8 @@ jobs:
           name: mech2-macos-${{ matrix.arch }}
           path: build/mech2-*-macos-${{ matrix.arch }}.dmg
           if-no-files-found: error
+      # Last, so a failing test still leaves the package and its checks above to look at.
+      # vulkan_renderer reports its differences and skips here: MoltenVK has no conservative
+      # rasterisation, so its frames cannot equal the software reference.
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

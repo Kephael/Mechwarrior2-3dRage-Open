@@ -346,7 +346,10 @@ struct VulkanRenderer::Impl {
         features.pNext = &v12;
         std::vector<const char*> extensions;
         if (surface) extensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-        if (has_extension(physical, VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME)) {
+        // MW2_VULKAN_NO_CONSERVATIVE=1 takes the path of a device without the extension
+        // (MoltenVK), so that path can be run on one that has it.
+        const char* plain = std::getenv("MW2_VULKAN_NO_CONSERVATIVE");
+        if (!(plain && *plain == '1') && has_extension(physical, VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME)) {
             extensions.push_back(VK_EXT_CONSERVATIVE_RASTERIZATION_EXTENSION_NAME);
             conservative = true;
         }
@@ -1197,6 +1200,7 @@ VulkanRenderer::VulkanRenderer(const VulkanPresentTarget* target) : impl_(std::m
 VulkanRenderer::~VulkanRenderer() = default;
 
 std::string VulkanRenderer::device_name() const { return impl_->name; }
+bool VulkanRenderer::pixel_exact() const { return impl_->conservative; }
 
 void VulkanRenderer::begin_frame(int width, int height) { impl_->begin(width, height); }
 

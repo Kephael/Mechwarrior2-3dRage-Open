@@ -43,6 +43,11 @@ public:
     VulkanRenderer& operator=(const VulkanRenderer&) = delete;
 
     std::string device_name() const;
+    // Whether the device can draw the software rasteriser's exact pixels: it needs
+    // VK_EXT_conservative_rasterization, so that every pixel a triangle touches reaches the
+    // fragment shader's own coverage test. Without it (MoltenVK has none) the device's
+    // coverage rule decides first and pixels whose centre lies on an edge can be lost.
+    bool pixel_exact() const;
 
     // A frame of width x height pixels, cleared to black with cleared depth.
     void begin_frame(int width, int height);

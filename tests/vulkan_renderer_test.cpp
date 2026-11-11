@@ -5,12 +5,16 @@
 //     the software rasteriser's own barycentrics, coverage test, interpolation and correctly
 //     rounded divisions. Only alpha blending may differ, by one level: the blend unit rounds
 //     where the software truncates.
-// Exits 77 (skipped) when no Vulkan device is usable.
+// Exits 77 (skipped) when no Vulkan device is usable, and also on a device that cannot be
+// exact (VulkanRenderer::pixel_exact, MoltenVK for one): there the scenes still run and their
+// differences are printed, but none is a failure. MW2_VULKAN_NO_CONSERVATIVE=1 takes that path
+// on any device.
 #include "mech2/rasterizer.hpp"
 #include "mech2/vulkan_renderer.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -27,6 +31,17 @@ using namespace mech2;
 namespace {
 
 int failures = 0;
+bool gpu_exact = true;       // VulkanRenderer::pixel_exact: the GPU comparisons count.
+int gpu_differences = 0;     // GPU comparisons that failed on a device that cannot be exact.
+const char* stage = "start"; // What was running, for the abort handler.
+void check(bool condition, const std::string& message);
+// A comparison of the GPU's output with the reference: a failure only on an exact device.
+void check_gpu(bool condition, const std::string& message) {
+    if (gpu_exact) return check(condition, message);
+    if (condition) return;
+    ++gpu_differences;
+    std::cout << "differs (not exact on this device): " << message << '\n';
+}
 void check(bool condition, const std::string& message) {
     if (!condition) {
         std::cerr << "FAIL: " << message << '\n';
@@ -95,6 +110,7 @@ Comparison compare(const std::vector<std::uint8_t>& a, const std::vector<std::ui
 // Draws a scene directly, through the replay backend and through Vulkan, then compares.
 void run(const char* name, int width, int height, const Scene& scene, const Textures& textures, VulkanRenderer& gpu,
          int allowed_difference = 0) {
+    stage = name;
     SoftwareFramebuffer reference(width, height);
     scene(reference, textures);
 
@@ -126,9 +142,10 @@ void run(const char* name, int width, int height, const Scene& scene, const Text
         }
     }
     const auto result = compare(reference.rgb(), gpu_rgb);
-    std::printf("%-28s largest difference from the reference %d (allowed %d)\n", name, result.max_difference,
-                allowed_difference);
-    check(result.max_difference <= allowed_difference, std::string(name) + ": the GPU frame differs from the reference");
+    std::printf("%-28s largest difference from the reference %d (allowed %d), %zu of %zu pixels differ by more than 1\n",
+                name, result.max_difference, allowed_difference, result.differing, result.total);
+    std::fflush(stdout);
+    check_gpu(result.max_difference <= allowed_difference, std::string(name) + ": the GPU frame differs from the reference");
 }
 
 void test_drm_card_has_screen() {
@@ -152,7 +169,17 @@ void test_drm_card_has_screen() {
 } // namespace
 
 int main() {
+    // A driver that aborts takes buffered output with it: write as it happens, and say where.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::signal(SIGABRT, [](int) {
+        std::fputs("aborted during: ", stderr);
+        std::fputs(stage, stderr);
+        std::fputs("\n", stderr);
+        std::_Exit(134);
+    });
+    stage = "the DRM connector test";
     test_drm_card_has_screen();
+    stage = "creating the renderer";
     std::unique_ptr<VulkanRenderer> gpu;
     try {
         gpu = std::make_unique<VulkanRenderer>();
@@ -161,6 +188,8 @@ int main() {
         return failures ? 1 : 77;
     }
     std::cout << "GPU: " << gpu->device_name() << '\n';
+    gpu_exact = gpu->pixel_exact();
+    if (!gpu_exact) std::cout << "this device has no conservative rasterisation: its frames are compared but cannot be exact\n";
     const Textures textures;
     constexpr int W = 320, H = 240;
 
@@ -329,8 +358,8 @@ int main() {
         }
         deferred.end_deferred();
         std::printf("depth read-back: %zu of %zu covered depths identical to the software z-buffer\n", exact, compared);
-        check(compared > 10000 && exact == compared, "GPU depths equal the software z-buffer");
-        check(infinite_match + compared == depth.size(), "cleared depth reads back as infinity, the same pixels");
+        check_gpu(compared > 10000 && exact == compared, "GPU depths equal the software z-buffer");
+        check_gpu(infinite_match + compared == depth.size(), "cleared depth reads back as infinity, the same pixels");
     }
 
     const auto& stats = gpu->stats();
@@ -340,9 +369,14 @@ int main() {
                 static_cast<unsigned long long>(stats.read_backs), static_cast<unsigned long long>(stats.submissions),
                 static_cast<unsigned long long>(stats.textures));
     check(stats.read_backs >= 2, "the mid-frame read-back reached the GPU");
+    stage = "the end";
     if (failures) {
         std::cerr << failures << " failure(s)\n";
         return 1;
+    }
+    if (!gpu_exact) {
+        std::cout << "skipped: " << gpu_differences << " comparison(s) differ on a device that cannot be exact\n";
+        return 77;
     }
     std::cout << "vulkan renderer test passed\n";
     return 0;
