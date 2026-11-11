@@ -208,13 +208,21 @@ A `probe pal` line is written whenever the palette state changes: the current sl
 `DAT_10086880` at indices 0, 4, 32, 48, 0xe0 (sky) and 0xef (ground) as `f<index>=r,g,b`: the
 colours `FUN_10026f90` gives flat faces.
 
+The viewport state (16) is the origin of the vertex coordinates as well as their clip: an
+instrument view (the target camera, the rear and down views) is submitted relative to its
+pane, with the pane's rectangle as the viewport. The shim adds the viewport's corner to every
+vertex (since 2026-11-09; before, those panes stayed black). A frame for the shim is one
+RenderBegin / RenderEnd pass, and each instrument view is a pass of its own, so with a target
+displayed the frame numbers alternate between the main view and the pane.
+
 `MW2_CIF_PRIMS=<path>` with `MW2_CIF_PRIMS_FRAME=<n>` logs every primitive call of frame n
 in submission order: the primitive type, list or strip, the vertex count, texture enable and
 select, shade mode, the texture as `t=WxH#hash` (FNV-1a over its level-0 texels as 5:5:5 RGB
 without the alpha bit, so a level converted to 5:6:5 hashes the same; hashing each CEL's
 pixels the same way names it), and up to eight vertices as `x,y:r,g,b`. It shows what the game submits
 (the colour a flat face was drawn with, whether a face was drawn at all) independently of the
-shim's rasteriser. Like the RNG log it stays in the prefix; run with `--no-cache`.
+shim's rasteriser. A `begin` line gives the pass's draw pointer, pitch and viewport, and `state`
+lines its state changes, in order among the primitives. Like the RNG log it stays in the prefix; run with `--no-cache`.
 
 ## WAIL32 call log
 
@@ -262,6 +270,19 @@ the call, times 1000. The movers come in index order within a frame (`m=` stays 
 physics record is not one of `DAT_10113e50`'s). The port's `MW2_TRACE_GROUND=1` prints the same
 lines for its NPCs (`gnd unit=`). The probe line itself carries `scr=` and `gsel=`, the two
 normals as the frame ends.
+
+The light (2026-11-10, always on): `lt=x,y,z` is the vector `FUN_1002b370` lit the frame with
+(`DAT_10092f44..4c`), `cl=x,y,z` the camera's own (`0x10182454`), both times 1000, and
+`lf=flag/ambient` the directional flag and the ambient (`DAT_100e4e48`, `DAT_100e4ea0`). On a
+planet with a `LITO` object `cl` is that object's position, written after `lt` was copied, so
+it is a frame ahead. The port's `MW2_LIGHT_TRACE=1` prints `light tick= dir= flags= ambient=`
+for each frame it draws.
+
+A launch that dies while loading (the NetMech arenas: `MECH2.EXE apacscn1` faults at
+`0x1003f44e`) leaves Wine's debugger holding the prefix, and every later launch then queues
+behind it. `run_original_script.py` kills the prefix's wineserver when no first frame arrives
+within the load timeout. It also plays a script to its last event whatever `--seconds` says,
+so cut a long script when only its first seconds are wanted.
 
 With `MW2_CIF_THROTTLE=1`, the follow state's throttle pick (`FUN_10013950` at `0x1001368d`) logs
 `thr f= tick= m= hz= range= dc= st= rd=`: the record's horizontal `+0xc0`, the range argument,

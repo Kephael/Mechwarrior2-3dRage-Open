@@ -18,7 +18,7 @@ manifests, and architecture documentation.
   - Cycle-detected recursive BWD inclusion across 1,682 corpus roots with loose-file fallback.
 - **3D Polygon Rasterization & ATI3DCIF Pipeline**:
   - Reconstructs the 40-byte `C3D_VTCF` vertex layout (`0x100e5180`), 2D Sutherland-Hodgman viewport clipper (`FUN_100266f0` / `FUN_10064eb0`), 2x2 RGB555 hardware mipmap generator (`FUN_100643b0`), canopy UV rotation (`FUN_1002bcd0`), and per-polygon material dispatcher (`FUN_10026b30` / `FUN_1002bd20`).
-  - Deterministic Z-buffered software triangle rasterizer (`SoftwareFramebuffer`) with perspective-correct $1/z, u/z, v/z$ interpolation, `.555` `CEL` texture sampling (`SPCAMO39.555`, `L1WOLFCL.555`, `V1DGNHOL.555`, `SPSKY004.555`, etc.), Mode 6/10 1-bit color-key transparency, Mode 7 canopy glass translucency, and Gouraud lighting.
+  - Deterministic Z-buffered software triangle rasterizer (`SoftwareFramebuffer`) with perspective-correct $1/z, u/z, v/z$ interpolation, `.555` `CEL` texture sampling (`SPCAMO39.555`, `L1WOLFCL.555`, `V1DGNHOL.555`, `SPSKY004.555`, etc.), Mode 6/10 1-bit color-key transparency, opaque Mode 7 (the canopy's sky reflection), and Gouraud lighting.
 - **AI Decision Tables, BWD Scene Tasks, & 3D Combat Hit Detection**:
   - Decodes all 9 `.AIT` tables and runs mission-bound native predicate/action dispatch, lance orders, formations, maneuvers and obstacle avoidance; see [AI observations](docs/ai-mission-observations.md). Synthetic unbound units retain a prototype fallback.
   - Parses and executes all 1,099 `TSK` scene task chunks across all 6 task types (`EulerRotation`, `RepresentationCycling`, `CircularOrbitSweep`, `KeyframeAnimation`, `PositionalSound`, `SplinePathFollower` from `0x1018e928`).
@@ -37,8 +37,10 @@ incorrect field meanings and unsupported fidelity claims in the earlier handoffs
 Combat now uses recovered world units, native tick scheduling, catalog fields and
 guidance equations. First-person play uses the chassis eye node, world geometry,
 original HUD resources and recovered camera projection. Mission-bound native AI, lock and order/radio report queues are integrated.
-Full combat and original-game cockpit comparison remain acceptance work; passing
-unit tests does not establish full-game parity. See the [combat audit](docs/combat-fidelity-observations.md)
+Scripted playthroughs of 42 missions are held to the original's order times, and port frames
+have been compared with the original's in twelve
+([gameplay comparison](docs/gameplay-comparison.md)); the other worlds, multiplayer and real ATI
+hardware have not been compared, and passing unit tests does not establish full-game parity. See the [combat audit](docs/combat-fidelity-observations.md)
 and [rendering audit](docs/cockpit-rendering-observations.md).
 
 ## Build and run
@@ -123,5 +125,7 @@ and the original Insert/PageUp/Home/End directional jet keys. Weapon and inspect
 controls use the original defaults: Space fires the selected weapon, Enter cycles
 it, NumLock and keypad `/` and `*` fire groups 1–3, `;` fires the current group,
 `'` selects the next group, `\` toggles group fire, Shift+1–3 assigns the selected
-weapon to a group, and `i` (INSPECT_TARGET) designates. Movement and torso keys
-remain prototype bindings; the full GAMEKEY/INPUT.MAP runtime is milestone 7.
+weapon to a group, and `i` (INSPECT_TARGET) designates. Under the classic controls every key
+comes from GAMEKEY.MAP and INPUT.MAP through the native poller
+([input](docs/input-observations.md)); the modern controls are described in the
+[viewer guide](docs/viewer.md#modern-controls).

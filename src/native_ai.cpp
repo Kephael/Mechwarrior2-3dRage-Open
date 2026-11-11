@@ -1790,6 +1790,7 @@ void native_ai_player_attacks(NativeAiWorld& world, std::int32_t victim) { // FU
 }
 
 void native_ai_think(NativeAiWorld& world, NativeAiMover& m) {
+    if (m.controller == 1) return; // 0x100121b0: before the leader's events too.
     if (m.state == kAiInactiveState) return;
     if (leader_of(world, m.team) == m.id) lance_orders(world, m.team);
     if (m.id == world.player && !world.pilot_player) {

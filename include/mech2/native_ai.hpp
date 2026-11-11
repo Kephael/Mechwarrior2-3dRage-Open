@@ -82,6 +82,10 @@ struct NativeAiMover {
     std::int32_t formation_slot{};   // +0x0c
     std::int32_t kind{1};            // Object +0x00; 1 for mechs.
     bool ai{};                       // Mover +0x10 == 2.
+    // Mover +0x10, the GPS record's +0x0e (0x1003d14f): 0 a human slot, 1 a mover that never
+    // thinks (FUN_100121b0 returns at once), 2 AI. Every shipped single-player mission has one 0
+    // and 2s; the disc's EN01STAR.BWD, which a Trial of Grievance includes, has a 0 and a 1.
+    std::int32_t controller{2};
     bool destroyed{};                // +0x14 & 4
     bool hidden{};                   // +0x14 & 2
     bool flag10{};                   // +0x14 & 0x10: states 10/11 and power state 3.

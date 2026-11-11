@@ -53,6 +53,8 @@ Confidence:
 | Area | Original | What happens | Confidence | Port |
 | --- | --- | --- | --- | --- |
 | Draw queue sort | Quicksort in the HUD / draw queue | When every key is above the pivot, the scan reads past `r`. The `j <= r < i` test then ends the pass whatever it read, so the result is right, but the read is out of bounds. | Confirmed | `queue_sort` in `native_hud.cpp` (bounded) |
+| Image dump header | `FUN_1003e680` (DUMP_GIF, CTRL+P) | The file's first two 16-bit words are written from locals the routine never sets, so they hold whatever was on the stack. The bar's text is the fixed "Image saved - MW2000?.888" whatever the file's number, and the numbering restarts at 0 in every run, so earlier dumps are overwritten. | Confirmed | The port writes the frame's width and height in the two words; the text and the numbering are the original's |
+| Sky scroll per frame | `FUN_10027760` | The sky moves `tile_sky` × `anim_rate` (SKYGND.PAR) every frame, not per tick, so its speed follows the frame rate: at 71 and 74 frames a second Blade Splint's aurora is a third of a texture apart after 145 s. | Confirmed | Same: the port scrolls per drawn frame |
 | Loading screen palette | `FUN_10007d10` | The display palette is only the launch picture's colours, set into a zeroed buffer. The animation (LAUNCH6) uses indices the default SUPANM6 palette leaves black, so its text shows only as faint dots on that picture. Briefing pictures carry the colours. | Likely (an asset mismatch rather than code) | `render_launch_screen` |
 
 ## Dead or unreachable features

@@ -117,8 +117,13 @@ The 14 that do not are the NetMech arenas (APAC, CALI, COLL, DOBE, HUSK, IROQ, N
 OSAG, PERS, SHEP, SIAM, SIOU, TABB, TERR). They `INCL` `en00star`, which the shell
 never writes. The disc's `EN00STAR.BWD` carries MEK IDs from an older PRJ (105 for
 tbr00STD). `FUN_1003efc0` tries `<name>.MEK` on disk (empty `MEK\` directory), then
-the ID, so the original would also stop with error 0x21 there; in a network game the
-stars come from the session.
+the ID, so the original does not load them alone either; in a network game the stars come
+from the session. Observed on 2026-11-09: `MECH2.EXE apacscn1` takes a page fault at
+`0x1003f44e`, the read of the weapon table (`0x1018e9d8 + type * 88`) in `FUN_1003efc0`, on
+a weapon type far outside the table (read address `0x0f745a98`), which is what a resource
+that is not a MEK would give. The other 13 were not launched. The load-time fault leaves
+Wine's debugger holding the prefix; `run_original_script.py` now takes the prefix down
+when no first frame arrives.
 
 
 ## The BLK chunk table and flying rubble pieces

@@ -183,6 +183,41 @@ void test_commands() {
     assert(!quit.net_flow().exit && !quit.net_flow().exit_prompt);
     (void)quit.native_frame(0x0171,mech2::CommandId::ExitSim);
     assert(quit.net_flow().exit && !quit.net_flow().mission_over);
+    {
+        // DUMP_GIF (case 0x5b, 0x10036b59): the frame is taken first, then the bar is shown.
+        mech2::Simulation keys;
+        keys.init_mech(loadout,{});
+        assert(!keys.take_image_dump());
+        keys.dispatch_command(mech2::CommandId::DumpGif);
+        assert(!shown(keys,"Image saved - MW2000?.888"));
+        assert(keys.take_image_dump() && shown(keys,"Image saved - MW2000?.888") && !keys.take_image_dump());
+        // TOGGLE_AUTOEJECT (0x10036823) and ENHANCED_VISION (0x10036ca0) wait for the player's
+        // +0x14 & 0x2000: nothing before the first power-up.
+        auto& engine=keys.native_overlays().engine;
+        const auto eject=static_cast<std::size_t>(mech2::NativeMenuSetting::AutoEject);
+        const auto enhance=static_cast<std::size_t>(mech2::NativeMenuSetting::ImageEnhancement);
+        const auto eject_before=engine[eject];
+        keys.dispatch_command(mech2::CommandId::ToggleAutoeject);
+        keys.dispatch_command(mech2::CommandId::EnhancedVision);
+        assert(engine[eject]==eject_before && engine[enhance]==0);
+        assert(!shown(keys,"Automatic ejection ON") && !shown(keys,"Automatic ejection OFF"));
+        keys.step(1.0f/181.0f,{});
+        keys.dispatch_command(mech2::CommandId::ToggleAutoeject);
+        assert(engine[eject]!=eject_before);
+        assert(shown(keys,engine[eject]?"Automatic ejection ON":"Automatic ejection OFF"));
+        keys.dispatch_command(mech2::CommandId::ToggleAutoeject);
+        assert(engine[eject]==eject_before);
+        keys.dispatch_command(mech2::CommandId::EnhancedVision);
+        assert(engine[enhance]==1);
+        keys.dispatch_command(mech2::CommandId::EnhancedVision);
+        assert(engine[enhance]==0);
+        // The world's VIEW chunk sets the camera's far distance (0x1003bd10), kept across a restart.
+        assert(keys.native_hud().camera.far_distance==150000.0f);
+        keys.init_environment({},{},mech2::ViewportView{64.0f,35000.0f});
+        assert(keys.native_hud().camera.far_distance==35000.0f);
+        keys.init_mech(loadout,{});
+        assert(keys.native_hud().camera.far_distance==35000.0f);
+    }
     // PAUSE_GAME pauses with its picture; the next key unpauses.
     (void)plain.native_frame(0x4500,mech2::CommandId::PauseGame);
     assert(plain.native_paused() && plain.pause_picture());
@@ -840,6 +875,55 @@ void test_legless_weapon_records(const std::string& prj_path) {
     std::cout << "test_legless_weapon_records: PASSED\n";
 }
 
+// LITO (0x1003ce52) and the frame routine (0x100048db): TEALPLT1's object 0, which three TSK
+// orbits carry round the origin, is the light. The original's camera light vector, read from
+// its memory in CHEDSCN1 (the same planet chunks), was (0, 2000, 18000) at tick 0,
+// (9745.5, 2000, 15638.7) at tick 496 and (18145.6, 2000, 7905.8) at tick 1063.
+void test_light_object(const std::string& prj_path) {
+    const auto project = mech2::Project::load(prj_path);
+    const auto find = [&](std::string_view name) {
+        for (const auto& entry : project.entries()) if (entry.filename == name) return &entry;
+        throw std::runtime_error("missing " + std::string(name));
+    };
+    const auto& mek = *find("NVA00STD.MEK");
+    const auto chassis = mech2::load_mech_chassis(project, mek);
+    mech2::BwdWalkOptions walk;
+    walk.player_model = chassis.model->name;
+    const auto run = [&](std::string_view name) {
+        mech2::Simulation sim;
+        sim.init_mech(mech2::decode_mek(project.data(mek)), chassis.physics);
+        sim.ai_manager().set_ait_tables(mech2::load_all_ait_tables(project));
+        auto world = mech2::load_world_scene(project, *find(name), 0, walk);
+        std::vector<mech2::SceneTask> tasks;
+        for (const auto& record : world.task_records) {
+            auto task = mech2::parse_tsk_chunk(std::span<const std::uint8_t>(record.payload));
+            task.object_id = static_cast<std::int32_t>(record.object_base + static_cast<std::int16_t>(task.object_id));
+            task.chunk = record.chunk;
+            tasks.push_back(std::move(task));
+        }
+        sim.task_runner().load_tasks(std::move(tasks));
+        sim.bind_world_scene(&world, project);
+        std::vector<std::optional<mech2::math::Vec3>> seen;
+        seen.push_back(sim.light_object_position());
+        for (int i = 0; i < 188; ++i) {
+            sim.step(0.0147f, {});
+            if (i < 2) seen.push_back(sim.light_object_position());
+        }
+        seen.push_back(sim.light_object_position());
+        return std::pair{world.light_object_id, seen};
+    };
+    const auto [teal_id, teal] = run("TEALSCN1.BWD");
+    assert(teal_id >= 0);
+    // The first frame is lit by the LITE chunk; each later one from the update before it.
+    assert(!teal[0] && !teal[1] && teal[2]);
+    assert(std::abs(teal[2]->x) < 120.0f && teal[2]->y == 2000.0f && std::abs(teal[2]->z - 18000.0f) < 5.0f);
+    const auto& late = *teal[3]; // After 188 updates of 2.66 ticks: the object at tick 497.
+    assert(std::abs(late.x - 9745.5f) < 150.0f && late.y == 2000.0f && std::abs(late.z - 15638.7f) < 150.0f);
+    const auto [amy_id, amy] = run("AMY_SCN1.BWD");
+    assert(amy_id == -1 && !amy[3]);
+    std::cout << "test_light_object: PASSED\n";
+}
+
 int main(int argc, char** argv) {
     test_player_terminal_controller();
     test_torso_pan_write_back();
@@ -855,6 +939,7 @@ int main(int argc, char** argv) {
     if (argc >= 2) {
         test_simulation_archive(argv[1]);
         test_legless_weapon_records(argv[1]);
+        test_light_object(argv[1]);
     }
 
     std::cout << "All simulation tests PASSED.\n";

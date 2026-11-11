@@ -30,7 +30,8 @@ length is `clamp(normalized_focal, 0.5, 16) * half_width`; vertical focal length
 is horizontal focal times that pixel scale. Near distance is
 `horizontal_focal * 0.5 + 1`. Original camera data at `0x10182438` initializes
 normalized focal to 1 and far distance to 150000; its initial near value 64 is
-overwritten by viewport projection setup.
+overwritten by viewport projection setup. The world's `VIEW` chunk then replaces the far
+distance (30000 to 260000, `0x1003bd10`; see [terrain](terrain-observations.md)).
 
 `FUN_1002b270` divides prepared camera-space scaled X and Y by Z and
 adds/subtracts the viewport center. `FUN_1002ec00` is the perspective sphere
@@ -205,10 +206,24 @@ color-2.
   reset; rear armor is ignored by a duplicated comparison).
 - 3 rear view: heading + 180.
 - 4 down view: pitch 90 from the object position.
-- 5 ordnance camera.
+- 5 ordnance camera: the tracked shot's record (`FUN_100440e0`, after `FUN_10044130` picks
+  the latest shot when none is tracked) with its pitch cleared; without one the pane is
+  filled black.
 
 Modes 3..5 render through `FUN_1001bfe0` at normalized focal 2.0, then add an
-outline in color 6 and the VP_RER/VP_DWN/VP_WPN label shape. MFD_CYCLE wraps 1..5.
+outline in color 6 and the VP_RER/VP_DWN/VP_WPN label shape. Modes 3 and 4 hide the player's
+own node for the view (`FUN_10010080` before, `FUN_100100b0` after; mover `+0x40`); mode 5
+does not.
+
+**Instrument views (`FUN_1001bfe0`).** Every such view, the target camera included, first
+saves the 0x1c-word render block at `DAT_101824e0` and sets it up with `FUN_10011f50`:
+`DAT_10182534` = 1 (affine texture coordinates) and `DAT_10182538` = 0xb00, the mask that draws
+objects (0x300) and terrain (0x800) without their textures. `FUN_1001bfe0(pane, record, focal,
+node)` selects the pane (`FUN_1002a7a0` sets the camera's viewport to 0, 0, width, height),
+installs the record and focal, draws the whole world (`FUN_10029cb0`) or one node
+(`FUN_10029eb0`), ends the ATI pass (`ATI3DCIF_RenderEnd`, so the view is a render pass of its
+own) and restores the camera. The vertices it submits are relative to the pane; the viewport
+state (16) holds the pane's rectangle and places them. MFD_CYCLE wraps 1..5.
 TOGGLE_HTAL, TOGGLE_REAR_VIEW, TOGGLE_DOWN_VIEW and TOGGLE_WEAPON_DISPLAY toggle
 their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
 `DAT_101813cc` 0..2. TOGGLE_HUD flips `DAT_101814a0`.
@@ -217,7 +232,12 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
 - `FUN_100215d0` with no target fills the pane black and outlines it in 8.
 - For a nav it draws VTGT_NP/VTGT_NR (`+0x24 & 0x20`).
 - For a mech or object it renders the target alone (`FUN_10029eb0`) from 3 x
-  radius along its bearing (power state 2 only). When `FUN_1001daf0` finds no object
+  radius along its bearing (power state 2 only). A 'Mech is first put in representation 0
+  (`FUN_100260a0(mover, 0)`), its full model, whatever its distance gave the main view. The
+  view's `DAT_1018251c` is `DAT_101813cc == 1`: target display 1 is the image enhancement
+  (black faces, coloured edges) and display 2 the plain model, untextured like every
+  instrument view. Until 2026-11-09 the port took that flag for "lit", so display 1 drew a lit
+  textured model and display 2 an unlit one, both at the main view's level of detail. When `FUN_1001daf0` finds no object
   record (a destroyed GT, whose record `+4` went to -1 in `FUN_10025350`, or a removed
   piece) it shows NULLSEG (absolute SHP 0x5e); a record without loaded geometry
   (`+0x6c` null, freed while hidden) shows NULLOBJ (0x5b).
@@ -245,7 +265,10 @@ their mode with 0. TOGGLE_DAMAGE_DISPLAY toggles 1. TOGGLE_TARGET_DISPLAY cycles
   weapons and RCLNOLK/RCLLOCK for projectile kind 3, switching to the lock shape
   inside min/max range with bearing and pitch within ±3. Guided weapons use
   RCLGLOC (`+0x10c & 0x80`), RCLPLOC (`0x8000`) or RCLNOLK. A weapon that is not
-  ready uses RCLINOP.
+  ready uses RCLINOP (0x6a, the gold broken circle). So does a 'Mech without weapons:
+  `FUN_1003efc0` leaves the records past the MEK's weapons dead (`+0x08` = -1), and the
+  original's training Firemoth shows RCLINOP throughout course 2. The port's empty HUD weapon
+  records defaulted to ready and drew RETICLE until 2026-11-09.
 - Target bracket (`FUN_10022af0`): four TGTGP corners at ±radius * focal / depth.
   Objects use half the radius, capped at half the viewport. Alliance 1 uses the
   E variants and 2 the N variants. Off-screen targets use TGTOFF* at the edge of
@@ -675,6 +698,14 @@ caches, then runs `FUN_1002b370` on each face until `DAT_100e4ea8` clears.
     of the largest truncated cross product (`__ftol`) and stopping at one of 17 or more;
   - fewer than 3 vertices, or no edge with length, keep (1, 0, 0).
 
+  The vertices are the object's scaled ones: `FUN_1003fce0` stores each through `FUN_10029300` as
+  scale × record + offset (`DAT_1018e8d8`..`e0`, `DAT_1018e8cc`..`d4`) before `FUN_100294f0`
+  runs. So an unevenly scaled object's faces have the normals of the placed faces
+  (`native_face_normal`'s `scale`, applied by `load_scene` and `load_world_scene`). Silent
+  Thunder's TLAMTNWA mountains stand at (2, 1, 2): until 2026-11-09 the port tested them against
+  the unscaled planes, twice as steep, and dropped the slope a 'Mech was climbing. The vertex
+  normals are stored negated and unscaled.
+
   Of the 149,945 shipped faces of 3+ vertices, 148,447 store a normal that agrees with their
   winding and 1,402 one against it (298 meshes: the scrolling-ground tiles, many weapon and
   explosion effects, `T_1LINE`); 82 are zero-area triangles, whose 0/0 normal draws nothing. Until 2026-11-07 the port tested the stored normal, so those faces were culled from the
@@ -989,6 +1020,77 @@ player's REPR-4 model. They are not 2D art.
   plane ([viewer](viewer.md#modern-displays)).
 
 
+## The cockpit pass, the light object and damage shading (2026-11-10)
+
+Found by pairing frames of every mission with the original's
+([gameplay comparison](gameplay-comparison.md)).
+
+**The cockpit pass (`0x1000498d`).** Every 'Mech model's REPR 4 has one class-0xa0 part, its
+head: the window frames.
+- `FUN_10004720` (SimMain, once) keeps the object of the first class-0xa0 node of the world
+  list in `DAT_1017d7b4`. The mission starts in the cockpit view, so that is the player's.
+- In the cockpit view (`DAT_10182988`) `FUN_1002ec00` returns 1 for every class-0xa0 node:
+  the world pass leaves the frames out.
+- The frame routine then saves the near plane, sets it to 8.0 (`FUN_1002e9e0`), installs the
+  cull `0x1002efd0` (it rejects only a node whose byte `+1` has 0x10) and draws that object
+  alone (`FUN_10029eb0`), last. The near plane and the cull `FUN_1002ec00` are put back.
+- So the frames cover the world whatever its distance, and the camera's own near plane (161
+  at 640x480) does not cut the struts: in the original's primitives the Nova's upper left
+  strut runs to y = 0 through vertices 141 and 153 units from the eye.
+- The port drew the frames in the world pass and cut them at 161, a notch at about y = 30.
+  It now does the same three things (`CockpitRenderOptions::hide_detail_objects`,
+  `near_plane`, `cull_hidden_only`).
+
+**The light object (`LITO`, `0x1003ce52`, `0x100048db`).**
+- The loader maps the chunk's object ID and stores its chunk in `DAT_1017d7ac`, with
+  `DAT_1017d7a4` and `DAT_1017d7a8` set.
+- Each frame, after `FUN_1002e640` has copied the camera's light (`+0x1c..+0x24`) to the
+  globals `FUN_1002b370` lights with, the frame routine writes that object's position
+  (`FUN_10025970`) into the camera's light vector. A frame is lit from where the object stood
+  a frame earlier, and the first frame from the `LITE` chunk.
+- The position is in world units; `LITE`'s own vector is scaled by 1/65536. A directional
+  light only uses the direction, so the scale does not matter.
+- CHEDPLT1 and TEALPLT1 have one: object 0, with three type-2 `TSK` orbits (15000 in 55 s,
+  10000 in 30 s, 1000 in -55 s), at 2000 up. The vector read from the original's memory in
+  the CHED Trial: (0, 2000, 18000) at tick 0, (9745.5, 2000, 15638.7) at tick 496,
+  (18145.6, 2000, 7905.8) at tick 1063. The port's object is within 60 units of each.
+- The port lit both worlds from `LITE`'s (0, 2000, 0), straight down. Port:
+  `Scene::light_object_id`, `Simulation::light_object_position`.
+- `FUN_10043430` clears `DAT_1017d7a8` while an effect's light is up (below), which stops the
+  update.
+
+**Vertex light, as read again for this.** `FUN_100296e0` (from `FUN_10010060`, when the node's
+stamp `+0x48` differs from the level's `+0x10`) writes each vertex's world position (`+0x0c`)
+and its normal turned by the node matrix (`+0x44`, from `+0x38`); `FUN_1002ac80` copies the
+turned normal to the screen vertex (`+0x2c`), and `FUN_1002b370` dots it with the light,
+divides by the light's approximate length, multiplies by 5, takes the ambient floor, the
+object multiplier below, and clamps to 1. The port's `native_vertex_light` matched vertex for
+vertex once the light was right (the Firemoth's top bar at heading 270: 0.576, 1.0 and 0.078
+against the original's 46/80, 80/80 and 6/80).
+
+**Damage shading (`0x1002b8ee`).** For a face whose node code has 0x100 (a mover part) or
+class 0x50 (debris), the multiplier is the node word's damage level over 15, taken as
+`1 - level / 15`, or `1 + level / 15` when `DAT_10182738` is set. That flag is PLNT `+0x34`
+(`0x1003bc38`), set on 16 of the 55 planets. A damaged part darkens, to black at level 15.
+The port passed 1. Port: `native_damage_shade`, `PlanetEnvironment::damage_brightens`.
+
+**The effect light (`FUN_10043430`, `FUN_10043bc0`).** An effect whose row has `+0x10` turns
+the light into a point light 100 units back along the shot from the hit (ambient less 10, the old
+vector, flags and ambient saved) and starts a palette fade (`FUN_1002ab80`: the row's `+0x04`
+past the base slot `DAT_1018276c`); a nearer effect takes it over; the owner's end restores it,
+once no fade is running (`FUN_1002ac70`). All of this needs `DAT_1018e9a0`, which is PLNT
+`+0x38` == 0 (`0x1003bc51`), and every shipped planet stores 1. No shipped mission shows it;
+the port keeps the state (`NativeEffectCamera`) disabled.
+
+**Cockpit art of the last human slot.** `FUN_1003bb70` reads CPTF, PITF, VPTF and HUDF from
+the model of every mover whose `+0x10` is 0, so with two such movers the second one's
+paperdoll and cockpit art stand: the Mad Dog's in a Trial of Grievance with the disc's
+`EN01STAR.BWD`, over the player's own window frames. The port now does the same
+(`cockpit art` in the launch output).
+
+Evidence: `evidence/rendering-ledger.json` (`light_object`, `cockpit_pass`, `damage_shade`,
+`effect_light_off_in_shipped_worlds`, `cockpit_art_last_human_slot`).
+
 ## Backdrop, damage levels and the damage flash
 
 - **Backdrop.** `FUN_10004720` at load finds the first class-0x90 object in the world list
@@ -996,9 +1098,10 @@ player's REPR-4 model. They are not 2D art.
   its collision links stay) and `0x100047c0` draws it first each frame with the far plane
   at 2^31 (`FUN_1002e9f0(0x4f000000)`) and cull `0x1002ee20`, which has no distance test.
   The shipped class-0x90 objects are the Trial arena domes (TL1MARDM in BLON/MARO, TL1SIDWK
-  and TL1PDSTL in GOLD). The class-0xa0 pass (near 8, internal view) has no shipped
-  objects. Port: `render_first_person_cockpit`'s backdrop pass (`unlimited_far`,
-  `excluded_scene_root`).
+  and TL1PDSTL in GOLD). Port: `render_first_person_cockpit`'s backdrop pass (`unlimited_far`,
+  `excluded_scene_root`). The class-0xa0 pass (near 8, internal view) draws the cockpit
+  window frames: see "The cockpit pass" below. An earlier note here said it had no shipped
+  objects, which looked only at the world documents.
 - **Damage levels.** After every hit that keeps the zone, `FUN_100175d0` (`0x10017804`)
   computes `15 - trunc(3 * (armor / scale + structure) / capacity)` for the hit side and
   `FUN_10010460` raises the node word's bits 0xf0 (`FUN_10029460`, keeping the maximum)

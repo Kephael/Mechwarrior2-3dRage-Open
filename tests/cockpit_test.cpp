@@ -143,7 +143,35 @@ void render_tests(){
     options.unlimited_far=true;
     mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
     check(std::isfinite(fb.zbuffer()[100*320+160]),"the backdrop pass has no far limit");
-    options.unlimited_far=false;camera.set_clip_planes(1,1000);options.only_scene_root=-1;options.excluded_scene_root=7;
+    {
+        // The down view's 90 degrees: the horizon is above the frame, so the ground fills it
+        // (the float tangent is negative there), and below it looking straight up.
+        mech2::CockpitCamera down;
+        down.update({},0,0,90.0f,0);
+        check(down.horizon_screen_y(200.0f)<0.0f,"looking straight down the horizon is above the frame");
+        down.update({},0,0,-90.0f,0);
+        check(down.horizon_screen_y(200.0f)>200.0f,"looking straight up it is below");
+        down.update({},0,0,0.0f,0);
+        check(down.horizon_screen_y(200.0f)==100.0f,"level, it is the middle row");
+    }
+    // The world's VIEW distance (camera +0x40) moves the far plane alone.
+    options.unlimited_far=false;
+    {
+        mech2::CockpitCamera view=camera;
+        const float near_before=view.near_clip();
+        view.set_far_clip(1000);
+        check(view.near_clip()==near_before&&view.far_clip()==1000,"set_far_clip leaves the near plane");
+        mech2::render_sky_and_horizon(fb,view,planet,material);
+        mech2::render_world_scene_geometry(fb,view,scene,material,{},planet,options);
+        check(std::isfinite(fb.zbuffer()[100*320+160]),"inside the far distance the object is drawn");
+        view.set_far_clip(50);
+        mech2::render_sky_and_horizon(fb,view,planet,material);
+        mech2::render_world_scene_geometry(fb,view,scene,material,{},planet,options);
+        check(!std::isfinite(fb.zbuffer()[100*320+160]),"beyond the far distance it is culled");
+        view.set_far_clip(-1);
+        check(view.far_clip()==50,"a far distance that is not positive is ignored");
+    }
+    camera.set_clip_planes(1,1000);options.only_scene_root=-1;options.excluded_scene_root=7;
     mech2::render_sky_and_horizon(fb,camera,planet,material);
     mech2::render_world_scene_geometry(fb,camera,scene,material,{},planet,options);
     check(!std::isfinite(fb.zbuffer()[100*320+160]),"the main pass leaves the backdrop out");
@@ -157,6 +185,60 @@ void render_tests(){
     bool damaged=false;for(int y=0;y<200;++y)for(int x=0;x<320;++x){const auto c=fb.get_pixel(x,y);damaged=damaged||(c.r==0&&c.g==0&&c.b>240);}
     check(damaged,"a damaged part's edges take colour 3");
     material.image_enhancement=false;scene.objects[0].flags=0;scene.objects[0].damage_level=0;
+    { // FUN_1002b370: a mover part is shaded by its damage level (1 - level / 15).
+        mech2::Scene lit;mech2::SceneObject part;part.id=1;part.parent_id=-1;part.flags=0;
+        mech2::Mesh m;m.vertices={{-30,-30,100},{30,-30,100},{0,30,100}};
+        for(auto& v:m.vertices){v.normal_x=0;v.normal_y=0;v.normal_z=-1;v.r=v.g=v.b=240;}
+        // Mode 4, the cockpit frames' own: each vertex's colour times its light (FUN_10027070).
+        mech2::Face f;f.attr=0x4040;f.normal_z=-1;f.indices={0,1,2};m.faces.push_back(f);part.meshes.push_back(m);
+        lit.objects.push_back(part);
+        mech2::GpsUnitPlacement unit;unit.root_object_id=1;lit.gps_units.push_back(unit);
+        // The light at about 0.3 of the normal: 5 * 0.3 still clamps to 1 when undamaged.
+        mech2::SunLight toward;toward.dir_x=0.954f;toward.dir_y=0;toward.dir_z=-0.3f;toward.raw_ambient=0;toward.light_flags=1;
+        mech2::CockpitRenderOptions lighting;lighting.enable_lighting=true;
+        mech2::CockpitCamera eye;eye.set_clip_planes(1,1000);
+        const auto red=[&](unsigned level,bool brightens){
+            lit.objects[0].damage_level=static_cast<std::uint8_t>(level);
+            auto world=planet;world.damage_brightens=brightens;
+            fb.clear(0,0,0);
+            mech2::render_world_scene_geometry(fb,eye,lit,material,toward,world,lighting);
+            return static_cast<int>(fb.get_pixel(160,100).r);
+        };
+        const int whole=red(0,false),half=red(12,false),gone=red(15,false);
+        check(whole>200,"an undamaged mover part is fully lit");
+        check(half>whole/8&&half<whole/2,"damage level 12 leaves a fifth of the light");
+        check(gone==0,"damage level 15 is black");
+        check(red(12,true)==whole,"PLNT +0x34 brightens instead, which the clamp to 1 hides");
+        lit.gps_units.clear(); // Not a mover part: the node code has no 0x100.
+        check(red(15,false)==whole,"a world object ignores the level bits");
+    }
+    { // 0x1000498d: the cockpit pass. A class-0xa0 part inside the camera's near plane is cut
+      // away by the world pass, and drawn whole, last, by the cockpit view's own pass.
+        mech2::Scene cabin;
+        mech2::SceneObject wall;wall.id=1;wall.parent_id=-1;
+        mech2::Mesh far_mesh;far_mesh.vertices={{-300,-300,400},{300,-300,400},{0,300,400}};
+        for(auto& v:far_mesh.vertices){v.r=16;v.g=40;v.b=80;}
+        mech2::Face wall_face;wall_face.attr=0x4040;wall_face.normal_z=-1;wall_face.indices={0,1,2};
+        far_mesh.faces.push_back(wall_face);wall.meshes.push_back(far_mesh);cabin.objects.push_back(wall);
+        mech2::SceneObject strut;strut.id=2;strut.parent_id=-1;strut.flags=0xa0;
+        mech2::Mesh near_mesh;near_mesh.vertices={{-10,-10,40},{10,-10,40},{0,10,40}};
+        for(auto& v:near_mesh.vertices){v.r=248;v.g=8;v.b=16;}
+        mech2::Face strut_face;strut_face.attr=0x4040;strut_face.normal_z=-1;strut_face.indices={0,1,2};
+        near_mesh.faces.push_back(strut_face);strut.meshes.push_back(near_mesh);cabin.objects.push_back(strut);
+        mech2::CockpitRenderOptions pass;pass.enable_lighting=false;pass.enable_cockpit_frame=false;pass.enable_hud=false;
+        mech2::CockpitCamera eye; // The camera's own near plane: 161 at 640x480, 81 here.
+        mech2::SoftwareFramebuffer frame(320,200);
+        mech2::CockpitResources none;
+        mech2::Simulation sim;
+        const auto centre=[&](bool cockpit_view){
+            pass.hide_detail_objects=cockpit_view;
+            mech2::render_first_person_cockpit(frame,eye,none,sim,&cabin,material,planet,{},{},nullptr,pass);
+            return frame.get_pixel(160,100);
+        };
+        const auto outside=centre(false),inside=centre(true);
+        check(outside.r<40&&outside.b>60,"outside the cockpit view the near plane cuts the part away");
+        check(inside.r>200&&inside.b<40,"the cockpit pass draws it with the near plane at 8, over the world");
+    }
     // FUN_10027460: first 4-byte strncmp match wins; missing missions keep the defaults.
     const auto par=mech2::parse_skygnd_par("mission=amy_ tile_sky=5.0 tile_ground=30000.0  anim_rate=0.000275\n"
         "mission=amy_ tile_sky=9.0 tile_ground=1.0 anim_rate=0.1\n","amy_scn1.bwd");

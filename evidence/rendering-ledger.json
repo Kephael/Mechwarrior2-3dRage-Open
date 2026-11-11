@@ -460,6 +460,163 @@
     "0x100649e0"
    ],
    "conclusion": "Mode 7 calls FUN_1002bd20(attr & 0xff, n, verts, light, 0, 0, clip, 0): mode 5's call with affine UVs. FUN_100649e0 sets ATI3DCIF states 8, 6, 5, 10 and 7 only, so nothing blends. Binding 0x8c passes the sky scroll DAT_10182434 * DAT_1017b654 and -(camera +0xc + +0x10) for the canopy reflection, or with the sky off draws flat DAT_10182724. The original's TNW2 frame at 10 s shows the instructor Timber Wolf's torso (603 of 616 faces mode 7) solid from behind; the port, which drew mode 7 at 210/255, showed the sky through it."
+  },
+  {
+   "id": "view_far_distance",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1003bb70",
+    "0x1003bd10",
+    "0x10182474",
+    "0x10182478",
+    "0x1002e640",
+    "0x1002e7b4",
+    "0x1002ec00",
+    "0x1002b4f8",
+    "0x1002e9f0",
+    "0x1000492a"
+   ],
+   "conclusion": "FUN_1003bb70's VIEW case (0x1003bd10: fild +8, fstp 0x10182474; fild +0xc, fstp 0x10182478) stores the chunk's two ints in the one camera record 0x10182438: +0x3c near, which FUN_1002e820 overwrites with focal * 0.5 + 1, and +0x40 far (initially 150000). FUN_1002e640 copies +0x40 to DAT_10092f40 (0x1002e7bf); FUN_1002ec00 returns 5 for a node whose centre is farther than far + radius or whose depth - radius exceeds it, and FUN_1002b370 flags a vertex 2 beyond it (0x1002b4f8). The backdrop pass saves +0x40, sets 2^31 with FUN_1002e9f0 and restores it (0x1000492a..0x10004967). The 55 worlds hold 64 (TAUP 0) and 30000 (SILV) to 260000 (GREY). The port kept 150000 for every world: original frames of WHITSCN1 (35000) at 50 s, TEALSCN1 (70000) at 29 s and PINKSCN1 (100000) at 20 s show no objects past the world's distance where the port drew them.",
+   "port": "decode_view (near_distance, far_distance), Simulation::init_environment -> NativeCameraState::far_distance, CockpitCamera::set_far_clip in the viewer and the instrument views",
+   "tests": [
+    "tests/terrain_test.cpp",
+    "tests/cockpit_test.cpp",
+    "tests/sim_test.cpp",
+    "tests/play_runtime_test.py check_view_distance"
+   ]
+  },
+  {
+   "id": "scaled_face_normals",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1003fce0",
+    "0x10029300",
+    "0x100294f0",
+    "0x10028ed0",
+    "0x1002b370",
+    "0x1018e8d8"
+   ],
+   "conclusion": "FUN_1003fce0 stores each vertex through FUN_10029300 as DAT_1018e8d8/dc/e0 * the record's ints + DAT_1018e8cc/d0/d4, the object's scale and offset, and only then runs FUN_100294f0, so FUN_10028ed0 takes every face normal from the scaled vertices. Vertex normals are stored negated and unscaled. The port took the face normals from the unscaled mesh, so on an unevenly scaled object FUN_1002b370's test (vertex 0 - eye) . normal used the wrong plane: PINKSCN1's TLAMTNWA at (2, 1, 2) has a slope of 35 degrees in mesh units and 19.5 as placed, and from 29 to 35 s of pink_playthrough.script the eye stood between the two planes (278 to 641 units under the unscaled one), so the port dropped the face the 'Mech was climbing while the original's frame at 30 s shows it. Mover positions matched the original's probe throughout (18909, 1754, 8525 at 29.96 s).",
+   "port": "native_face_normal(vertices, indices, scale), applied by load_scene and load_world_scene to objects whose scale is not 1",
+   "tests": [
+    "tests/assets_test.cpp",
+    "tests/scene_test.cpp"
+   ]
+  },
+  {
+   "id": "light_object",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1003ce52",
+    "0x1003ce96",
+    "0x100048db",
+    "0x10004906",
+    "0x10025970",
+    "0x1002e640",
+    "0x1002b9c5",
+    "0x1017d7a4",
+    "0x1017d7ac"
+   ],
+   "conclusion": "The world loader's LITO case (tag at 0x1018e858) maps the chunk's int16 object ID (FUN_10040aa0), looks the chunk up (FUN_10024c10) and stores it in DAT_1017d7ac with DAT_1017d7a4 = DAT_1017d7a8 = 1. The frame routine 0x100047c0, after FUN_1002e640 has copied the camera's light +0x1c..+0x24 to DAT_10092f44, calls FUN_10025970(DAT_1017d7ac, &camera +0x1c, +0x20, +0x24) while all three are set, so the light vector FUN_1002b370 dots with each vertex normal is that object's position one frame earlier, in world units (the LITE chunk's own vector is scaled by 1/65536 and lights the first frame only). Two planets have a LITO: CHEDPLT1 and TEALPLT1, whose object 0 is carried by three TSK type-2 orbits. Read from the original's memory in CHEDSCN1 (a diagnostic shim logging 0x10182454 and 0x10092f44): (0, 2000, 18000) at tick 0, (9745.5, 2000, 15638.7) at tick 496, (18145.6, 2000, 7905.8) at tick 1063. The port lit both worlds from the LITE vector (0, 2000, 0), straight down, for the whole mission: in the original's frame the Nova's left window struts are lit and its right ones at the ambient 30/256, in the port the lower struts were lit on both sides and no upper one.",
+   "port": "Scene::light_object_id (LITO), Simulation::light_object_position (the object's position after the previous update), applied to the SunLight in the play loop",
+   "tests": [
+    "tests/sim_test.cpp",
+    "tests/play_cockpit_test.py"
+   ]
+  },
+  {
+   "id": "cockpit_pass",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x10004720",
+    "0x1000477e",
+    "0x1000498d",
+    "0x100049a6",
+    "0x100049b7",
+    "0x1002efd0",
+    "0x1002ec00",
+    "0x1002e9e0",
+    "0x10029eb0",
+    "0x10182988",
+    "0x1017d7b4"
+   ],
+   "conclusion": "FUN_10004720 (SimMain, once) stores the object of the first class-0xa0 node of the world list in DAT_1017d7b4: the player's REPR-4 head, the cockpit window frames (every 'Mech model's REPR 4 has one class-0xa0 part). In the cockpit view (DAT_10182988) FUN_1002ec00 returns 1 for every class-0xa0 node, so the world pass leaves it out, and 0x1000498d then sets the near plane to 8.0 (FUN_1002e9e0, saved and restored), installs the cull 0x1002efd0 (reject only node byte +1 & 0x10) and draws that object alone with FUN_10029eb0, last. The earlier note that this pass had no shipped objects was wrong. The original's primitives for a CHEDSCN1 frame end with the 25 frame polygons, whose upper left strut runs to y = 0 through vertices 141 and 153 units from the eye; the port drew the frames in the world pass, sorted among the world's polygons and cut at the camera's near plane (161), which left a notch at the top of that strut.",
+   "port": "render_first_person_cockpit: CockpitRenderOptions::hide_detail_objects (the cockpit view) keeps class-0xa0 parts out of the world pass and draws the first shown one alone with near_plane 8 and cull_hidden_only",
+   "tests": [
+    "tests/cockpit_test.cpp",
+    "tests/play_cockpit_test.py"
+   ]
+  },
+  {
+   "id": "damage_shade",
+   "evidence_type": "observed-static",
+   "locations": [
+    "0x1002b8df",
+    "0x1002b8ee",
+    "0x1002b91f",
+    "0x1002b946",
+    "0x1002bb59",
+    "0x1003bc27",
+    "0x1003bc38",
+    "0x10182738",
+    "0x1017b6e4"
+   ],
+   "conclusion": "FUN_1002b370 multiplies each vertex's light by an object value before the clamp to 1: for a face whose node code (+2) has 0x100 (a mover part) or class 0x50 (debris) it is the node word's bits 0xf0 (the damage level FUN_10010460 raises) over 15.0, taken as 1 - that, or 1 + that when DAT_10182738 is set; for every other node 1. DAT_10182738 is PLNT +0x34 (0x1003bc38), nonzero in 16 of the 55 planets. A part therefore darkens as it is damaged, to black at level 15, where the planet does not set the flag. The port passed no multiplier.",
+   "port": "native_damage_shade(node code, level, PlanetEnvironment::damage_brightens) passed to native_vertex_light in both vertex paths",
+   "tests": [
+    "tests/terrain_test.cpp",
+    "tests/cockpit_test.cpp"
+   ]
+  },
+  {
+   "id": "torso_nodes_absolute",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x100196a0",
+    "0x1001a3c6",
+    "0x1001a498",
+    "0x1001a4da",
+    "0x1000ffe0",
+    "0x10010020",
+    "0x1000e5b0"
+   ],
+   "conclusion": "FUN_100196a0 ends each 'Mech's update by writing its two torso nodes with FUN_1000ffe0, which builds a rotation from three angles and sets it outright: the pitch node (mover +0x64, the model's THNG 1) to (-(elevation), 0, 0) at 0x1001a498 and the twist node (+0x60, THNG 0) to (object +0x68, twist, 0) at 0x1001a4da. FUN_10010020, the TSK:3 rotation step of FUN_1000e5b0, only multiplies a frame's turn into the node, so a rotation track bound to either node is undone every frame; translation tracks (FUN_1000fef0) are not. The Firemoth binds three rotation tracks to its twist node (object 18, the head, parent of the EYEO node): the port kept them, pitching the head 3.2 degrees at a walk and 8.5 at a run, so the cockpit frames sank in the view (the top bar 24 pixels at 10 s and about 50 at 15 s of tnj2_playthrough.script) while the original's stayed where they stand at rest until the hip's own pitch moves them at a run.",
+   "port": "torso_rotation_track in the four pose functions of src/scene.cpp drops rotation tracks bound to THNG 0 and 1",
+   "tests": [
+    "tests/scene_test.cpp"
+   ]
+  },
+  {
+   "id": "effect_light_off_in_shipped_worlds",
+   "evidence_type": "observed-static",
+   "locations": [
+    "0x10043430",
+    "0x1004395a",
+    "0x100439f9",
+    "0x10043d56",
+    "0x1003bc51",
+    "0x1018e9a0",
+    "0x1002ab80"
+   ],
+   "conclusion": "FUN_10043430 turns the light into a point light at an effect flagged +0x10 (ambient less 10, the vector and flags saved, DAT_1017d7a8 cleared so a LITO object stops driving it) and starts FUN_1002ab80's palette fade, and FUN_10043bc0 restores both when that effect ends; all of it only while DAT_1018e9a0 is set, which is PLNT +0x38 == 0 (0x1003bc51). Every shipped planet stores 1 there, so no shipped mission shows it. The port keeps the state (NativeEffectCamera) and leaves it disabled; PlanetEnvironment::effect_lights records the flag.",
+   "port": "PlanetEnvironment::effect_lights; NativeEffectCamera::enabled stays false",
+   "tests": [
+    "tests/terrain_test.cpp"
+   ]
+  },
+  {
+   "id": "cockpit_art_last_human_slot",
+   "evidence_type": "observed-static+runtime",
+   "locations": [
+    "0x1003c625",
+    "0x1003c790",
+    "0x1003d0d1"
+   ],
+   "conclusion": "FUN_1003bb70 reads CPTF, PITF, VPTF and HUDF from the model of every mover whose +0x10 is 0, in load order, so the last such model's art stands. The disc's EN01STAR.BWD, which the ten Trials of Grievance include, leads its star with a +0x0e == 0 record on a Mad Dog: the original's frames of all ten show the Mad Dog paperdoll over the player's own cockpit frames. The port used the player's model.",
+   "port": "the play loop passes the last is_ai == 0 unit's model to load_cockpit_resources and prints it (cockpit art)",
+   "tests": [
+    "tests/play_cockpit_test.py"
+   ]
   }
  ],
  "queries": [
@@ -1418,6 +1575,223 @@
    "operation": "procedure_assembly",
    "parameters": {
     "procedure": "0x10026b30"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_f17c78ac79c3cada529eee0bc0829ada7e1cebb141bd602c231ee728a6cf95bd",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002e820",
+     "0x1002ec00",
+     "0x1002e9f0",
+     "0x100229d0"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_f7c06c501a2111402c7592abcc327ca3edc8af8cf74b125e02d2e2615062da2e",
+   "operation": "resolve_containing_procedure",
+   "parameters": {
+    "address": "0x1003bd10"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_bc9f2f041176e29e512f55bc1e66961d10fe29065915dc5230023dac1858c8db",
+   "operation": "read_bytes",
+   "parameters": {
+    "address": "0x1003bd10",
+    "length": 35
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_8caa81e02e47644fc2cb305ff37d4342fb802703ec2aa6e1e1690e19aa2a84e4",
+   "operation": "xrefs",
+   "parameters": {
+    "address": "0x10092f40"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_eb53906e37f153140aab401321029990e1043c17f2252db79d4f2d43dbfd6da9",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100294f0",
+     "0x10029300"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_f6b3485b766310b8575cb9921df0fb60213e3876954ba343a9bda6e09431c786",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10028d20"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_9856a4e87d791ec4aebae88c277fa778a97150937a2dff67198aadde003c5df3",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x1002b370"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_d59009b6bf8652002f9278f646d604c0600fac818c7e13f7bbf7e99e17293ac6",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10029b30"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_08941768b4cdf7f9ebcfcc6966d1e4ac4bd337adac4f565fafb2a072d739aeaa",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10010060"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_3d61cf194159e6aa0fe59f380927edf99699369ec851896b2f5e0cf1d3c9daf3",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100296e0"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_be0cffd0de73d0804907347c38e42ac3267f5faefb5de8068af7a82ac9968749",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002ac80"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_ae0395c8c5bce35697dc982627b49a2a248580b3d7669a0cdb195984c1f4e6a5",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002e820",
+     "0x1002e640"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_7e930b0ad4be91f1f1e94a54f1453c218db66236ad6c083946ba42f39004f91f",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x1002e640"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_e450a5cb6933283afe4ee734e7c5a9adbaa150b3edeee757f5717b00f15fb31a",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10001000",
+     "0x100011b0"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_683f0d11706b1f9e490de9e8c8b51b23abfe97d5ea95d0a4b3f4ef0a20751758",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10004720",
+     "0x10025970"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_b2ff7067973cd1697ebbe8ae6e0ba23b37d7aa963caffd3d66c98a6057e05eb9",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10004720"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_3e3fbfd70c6aa54e3ebb7847d159fca121dc6c42ed7f7e637d3006634ffe5cc3",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002efd0",
+     "0x1002ec00",
+     "0x1002e9e0"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_577d52e628935af51ac42cfc222cb1dc4ee5607f0305204f315c5e2e9d95fe60",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100295d0",
+     "0x10029eb0"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_9842675c0a744a1f54fbdf5b226c3e7e4e8888c9aae885f0b32624e53e46b17f",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10043430"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_fb6e75f929814a1daeda9fbafb6d99106ca5d27777329f498ce18717277822b2",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002ab80",
+     "0x1002ac70",
+     "0x1002a970"
+    ]
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_aa3c553e2fefc5f0e572aa0c277e91d0e226b6131d05b15b5f1447ef204f2726",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x10010020"
+   },
+   "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
+  },
+  {
+   "evidence_id": "ev_069df55095acc2110d092637ec446e3ef92595bc8627d442a7abb840436502e3",
+   "operation": "procedure_callers",
+   "parameters": {
+    "procedure": "0x1000ffe0"
    },
    "analysis_profile_sha256": "17fae9135c0f647ce7271e2b74936949ebe245320c1606a223c86bce0b2b7bed"
   }

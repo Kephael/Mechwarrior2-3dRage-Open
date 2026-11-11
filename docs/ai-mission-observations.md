@@ -587,3 +587,32 @@ falls it does the reverse, and only then does a jump read as closing speed. Exam
 gives the same numbers from `hz=` and the tick. With eleven original runs the excess above
 mostly went away; most of it had been the six runs' small sample (`docs/gameplay-comparison.md`,
 "Mirror Cage's hits, continued").
+
+## The controller byte and the player team (2026-11-10)
+
+GPS `+0x0e` goes to mover `+0x10` (`0x1003d14f`). The AI module tests it in four places:
+- `FUN_100121b0` returns at once for 1. For 0 it runs the autopilot, the leader's events and
+  the contact attack (and `FUN_100145a0` acts only for the local player's mover outside a
+  network game); only 2 runs the rules and the state handlers.
+- `FUN_10012560` gives the ranges, the skill and the first AIT table only to 2;
+  `FUN_10012a00` leaves only a 2 in the inactive state 12; `FUN_100149b0` orders only 2s.
+
+The same loader case stores the star of every record whose byte is 0 in `DAT_101807f8`
+(`0x1003d0d1..0x1003d0e6`, 0 for a star past 15). The last human slot's star is therefore
+the player team: the one `FUN_1000a590` and `FUN_1000a780` report for and whose `+0x38` ends
+the mission. The local player's mover is still mover 0 (`FUN_10032480`: the player number
+less one).
+
+All 54 single-player missions have one 0 (the player) and 2s. The disc's `EN01STAR.BWD` has a
+0 (a Mad Dog, the star's leader) and a 1 (a Nova), and the ten Trials of Grievance include it
+until the shell rewrites it for a chosen enemy star. Launched with it, the original's probe
+shows the player team 1, mover 3 without AI state or table, mover 4 with flags 0x40 and table
+slot 2 set by its leader's events and no state, neither moving; COLB, EDAM, GOAT, RICO and
+WHIZ are over at once (team 1's order 0 has succeeded and nothing else is live) and exit at
+ticks 2094 to 2166.
+
+The port read the byte as "the player or not": both movers took AI and walked at the player,
+team 0 stayed the player's, and its orders' bars covered the frame. `NativeAiMover::controller`
+now carries the byte, `NativeAiMover::ai` is `controller == 2`, and `bind_native_ai` takes the
+player team from the last human slot. Tests: `native_ai_test` (`controllers`,
+`gps_controllers`). Evidence: `evidence/ai-ledger.json`.

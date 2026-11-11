@@ -101,6 +101,9 @@ struct NativeCameraState {
     NativeCameraFilter look_pitch_filter{};  // 0x10093000
     NativeCameraFilter yaw{}, pitch{};       // 0x10092fd0, 0x10093010 (period 360)
     NativeCameraRecord camera{};             // 0x10182438
+    // Camera +0x40 (0x10182478): the far distance, the world's VIEW chunk's (FUN_1003bb70 at
+    // 0x1003bd10). FUN_1002d170's copies leave it alone, so every view of a mission draws to it.
+    float far_distance{150000.0f};
     NativeCameraRecord saved{};              // 0x10093030 (valid flag +0x18)
     bool saved_valid{};
     bool focal_changed{};                    // DAT_1017d798

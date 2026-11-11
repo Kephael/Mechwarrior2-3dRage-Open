@@ -162,11 +162,13 @@ std::vector<Chunk> parse_bwd(Bytes data) {
     return result;
 }
 
-std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices) {
+std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices,
+                                         const std::array<float, 3>& scale) {
     std::array<double, 3> normal{1.0, 0.0, 0.0};
-    const auto point=[&](std::uint16_t index) {
+    const auto point=[&](std::uint16_t index) { // FUN_10029300's floats: scale * the record's ints.
         const auto& v=vertices[index];
-        return std::array<double, 3>{static_cast<double>(v.x), static_cast<double>(v.y), static_cast<double>(v.z)};
+        return std::array<double, 3>{static_cast<double>(scale[0]*static_cast<float>(v.x)),
+            static_cast<double>(scale[1]*static_cast<float>(v.y)), static_cast<double>(scale[2]*static_cast<float>(v.z))};
     };
     // FUN_1002f470: the normal of (C - B) x (B - A), and its unnormalised length truncated (__ftol).
     const auto cross=[&](std::uint16_t a, std::uint16_t b, std::uint16_t c, std::array<double, 3>& out) {

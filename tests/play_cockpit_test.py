@@ -36,6 +36,82 @@ def pixels(path):
     return width, abs(height), data[offset:offset + width * abs(height) * 4]
 
 
+def region(path, x0, y0, x1, y1):
+    """The (r, g, b) pixels of a screenshot's inclusive rectangle, rows counted from the top."""
+    data = path.read_bytes()
+    offset = struct.unpack_from("<I", data, 10)[0]
+    width, height = struct.unpack_from("<ii", data, 18)
+    step = struct.unpack_from("<H", data, 28)[0] // 8
+    stride = (width * step + 3) & ~3
+    out = []
+    for y in range(y0, y1 + 1):
+        row = offset + (abs(height) - 1 - y if height > 0 else y) * stride
+        for x in range(x0, x1 + 1):
+            b, g, r = data[row + x * step:row + x * step + 3]
+            out.append((r, g, b))
+    return out
+
+
+def check_instrument_views(executable, project, directory, env):
+    # The instrument views (FUN_100215d0, FUN_10011c80; original frames of this script are in
+    # docs/gameplay-comparison.md). Target display 1 is the image enhancement: the target's full
+    # model as blue edges on black, nothing else. Display 2 (F4) is the plain model, without
+    # textures (FUN_10011f50's mask 0xb00) and dark under Amy's light. The down view (F8) hides
+    # the player's own 'Mech (FUN_10010080), whose cockpit would fill the pane light grey.
+    script = Path(directory) / "views.script"
+    script.write_text("8.0 tap 0\n8.5 tap E\n11.0 tap F4\n14.0 tap F8\n")
+    shots = Path(directory) / "views"
+    subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "MDG00STD.MEK", "--ticks", "330",
+                    "--input-script", str(script), "--controls", "classic", "--shot-dir", str(shots),
+                    "--shot-interval", "1", "--screenshot", str(Path(directory) / "views.bmp")],
+                   check=True, env=env, timeout=300, stdout=subprocess.DEVNULL)
+    blue = lambda p: p[2] > 150 and p[0] < 60 and p[1] < 110
+    dark = lambda p: max(p) < 40
+    target = region(shots / "port010.bmp", 22, 351, 120, 426)
+    edges = sum(map(blue, target))
+    assert edges > 300, f"target display 1 has {edges} blue edge pixels"
+    assert all(blue(p) or dark(p) for p in target), "target display 1 shows more than edges on black"
+    plain = region(shots / "port013.bmp", 22, 351, 120, 426)
+    assert not any(map(blue, plain)), "target display 2 still shows the enhancement's edges"
+    assert sum(not dark(p) for p in plain) > 100, "target display 2 shows no model"
+    assert max(max(p) for p in plain) < 150, "target display 2 is textured or unlit"
+    down = region(shots / "port016.bmp", 520, 372, 616, 424)
+    assert all(min(p) < 90 for p in down), "the down view shows the player's own cockpit"
+
+
+def check_cockpit_light_and_pass(executable, project, directory, env):
+    # CHEDSCN1, a Trial of Grievance, five seconds in, against the original's frame (pixels of
+    # scratch captures of 2026-11-09; docs/cockpit-rendering-observations.md):
+    # - CHEDPLT1's LITO object carries the light round the horizon (0x100048db), so the Nova's
+    #   left window struts are lit and its right ones dark; under the LITE chunk's own vector,
+    #   straight down, the port lit the lower struts on both sides and no upper one.
+    # - The window frames are a class-0xa0 part drawn in the cockpit's own pass with the near
+    #   plane at 8 (0x1000498d), so the upper left strut runs to the top of the frame; the
+    #   camera's near plane (161) cut it off at about y = 30.
+    # - The disc's EN01STAR.BWD leads its star with a second human slot (GPS +0x0e == 0), a
+    #   Mad Dog, whose cockpit art replaces the player's (FUN_1003bb70), and whose star becomes
+    #   the player team: no "Destroy Enemy Mech Star" bars over the frame.
+    if not (Path(project).parent / "EN01STAR.BWD").exists():
+        return
+    output = Path(directory) / "ched.bmp"
+    run = subprocess.run([executable, "play", project, "CHEDSCN1.BWD", "NVA00STD.MEK", "--keep-userstar",
+                          "--ticks", "343", "--step", "0.0147", "--screenshot", str(output)],
+                         check=True, env=env, timeout=300, capture_output=True, text=True)
+    assert "cockpit art MADDOG.BWD" in run.stdout, "the last human slot's cockpit art is not used"
+    near = lambda p, want: all(abs(a - b) <= 24 for a, b in zip(p, want))
+    for (x, y), want, what in (((150, 100), (49, 65, 74), "the upper left strut is not lit"),
+                               ((100, 20), (41, 49, 58), "the upper left strut stops short of the top"),
+                               ((196, 170), (66, 73, 90), "the left strut's knee is not lit"),
+                               ((560, 410), (8, 8, 8), "the lower right strut is lit"),
+                               ((450, 100), (16, 40, 33), "the sky between the struts is covered")):
+        got = region(output, x, y, x, y)[0]
+        assert near(got, want), f"{what}: {got} at ({x}, {y}), the original has {want}"
+    amy = subprocess.run([executable, "play", project, "AMY_SCN1.BWD", "MDG00STD.MEK", "--ticks", "2",
+                          "--screenshot", str(Path(directory) / "amy-art.bmp")],
+                         check=True, env=env, timeout=120, capture_output=True, text=True)
+    assert "cockpit art MDG00STD.MEK" in amy.stdout, "one human slot keeps the player's own cockpit art"
+
+
 def main():
     executable, project = map(lambda arg: str(Path(arg).resolve()), sys.argv[1:])
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
@@ -83,7 +159,10 @@ def main():
                      for i, j in [((y * width + x) * 4, ((2 * y + 1) * 2 * width + 2 * x + 1) * 4)])
         assert differ < width * height // 25, \
             f"1280x960 differs from 640x480 at {100 * differ / (width * height):.1f}% of points (window frames cut?)"
-    print("Headless mission cockpit, native dimensions, moving frame, network prompt and window frames at 1280x960 passed")
+        check_instrument_views(executable, project, directory, env)
+        check_cockpit_light_and_pass(executable, project, directory, env)
+    print("Headless mission cockpit, native dimensions, moving frame, network prompt, window frames at 1280x960 "
+          "and instrument views passed")
 
 
 if __name__ == "__main__":

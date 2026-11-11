@@ -45,6 +45,8 @@ public:
     float far_clip() const noexcept { return far_; }
     void set_fov_deg(float degrees) noexcept;
     void set_clip_planes(float near_z, float far_z) noexcept;
+    // Camera +0x40 alone (FUN_1002e9f0): the near plane still follows the viewport.
+    void set_far_clip(float far_z) noexcept;
     // 0x1002e820 uses cam+18 as normalized focal length (clamped .5..16),
     // and multiplies vertical focal length by cam+44.
     void set_projection_scale(float normalized_focal, float vertical_scale) noexcept;
@@ -126,6 +128,10 @@ struct CockpitRenderOptions {
     std::int32_t only_scene_root{-1};    // render just this subtree (FUN_10029eb0 target view)
     std::int32_t excluded_scene_root{-1}; // subtree drawn by the backdrop pass instead
     bool unlimited_far{false};           // 0x1002ee20 cull: no far-distance test (far 2^31)
+    // The cockpit pass (0x1000498d): FUN_1002e9e0's near plane for the pass (0: the camera's)
+    // and the cull 0x1002efd0, which rejects hidden nodes only (no distance or frustum test).
+    float near_plane{0.0f};
+    bool cull_hidden_only{false};
     bool clear_to_sky{true};
     // Persistent cockpit display state; the simulation's copy is used when null.
     NativeHudState* hud_state{};

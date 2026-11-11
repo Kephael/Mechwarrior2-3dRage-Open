@@ -195,6 +195,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     spawn_loadout_ = loadout_;
     spawn_pose_ = {state_.pos_x, state_.pos_y, state_.pos_z, state_.heading_deg};
     native_hud_.camera = {};
+    native_hud_.camera.far_distance = view_.far_distance; // The world's, kept across a restart.
     native_camera_reset(native_hud_.camera, simulation_ticks_, 0, true, false); // FUN_1002ccc0 (0x100094fd)
     native_overlays_ = {}; // SimMain registers overlays 4, 5, 1, 7, 8, 3 (0x10009533).
     for(const auto setting:{NativeMenuSetting::TexturedSky,NativeMenuSetting::TexturedGround,
@@ -216,14 +217,18 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     }
 }
 
-void Simulation::init_environment(PlanetEnvironment planet, ClimateEnvironment climate) {
+void Simulation::init_environment(PlanetEnvironment planet, ClimateEnvironment climate, ViewportView view) {
     planet_ = planet;
     climate_ = climate;
+    view_ = view;
+    native_hud_.camera.far_distance = view.far_distance; // 0x1003bd25: VIEW +4 -> camera +0x40.
     native_effects_.gravity=planet.gravity;
 }
 
 void Simulation::bind_world_scene(Scene* scene) {
     bound_scene_ = scene;
+    light_object_previous_.reset();
+    light_object_current_.reset();
     if (scene) {
         bind_native_effect_pool(native_effects_,*scene);
         projectile_slots_.fill(0);
@@ -1251,6 +1256,15 @@ void Simulation::register_projectile(CombatProjectile projectile) {
     combat_projectiles_.push_back(std::move(projectile));
 }
 
+void Simulation::track_latest_ordnance() {
+    // FUN_10044130 tests the latest allocation, rather than searching
+    // backwards for an older player shot when an NPC fired last.
+    const auto shot=std::find_if(combat_projectiles_.begin(),combat_projectiles_.end(),
+        [this](const auto& p){return p.identity==last_projectile_identity_;});
+    tracked_projectile_identity_=shot!=combat_projectiles_.end() && shot->active && shot->shooter_id<0
+        ?shot->identity:0;
+}
+
 std::optional<NativeCameraRecord> Simulation::native_ordnance_camera() const {
     if(!tracked_projectile_identity_) return std::nullopt;
     for(const auto& shot:combat_projectiles_)
@@ -1289,6 +1303,9 @@ NativeCameraInput Simulation::native_camera_input(const NativeCameraPose& eye, s
 }
 
 void Simulation::update_native_camera(const NativeCameraPose& eye,std::int64_t elapsed) {
+    // FUN_10011c80 case 5 (0x10011ea0): instrument 2's ordnance view picks the latest shot
+    // when none is tracked, each frame it is drawn.
+    if(native_hud_.damage_mode==5 && !native_ordnance_camera()) track_latest_ordnance();
     auto& view=native_hud_.camera;
     if(hit_camera_impulse_.requested && view.frame_mode==0 && view.mode==0) {
         (void)native_camera_impulse(view,hit_camera_impulse_,eye,simulation_ticks_);
@@ -1456,6 +1473,14 @@ std::optional<math::Vec3> Simulation::player_node_position(std::int16_t raw_id) 
 // 0x100364b0..0x10036613 and 0x100366e9) change their display first, then click with
 // FUN_10031960(0xdc, 100, 0x40, k, 0x32) when the player's mover has +0x14 & 0x2000. The rate
 // index k (0 to 8 by command) is never read (FUN_100316e0).
+bool Simulation::take_image_dump() {
+    if (!image_dump_requested_) return false;
+    image_dump_requested_ = false;
+    // 0x10036b91: the text is fixed, whatever the file's number and whether it was written.
+    (void)hud_text_.show("Image saved - MW2000?.888", 1, 0x16a, 0x32, simulation_ticks_);
+    return true;
+}
+
 void Simulation::display_click() {
     if (!player_powered_) return;
     NativeSoundRequest request;
@@ -1508,16 +1533,35 @@ void Simulation::dispatch_command(CommandId command) {
             apply_native_damage_result(native_destroy_mech(native_damage_,context),native_ai_bound_?native_ai_.player:-1,aborted);
         }
         return;
-    case CommandId::ToggleHud:
-    case CommandId::ToggleAutoeject:
-    case CommandId::EnhancedVision: {
-        const auto setting=command==CommandId::ToggleHud?NativeMenuSetting::Hud:
-            command==CommandId::ToggleAutoeject?NativeMenuSetting::AutoEject:NativeMenuSetting::ImageEnhancement;
-        auto& value=native_overlays_.engine[static_cast<std::size_t>(setting)];value=value==0;
+    case CommandId::ToggleHud: { // 0x100366e9
+        auto& value=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::Hud)];value=value==0;
         (void)apply_menu_action();
-        if (command == CommandId::ToggleHud) display_click(); // 0x100366e9
+        display_click();
         return;
     }
+    case CommandId::ToggleAutoeject: { // 0x10036823: nothing until the player has powered up.
+        if (!player_powered_) return;
+        auto& value=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::AutoEject)];value=value==0;
+        (void)apply_menu_action();
+        (void)hud_text_.show(value ? "Automatic ejection ON" : "Automatic ejection OFF", 1, 0x16a, 0x32, simulation_ticks_);
+        return;
+    }
+    case CommandId::EnhancedVision: {
+        // 0x10036ca0: on (DAT_1018251c = 1, voice 0x1b) only from another value and once the
+        // player has powered up; otherwise 0, which also ends the xray cheat's 2.
+        auto& value=native_overlays_.engine[static_cast<std::size_t>(NativeMenuSetting::ImageEnhancement)];
+        const bool on=image_enhancement_&&!xray_;
+        if (!on&&player_powered_) {
+            image_enhancement_=false; // apply_menu_action then announces the change from the cheat's 2 too.
+            value=1;
+        } else value=0;
+        xray_=false;
+        (void)apply_menu_action();
+        return;
+    }
+    case CommandId::DumpGif: // 0x10036b59: FUN_1003e680 saves the frame, then the bar is shown.
+        image_dump_requested_=true;
+        return;
     default: break;
     }
     {
@@ -1528,14 +1572,7 @@ void Simulation::dispatch_command(CommandId command) {
         context.map_active = native_hud_.radar_layout == 4;
         context.debug = native_debug_;
         context.destroyed = native_hud_.death_view;
-        if(command==CommandId::OrdinanceView) {
-            // FUN_10044130 tests the latest allocation, rather than searching
-            // backwards for an older player shot when an NPC fired last.
-            const auto shot=std::find_if(combat_projectiles_.begin(),combat_projectiles_.end(),
-                [this](const auto& p){return p.identity==last_projectile_identity_;});
-            tracked_projectile_identity_=shot!=combat_projectiles_.end() && shot->active && shot->shooter_id<0
-                ?shot->identity:0;
-        }
+        if(command==CommandId::OrdinanceView) track_latest_ordnance();
         context.ordnance_available=native_ordnance_camera().has_value();
         context.player_slot = bound ? native_ai_.player : 0;
         context.mech_count = bound ? static_cast<std::int32_t>(native_ai_.movers.size()) : 1;
@@ -2966,6 +3003,16 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         }
         if (scene_dirty) recompute_scene_world_transforms(*bound_scene_);
         if (obstacles_dirty) rebuild_static_obstacles();
+        // 0x100048db: this update's frame stores the light object's position for the next.
+        light_object_previous_ = light_object_current_;
+        if (bound_scene_->light_object_id >= 0)
+            for (const auto& obj : bound_scene_->objects) {
+                if (obj.id != bound_scene_->light_object_id) continue;
+                // FUN_10025970: the chunk's node centre (+0x34), or its position without one.
+                const auto sphere = native_object_bound_sphere(obj);
+                light_object_current_ = sphere ? sphere->center : obj.world.translation;
+                break;
+            }
     }
 
     // 7. Update mission timer
@@ -3122,8 +3169,9 @@ void Simulation::attach_sound(NativeSoundRuntime* runtime) {
 }
 
 void Simulation::show_message_text() {
-    // The queue's text-only start (FUN_10030230 at 0x10030372/0x1003039e) installs each shown
-    // message into the FUN_10002c00 slots with font 0 (1), 0x712 ticks and priority 0x32.
+    // The queue's text-only start (FUN_10030230 at 0x1003039e, without the voice system)
+    // installs each shown message into the FUN_10002c00 slots with font 0 (1), 0x712 ticks
+    // and priority 0x32.
     const auto& history = messages_.history();
     shown_messages_ = std::min(shown_messages_, history.size());
     for (; shown_messages_ < history.size(); ++shown_messages_)
@@ -3487,7 +3535,11 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
 
     // STAR records define teams (affiliation at +0, alliance at +4, formation name at +8).
     auto upper = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return text; };
-    const auto player_team = static_cast<std::size_t>(scene.gps_units[static_cast<std::size_t>(player_gps)].star_id); // DAT_101807f8
+    // DAT_101807f8 (0x1003d0d1..0x1003d0e6): every GPS record whose +0x0e is 0 stores its star
+    // there (0 for a star past 15), so the last human slot's star is the player team.
+    std::size_t player_team = 0;
+    for (const auto& gps : scene.gps_units)
+        if (gps.is_ai == 0) player_team = gps.star_id < 16 ? gps.star_id : 0u;
     for (const auto& event : scene.order_events) {
         if (event.kind != SceneOrderEvent::Kind::Star) continue;
         for (std::size_t off = 0; off + 24 <= event.payload.size(); off += 24) {
@@ -3526,14 +3578,16 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
         auto& m = native_ai_.movers[i];
         m.id = static_cast<std::int32_t>(i);
         m.team = gps.star_id < 16 ? gps.star_id : 0;
-        m.ai = mover_unit_[i] >= 0;
+        const bool has_unit = mover_unit_[i] >= 0;
+        m.controller = gps.is_ai;
+        m.ai = has_unit && gps.is_ai == 2;
         // Object +0x00 is the model's GP class (FUN_1003bb70 0x1003c578).
-        const Scene* model = m.ai ? &npc_models_[static_cast<std::size_t>(mover_unit_[i])].scene
+        const Scene* model = has_unit ? &npc_models_[static_cast<std::size_t>(mover_unit_[i])].scene
             : static_cast<std::int32_t>(i) == player_gps ? &player_model_ : nullptr;
         if (model && model->mover_class > 0) m.kind = model->mover_class;
         m.sensor_flags = gps.object_flags; // 0x1003d147: object +0x14 from GPS +0x1a.
         // FUN_1003efc0 stores the FUN_1003f830 rating at +0x150.
-        m.rating = m.ai ? ai_.units()[static_cast<std::size_t>(mover_unit_[i])].loadout.native_rating
+        m.rating = has_unit ? ai_.units()[static_cast<std::size_t>(mover_unit_[i])].loadout.native_rating
             : static_cast<std::int32_t>(i) == player_gps ? loadout_.native_rating : 0;
         m.position = {gps.spawn_position.x, gps.spawn_position.y, gps.spawn_position.z};
         m.heading_deg = gps.spawn_yaw_deg;
@@ -3608,7 +3662,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     index_ground_target_obstacles(); // The ray-node centres replace the translations.
     std::vector<std::int32_t> identity(scene.gps_units.size());
     for (std::size_t i = 0; i < identity.size(); ++i) identity[i] = static_cast<std::int32_t>(i);
-    native_orders_.load(scene.order_events, identity, native_ai_.movers[static_cast<std::size_t>(player_gps)].team);
+    native_orders_.load(scene.order_events, identity, static_cast<std::int32_t>(player_team));
     native_ai_.orders = &native_orders_;
     place_teams_at_drop_navs(scene, player_gps);
     native_ai_.ait_tables = ai_.ait_tables();
@@ -3617,6 +3671,7 @@ void Simulation::bind_native_ai(const Scene& scene, std::int32_t player_gps) {
     if (ai_pilot_) { // Harness: the player's mover takes AI tables and state.
         native_ai_.pilot_player = true;
         native_ai_.movers[static_cast<std::size_t>(player_gps)].ai = true;
+        native_ai_.movers[static_cast<std::size_t>(player_gps)].controller = 2;
     }
     for (std::size_t i = 0; i < scene.gps_units.size(); ++i)
         native_ai_initialize(native_ai_, native_ai_.movers[i], std::span<const std::uint16_t, 8>(scene.gps_units[i].ai_words));
@@ -5421,6 +5476,7 @@ NativeHudInput Simulation::native_hud_input() const {
     in.heading = state_.heading_deg;
     in.torso_twist = std::fmod(state_.torso_twist_deg, 360.0f);
     in.forward_rear_view = forward_rear_view_;
+    in.ordnance = native_ordnance_camera();
     in.zone_outlines = bounding_spheres_;
     in.position = {state_.pos_x, state_.pos_y, state_.pos_z};
     in.object_heading = state_.heading_deg;

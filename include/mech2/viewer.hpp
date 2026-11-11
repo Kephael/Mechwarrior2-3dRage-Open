@@ -92,6 +92,9 @@ struct ViewerOptions {
     std::optional<std::filesystem::path> mission_results;
     // FUN_10030ce0 at exit: mw2snd.cfg written back with the in-game menu's changes.
     std::optional<std::filesystem::path> sound_config_out;
+    // DUMP_GIF (CTRL+P, FUN_1003e680) writes mw2NNNN.888 here; the current directory when unset,
+    // as the original's is the game's.
+    std::optional<std::filesystem::path> image_dump_dir;
     // The Sky / Ground / Filter registry values (FUN_10008fd0 reads them, default 1; the menu
     // setters 0x100639d0 / 0x10063a40 / 0x10063aa0 save them as they run).
     std::optional<std::filesystem::path> graphics_registry;

@@ -80,6 +80,8 @@ PlanetEnvironment decode_plnt(std::span<const std::uint8_t> data) {
 
     // FUN_1003bb70: DAT_10182504 = (chunk +0x4c == 0), i.e. payload +0x44.
     env.hrzm_band = s32_le(payload, 0x44) == 0;
+    env.damage_brightens = s32_le(payload, 0x34) != 0;
+    env.effect_lights = s32_le(payload, 0x38) == 0;
     // FUN_1003bb70: a positive chunk dword 13 (payload +44) replaces DAT_101808c4 (0.125) with
     // its 16.16 value, the slope term's projection threshold.
     if (const auto raw_slope = s32_le(payload, 44); raw_slope > 0)
@@ -171,6 +173,12 @@ float native_vertex_light(const SunLight& light, math::Vec3 normal,
         static_cast<float>(light.raw_ambient) / 256.0f) * object_modifier);
 }
 
+float native_damage_shade(std::uint16_t node_code, unsigned damage_level, bool brightens) noexcept {
+    if ((node_code & 0x100u) == 0 && (node_code & 0xf0u) != 0x50u) return 1.0f;
+    const float level = static_cast<float>(damage_level & 0xfu) / 15.0f;
+    return brightens ? level + 1.0f : 1.0f - level;
+}
+
 HorizonBackdrop decode_hrzm(std::span<const std::uint8_t> data) {
     std::span<const std::uint8_t> payload = data;
     if (has_chunk_tag(payload, "HRZM")) {
@@ -199,9 +207,8 @@ ViewportView decode_view(std::span<const std::uint8_t> data) {
     if (payload.size() < 8) throw std::runtime_error("VIEW chunk too short");
 
     ViewportView view;
-    view.camera_object_id = s16_le(payload, 0);
-    view.viewport_index = s16_le(payload, 2);
-    view.view_distance = static_cast<float>(s32_le(payload, 4));
+    view.near_distance = static_cast<float>(s32_le(payload, 0)); // fild +8 -> 0x10182474
+    view.far_distance = static_cast<float>(s32_le(payload, 4));  // fild +0xc -> 0x10182478
     return view;
 }
 

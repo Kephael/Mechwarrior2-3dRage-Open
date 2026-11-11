@@ -461,6 +461,23 @@ void test_corpus_texture_animation(const char* prj_path) {
     check(materials.texture_table.image_id(animated) != first, "advancing one period changes the frame");
 }
 
+// FUN_1003e680 (DUMP_GIF): "mw2%04d.888", two 16-bit words, then red, green and blue bytes of
+// 5 bits shifted left by 3.
+void test_image_dump() {
+    check(mech2::native_image_dump_name(0) == "mw20000.888" && mech2::native_image_dump_name(999) == "mw20999.888",
+          "the dump's name is mw2%04d.888");
+    const std::vector<std::uint8_t> rgb{0xff, 0x80, 0x07, 0x08, 0x00, 0xf9};
+    const auto dump = mech2::native_image_dump(2, 1, rgb);
+    const std::vector<std::uint8_t> expected{2, 0, 1, 0, 0xf8, 0x80, 0x00, 0x08, 0x00, 0xf8};
+    check(dump == expected, "two words, then 5-bit channels shifted left by 3");
+    check(mech2::native_image_dump(640, 480, std::vector<std::uint8_t>(640 * 480 * 3)).size() == 4 + 640 * 480 * 3,
+          "a 640x480 dump is 921604 bytes");
+    bool thrown = false;
+    try { (void)mech2::native_image_dump(2, 2, rgb); } catch (const std::invalid_argument&) { thrown = true; }
+    check(thrown, "a short frame is refused");
+    std::cout << "[PASS] FUN_1003e680 image dump\n";
+}
+
 int main(int argc, char** argv) {
     try {
         test_c3d_vertex_and_clipper();
@@ -470,6 +487,7 @@ int main(int argc, char** argv) {
         test_screen_polygon_depth_weighting();
         test_mode4_vertex_color();
         test_mode3_sprite();
+        test_image_dump();
         if (argc > 1) {
             test_corpus_timbrwlf(argv[1]);
             test_corpus_texture_animation(argv[1]);

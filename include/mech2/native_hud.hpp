@@ -406,7 +406,9 @@ bool native_hud_command(NativeHudState& state, CommandId command) noexcept;
 // Weapon record fields read by FUN_1001eaf0, in native display order.
 struct NativeHudWeapon {
     std::int32_t catalog{-1};  // +0x04; negative is an empty record.
-    std::int32_t state{1};     // +0x08: -1 destroyed, 0 cooling, 1 ready, 2 streaming, 3 repeat.
+    // +0x08: -1 destroyed, 0 cooling, 1 ready, 2 streaming, 3 repeat. FUN_1003efc0 leaves the
+    // records past the MEK's weapons dead (-1), so a 'Mech without weapons shows reticle 0x6a.
+    std::int32_t state{-1};
     std::int32_t group{};      // +0x0c
     std::int32_t ammo{-1};     // +0x20; negative shows no count.
 };
@@ -495,6 +497,8 @@ struct NativeHudInput {
     // Forward HUD (FUN_1001e610 arguments).
     float heading{};              // fmod(fmod(+0x60, 360) + 360, 360)
     float torso_twist{};          // fmod(player +0x0c, 360)
+    // FUN_100440e0: the tracked shot's camera record, for instrument 2's ordnance view (mode 5).
+    std::optional<NativeCameraRecord> ordnance;
     bool forward_rear_view{};     // DAT_1011cad0 (front): instrument 2's rear view looks along the torso
     bool zone_outlines{};         // DAT_10180b80 (michelin): FUN_1001b9b0 outlines each zone in 0xe
     float relative_bearing{};     // Target bearing - heading, wrapped to +-180.
@@ -533,12 +537,16 @@ struct NativeHudInput {
 // FUN_1001bfe0 3D views drawn into an instrument pane: the camera record
 // {x, y, z, yaw, pitch, roll} with camera +0x18 (normalized focal) set to 2.0.
 struct NativeHudView {
-    enum class Kind { Rear, Down, Target, Radar, Map } kind{Kind::Rear};
+    // Rear and Down hide the player's own model while they draw (FUN_10010080 / FUN_100100b0
+    // round FUN_1001bfe0 in FUN_10011c80); Ordnance, the tracked shot's camera, does not.
+    enum class Kind { Rear, Down, Target, Radar, Map, Ordnance } kind{Kind::Rear};
     math::Vec3 eye{};
     float yaw{}, pitch{}, roll{};
     float focal{2.0f};
     std::uint32_t target{};      // Kind::Target: the +0xdc code rendered alone (FUN_10029eb0).
-    bool lit{};                  // DAT_1018251c (target view mode 1).
+    // Kind::Target: DAT_1018251c for the view, 1 in target display mode 1 and 0 in mode 2
+    // (0x100217e3): mode 1 draws the image enhancement's black faces and coloured edges.
+    bool enhanced{};
     float range{};               // Kind::Radar/Map: FUN_10001000 orthographic width in world units.
     // Kind::Radar/Map: FUN_10001000's camera for the pane (see NativeOrthoCamera). FUN_10001180(0)
     // renders without clearing or depth testing; Kind::Map adds the FUN_100032b0 hooks

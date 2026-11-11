@@ -118,6 +118,41 @@ void rules_and_transitions() {
     std::cout << "[PASS] FUN_10012280 conditions 3/6, actions 0/3 and FUN_10014290 transitions\n";
 }
 
+// Mover +0x10 (GPS +0x0e): FUN_100121b0 returns at once for 1, and FUN_10012560 /
+// FUN_10012a00 / FUN_100149b0 give tables, the inactive state and orders to 2 only.
+void controllers() {
+    const auto ait = tables();
+    auto world = world_with(ait);
+    NativeRandomSequence random(3);
+    world.random = &random;
+    int fires = 0;
+    world.fire_attempt = [&](NativeAiMover&, float) { ++fires; };
+    std::array<std::uint16_t, 8> words{};
+    auto& idle = world.movers[2];
+    idle.controller = 1;
+    idle.ai = false;
+    for (auto& m : world.movers) native_ai_initialize(world, m, words);
+    check(idle.state == 0 && idle.ait[0] == 0, "a controller-1 mover takes no table and is not inactive (12)");
+    check(world.movers[1].state == kAiInactiveState && world.movers[1].ait[0] != 0, "an AI mover does");
+    idle.position = {0, 0, 30000};
+    native_ai_activate_team(world, 1);
+    check(idle.state == 0 && idle.flags152 == 0, "FUN_100149b0 orders AI members only");
+    // An AI mover whose controller turns 1 no longer thinks.
+    auto& npc = world.movers[1];
+    world.movers[0].position = {0, 0, 0};
+    npc.position = {0, 0, 80000};
+    npc.heading_deg = 180.0f;
+    native_ai_transition(world, npc, 2, 0x200, false);
+    check(npc.state == 2, "the AI mover attacks");
+    npc.controller = 1;
+    native_ai_think(world, npc);
+    check(fires == 0 && npc.controls.throttle == 0.0f, "FUN_100121b0 returns at once for controller 1");
+    npc.controller = 2;
+    native_ai_think(world, npc);
+    check(fires == 1 && npc.controls.throttle > 0.0f, "and runs the rules for controller 2");
+    std::cout << "[PASS] FUN_100121b0 / FUN_10012560 / FUN_100149b0 controller gates\n";
+}
+
 void radio_completion() {
     const auto ait=tables();
     auto world=world_with(ait);
@@ -1274,6 +1309,44 @@ void player_orders() {
 }
 
 // Remote 'Mechs: AMY_SCN1 with its second GPS unit made human becomes slot 1's mover.
+// The world loader's GPS case (0x1003d0d1..0x1003d14f): every record whose +0x0e is 0 stores
+// its star in DAT_101807f8, so the last human slot's star is the player team, and +0x0e is
+// the mover's controller. The disc's EN01STAR.BWD (a 0 leader and a 1) does this to a Trial
+// of Grievance started without an enemy star; AMY's first enemy star stands in for it here.
+void gps_controllers(const std::filesystem::path& prj) {
+    const auto project = Project::load(prj);
+    const Entry* world_entry = nullptr;
+    const Entry* mek = nullptr;
+    for (const auto& e : project.entries()) {
+        if (e.filename == "AMY_SCN1.BWD") world_entry = &e;
+        if (e.filename == "MDG00STD.MEK") mek = &e;
+    }
+    check(world_entry && mek, "AMY assets present");
+    Simulation sim;
+    const auto chassis = load_mech_chassis(project, *mek);
+    sim.init_mech(decode_mek(project.data(*mek)), chassis.physics);
+    sim.ai_manager().set_ait_tables(load_all_ait_tables(project));
+    auto scene = load_world_scene(project, *world_entry, 0);
+    check(scene.gps_units.size() == 5 && scene.gps_units[1].star_id == 1 && scene.gps_units[2].star_id == 1 &&
+          scene.gps_units[3].is_ai == 2, "AMY: the player, star 1 and star 2");
+    scene.gps_units[1].is_ai = 0;
+    scene.gps_units[2].is_ai = 1;
+    sim.bind_world_scene(&scene, project);
+    const auto& movers = sim.native_ai().movers;
+    check(sim.native_ai().player == 0 && sim.native_orders().player_team() == 1,
+          "the player stays mover 0; the player team is the last human slot's star");
+    check(movers[1].controller == 0 && !movers[1].ai && movers[2].controller == 1 && !movers[2].ai &&
+          movers[3].controller == 2 && movers[3].ai, "the controller is GPS +0x0e");
+    const auto at = sim.ai_manager().units()[1].position; // Mover 2 is the second unit.
+    for (int i = 0; i < 181 * 8; ++i) sim.step(1.0f / 181.0f, {});
+    check(movers[1].state == 0 && movers[1].target == 0 && movers[2].state == 0 && movers[2].target == 0,
+          "neither the human slot nor the controller-1 mover takes an AI state");
+    const auto now = sim.ai_manager().units()[1].position;
+    check(std::abs(now.x - at.x) < 1.0f && std::abs(now.z - at.z) < 1.0f, "the controller-1 mover stands where it was placed");
+    check(movers[3].state != kAiInactiveState, "the AI star is active");
+    std::cout << "[PASS] GPS +0x0e controllers and the player team (0x1003d0d1)\n";
+}
+
 void remote_mechs(const std::filesystem::path& prj) {
     const auto project = Project::load(prj);
     const Entry* world_entry = nullptr;
@@ -1348,6 +1421,7 @@ void remote_mechs(const std::filesystem::path& prj) {
 int main(int argc, char** argv) {
     player_orders();
     rules_and_transitions();
+    controllers();
     radio_completion();
     lance_and_navs();
     maneuvers();
@@ -1363,6 +1437,7 @@ int main(int argc, char** argv) {
     if (argc > 1) chunk_hierarchy(argv[1]);
     if (argc > 1) wreck_flies_apart(argv[1]);
     if (argc > 1) player_contact_guard(argv[1]);
+    if (argc > 1) gps_controllers(argv[1]);
     if (argc > 1) remote_mechs(argv[1]);
     return 0;
 }

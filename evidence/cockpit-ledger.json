@@ -763,6 +763,155 @@
     "Ghidra output over the shipped binary; returned inline, summarised in docs/gameplay-comparison.md (speed readout on a diagonal heading)."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_f17c78ac79c3cada529eee0bc0829ada7e1cebb141bd602c231ee728a6cf95bd",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002e820",
+     "0x1002ec00",
+     "0x1002e9f0",
+     "0x100229d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x100229d0"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (the reticle without a ready weapon)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b71e65f2d549136ef6b7fbb5009288573cb70dd76a98a1632a5c529cef4e0e0b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100215d0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x100215d0"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (instrument views)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_9540b0c39db53ea4eab7f46a4007d5870795913d424356735de7b9ab8a6f9d3a",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1001bfe0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x1001bfe0"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (instrument views)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_c2af0a3dd9ffdfea52a247f9ffca21d765cdec225d671dbc48f9e70234b5bb37",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002a7a0",
+     "0x10063d30",
+     "0x10029eb0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x1002a7a0",
+    "0x10063d30",
+    "0x10029eb0"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (instrument views)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_dc43c0ff06b42c275809775a21eed2f105435ca37e9bb362175973ae02677ba4",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1002ea00"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x1002ea00"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (instrument views)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_4c3cc24429b4276d2eaea5e8d7583f70a0e9b3201ce62712e0ae3d1add5d6ea7",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10011c80",
+     "0x10011f50"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x10011c80",
+    "0x10011f50"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary; returned inline, summarised in docs/cockpit-rendering-observations.md (instrument views)."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_bb1299021c549379bded6ef653ea937448721c5da5c425975ff92511ebb7110e",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10030230",
+     "0x100301c0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x10030230",
+    "0x100301c0"
+   ],
+   "limitations": [
+    "Ghidra shows a FUN_10002c00 call in the voiced branch that no path reaches; the instructions 0x10030257..0x100302c4 were read from the DLL to confirm it."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_5b3196ea181683590ceb097905e1c9cae156f29cb37b1ff1be07d6e3fcd6eb4b",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x1000a590",
+     "0x1000a780"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x1000a590",
+    "0x1000a780"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary, returned inline."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -786,6 +935,11 @@
   "FUN_10030bf0 sizes the WAIL32 sample pool at 8 (FUN_10031330 caps at 16) and FUN_10030df0 scans that count; the port scanned its 16 channel records, doubling concurrent positional samples (jets 173 vs 74 starts in the death run). allocate now scans kNativeSoundPoolChannels = 8.",
   "FUN_100215d0: NULLSEG (0x5e) when FUN_1001daf0 finds no record (destroyed GT: +4 = -1; removed piece: record cleared), NULLOBJ (0x5b) when the record's +0x6c geometry is unloaded. The port now derives target_has_record / target_has_model for object targets.",
   "FUN_10040ff0 plays the catalog +0x24 shot sample once per volley (flag armed at 0x100412ae while +0x24 equals the volley count, cleared after the first round at 0x10041362); the port played it per projectile. Verified by the amy_fire recycle probe: one PULSEBIG per 0.92 s on both sides with identical heat.",
-  "FUN_10018830 measures the velocity at mover +0xf4..+0xfc with FUN_1002f390 (CALL at 0x10018867: largest absolute component plus a quarter of the other two, returned unrounded in ST0), multiplies by the float at 0x1017b2f8 (6.516) and the double at 0x1017b300 (1.5) and truncates with __ftol; it negates the value and uses color 6 when +0x2c is above 0x80000000. The port took the Euclidean length, so on AMY_SCN1's 315-degree start heading it read 80 kph where the original read 71 (31 against 35 at throttle 5). native_speed_readout now uses the native length; native_hud covers it."
+  "FUN_10018830 measures the velocity at mover +0xf4..+0xfc with FUN_1002f390 (CALL at 0x10018867: largest absolute component plus a quarter of the other two, returned unrounded in ST0), multiplies by the float at 0x1017b2f8 (6.516) and the double at 0x1017b300 (1.5) and truncates with __ftol; it negates the value and uses color 6 when +0x2c is above 0x80000000. The port took the Euclidean length, so on AMY_SCN1's 315-degree start heading it read 80 kph where the original read 71 (31 against 35 at throttle 5). native_speed_readout now uses the native length; native_hud covers it.",
+  "FUN_100229d0 draws shape 0x6a unless the selected weapon record's +0x08 is 1 (then 0x79, or 0x70 for a missile, and the lock shapes 0x76 / 0x6d, 0x73 and 100). FUN_1003efc0 leaves the records past the MEK's weapons dead (+0x08 = -1), so a 'Mech without weapons shows 0x6a: the original's TNJ2SCN1 frames at 40, 80 and 120 s show the gold broken circle on the training Firemoth. The port's empty NativeHudWeapon defaulted to state 1 and drew 0x79; it now defaults to -1 (tests/native_hud_test.cpp reticle).",
+  "Instrument views (2026-11-09). FUN_1001bfe0(pane, record, focal, node) selects the pane (FUN_1002a7a0: camera viewport 0, 0, width, height; pane record copied to DAT_10178ad0), installs the record and focal, draws FUN_10029cb0(DAT_1017f6a0) or FUN_10029eb0(node), calls ATI3DCIF_RenderEnd (FUN_10063d30) and restores the camera. FUN_10063c40 sets the draw pointer to the frame (DAT_10178ab0) for every pass; a primitive log of the target view's pass shows state 16 (viewport) = 349, 20, 428, 122 and vertices at x 21..81, y 20..79, so the viewport places them. The capture shim clipped to the viewport without that offset, which is why the pane was black in every capture; it now adds the viewport's corner.",
+  "FUN_100215d0 (target camera): for a 'Mech (0x200) FUN_100260a0(mover + 4, 0) selects representation 0 first; FUN_10011f50 saves the render block and sets DAT_10182534 = 1 and DAT_10182538 = 0xb00 (objects 0x300 and terrain 0x800 untextured); DAT_1018251c = (DAT_101813cc == 1), with DAT_10182520 = 0 in mode 1, and DAT_10182500 = DAT_101824fc = 0; the pane is filled with colour 0 and FUN_1001bfe0(7, record, 2.0, object) runs only when DAT_10112528 (the HUD's power state, FUN_1001e610) is 2. Original frames of tools/compare/amy_views.script show display 1 as blue edges on black with the target's full model at 660 m and display 2 as a dark untextured model. The port had read DAT_1018251c as 'lit' and drew the main view's representation with textures.",
+  "FUN_10011c80 (instrument 2): modes 3 (rear) and 4 (down) call FUN_10010080 on the player's node (mover +0x40) before FUN_1001bfe0(5, record, 2.0, 0) and FUN_100100b0 after, so the player's own model is not in those views; mode 5 takes FUN_100440e0's record (after FUN_10044130 when there is none), clears its pitch (+0x10) and draws without hiding the player, or fills the pane with colour 0 when no shot is tracked. The port drew the player in the rear and down views and only cleared the pane in mode 5.",
+  "FUN_10030230 with the voice system on (DAT_10183a70 and DAT_101839f8 & 2): a record whose sound +4 and second sound +8 are both zero and which carries no voice data +0xc returns 0 at 0x10030275 without calling FUN_10002c00, and a record with a sound only starts the sample, so no cockpit message puts text on the HUD while voices are on; the text path (0x1003039e, 0x712 ticks) is taken only without the voice system. The original's CHEDSCN1 frame at 5 s has no bar although its player team's order 0 ('Drop Site: Omega', no MTBL sound) had succeeded, and the probe's DAT_101839cc never left 0. The port showed the text of soundless records. Port: NativeMessageQueue::start; tests/cockpit_messages_test.cpp, tests/native_sound_runtime_test.cpp."
  ]
 }

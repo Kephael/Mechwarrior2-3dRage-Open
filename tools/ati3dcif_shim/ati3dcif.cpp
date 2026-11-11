@@ -514,6 +514,23 @@ void probe_frame() {
     append_i(line, n, sizeof line, team);
     // The shared face normal DAT_1017f788 (written by every box ray, box height and terrain face
     // query) and the selected ground normal DAT_1017f794 (FUN_100105e0), times 1000.
+    // The light FUN_1002b370 used this frame (DAT_10092f44..4c, copied from the camera's +0x1c
+    // by FUN_1002e640) and the camera's own vector at 0x10182454, which a LITO object's position
+    // has replaced by now (0x100048db), both times 1000; then the directional flag and ambient.
+    append(line, n, sizeof line, " lt=");
+    for (u32 k = 0; k < 3; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(at(0x10092f44 + 4 * k)) * 1000.0f));
+    }
+    append(line, n, sizeof line, " cl=");
+    for (u32 k = 0; k < 3; ++k) {
+        if (k) append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, static_cast<i32>(*reinterpret_cast<const float*>(at(0x10182454 + 4 * k)) * 1000.0f));
+    }
+    append(line, n, sizeof line, " lf=");
+    append_i(line, n, sizeof line, rd32(at(0x100e4e48)));
+    append(line, n, sizeof line, "/");
+    append_i(line, n, sizeof line, rd32(at(0x100e4ea0)));
     append(line, n, sizeof line, " scr=");
     for (u32 k = 0; k < 3; ++k) {
         if (k) append(line, n, sizeof line, ",");
@@ -1416,6 +1433,11 @@ Rgb unpack_color(u32 c) { return {static_cast<i32>(c & 255), static_cast<i32>((c
 struct Target {
     u16* base; i32 pitch; u32 format;
     i32 x0, y0, x1, y1;  // inclusive clip
+    // The viewport's corner. C3D_ERS_SURF_VPORT is the origin of the vertex coordinates as well as
+    // their clip: MW2 submits an instrument view (the target camera, FUN_1001bfe0) relative to its
+    // pane, whose camera viewport FUN_1002a7a0 sets to 0, 0, w, h, with the pane's rectangle as
+    // the viewport and the draw pointer still at the frame.
+    float ox, oy;
 };
 bool target(Target& t) {
     const auto& s = g_context.state;
@@ -1427,6 +1449,7 @@ bool target(Target& t) {
     const i32 c = g_context.clip_left, d = g_context.clip_right;
     t.y0 = a < b ? a : b; t.y1 = a < b ? b : a;
     t.x0 = c < d ? c : d; t.x1 = c < d ? d : c;
+    t.ox = static_cast<float>(t.x0); t.oy = static_cast<float>(t.y0);
     if (t.x0 < 0) t.x0 = 0;
     if (t.y0 < 0) t.y0 = 0;
     if (t.x1 > 1023) t.x1 = 1023;
@@ -1666,10 +1689,11 @@ void log_primitives(Fetch fetch, u32 count, bool strip) {
 }
 
 template<typename Fetch>
-void draw_primitives(Fetch fetch, u32 count, bool strip) {
-    log_primitives(fetch, count, strip);
+void draw_primitives(Fetch submitted, u32 count, bool strip) {
+    log_primitives(submitted, count, strip);
     Target t;
     if (!target(t)) return;
+    const auto fetch = [&](u32 i) { Vertex v = submitted(i); v.x += t.ox; v.y += t.oy; return v; };
     const u32 prim = g_context.state[kPrimType];
     if (prim == kTri) {
         if (strip) {
@@ -1802,6 +1826,23 @@ u32 __stdcall ATI3DCIF_ContextSetState(void* context, u32 id, const void* data) 
         g_context.state[id] = *static_cast<const u32*>(data);
     }
     log_state(id, g_context.state[id]);
+    if (g_prims && g_frame == g_prims_frame) { // Among the frame's primitives, in order.
+        char line[160]; u32 n = 0;
+        append(line, n, sizeof line, "state ");
+        append_u(line, n, sizeof line, id);
+        append(line, n, sizeof line, " = 0x");
+        append_u(line, n, sizeof line, g_context.state[id], 16);
+        if (id == kViewport) {
+            append(line, n, sizeof line, " rect=");
+            append_i(line, n, sizeof line, g_context.clip_top); append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, g_context.clip_left); append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, g_context.clip_bottom); append(line, n, sizeof line, ",");
+            append_i(line, n, sizeof line, g_context.clip_right);
+        }
+        u32 written = 0;
+        WriteFile(g_prims, line, n, &written, nullptr);
+        WriteFile(g_prims, "\n", 1, &written, nullptr);
+    }
     ++g_frame_calls;
     return 0;
 }
@@ -1809,6 +1850,21 @@ u32 __stdcall ATI3DCIF_ContextSetState(void* context, u32 id, const void* data) 
 u32 __stdcall ATI3DCIF_RenderBegin(void* context) {
     if (context != &g_context) return 1;
     g_frame_tris = g_frame_lines = g_frame_calls = 0;
+    if (g_prims && g_frame == g_prims_frame) { // What the frame starts with: surface and viewport.
+        char line[160]; u32 n = 0;
+        append(line, n, sizeof line, "begin ptr=0x");
+        append_u(line, n, sizeof line, g_context.state[kDrawPtr], 16);
+        append(line, n, sizeof line, " pitch=");
+        append_u(line, n, sizeof line, g_context.state[kDrawPitch]);
+        append(line, n, sizeof line, " viewport=");
+        append_i(line, n, sizeof line, g_context.clip_top); append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, g_context.clip_left); append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, g_context.clip_bottom); append(line, n, sizeof line, ",");
+        append_i(line, n, sizeof line, g_context.clip_right);
+        u32 written = 0;
+        WriteFile(g_prims, line, n, &written, nullptr);
+        WriteFile(g_prims, "\n", 1, &written, nullptr);
+    }
     return 0;
 }
 

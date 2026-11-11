@@ -56,7 +56,7 @@ at `0x1018e7a0`. Every chunk tag corresponds to a specific engine subsystem:
 | `XPLO` | `0x1018e844` + 8 | Explosion effect | Explosion particle binding |
 | `NAVP` | `0x1018e844` + 12 | Navpoint | Navigation waypoint position, heading, radius, name |
 | `NAVO` | `0x1018e844` + 16 | Navpoint object attach | Dynamic navpoint attached to moving actor |
-| `LITO` | `0x1018e844` + 20 | Light object | Local point light source |
+| `LITO` | `0x1018e844` + 20 | Light object | The object whose position the frame routine writes into the camera's light vector (`0x100048db`); CHEDPLT1 and TEALPLT1 |
 | `TSK\0` | `0x1018e844` + 24 | Task script | AI behavior script (patrol, escort, engage, defend, hunt, flee) |
 | `POS\0` | `0x1018e860` | Position offset | Procedural translation override |
 | `ROT\0` | `0x1018e864` | Rotation offset | Procedural rotation override |
@@ -69,7 +69,7 @@ at `0x1018e7a0`. Every chunk tag corresponds to a specific engine subsystem:
 | `GOFF` | `0x1018e880` + 4 | Geometry off | Disable geometry node rendering |
 | `ANM2` | `0x1018e880` + 8 | Animation script 2 | Movement state sequence selector (`FUN_100408e0`) |
 | `STAR` | `0x1018e880` + 12 | Star field | Space celestial background |
-| `VIEW` | `0x1018e880` + 16 | View definition | Active camera definition |
+| `VIEW` | `0x1018e880` + 16 | View distance | The camera's near and far distance (`0x1003bd10`; [terrain](terrain-observations.md)) |
 | `POFO` | `0x1018e880` + 20 | Power / fire offset | Weapon projectile muzzle offset |
 | `AFFL` | `0x1018e880` + 28 | Affiliation | Clan Wolf (0) vs Jade Falcon (1) mission faction |
 | `ORDR` | `0x1018e898` | Mission orders | Shell data: `FUN_1003bb70` never tests it |

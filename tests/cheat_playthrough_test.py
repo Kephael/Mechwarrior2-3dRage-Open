@@ -98,13 +98,16 @@ RUNS = [
     # array unit's pivot falls to the volleys and its panels follow it (FUN_100254e0); the pivot's
     # rubble is a 4-point GT that the sweep then destroys too, so the player's object kills are 17
     # or 18 on both sides. The lancemates' paths, the hits on the player and the shared pool's
-    # weapon and impact starts differ between the two original runs and are left out.
+    # weapon and impact starts differ between the two original runs and are left out. MECBLASR
+    # (0xc7) is the player's large lasers and everyone else's: at five steps from 0.0238 to 0.0242
+    # the port starts 92 to 108 of them (84 to 108 before the torso nodes stopped taking rotation
+    # tracks, FUN_100196a0), 34 to 55 the player's own, so it has 24.
     ("GREYSCN1.BWD", "grey_playthrough.script", 0.0240,
      {5: 24.43, 8: 52.15, 6: 86.54, 9: 112.66, 2: 141.95, 3: 145.89, 4: 163.86, 10: 180.47,
       1: (221.63, 2.0), 14: (221.63, 2.0), 13: 420.72, 15: 420.72, 16: 420.72, 17: 420.72, 18: 420.72},
      420.72,
      {0xb1: 1, 0x158: 3, 0xf7: 3, 0x16d: (24, 2), 0xce: 1, 0x12e: (2, 1), 0xd6: (341, 40), 0x103: (931, 90),
-      0x41: 3, 0x50: 3, 0xc7: (84, 6), 0x9d: 1, 0xe7: 4, 0xbd: 60, 0x9e: 1, 0x54: 1, 0x46: 3, 0xf6: 3,
+      0x41: 3, 0x50: 3, 0xc7: (84, 24), 0x9d: 1, 0xe7: 4, 0xbd: 60, 0x9e: 1, 0x54: 1, 0x46: 3, 0xf6: 3,
       0x49: 5, 0x14f: (6, 1), 0x13: 1, 0xe4: (63, 3), 0xf3: (26, 3), 0xfb: (33, 5), 0x9f: 1, 0xaf: 1,
       0x84: 1, 0xa0: 1, 0x77: 1}),
     # Silver Staff at 0.0134 (the original ran 2.38 ticks a frame): the swept volleys bring down the
@@ -113,23 +116,34 @@ RUNS = [
     # 5), from 120.1 to 122.2 s across steps 0.0128 to 0.0134. TORSLOOP is left out: a TORSLOOP whose
     # channel is taken before it starts never ends, so the instance limit stops it for the rest of
     # the mission, on the original too, at a moment the pool decides (docs/original-bugs.md).
+    # The world is drawn to 300 m (VIEW, 0x1003bd10) and the plant's kind-7 buildings collide only
+    # once drawn, which decides the guards' lines of fire at 40 to 50 s: drawn to that distance the
+    # plant falls 0.14 s from the original's time (0.96 s when the port drew 1500 m), with two
+    # distant autocannon shots (MECACAN1, 0xbb) for the original's three and 19 building blasts
+    # (MECBBAAT, 0xbd) for its 16, so those two follow the fight with 1 and 3.
     ("SILVSCN1.BWD", "silv_playthrough.script", 0.0134,
      {1: 36.69, 24: 45.84, 9: 53.26, 4: (57.49, 1.5), 10: 113.22, 5: (122.19, 2.5), 6: (122.19, 2.5),
       2: 134.54, 3: 177.13}, 177.13,
      {0x14e: 1, 0xf7: 3, 0xe6: (3, 1), 0xce: 1, 0x12e: (5, 1), 0xd6: (131, 8), 0x148: 3, 0x103: (457, 20),
-      0x41: 5, 0x50: 4, 0x15a: 1, 0xa1: 1, 0xe7: 3, 0xbb: 3, 0xe4: (27, 3), 0x115: (4, 1), 0x54: 2,
-      0x46: 4, 0xf6: (6, 1), 0xd2: (20, 3), 0x13: 1, 0xbd: (16, 2), 0x124: 1, 0x164: 1, 0x125: 1,
+      0x41: 5, 0x50: 4, 0x15a: 1, 0xa1: 1, 0xe7: 3, 0xbb: (3, 1), 0xe4: (27, 3), 0x115: (4, 1), 0x54: 2,
+      0x46: 4, 0xf6: (6, 1), 0xd2: (20, 3), 0x13: 1, 0xbd: (16, 3), 0x124: 1, 0x164: 1, 0x125: 1,
       0x84: 1, 0xa2: 1, 0x8d: 1, 0x77: 1}),
     # Aquiline Fire at 0.0147 (the original ran 2.26 ticks a frame; at 0.0124 the 0.16 s twist that
     # aims at the wreck lands nearer the edge of its 5-degree window and order 8 comes 4 s late):
     # the orders are within 0.15 s. Team 2's second 'Mech hits its mate 37 times on the port, which then
-    # chases the player at 40% speed, so the late footsteps and pulse lasers are left out.
+    # chases the player at 40% speed, so the late footsteps and pulse lasers are left out. Drawn to
+    # the world's 350 m (VIEW, 0x1003bd10) that chase ends in a fifth kill at 274 s at this step and
+    # at 0.0145, and in none at 0.0146, 0.0148 and 0.0149 (26 to 119 hits on the player), so the
+    # kill voice (BET75, 0x46) and the wreck's MECTRDXX (0xf6) have 1. The same five steps start
+    # 12 to 49 autocannon shots (MECACAN1, 0xbb; the original 37) and 15 to 32 MECMISNR (0xe3; 15),
+    # whichever way the torso nodes are posed, so those two are left out; MISLTRCK (0x100) spans 37
+    # to 53, MECMGUN1 (0xe2) 19 to 25 and RUN2WLK (0x11a) 1 to 4, and have 9, 6 and 3.
     ("AQUASCN1.BWD", "aqua_playthrough.script", 0.0147,
      {23: 86.53, 3: 88.24, 9: 96.24, 14: 107.50, 11: 150.25, 5: 169.15, 6: 184.03, 7: 192.96,
       15: 192.96, 16: 192.96, 8: 196.30, 22: 196.30, 1: 295.01, 17: 325.27}, 325.27,
-     {0x14e: 1, 0xf7: 3, 0x100: (46, 3), 0xce: 1, 0x12e: (3, 1), 0xd6: (277, 10), 0x148: (3, 2), 0x41: 4,
-      0x50: 3, 0xe3: (15, 2), 0xbb: (37, 4), 0xe7: 3, 0x94: 1, 0x11a: (4, 2), 0x14f: (5, 1), 0x54: 2,
-      0x46: 4, 0xf6: 4, 0xef: 1, 0x3: 1, 0xdc: 1, 0x4: 1, 0x5: 1, 0xe2: (19, 3), 0x13: 1, 0x6: 1,
+     {0x14e: 1, 0xf7: 3, 0x100: (46, 9), 0xce: 1, 0x12e: (3, 1), 0xd6: (277, 10), 0x148: (3, 2), 0x41: 4,
+      0x50: 3, 0xe7: 3, 0x94: 1, 0x11a: (4, 3), 0x14f: (5, 1), 0x54: 2,
+      0x46: (4, 1), 0xf6: (4, 1), 0xef: 1, 0x3: 1, 0xdc: 1, 0x4: 1, 0x5: 1, 0xe2: (19, 6), 0x13: 1, 0x6: 1,
       0xc7: 1, 0x84: 1, 0x92: 1, 0x96: 1, 0x77: 1}),
     # Cold Crescent at 0.0147 (the original ran 2.3 to 4.6 ticks a frame, 2.77 overall). The route
     # slides along the fences, so it does not hang on the turns' exact angles: the original's
@@ -139,14 +153,20 @@ RUNS = [
     # 0.5 s. The weapons, impacts and bumps (MECBLDC1 along the fences) follow the fights and the
     # slides and are left out, and MECBYHLX (the lock's seek tone) too: the port's pool refused
     # it (eight 0x32 channels of footsteps and autocannon fire) where the original's had room.
+    # The player's footsteps (MECFSMED) share that pool, so their count follows the fights too:
+    # a second run of the original (2026-11-09) started 682 where the first started 627, with
+    # 97 MISLTRCK for 81 and 2 BET75 for 3; the port starts 589 to 609, the difference lying
+    # between 160 and 640 s, where enemies fire around the 'Mech. At five steps from 0.0145 to
+    # 0.0149 the port's gate order 27 comes 0.9 to 4.9 s early (5.0), with 67 to 79 MISLTRCK, 1 to
+    # 6 RUN2WLK (0x11a), 1 or 2 STOP2WLK (0x12e) and 1 to 4 BET75, so those have 16, 3, 1 and 1.
     ("CYANSCN1.BWD", "cyan_playthrough.script", 0.0147,
      {18: 13.79, 2: 31.81, 8: 98.87, 3: 100.46, 4: 102.50, 12: 135.31, 13: 135.31, 34: 141.79,
-      9: (177.06, 4.0), 28: (181.63, 5.0), 14: (189.13, 4.5), 27: (191.30, 2.5), 15: (213.27, 5.5),
+      9: (177.06, 4.0), 28: (181.63, 5.0), 14: (189.13, 4.5), 27: (191.30, 5.0), 15: (213.27, 5.5),
       7: 419.70, 32: 419.70, 19: 585.81, 35: (652.42, 6.0), 17: 803.56}, 803.56,
-     {0x6d: 1, 0xf7: 3, 0xce: 1, 0xe7: 3, 0x12e: 1, 0xd6: (627, 25), 0x148: (4, 1), 0x103: (1264, 70),
-      0x41: 3, 0x50: 3, 0xfd: 8, 0x97: 1, 0x100: (81, 4), 0x98: 1, 0x11a: (4, 1), 0x14f: (9, 1),
+     {0x6d: 1, 0xf7: 3, 0xce: 1, 0xe7: 3, 0x12e: (1, 1), 0xd6: (627, 60), 0x148: (4, 1), 0x103: (1264, 70),
+      0x41: 3, 0x50: 3, 0xfd: 8, 0x97: 1, 0x100: (81, 16), 0x98: 1, 0x11a: (4, 3), 0x14f: (9, 1),
       0x68: 1, 0x69: 1, 0x54: 1, 0x15f: 4, 0x6b: 1, 0x6c: 1, 0x13: 1, 0xfe: 1, 0x66: 1, 0x84: 1,
-      0x131: 1, 0x46: 3, 0x109: 1, 0x23: 2, 0x108: 1, 0x130: 1, 0x99: 1}),
+      0x131: 1, 0x46: (3, 1), 0x109: 1, 0x23: 2, 0x108: 1, 0x130: 1, 0x99: 1}),
     # Golden Spade at 0.0147 (the original's 2.71 ticks): the roadblock falls to a torso sweep, the
     # shield generator to volleys stepping the torso down (which takes the shield dome with it),
     # and the palace, seen from the north between its wings, to an inspection off the reticle's
@@ -154,15 +174,19 @@ RUNS = [
     # east of the compound. The orders are within 1.2 s. The fights' weapons and impacts, the
     # gait transitions, NONFOOT (the lancemates' footsteps; 809 against 1030), TORSLOOP (the
     # instance leak, docs/original-bugs.md) and the lock's seek tone (the selection a volley
-    # leaves decides whether a guided weapon is selected) are left out.
+    # leaves decides whether a guided weapon is selected) are left out. WLK2STOP (0x14f) has 2: the
+    # stop at 166.8 s finds every channel busy once the world is drawn to its 400 m (the request is
+    # refused, -8), as an earlier one does at either distance. MISLTRCK (0x100) is 7 to 16 at five
+    # steps from 0.0145 to 0.0149 (8); the palace volleys' MECMTNHD (0xe5) 4 to 7 and the one
+    # NONPSTRT (0x104) 0 or 1 in the steps that finish, so they have 1.
     ("GOLDSCN1.BWD", "gold_playthrough.script", 0.0147,
      {8: 17.49, 33: 30.90, 9: 36.75, 3: 45.81, 5: 49.25, 4: 52.76, 6: 56.24, 41: 56.73, 2: 61.06,
       26: 61.06, 27: 61.06, 11: 69.02, 22: 169.49, 40: 182.84, 7: 198.76, 34: 198.76, 15: 198.76,
       10: (250.71, 1.5), 28: 288.67, 29: 288.67, 30: 288.67, 32: 288.67, 36: 288.67, 37: 288.67,
       1: 298.20, 14: 298.20, 12: (406.58, 1.5), 13: 414.80, 38: 414.80, 39: 414.80}, 414.80,
-     {0x158: 1, 0xaa: 1, 0xf7: 3, 0x100: (15, 2), 0xce: 1, 0x12e: (3, 1), 0x14f: (8, 1), 0xd6: (337, 15),
+     {0x158: 1, 0xaa: 1, 0xf7: 3, 0x100: (15, 8), 0xce: 1, 0x12e: (3, 1), 0x14f: (8, 2), 0xd6: (337, 15),
       0xe7: 6, 0xa9: 2, 0x49: 2, 0x46: 7, 0xf6: (4, 1), 0x108: 1, 0x22: 1, 0xa6: 1, 0x13: 1, 0x50: 3,
-      0xe5: 6, 0x104: 1, 0x155: 1, 0xe6: (3, 1), 0x78: 1, 0x41: 3, 0x54: 1, 0xa8: 1, 0xdc: 1, 0xa5: 1,
+      0xe5: (6, 1), 0x104: (1, 1), 0x155: 1, 0xe6: (3, 1), 0x78: 1, 0x41: 3, 0x54: 1, 0xa8: 1, 0xdc: 1, 0xa5: 1,
       0x12d: 1, 0x119: 1, 0x9b: 1, 0x9c: 1, 0x77: 1}),
     # Scorching Sand at 0.0147 (the original's 2.67 ticks): the autopilot crosses to Nav Gamma
     # under fire from the team-4 Jenners, the t and E rounds take the defenders and the walk

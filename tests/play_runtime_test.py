@@ -104,6 +104,39 @@ def check_quit(executable, project, directory):
             f"{scheme} controls, {ctrl}+Q mid-mission: {match[0] if match else 'no exit'}"
 
 
+def check_image_dump(executable, project, directory):
+    # DUMP_GIF (CTRL+P, FUN_10036440 case 0x5b at 0x10036b59): FUN_1003e680 writes the frame to
+    # mw2NNNN.888 in the current directory (two words, then red, green and blue bytes of 5 bits
+    # shifted left by 3) and the bar says "Image saved". The original leaves the two words unset;
+    # the port puts the frame's width and height there.
+    work = Path(directory) / "dump"
+    work.mkdir()
+    script = work / "dump.script"
+    script.write_text("2.0 down Left_Ctrl\n2.2 tap P\n2.5 up Left_Ctrl\n4.0 down Left_Ctrl\n4.2 tap P\n4.5 up Left_Ctrl\n")
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    out = subprocess.run([str(Path(executable).resolve()), "play", str(Path(project).resolve()), "AMY_SCN1.BWD",
+                          "TBR00STD.MEK", "--ticks", "120", "--input-script", str(script), "--controls", "classic",
+                          "--shot-dir", str(work / "shots"), "--shot-interval", "1000",
+                          "--screenshot", str(work / "final.bmp")],
+                         check=True, env=env, cwd=work, timeout=120, capture_output=True, text=True).stdout
+    assert len(re.findall(r"^image dump mw2000[01]\.888$", out, re.M)) == 2, "two image dumps were not reported"
+    for name in ("mw20000.888", "mw20001.888"):
+        data = (work / name).read_bytes()
+        width, height = struct.unpack_from("<HH", data)
+        assert (width, height) == (640, 480) and len(data) == 4 + width * height * 3, f"{name}: bad size"
+        assert all(byte & 7 == 0 for byte in data[4:]), f"{name}: a channel has more than 5 bits"
+        assert any(data[4:]), f"{name}: a black frame"
+    assert not (work / "mw20002.888").exists(), "a third dump was written"
+
+
+def check_view_distance(executable, project, directory):
+    # FUN_1003bb70's VIEW case (0x1003bd10) gives the camera each world's far distance: Rust
+    # Heart draws 350 m, the Trial of Position 2 km, the training grounds the initial 1.5 km.
+    for world, far in (("WHITSCN1.BWD", 35000), ("AMY_SCN1.BWD", 200000), ("tnw1SCN1.BWD", 150000)):
+        out, _ = play(executable, project, directory, f"view_{far}", "--ticks", "1", world=world)
+        assert f"view distance {far}\n" in out, f"{world}: not drawn to {far}"
+
+
 def check_trainer(executable, project, directory):
     # tnw1SCN1's order 8 (trn1_01S) succeeds at once: keating\TRN1_01S.SFL plays as a voice
     # (FUN_1000a590 / FUN_10008ec0), so the message queue still has its voice port.
@@ -195,6 +228,8 @@ def main():
         check_autopilot(executable, project, directory)
         check_exit(executable, project, directory)
         check_quit(executable, project, directory)
+        check_image_dump(executable, project, directory)
+        check_view_distance(executable, project, directory)
         check_trainer(executable, project, directory)
         check_launch(executable, project, directory)
     print("play runtime test passed")

@@ -252,8 +252,8 @@ void voice_tests() {
     for (int i = 0; i < 2; ++i) { voice.service(listener); voice.mix(out); }
     queue.update(102);
     check(!queue.current(), "the entry retires once DAT_101839d0 clears");
-    check(!queue.push(NativeMessageRecord{0, "Hello"}, std::nullopt, 200, 80) && queue.displayed() &&
-          queue.displayed()->text == "Hello.", "a soundless entry shows text and fails");
+    check(!queue.push(NativeMessageRecord{0, "Hello"}, std::nullopt, 200, 80) && !queue.displayed(),
+          "a soundless entry fails with no text (0x10030275)");
     check(!queue.push_message(28, 1, 300), "a missing voice resource rejects the entry");
     auto settings = voice.settings();
     settings.voice = 0;

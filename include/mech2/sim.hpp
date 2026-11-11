@@ -100,7 +100,8 @@ public:
     Simulation();
 
     void init_mech(MechLoadout loadout, MechPhysics physics);
-    void init_environment(PlanetEnvironment planet, ClimateEnvironment climate);
+    // `view` is the world's VIEW chunk: its far distance becomes the camera's (0x1003bd10).
+    void init_environment(PlanetEnvironment planet, ClimateEnvironment climate, ViewportView view = {});
     void set_thermal_difficulty(ThermalDifficulty difficulty) { thermal_difficulty_ = difficulty; }
     void set_falling_damage_enabled(bool enabled) { falling_damage_enabled_ = enabled; }
     // MW2DIF.CFG (DAT_1017f0a4, 0x17 bytes), as SimMain reads it (0x100092e8): +0 unlimited
@@ -112,12 +113,21 @@ public:
     void set_difficulty_config(std::span<const std::uint8_t> bytes);
     // DAT_1018251c = 2 from the xray code: faces draw with 0x2000 added to their class.
     [[nodiscard]] bool xray() const noexcept { return xray_; }
+    // DUMP_GIF (FUN_10036440 case 0x5b): true once per request, for the frame FUN_1003e680
+    // saves; the "Image saved" bar starts with this call, so the saved frame is without it.
+    [[nodiscard]] bool take_image_dump();
     // FUN_1002a970(slot, ticks, 2) requested this frame: the palette jumps to the PALG slot,
     // then FUN_1002a910 fades back to the previous one over `ticks`.
     // FUN_1002a970(slot, ticks, mode): mode 2 jumps to the slot in one step and fades back over
     // `ticks`; mode 1 fades there over ticks / 2 and back over ticks / 2.
     struct PaletteFlash { std::uint8_t slot{}; std::int32_t ticks{}; std::int32_t mode{2}; };
     [[nodiscard]] std::optional<PaletteFlash> take_palette_flash() noexcept { return std::exchange(palette_flash_, std::nullopt); }
+    // The frame routine (0x100048db), after FUN_1002e640 has taken the camera's light for the
+    // frame being drawn, stores the LITO object's position (FUN_10025970) in the camera's light
+    // vector +0x1c. A frame is therefore lit from where the object stood one update earlier,
+    // and the first frame from the LITE chunk (nullopt here). Only CHEDPLT1 and TEALPLT1 name
+    // one: a point three TSK orbits carry round the origin at 2000 up.
+    [[nodiscard]] std::optional<math::Vec3> light_object_position() const noexcept { return light_object_previous_; }
     [[nodiscard]] const std::array<std::uint8_t, 0x17>& difficulty_config() const noexcept { return difficulty_config_; }
     // FUN_10025350 + FUN_100254e0 for a live GT without damage or scoring (the cascade a
     // destroyed parent applies); a hook for tests and scripted events. False when not live.
@@ -290,6 +300,7 @@ public:
     [[nodiscard]] NativeCameraInput native_camera_input(const NativeCameraPose& eye, std::int64_t elapsed) const;
     void update_native_camera(const NativeCameraPose& eye, std::int64_t elapsed);
     [[nodiscard]] std::optional<NativeCameraRecord> native_ordnance_camera() const;
+    void track_latest_ordnance(); // FUN_10044130
     // FUN_1003b6f0 stream shared by damage, AI and the cockpit damage flicker.
     NativeRandomSequence& native_random() noexcept { return random_; }
     // DAT_1017ef94 native tick clock and DAT_1017ef9c ticks of the latest update.
@@ -372,6 +383,7 @@ private:
     MechLoadout loadout_;
     MechPhysics physics_;
     PlanetEnvironment planet_;
+    ViewportView view_;
     ClimateEnvironment climate_;
 
     MechSimState state_;
@@ -479,11 +491,13 @@ private:
     bool time_expansion_{};        // DAT_1017efb0: the clock's elapsed / 4
     bool bounding_spheres_{};      // DAT_10180b80: zone outlines in the paperdoll
     bool xray_{};                  // DAT_1018251c = 2
+    bool image_dump_requested_{};  // DUMP_GIF, until the frame is taken.
     // FUN_10044750 / FUN_10044860: the expanding blast (radius DAT_10072c70 up to DAT_10072c6c).
     struct NativeNuke { std::int32_t remaining{}; math::Vec3 center{}; float radius{}, max_radius{}; } nuke_;
     void apply_cheat(NativeCheat cheat);
     void advance_nuke(std::int32_t elapsed_ticks); // FUN_10044860
     std::optional<PaletteFlash> palette_flash_;
+    std::optional<math::Vec3> light_object_previous_, light_object_current_;
     bool damage_flash_pending_{};      // DAT_10181060
     std::int32_t damage_flash_count_{}; // DAT_101810dc
     // Raw ids of mover parts no longer on their mover: {owner (-1 player, else unit), raw id}.

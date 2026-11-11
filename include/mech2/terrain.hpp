@@ -33,6 +33,12 @@ struct PlanetEnvironment {
     std::int16_t ambient_temperature{20};// Temperature in degrees Celsius (DAT_1017ee00, offset 28)
     std::int32_t day_period_seconds{0};  // PLNT +12 / DAT_1017edec, used by native day/night clock.
     bool hrzm_band{};                    // PLNT +0x44 == 0 (DAT_10182504, FUN_1003bb70).
+    // PLNT +0x34 != 0 (DAT_10182738, 0x1003bc38): FUN_1002b370 shades a damaged mover part by
+    // 1 + level / 15 instead of 1 - level / 15 (native_damage_shade). Set in 16 of 55 worlds.
+    bool damage_brightens{};
+    // PLNT +0x38 == 0 (DAT_1018e9a0, 0x1003bc51): FUN_10043430's effect light and palette
+    // flash. Every shipped world stores 1 there, so no shipped mission has them.
+    bool effect_lights{};
     // PLNT +44 as 16.16 when positive (FUN_1003bb70 -> DAT_101808c4, initially 0.125): the
     // heading-projected ground normal a standing or walking mover must exceed before the
     // slope term of FUN_100196a0 changes its scalar speed (1.0 on YELL, 0.3 PROV, 0.6 AMY).
@@ -66,6 +72,10 @@ struct SunLight {
 // raw ambient floor /256, object shading multiplier, then upper clamp 1.
 float native_vertex_light(const SunLight& light, math::Vec3 world_normal,
                           math::Vec3 world_position, float object_modifier = 1.0f);
+// FUN_1002b370 (0x1002b8ee..0x1002b97c), the object shading multiplier: a mover part (node
+// code & 0x100) or debris (class 0x50) takes its damage level, the node word's bits 0xf0, as
+// 1 - level / 15, or 1 + level / 15 on a planet whose PLNT +0x34 is set. Everything else 1.
+[[nodiscard]] float native_damage_shade(std::uint16_t node_code, unsigned damage_level, bool brightens) noexcept;
 
 // HRZM chunk (32 bytes total: 8-byte chunk header + 24-byte payload).
 // Legacy API names retained; no native mountain mesh binding is established.
@@ -75,11 +85,15 @@ struct HorizonBackdrop {
     float height_offset{0.0f};            // Horizon screen band size (DAT_10182550).
 };
 
-// VIEW chunk (16 bytes total: 8-byte chunk header + 8-byte payload)
+// VIEW chunk (16 bytes total: 8-byte chunk header + 8-byte payload). FUN_1003bb70's VIEW case
+// (0x1003bd10) stores its two ints as floats in the camera record 0x10182438.
 struct ViewportView {
-    std::int16_t camera_object_id{0};     // Camera node object ID (64 or 0 in corpus)
-    std::int16_t viewport_index{0};       // Viewport slot index (0 = primary forward)
-    float view_distance{0.0f};            // Initial camera view distance / clip range
+    // Camera +0x3c (0x10182474), 64 in every world but TAUP's 0. FUN_1002e820 overwrites it with
+    // the viewport's focal * 0.5 + 1 before a frame is drawn.
+    float near_distance{64.0f};
+    // Camera +0x40 (0x10182478), 30000 to 260000 by world: FUN_1002ec00 culls a node whose sphere
+    // lies beyond it and FUN_1002b370 rejects a face whose vertices all do.
+    float far_distance{150000.0f};
 };
 
 // LTBL chunk (24 bytes total: 8-byte chunk header + 16-byte payload)

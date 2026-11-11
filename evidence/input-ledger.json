@@ -266,6 +266,40 @@
       "parameters": {
         "address": "0x1001b0e8"
       }
+    },
+    {
+      "evidence_id": "ev_770f3632844ff9ccb72cf3a5ecfaabbf760bf05080f099aa64dd0b4e671f5f6c",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036823",
+        "length": 129
+      }
+    },
+    {
+      "evidence_id": "ev_5a3bb68dd21783b386424d7e8b42e71050c97c683e7932caaea51a9d27707876",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036b59",
+        "length": 97
+      }
+    },
+    {
+      "evidence_id": "ev_43b901f78404c2f9cbf5870d0210c393cc1cce72c8b647564dedc99dbff460a7",
+      "operation": "read_bytes",
+      "parameters": {
+        "address": "0x10036ca0",
+        "length": 63
+      }
+    },
+    {
+      "evidence_id": "ev_b71784ade75220f6f206982ec6d4d166378f277feef71d12ac4097ea7e2c2bdc",
+      "operation": "batch_decompile",
+      "parameters": {
+        "addresses": [
+          "0x1003e680",
+          "0x1003b9cc"
+        ]
+      }
     }
   ],
   "file_byte_reads": [
@@ -287,7 +321,10 @@
     "0x100211a4 and 0x10021223 FUN_10021110 (instrument 14): DAT_10180c2c 2 queues FUN_10030660(0x14, -1), any other code clicks FUN_10031960(0xdc, 100, 0x40, 5, 0x32) for a nav, mech or GT target",
     "0x1001ea03..0x1001ea61 FUN_1001e990: +0x10c & 0x80 with the selected record ready in power state 2 plays 0xfe (pan 0x5f) once (DAT_101810d4); +0x10c & 0x40 plays 0xcf (pan 0x1f) once (DAT_101810d8)",
     "0x10041024..0x10041053 FUN_10040ff0 control +0x2c: DAT_1018e960 set -> 0, FUN_10030660(7, 1); clear -> 1, FUN_10030660(6, 1); 0x10041207 FUN_10031960(0x149, 100) for a single shot at a record that is not ready",
-    "0x1001b0f4..0x1001b15f FUN_1001a530's tail: the player in the cockpit view with torso target +8 beyond current +0xc by more than 2.0 (0x1017b384) requests FUN_100319f0(0x13c, DAT_10182988, object - eye)"
+    "0x1001b0f4..0x1001b15f FUN_1001a530's tail: the player in the cockpit view with torso target +8 beyond current +0xc by more than 2.0 (0x1017b384) requests FUN_100319f0(0x13c, DAT_10182988, object - eye)",
+    "0x10036823..0x100368a3 FUN_10036440 case 0x3c (TOGGLE_AUTOEJECT): leaves when the player's object +0x15 & 0x20 is clear; otherwise DAT_1018033c 1 -> 0 with 'Automatic ejection OFF' (0x10184c34) or 0 -> 1 with 'Automatic ejection ON' (0x10184c4c), through FUN_10002c00(text, 1, 0x16a, 0x32)",
+    "0x10036b59..0x10036bb9 FUN_10036440 case 0x5b (DUMP_GIF, CTRL+p in GAMEKEY.MAP), no debug gate: FUN_1003b9cc(0x80, 1), the display driver's +0x20 when DAT_1017f0f4 is set, FUN_1003e680, FUN_1003b9cc(0x80, 0), then FUN_10002c00('Image saved - MW2000?.888' at 0x10184c9c, 1, 0x16a, 0x32). FUN_1003e680: while DAT_1018e090 < 1000 it formats 'mw2%04d.888' (0x1018e180) with the counter and increments it, opens 'wb', writes 2 bytes from esp+0xc and 2 from esp+0x1e, locals it never sets, then (DAT_10178aac + 1) * (DAT_10178aec + 1) pixels of DAT_10178ab0 as three bytes: red (p & 0x7c00) >> 10 << 3, green (p & 0x3e0) >> 5 << 3, blue (p & 0x1f) << 3",
+    "0x10036ca0..0x10036cde FUN_10036440 case 0xa7 (ENHANCED_VISION): when DAT_1018251c is not 1 and the player's +0x15 & 0x20 is set it stores 1, clears DAT_10182520 and calls FUN_10030660(0x1b, 1); otherwise it stores 0"
   ],
   "implementation": [
     "include/mech2/native_input.hpp",

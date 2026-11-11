@@ -1135,12 +1135,6 @@
    "note": "mw2snd.cfg read (ViewerOptions::sound_config)"
   },
   {
-   "from": "0x1003e680",
-   "status": "platform",
-   "force": true,
-   "note": "In-game screenshot to mw2NNNN.888 (raw RGB); the port's --screenshot"
-  },
-  {
    "from": "0x1003e780",
    "status": "absorbed",
    "force": true,

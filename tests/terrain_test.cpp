@@ -59,6 +59,31 @@ void test_synthetic_chunks() {
         assert(!mech2::decode_plnt(no_band).hrzm_band);
     }
 
+    // PLNT +0x34 (DAT_10182738) and +0x38 (DAT_1018e9a0, set when the word is zero).
+    assert(!plnt.damage_brightens && plnt.effect_lights);
+    {
+        auto flags = plnt_data;
+        put32(flags, 0x34, 1);
+        put32(flags, 0x38, 1);
+        const auto decoded = mech2::decode_plnt(flags);
+        assert(decoded.damage_brightens && !decoded.effect_lights);
+    }
+    // FUN_1002b370's object multiplier (0x1002b8ee): mover parts (code & 0x100) and debris
+    // (class 0x50) by their damage level; every other node 1.
+    assert(mech2::native_damage_shade(0x100, 0, false) == 1.0f);
+    assert(std::abs(mech2::native_damage_shade(0x100, 6, false) - 0.6f) < 1e-6f);
+    assert(mech2::native_damage_shade(0x1a0, 15, false) == 0.0f);
+    assert(std::abs(mech2::native_damage_shade(0x100, 6, true) - 1.4f) < 1e-6f);
+    assert(std::abs(mech2::native_damage_shade(0x50, 3, false) - 0.8f) < 1e-6f);
+    assert(mech2::native_damage_shade(0x0, 15, false) == 1.0f && mech2::native_damage_shade(0x400, 15, false) == 1.0f);
+    {   // The multiplier scales the lit value before the clamp to 1 (0x1002bb59..0x1002bb82).
+        mech2::SunLight up;
+        up.dir_x = 0; up.dir_y = 1; up.dir_z = 0; up.raw_ambient = 30; up.light_flags = 1;
+        assert(mech2::native_vertex_light(up, {0, 1, 0}, {}, 0.6f) == 1.0f); // 5 * 0.6 clamps.
+        assert(std::abs(mech2::native_vertex_light(up, {0, -1, 0}, {}, 0.6f) - 30.0f / 256.0f * 0.6f) < 1e-6f);
+        assert(mech2::native_vertex_light(up, {0, 1, 0}, {}, 0.0f) == 0.0f);
+    }
+
     // Also test 80-byte PLNT chunk with 'PLNT' tag header
     std::vector<std::uint8_t> plnt_chunk(80, 0);
     plnt_chunk[0] = 'P'; plnt_chunk[1] = 'L'; plnt_chunk[2] = 'N'; plnt_chunk[3] = 'T';
@@ -211,13 +236,12 @@ void test_synthetic_chunks() {
 
     // 6. Synthetic VIEW (8 bytes payload)
     std::vector<std::uint8_t> view_data(8, 0);
-    put16(view_data, 0, 64);      // camera object ID 64
-    put16(view_data, 2, 0);       // viewport index 0
-    put32(view_data, 4, 80000);   // view distance 80000
+    put32(view_data, 0, 64);      // near 64 (camera +0x3c)
+    put32(view_data, 4, 80000);   // far 80000 (camera +0x40)
     const auto view = mech2::decode_view(view_data);
-    assert(view.camera_object_id == 64);
-    assert(view.viewport_index == 0);
-    assert(view.view_distance == 80000.0f);
+    assert(view.near_distance == 64.0f);
+    assert(view.far_distance == 80000.0f);
+    assert(mech2::ViewportView{}.far_distance == 150000.0f); // The camera record's initial far.
 
     // 7. Synthetic LTBL (16 bytes payload)
     std::vector<std::uint8_t> ltbl_data(16, 0);
@@ -454,9 +478,8 @@ void test_corpus_bwd_terrain(const std::string& prj_path) {
                     ++hrzm_count;
                 } else if (chunk.tag == "VIEW") {
                     const auto view = mech2::decode_view(chunk.payload);
-                    assert(view.camera_object_id == 64 || view.camera_object_id == 0);
-                    assert(view.viewport_index == 0);
-                    assert(view.view_distance >= 30000.0f && view.view_distance <= 260000.0f);
+                    assert(view.near_distance == 64.0f || view.near_distance == 0.0f);
+                    assert(view.far_distance >= 30000.0f && view.far_distance <= 260000.0f);
                     ++view_count;
                 } else if (chunk.tag == "LTBL") {
                     const auto ltbl = mech2::decode_ltbl(chunk.payload);

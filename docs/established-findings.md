@@ -188,7 +188,7 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
   - `CLIM` (32 bytes, 55 worlds): Ambient temperature override, climate classification, weather flags (dust, snow, rain).
   - `LITE` (40 bytes, 55 worlds): Directional sun vector (X, Y, Z fixed-point), ambient intensity (0..115%), diffuse intensity (-2.89..7.63), sun illumination enable flag.
   - `HRZM` (32 bytes, 43 worlds): Horizon backdrop mesh geometry ID, vertical height offset displacement (20..450), rotation multiplier scale (present on all 43 surface worlds; omitted in 12 orbital/space worlds).
-  - `VIEW` (16 bytes, 55 worlds): Camera object node ID, viewport slot index, initial viewing distance (30000..260000).
+  - `VIEW` (16 bytes, 55 worlds): the camera's near (64, overwritten by the projection setup) and far distance (30000..260000), which the world is drawn to (`FUN_1003bb70` at `0x1003bd10`).
   - `LTBL` (24 bytes, 55 worlds): Lighting table ID in `TABL`, symbolic table name (53 `"standard"`, 2 `"training"`: `TRNJPLT1`, `TRNWPLT1`).
 - **`FirstEnvironment` (`FUN_100081d0`)**: Computes atmospheric fog threshold zones from density: Zone 0 (`density / 24 * 5`), Zone 1 (`* 7`), Zone 2 (`* 17`), Zone 3 (`* 19`). Converts simulation gravity back to Earth Gs via `_DAT_1017ede0 * 33.783783f`.
 

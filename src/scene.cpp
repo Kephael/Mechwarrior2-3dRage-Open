@@ -30,6 +30,16 @@ math::Vec3 vector(Bytes b,std::size_t at,float factor=1) {
     return {static_cast<float>(i32(b,at))*factor,static_cast<float>(i32(b,at+4))*factor,
         static_cast<float>(i32(b,at+8))*factor};
 }
+// FUN_1003fce0 stores an object's vertices scaled (0x1018e8d8..e0) and FUN_100294f0 then takes
+// each face's normal from them, so a scaled object's face normals are its scaled faces'.
+void scale_face_normals(SceneObject& object) {
+    if(object.scale.x==1&&object.scale.y==1&&object.scale.z==1)return;
+    const std::array<float,3> scale{object.scale.x,object.scale.y,object.scale.z};
+    for(auto& mesh:object.meshes)for(auto& face:mesh.faces) {
+        const auto n=native_face_normal(mesh.vertices,face.indices,scale);
+        face.normal_x=n[0];face.normal_y=n[1];face.normal_z=n[2];
+    }
+}
 std::string cstr(Bytes b) {
     std::string s;
     for(const auto ch:b) {
@@ -61,6 +71,9 @@ void parse_scene_control_chunk(const Chunk& chunk,std::int64_t base,Scene& resul
         result.thng_object_ids.push_back(mapped(base,i16(b,0)));
     } else if(chunk.tag=="EYEO"&&b.size()>=2) {
         result.eye_object_id=mapped(base,i16(b,0));
+    } else if(chunk.tag=="LITO"&&b.size()>=2) {
+        // 0x1003ce60: -1 names no object; FUN_10040aa0 maps the ID like any other.
+        if(i16(b,0)!=-1)result.light_object_id=mapped(base,i16(b,0));
     } else if(chunk.tag=="POFO"&&b.size()>=4) {
         const auto raw_id=i16(b,0);
         const auto slot=i16(b,2);
@@ -165,7 +178,7 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
     // preview. They may affect animation, rendering or gameplay in the engine.
     // Unknown commands must not be guessed to be harmless metadata.
     const std::unordered_set<std::string> preview_omissions{
-        "ANIM","ASND","CPTF","EYEO","GP","HUDF","MGDF","OBJL","PITF",
+        "ANIM","ASND","CPTF","EYEO","GP","HUDF","LITO","MGDF","OBJL","PITF",
         "POFO","THNG","TSK","VPTF","BMPJ","BMID","BSEC","BMEN","PALG"};
     std::int64_t mon_counter=0,base=0;
     std::size_t current_representation=0;
@@ -228,6 +241,7 @@ Scene load_scene(const Project& project,const Entry& entry,std::size_t represent
         if(object.scale.x==0)object.scale.x=1;
         if(object.scale.y==0)object.scale.y=1;
         if(object.scale.z==0)object.scale.z=1;
+        scale_face_normals(object);
         object.local=math::make_transform(vector(b,18,1.0F/65536.0F),vector(b,30));
         object.base_local=object.local;
         object.world=object.local;
@@ -415,6 +429,32 @@ void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
     }
 }
 
+Scene mover_representation_scene(const Scene& world,std::int32_t root,std::size_t representation) {
+    Scene out;
+    out.gps_units=world.gps_units;
+    out.render_relink_clock=world.render_relink_clock;
+    std::unordered_map<std::int32_t,const SceneObject*> by_id;
+    for(const auto& object:world.objects)by_id.emplace(object.id,&object);
+    for(const auto& object:world.objects) {
+        const SceneObject* node=&object;
+        for(std::size_t n=0;n<=world.objects.size()&&node->id!=root;++n) {
+            const auto parent=by_id.find(node->parent_id);
+            if(parent==by_id.end()||parent->second==node) {node=nullptr;break;}
+            node=parent->second;
+        }
+        if(node&&node->id==root)out.objects.push_back(object);
+    }
+    const auto mover=std::find_if(world.mover_representations.begin(),world.mover_representations.end(),
+        [&](const auto& m){return m.root==root;});
+    if(mover!=world.mover_representations.end()&&!mover->destroyed&&representation<mover->parts.size()&&
+       mover->current!=static_cast<std::int32_t>(representation)) {
+        Scene variant;variant.objects=mover->parts[representation];
+        for(auto& part:variant.objects)if((part.flags&0xf0u)==0x70u)part.meshes.clear();
+        apply_wreck_subtree(out,root,variant);
+    }
+    return out;
+}
+
 void seat_mover_root_parts(Scene& scene,std::int32_t root_id) {
     if(root_id==-1)
         for(const auto& object:scene.objects)
@@ -480,6 +520,17 @@ void apply_track_delta(SceneObject& obj,std::int32_t track_type,float delta) {
     }
 }
 
+// FUN_100196a0 (0x1001a498, 0x1001a4da) rewrites a 'Mech's two torso nodes every frame with
+// FUN_1000ffe0, which sets a rotation outright: the pitch node (THNG 1, mover +0x64) to the
+// elevation and the twist node (THNG 0, +0x60) to (object +0x68, the twist, 0). What a TSK:3
+// rotation track (types 3..5, FUN_10010020) has turned such a node is therefore gone by the
+// time it is drawn; its translation tracks (FUN_1000fef0) stay.
+bool torso_rotation_track(std::span<const std::int32_t> thng,std::int32_t object_id,std::int32_t track_type) {
+    if(track_type<3||track_type>5)return false;
+    for(std::size_t i=0;i<std::min<std::size_t>(thng.size(),2);++i)if(thng[i]==object_id)return true;
+    return false;
+}
+
 void apply_pivots_and_recompute(Scene& scene,
                                 const std::unordered_map<std::int32_t,std::size_t>& index_by_id,
                                 float torso_yaw_deg,float torso_pitch_deg) {
@@ -528,6 +579,7 @@ void apply_animation_pose(Scene& scene,const Animation& anim,float frame_cursor,
         if(frac>0.0F&&f0+1<static_cast<int>(track.values.size())) {
             cumulative+=frac*track.values[static_cast<std::size_t>(f0+1)];
         }
+        if(torso_rotation_track(scene.thng_object_ids,binding.object_id,track.track_type))continue;
         apply_track_delta(scene.objects[it->second],track.track_type,cumulative);
     }
     apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
@@ -547,6 +599,7 @@ void apply_track_deltas_pose(Scene& scene,const Animation& anim,std::span<const 
         if(track>=track_deltas.size()||track>=anim.tracks.size())continue;
         const auto it=index_by_id.find(binding.object_id);
         if(it==index_by_id.end())continue;
+        if(torso_rotation_track(scene.thng_object_ids,binding.object_id,anim.tracks[track].track_type))continue;
         apply_track_delta(scene.objects[it->second],anim.tracks[track].track_type,track_deltas[track]);
     }
     apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
@@ -590,8 +643,12 @@ void apply_subtree_track_deltas(Scene& world,std::int32_t root_id,const Animatio
     for(const auto& [index,track]:bound) world.objects[index].local=world.objects[index].base_local;
     for(std::size_t i=0;i<std::min<std::size_t>(thng.size(),2);++i)
         world.objects[thng[i]].local=world.objects[thng[i]].base_local;
-    for(const auto& [index,track]:bound)
+    std::vector<std::int32_t> torso;
+    for(std::size_t i=0;i<std::min<std::size_t>(thng.size(),2);++i)torso.push_back(world.objects[thng[i]].id);
+    for(const auto& [index,track]:bound) {
+        if(torso_rotation_track(torso,world.objects[index].id,anim.tracks[track].track_type))continue;
         apply_track_delta(world.objects[index],anim.tracks[track].track_type,track_deltas[track]);
+    }
     if(torso_yaw_deg!=0.0F&&!thng.empty()) apply_track_delta(world.objects[thng[0]],4,torso_yaw_deg);
     if(torso_pitch_deg!=0.0F&&thng.size()>=2) apply_track_delta(world.objects[thng[1]],3,torso_pitch_deg);
 }
@@ -626,6 +683,7 @@ void apply_walk_cycle_pose(Scene& scene,const Animation& anim,float walk_phase_0
             cumulative+=track.values[static_cast<std::size_t>(3+j)];
         }
         cumulative+=frac*track.values[static_cast<std::size_t>(3+step)];
+        if(torso_rotation_track(scene.thng_object_ids,binding.object_id,track.track_type))continue;
         apply_track_delta(scene.objects[it->second],track.track_type,cumulative);
     }
     apply_pivots_and_recompute(scene,index_by_id,torso_yaw_deg,torso_pitch_deg);
@@ -1056,6 +1114,7 @@ Scene load_world_scene(const Project& project,const Entry& entry,
             if(object.scale.x==0)object.scale.x=1;
             if(object.scale.y==0)object.scale.y=1;
             if(object.scale.z==0)object.scale.z=1;
+            scale_face_normals(object);
 
             auto pos=vector(b,30);
             pos.x+=global_offset.x;

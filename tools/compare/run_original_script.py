@@ -315,7 +315,10 @@ def record(args, events, out, say, produced):
         if cif.exists() and re.search(r"^frame 0 ", cif.read_text(errors="replace"), re.M):
             break
         if time.monotonic() - start > args.load_timeout:
+            # A crash while loading leaves Wine's debugger holding the prefix; a later launch
+            # would then queue behind it, so take the whole prefix down.
             runner.terminate()
+            subprocess.run(["wineserver", "-k"], env=dict(os.environ, WINEPREFIX=str(SCRATCH / "wineprefix")), check=False)
             stop_grab(grabber)
             raise SystemExit("no frame 0 within the load timeout")
         time.sleep(0.02)

@@ -2655,6 +2655,48 @@
     "FUN_10020490 reschedules its probes at +0x18c = now + 0x5a, or + 0xb5 while +0x188 (the hit target) is 0, and +10 for the player; it writes the control record only when its bias is non-zero."
    ],
    "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_b4d5ab3de1195f9001bac3b54d1b10f4f3b2eef45f50701973e50453f27fc0f5",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x100121b0",
+     "0x10012560",
+     "0x100149b0",
+     "0x10012a00"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x100121b0",
+    "0x10012560",
+    "0x100149b0",
+    "0x10012a00"
+   ],
+   "limitations": [
+    "Ghidra output over the shipped binary, returned inline; every test of mover +0x10 in the four routines is against 2, except FUN_100121b0's first, against 1."
+   ],
+   "confidence": "observed"
+  },
+  {
+   "evidence_id": "ev_65cc2de1454ce3e07310c5fdb568c2cf7786b2a0c984d37269679e91556c719c",
+   "operation": "batch_decompile",
+   "parameters": {
+    "addresses": [
+     "0x10032480",
+     "0x100145a0"
+    ]
+   },
+   "subject": "MW2.DLL",
+   "locations": [
+    "0x10032480",
+    "0x100145a0"
+   ],
+   "limitations": [
+    "FUN_10032480 gives the local player's mover as its number less one outside a network game; FUN_100145a0 acts only for that mover or in a network game."
+   ],
+   "confidence": "observed"
   }
  ],
  "findings": [
@@ -2693,6 +2735,7 @@
   "TSK type 2 (FUN_1000f130) moves its object incrementally: each run adds the tangent step to the node translation (FUN_1000fef0) and turns it about its own y (FUN_10010020), so the object circles through its OBJ position. The port replaced the translation with (r cos a, 0, r sin a) and the rotation with the orbit angle, which stacked Bronze Anvil's twelve convoy vehicles on the convoy root (formation offsets up to 24000 lost): the original's MW2_CIF_PROBE_GT gtpos shows them in formation, and order 2 (all within 20000) came at 95 s in the port against 123.6 s in the original; 124.15 s after the fix.",
   "A destroyed GT chunk's emitters stop: FUN_10025350 frees the chunk's task list (FUN_100252a0 -> FUN_10008ba0), whose FUN_10008b40 runs each handler in mode 2, and FUN_1000f370 mode 2 calls FUN_10031d00. The port skipped the hidden chunk's tasks, so Plum Wine's destroyed convoy vehicles held the eight emitter channels and no truck loop restarted until 144 s (originals: 136 to 151 s).",
   "A mover outside power state 2 keeps its control rudder: FUN_1001a530 (0x1001aeb1..0x1001aeef) clears only the throttle, jet bytes, trigger and hold after the think. The port cleared the whole record, so a 'Mech the AI had already steering (rudder 819 while powered down) took one update of full throttle when it powered up instead of the turning throttle FUN_10013580 derives from the old rudder; Trial 2's two 'Mechs started 45 to 85 units ahead and the first one's obstacle probe stopped clipping the second (2000 units off by 17 s).",
-  "Turret-class movers (mover class 3: turrets, dropships) never pass FUN_1001a530's power state 2 case: the turret controller at 0x10021d20 leaves object +0x14 & 0x10 as the AI's states 10 and 11 set it, sets no 0x2000 and queues no 'Enemy power-up detected' (message 0x1a). The port ran the 'Mech case for them, so Sable Flame's dropships became targetable by t and e and spoke BET79 at 6.2 s; the message now also waits for the player's own +0x14 & 0x2000 rather than its thermal power."
+  "Turret-class movers (mover class 3: turrets, dropships) never pass FUN_1001a530's power state 2 case: the turret controller at 0x10021d20 leaves object +0x14 & 0x10 as the AI's states 10 and 11 set it, sets no 0x2000 and queues no 'Enemy power-up detected' (message 0x1a). The port ran the 'Mech case for them, so Sable Flame's dropships became targetable by t and e and spoke BET79 at 6.2 s; the message now also waits for the player's own +0x14 & 0x2000 rather than its thermal power.",
+  "The GPS record's +0x0e byte is the mover's controller (object +0x10, 0x1003d14f): FUN_100121b0 returns at once for 1, and FUN_10012560, FUN_10012a00 and FUN_100149b0 give the ranges, skill, AIT tables, the inactive state 12 and a team's orders only to 2. Every record whose byte is 0 also stores its star in DAT_101807f8 (0x1003d0d1..0x1003d0e6, 0 for a star past 15), so the last human slot's star is the player team that FUN_1000a590 and FUN_1000a780 report for and whose +0x38 ends the mission. All 54 single-player missions have one 0 and otherwise 2s, but the disc's EN01STAR.BWD, which the ten Trials of Grievance include until the shell rewrites it, holds a 0 leader and a 1: launched with it, the original's probe shows the player team 1, mover 3 with no AI state and mover 4 with flags 0x40 and no state, and COLB, EDAM, GOAT, RICO and WHIZ over at once (team 1's only live order has succeeded) and exiting at ticks 2094 to 2166. The port gave both movers AI, kept team 0 as the player's and played on. Port: NativeAiMover::controller, Simulation::bind_native_ai; tests/native_ai_test.cpp (controllers, gps_controllers)."
  ]
 }

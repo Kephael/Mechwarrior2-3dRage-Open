@@ -581,7 +581,8 @@ The same run showed two effects on the original's side that are not port bugs:
   landing damage there.
 - **A black target camera.** The target camera pane stayed black in the Wine capture for the
   whole run, although `FUN_100215d0` draws the target in power state 2; the port draws it.
-  The shim's handling of that pane has not been checked.
+  The shim's handling of that pane has not been checked. (Checked on 2026-11-09: the shim
+  ignored the viewport's origin. See "The instrument views" below.)
 
 ## The training instructor's draws and the wreck break-up (2026-10-23)
 
@@ -2165,3 +2166,154 @@ new run (`tnw2_playthrough.script`, captures at 0, 5 and 10 s) against the port 
   ([network observations](network-observations.md)). The port now exits on EXIT_SIM at any time,
   and the modern controls take CTRL-Q with the free look's Left Ctrl as well as Right Ctrl.
   Tests: `sim_test`, `modern_controls_test`, `play_runtime_test` (`check_quit`).
+
+## Audit against cached original frames (2026-11-09)
+
+The port was rendered at the moments of 84 cached original frames (`scratch/original-cache`,
+each run's script matched by hash against `tools/compare` and its git history) in twelve
+missions: Amy, Bronze Anvil, Arkham Bridge, Trial 3, Flame Tongue, Silent Thunder, Plum Wine,
+Mirror Cage, Blade Splint, Jade Falcon course 2, Rust Heart and Pyre Light. The pairs showed
+three port faults, which the function map and the playthrough tests could not see (a function
+counts as ported once the code cites it, and the tests compare order times and sound counts).
+
+- **Draw distance.** Rust Heart at 50 s, Blade Splint at 29 s and Silent Thunder at 20 s: the
+  port drew buildings, pillars and a fire on the horizon that the original's frames do not have,
+  with the same nav distance and speed on the HUD. The world's `VIEW` chunk gives the camera its
+  far distance (`0x1003bd10`, 35000, 70000 and 100000 here) and the port drew every world to
+  150000 ([terrain](terrain-observations.md)). With the chunk's distance the three frames match.
+- **A hill missing under the 'Mech.** Silent Thunder from 29 to 35 s: the original shows the
+  slope beside Nav Alpha that the 'Mech is climbing, the port showed the flat ground through it.
+  Mover positions matched the original's probe (18909, 1754, 8525 at 29.96 s against the port's
+  19083, 1818, 8489 at 30.01 s). The mountain (TLAMTNWA) stands at scale (2, 1, 2) and the port's
+  face normals were the unscaled mesh's, so the back-face test ran against a plane twice as
+  steep, which the eye was under ([cockpit rendering](cockpit-rendering-observations.md)).
+  `FUN_1003fce0` scales the vertices before `FUN_100294f0` takes the normals; with that the
+  frame at 30 s matches.
+- **Reticle of the training Firemoth.** Jade Falcon course 2 at 40, 80 and 120 s: the original
+  shows the gold broken circle (RCLINOP, 0x6a), the port showed the green RETICLE. The trainer
+  has no weapons, its weapon records are dead, and the port's empty HUD records defaulted to
+  ready.
+
+Two differences are not faults:
+
+- **Blade Splint's sky** is far brighter or darker than the original's at 29 and 145 s and
+  close at 58 and 87 s. `FUN_10027760` scrolls the sky per frame (0.00096 of a texture here), and
+  the original had drawn 1970 frames by 29 s and 10360 by 145 s against the port's 2148 and
+  10740: 0.17 and 0.37 of a texture apart, 0.04 and 0.07 at the other two.
+- **Trial 3 at 30 s** shows "Destroy First Trial Mech successful." in the port alone. This was
+  first put down to timing. It is a fault, found in the sweep below: with voices on, the
+  original shows no message text at all.
+
+### The instrument views
+
+The target camera pane was black in every original capture. The game does draw it: the view is
+a render pass of its own (`FUN_1001bfe0` ends it with `ATI3DCIF_RenderEnd`), which is why a
+one-frame primitive log of the main view held nothing for the pane. Its vertices are relative
+to the pane (x 21 to 81, y 20 to 79 for a 102 x 79 pane), the draw pointer stays at the frame
+and the viewport state holds the pane's rectangle (349, 20, 428, 122). The shim clipped to the
+viewport without moving the vertices to it, so everything fell outside. It now adds the
+viewport's corner (`tools/ati3dcif_shim/ati3dcif.cpp`; the main view's viewport starts at 0, 0,
+so its frames are unchanged), and the primitive log shows each pass's surface, viewport and
+state changes.
+
+With the pane visible, `tools/compare/amy_views.script` (target display 1, 2 and off, then
+the rear view, the down view and the HTAL) showed four port faults:
+
+- **Target display 1** is the image enhancement, blue edges on black; the port drew a lit
+  textured model. `FUN_100215d0` sets `DAT_1018251c` to `DAT_101813cc == 1`, which the port
+  had read as "lit".
+- **The target's model** is its representation 0 in the pane (`FUN_100260a0(mover, 0)`): at
+  660 m the original shows the full model, the port showed the main view's coarse one.
+- **No textures** in any instrument view (`FUN_10011f50` sets `DAT_10182538` to 0xb00): target
+  display 2 is a dark flat-shaded model, where the port's was textured and unlit.
+- **The player's own 'Mech** is hidden for the rear and down views (`FUN_10010080`); the port
+  drew it, so the down view was the cockpit's light grey and the rear view had its struts.
+
+Read from the same routines and fixed with them: the ordnance view (instrument 2's mode 5) draws
+the tracked shot's camera, where the port only cleared the pane. And once the cockpit no
+longer covered it, the down view was the sky's colour: at exactly 90 degrees of pitch the float
+tangent is negative and the port's horizon fill took the wrong half. After the fixes the
+target pane matches at 10 and 18 s (display 1; by 26 s the two fights have turned the target
+differently) and at 13 s (display 2), the down view is the ground's colour (62, 45, 57 against
+the original's 58, 40, 58 in its 15-bit frame) and the rear view matches apart from a fire the
+original's fight had behind it. Tests: `native_hud_test` (`instrument_views`), `cockpit_test`, `scene_test`,
+`play_cockpit_test.py` (`check_instrument_views`).
+
+The shim's change gives every cached original run a new key, so earlier cache entries are no
+longer found by `run_original_script.py`; their files remain.
+
+A read of `FUN_10036440`'s jump table (`0x10036d08`, 77 cases for commands 0 to 0xa7) against
+`Simulation::dispatch_command` found three more differences, besides CTRL-Q (2026-11-08):
+DUMP_GIF (CTRL+P) was not handled, TOGGLE_AUTOEJECT showed no text and both it and
+ENHANCED_VISION ignored the power-up flag ([input](input-observations.md)). Every other case
+the original handles has a handler in the port.
+
+## Every single-player mission against the original (2026-11-10)
+
+Each of the 68 `*SCN1` worlds was launched on both sides for 16 seconds and the frames at 5, 10
+and 15 s paired: the 42 missions that have a playthrough script with its first 15.5 s, the
+rest with full throttle at 8 s (`--keep-userstar` and the disc's star files on the port's side,
+as a command-line launch of the original has them).
+
+- **The 14 NetMech arenas** load on neither side. `MECH2.EXE apacscn1` takes a page fault at
+  `0x1003f44e` ([scenes](scene-observations.md)); the port stops with the missing MEK.
+- **The 54 others** load and show the same world, HUD and cockpit at all three times, apart
+  from the faults below and from what follows the frame count (the sky's scroll, moving
+  debris and the gait's phase).
+
+Faults the pairs showed, all in the port and all fixed:
+
+- **The light of Blade Splint and of the CHED Trial.** Their planets carry a `LITO` chunk: an
+  object three `TSK` orbits carry round the origin, whose position the frame routine stores in
+  the camera's light vector every frame (`0x100048db`). The port lit both worlds from the
+  `LITE` chunk, straight down, so the cockpit struts were lit below and dark above on both
+  sides where the original's are lit on the left and dark on the right, and every building
+  was lit wrongly with them ([cockpit rendering](cockpit-rendering-observations.md)).
+- **The top of the cockpit struts.** The port cut the upper left strut off about 30 pixels
+  under the top of the frame. The window frames are a class-0xa0 part, which the original
+  draws after the world in a pass of its own with the near plane at 8.
+- **The cockpit sinking at speed.** In the training courses the top bar of the Firemoth's
+  cockpit sat 24 pixels low at 10 s and about 50 at 15 s. The 'Mech controller sets the two
+  torso nodes' rotations outright every frame, so the gait's rotation tracks on them never
+  show; the port kept them and pitched the head, the eye's parent, 3.2 degrees at a walk and
+  8.5 at a run ([gait](physics-gait-runtime-observations.md)). With them dropped the bar is
+  within 6 pixels at every time.
+- **Message bars the original does not show.** The CHED Trial at 5 s had "Destroy Enemy Mech
+  Star 5 successful." across the top of the port's frame and another bar at the bottom. With
+  voices on, a message without a sound is dropped and one with a sound only plays
+  ([cockpit messages](cockpit-messages-observations.md)).
+- **The ten Trials of Grievance with the disc's enemy star.** `EN01STAR.BWD` as shipped leads
+  its star with a second human slot (a Mad Dog whose GPS `+0x0e` is 0) and follows it with a
+  mover whose byte is 1. In the original the Mad Dog's star becomes the player team and its
+  paperdoll the cockpit's, neither mover thinks, and five of the Trials (COLB, EDAM, GOAT,
+  RICO, WHIZ) are over at once and exit after 11.6 to 12.0 s. The port gave both movers AI,
+  kept its own team and paperdoll and played on ([AI and missions](ai-mission-observations.md)).
+  After the fix the order states, team, mission state and exit (11.8 s) agree in all ten. The
+  shell rewrites the file when a Trial is launched with an enemy star, so this is the state of
+  a fresh install and of a Trial launched without one.
+
+Found by reading the same routines, with no frame to show it: `FUN_1002b370` shades a mover
+part by its damage level (`1 - level / 15`, or `1 + level / 15` on 16 planets), which the port
+did not apply.
+
+Two things the pairs do not settle. Cold Crescent's footsteps (the playthrough test's
+`MECFSMED` count) are 627 and 682 in two runs of the original and 589 to 609 in the port; the
+difference lies between 160 and 640 s, where enemies fire round the 'Mech and the eight
+channels are contended. And the planet flag for `FUN_10043430`'s effect light is off in every
+shipped world, so that light is not ported beyond its state.
+
+**The playthrough tests after it.** Dropping the torso tracks moves every 'Mech's aim node a
+little, and four fights took another course: Burning Chrome, Aquiline Fire, Cold Crescent and
+Golden Spade each left a sound count's tolerance (large lasers 103 for 84, autocannon 12 for
+37, missile tracks 74 for 81 and 11 for 15). Run at five steps round the test's own, with the
+tracks and without, those counts cover the same ranges either way (Burning Chrome's lasers 92
+to 108 against 84 to 108, Aquiline Fire's autocannon 12 to 49 against 9 to 60), so the old
+agreement was the step's, not the model's. The tolerances now cover the five-step range, two
+counts are left out, and each change is noted at its mission in
+`tests/cheat_playthrough_test.py`. The orders are unaffected except Cold Crescent's gate order
+27 (0.9 to 4.9 s early over the five steps).
+
+Tests: `sim_test` (`test_light_object`, against the light vector read from the original's
+memory), `cockpit_test` (the cockpit pass, the damage shade), `scene_test` (torso nodes),
+`native_ai_test` (`controllers`, `gps_controllers`), `cockpit_messages_test`,
+`play_cockpit_test.py` (`check_cockpit_light_and_pass`, five pixels of the original's frame).

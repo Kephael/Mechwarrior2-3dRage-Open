@@ -39,6 +39,12 @@ void synthetic() {
     near(child.world.apply({1,0,0}),{100,210,-1});
     check(child.meshes[0].vertices[0].x==1,"source geometry must retain unscaled coordinates");
     check(child.type==-1&&child.mesh_name=="FIXTURE.WTB","raw object metadata retained");
+    // FUN_1003fce0 scales the vertices it stores and FUN_100294f0 takes the face normals from
+    // them: each object's faces carry the normals of its own scale.
+    for(const auto& object:scene.objects)for(const auto& mesh:object.meshes)for(const auto& face:mesh.faces) {
+        const auto n=mech2::native_face_normal(mesh.vertices,face.indices,{object.scale.x,object.scale.y,object.scale.z});
+        check(n[0]==face.normal_x&&n[1]==face.normal_y&&n[2]==face.normal_z,"face normals follow the object's scale");
+    }
 
     project=fixture.load({marker("MON"),object(0,-1),object(1,0,{10,0,0}),marker("MOFF"),
                           object(0,-1,{20,0,0}),marker("MON"),object(0,-1,{30,0,0})});
@@ -113,6 +119,47 @@ void subtree_pose() {
     near(world.objects[2].world.translation,{5,60,35});
     const auto foot=world.objects[3].world.translation;
     near(std::abs(foot.x-5.0F),10.0F);near(foot.z,35.0F);    // THNG yaw turns its child.
+    { // FUN_100196a0 sets the two torso nodes' rotations outright each frame (FUN_1000ffe0), so
+      // a rotation track bound to THNG 0 or 1 leaves nothing; its translation track does, and
+      // so does a rotation track on any other joint.
+        mech2::Scene mech;
+        const auto part=[&](std::int32_t id,std::int32_t parent,mech2::math::Vec3 at) {
+            mech2::SceneObject o;
+            o.id=id;o.parent_id=parent;o.raw_id=static_cast<std::int16_t>(id);
+            o.raw_parent_id=static_cast<std::int16_t>(parent);
+            o.base_local=o.local=o.world=make_transform({},at);
+            mech.objects.push_back(o);
+        };
+        part(1,-1,{0,0,0});part(2,1,{0,100,0});part(3,2,{0,50,0});part(4,3,{0,0,40});part(5,3,{0,20,0});part(6,5,{0,0,40});
+        // Hip 2 pitches (track 0); torso 3 pitches (track 1) and rises (track 2); the pitch
+        // node 5 rolls (track 3).
+        mech.anim_bindings={{2,2,70,129,0},{3,3,70,1,1},{3,3,70,1,2},{5,5,70,1,3}};
+        mech.thng_object_ids={3,5};
+        mech2::Animation gait;
+        gait.tracks.resize(4);
+        gait.tracks[0].track_type=3;gait.tracks[1].track_type=3;gait.tracks[2].track_type=1;gait.tracks[3].track_type=5;
+        const std::array<float,4> turned{{0.0F,30.0F,7.0F,45.0F}};
+        const auto identity=make_transform({}).rotation;
+        const auto rotation_near=[](const std::array<float,9>& a,const std::array<float,9>& b) {
+            for(std::size_t i=0;i<9;++i)if(std::abs(a[i]-b[i])>1e-5F)return false;
+            return true;
+        };
+        mech2::apply_track_deltas_pose(mech,gait,turned,0.0F,0.0F);
+        check(rotation_near(mech.objects[2].local.rotation,identity),"a rotation track does not turn the twist node");
+        near(mech.objects[2].local.translation,{0,57,0});          // Its translation track stays.
+        check(rotation_near(mech.objects[4].local.rotation,identity),"nor the pitch node");
+        near(mech.objects[3].world.translation,{0,157,40});        // The eye under it keeps its place.
+        const std::array<float,4> hip{{20.0F,0.0F,0.0F,0.0F}};
+        mech2::apply_track_deltas_pose(mech,gait,hip,0.0F,0.0F);
+        check(!rotation_near(mech.objects[1].local.rotation,identity),"a rotation track turns any other joint");
+        mech2::apply_track_deltas_pose(mech,gait,turned,90.0F,0.0F);
+        check(rotation_near(mech.objects[2].local.rotation,make_transform({0.0F,90.0F,0.0F}).rotation),
+              "the twist node holds the twist alone");
+        mech2::apply_subtree_track_deltas(mech,1,gait,turned,0.0F,0.0F);
+        check(rotation_near(mech.objects[2].local.rotation,identity)&&rotation_near(mech.objects[4].local.rotation,identity),
+              "the world subtree pose follows the same rule");
+        near(mech.objects[2].local.translation,{0,57,0});
+    }
     std::cout<<"[PASS] world subtree gait posing\n";
 }
 // FUN_100260a0(mover, 1): located parts take the variant-1 POLY and subtype on their
@@ -250,7 +297,66 @@ void corpus(const std::filesystem::path& path) {
     check(std::abs(object_at(tw,13).world.translation.x)>20.0F,"torso yaw rotates cockpit head X");
 
     // Verify recursive multi-document world scene assembly on AMY_SCN1.BWD, PROVWLD1.BWD, PROVPLT1.BWD
+    {
+        // Silent Thunder's TLAMTNWA mountains stand at scale (2, 1, 2). The slope beside Nav Alpha
+        // rises 35 degrees in the mesh's own units and 19.5 as placed, and its face normal is the
+        // placed one (FUN_1003fce0 scales, then FUN_100294f0): the original draws it from above
+        // while the 'Mech climbs it.
+        const auto pink=mech2::load_world_scene(project,entry(project,"PINKSCN1.BWD"),0);
+        std::size_t mountains=0,slopes=0;
+        for(const auto& object:pink.objects) {
+            if(object.mesh_name!="TLAMTNWA.WTB")continue;
+            const double sx=object.scale.x,sy=object.scale.y,sz=object.scale.z;
+            if(sx!=2||sy!=1||sz!=2)continue;
+            ++mountains;
+            for(const auto& mesh:object.meshes)for(const auto& face:mesh.faces) {
+                if(face.indices.size()!=3)continue;
+                const auto& a=mesh.vertices[face.indices[0]];
+                const auto& b=mesh.vertices[face.indices[1]];
+                const auto& c=mesh.vertices[face.indices[2]];
+                // Each scaled edge lies in the face's plane.
+                const double e1[3]{sx*(b.x-a.x),sy*(b.y-a.y),sz*(b.z-a.z)},e2[3]{sx*(c.x-b.x),sy*(c.y-b.y),sz*(c.z-b.z)};
+                const double ab=face.normal_x*e1[0]+face.normal_y*e1[1]+face.normal_z*e1[2];
+                const double bc=face.normal_x*e2[0]+face.normal_y*e2[1]+face.normal_z*e2[2];
+                check(std::abs(ab)<1e-3*(std::abs(e1[0])+std::abs(e1[1])+std::abs(e1[2])+1)&&
+                      std::abs(bc)<1e-3*(std::abs(e2[0])+std::abs(e2[1])+std::abs(e2[2])+1),
+                      "a scaled mountain's face normal is its placed face's");
+                ++slopes;
+            }
+        }
+        check(mountains>=1&&slopes>=100,"PINKSCN1 has a TLAMTNWA mountain at scale (2, 1, 2)");
+    }
     const auto amy_world=mech2::load_world_scene(project,entry(project,"AMY_SCN1.BWD"),0);
+    {
+        // FUN_100215d0's FUN_100260a0(target, 0): the target camera draws a mover's subtree alone
+        // in representation 0, whatever the main view's distance chose.
+        auto far_world=mech2::load_scene(project,entry(project,"TIMBRWLF.BWD"));
+        const auto root=far_world.objects.front().id;
+        mech2::bind_mover_representations(far_world,root,project,entry(project,"TIMBRWLF.BWD"));
+        check(far_world.mover_representations.size()==1,"the Timber Wolf's representations are bound");
+        mech2::apply_mover_representations(far_world,{1.0e7f,0.0f,1.0e7f},1.0f,-1,false); // Its last level.
+        check(far_world.mover_representations.front().current==3,"far away it is at representation 3");
+        far_world.objects.push_back(far_world.objects.front()); // Something outside the subtree.
+        far_world.objects.back().id=999999;far_world.objects.back().parent_id=-1;
+        const auto near_scene=mech2::mover_representation_scene(far_world,root,0);
+        check(near_scene.objects.size()+1==far_world.objects.size(),"the subtree alone");
+        std::size_t differing=0,subtree=0;
+        for(const auto& object:near_scene.objects) {
+            const auto original=std::find_if(far_world.objects.begin(),far_world.objects.end(),
+                [&](const auto& o){return o.id==object.id;});
+            check(original!=far_world.objects.end(),"the subtree's objects are the world's");
+            near(object.world.translation,original->world.translation);
+            ++subtree;
+            differing+=object.mesh_name!=original->mesh_name;
+        }
+        check(differing>subtree/2,"representation 0's meshes replace the far level's");
+        const auto same=mech2::mover_representation_scene(far_world,root,3);
+        for(const auto& object:same.objects) {
+            const auto original=std::find_if(far_world.objects.begin(),far_world.objects.end(),
+                [&](const auto& o){return o.id==object.id;});
+            check(object.mesh_name==original->mesh_name,"the current representation is kept as it is");
+        }
+    }
     // 69 (AMY_ARE1) + 17 (AMY_ARE2) + 8 (AMY_ARE3) + 4 mechs * 26 + 1 Rifleman * 28 = 226 objects (365 BTHG/XPLO filtered out)
     check(amy_world.objects.size()==226,"AMY_SCN1.BWD assembled world objects with BTHG/XPLO filtered");
     check(amy_world.gps_units.size()==5&&amy_world.navpoints.size()==5,"AMY_SCN1.BWD 5 GPS units and 5 NAVPs");

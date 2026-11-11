@@ -68,7 +68,11 @@ std::optional<math::Vec3> CockpitCamera::world_to_screen(const math::Vec3& p,flo
     return camera_to_screen(world_to_camera(p),w,h);
 }
 float CockpitCamera::horizon_screen_y(float h) const noexcept {
-    return std::floor(h*.5f)-focal_length(h*aspect_)*vertical_scale_*std::tan(pitch_*pi/180.0f);
+    // Straight down (the down view's 90 degrees) or up, the horizon is off the frame: the float
+    // tangent changes sign there and would fill the wrong half.
+    const float radians=pitch_*pi/180.0f,cosine=std::cos(radians);
+    if(cosine<1e-4f)return std::sin(radians)>0?-1.0e9f:1.0e9f;
+    return std::floor(h*.5f)-focal_length(h*aspect_)*vertical_scale_*std::tan(radians);
 }
 void CockpitCamera::set_fov_deg(float v) noexcept {
     if(std::isfinite(v))normalized_focal_=std::clamp(1.0f/std::tan(std::clamp(v,1.0f,179.0f)*pi/360.0f),.5f,16.0f);
@@ -91,6 +95,9 @@ void CockpitCamera::set_viewport(int width,int height) noexcept {
 }
 void CockpitCamera::set_clip_planes(float n,float f) noexcept {
     if(std::isfinite(n)&&std::isfinite(f)&&n>0&&f>n){near_=n;far_=f;clip_override_=true;}
+}
+void CockpitCamera::set_far_clip(float f) noexcept {
+    if(std::isfinite(f)&&f>0)far_=f;
 }
 bool CockpitCamera::is_sphere_visible(const math::Vec3& center,float radius) const noexcept {
     const auto p=world_to_camera(center);const float r=std::max(0.0f,radius);
@@ -228,7 +235,7 @@ void render_sky_and_horizon(SoftwareFramebuffer& fb,const CockpitCamera& camera,
     fb.clear_depth();
 }
 
-void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Scene& scene,const SceneMaterialContext& materials,const SunLight& sun,const PlanetEnvironment&,const CockpitRenderOptions& options) {
+void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& camera,const Scene& scene,const SceneMaterialContext& materials,const SunLight& sun,const PlanetEnvironment& planet,const CockpitRenderOptions& options) {
     struct Polygon {std::uint16_t attr;std::vector<RasterVertex3D> vertices;};
     struct Node {const SceneObject* object;math::Vec3 center;float radius;bool skip;std::uint16_t code;};
     std::vector<Polygon> polygons;
@@ -237,7 +244,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
     CockpitCamera culling=camera;culling.set_viewport(fb.width(),fb.height());
     if(options.unlimited_far)culling.set_clip_planes(culling.near_clip(),2147483648.0f); // FUN_1002e9f0(0x4f000000)
     const float focal=culling.focal_length(static_cast<float>(fb.width()));
-    const float near_z=std::max(culling.near_clip(),options.near_z);
+    const float near_z=options.near_plane>0?options.near_plane:std::max(culling.near_clip(),options.near_z);
     const float lod_scale=focal/(std::max(1.0f,options.display_detail)*160.0f);
     std::unordered_map<std::int32_t,const SceneObject*> object_by_id;
     for(const auto& object:scene.objects)object_by_id.emplace(object.id,&object);
@@ -282,12 +289,14 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
         const auto& n=nodes[i];depth=camera.world_to_camera(n.center).z;
         const auto delta=difference(n.center,camera.eye_position());
         const float far=camera.far_clip()+n.radius;
+        if(options.cull_hidden_only)return n.skip;
         return n.skip||(!options.unlimited_far&&dot(delta,delta)>far*far)||!culling.is_sphere_visible(n.center,n.radius);
     };
     const auto walk=[&](std::size_t i,float depth,NativeDrawQueue& queue) {
         const auto& object=*nodes[i].object;
         const auto level=native_mesh_level(object,depth,lod_scale);
         if(options.drawn_levels)options.drawn_levels->emplace_back(object.id,level.begin);
+        const float damage_shade=native_damage_shade(nodes[i].code,object.damage_level,planet.damage_brightens);
         for(auto m=level.begin;m<level.end;++m) {
             const auto& mesh=object.meshes[m];
             std::vector<RasterVertex3D> vertices;vertices.reserve(mesh.vertices.size());
@@ -297,7 +306,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                 const auto cp=camera.world_to_camera(p);
                 const auto normal=vector_transform(object.world,{static_cast<float>(v.normal_x),static_cast<float>(v.normal_y),static_cast<float>(v.normal_z)});
                 world_positions.push_back(p);world_normals.push_back(normal);
-                const float shade=options.enable_lighting&&sun.light_flags!=0?native_vertex_light(sun,normal,p):1.0f;
+                const float shade=options.enable_lighting&&sun.light_flags!=0?native_vertex_light(sun,normal,p,damage_shade):1.0f;
                 vertices.push_back({cp.x,cp.y*culling.vertical_scale(),cp.z,static_cast<float>(v.u),static_cast<float>(v.v),shade,{v.r,v.g,v.b}});
             }
             std::vector<bool> held(vertices.size(),false);
@@ -315,7 +324,7 @@ void render_world_scene_geometry(SoftwareFramebuffer& fb,const CockpitCamera& ca
                 std::uint32_t all=3;
                 for(const auto k:face.indices) {
                     auto v=vertices[k];
-                    if(options.enable_lighting&&sun.light_flags==0)v.shade=native_vertex_light(sun,world_normals[k],p0);
+                    if(options.enable_lighting&&sun.light_flags==0)v.shade=native_vertex_light(sun,world_normals[k],p0,damage_shade);
                     all&=v.cam_z<near_z?1u:!options.unlimited_far&&v.cam_z>camera.far_clip()?2u:0u;
                     in.push_back(v);
                 }
@@ -560,27 +569,42 @@ public:
         options.only_scene_root=-1;
         options.ignored_scene_root=-1;
         options.force_affine_textures=true;
+        // FUN_10011f50, before every instrument view: DAT_10182534 = 1 (affine) and
+        // DAT_10182538 = 0xb00, the mask that draws objects (0x300) and terrain (0x800) without
+        // their textures.
+        SceneMaterialContext materials=*materials_;
+        materials.texture_disable_mask=0xb00;
+        const Scene* scene=world_;
+        Scene target_scene;
         if(v.kind==NativeHudView::Kind::Target){
             const auto index=static_cast<std::int32_t>(v.target&0xffu);
             for(std::size_t u=0;u<sim_.ai_manager().units().size();++u)
                 if(sim_.npc_mover_id(u)==index&&(v.target&0xf00u)==0x200u)options.only_scene_root=sim_.ai_manager().units()[u].scene_root_id;
             if(options.only_scene_root<0)return false;
-        } else {
-            if(hide_player_)options.ignored_scene_root=player_root_;
+            // 0x100216c5: FUN_100260a0(target, 0) first, so the target is drawn in full detail.
+            target_scene=mover_representation_scene(*world_,options.only_scene_root,0);
+            scene=&target_scene;
+            // 0x100217e3: DAT_1018251c = (DAT_101813cc == 1), so the xray code's 2 never applies.
+            materials.image_enhancement=v.enhanced;
+            materials.xray=false;
+        } else if(v.kind!=NativeHudView::Kind::Ordnance||hide_player_) {
+            // FUN_10011c80 cases 3 and 4 hide the player's node (+0x40, FUN_10010080) round the
+            // view and show it again (FUN_100100b0); the ordnance view (case 5) leaves it.
+            options.ignored_scene_root=player_root_;
         }
         SoftwareFramebuffer sub(w,h);
         CockpitCamera camera;
         camera.update(v.eye,v.yaw,0.0f,v.pitch,0.0f);
+        camera.set_far_clip(camera_.far_clip()); // The one camera record's +0x40 serves every view.
         camera.set_viewport(w,h);
         camera.set_projection_scale(v.focal,camera.vertical_scale());
         if(v.kind==NativeHudView::Kind::Target){
             const auto c=palette_.colors[0];
             sub.clear(c.r,c.g,c.b);
-            options.enable_lighting=v.lit;
         } else {
-            render_sky_and_horizon(sub,camera,*planet_,*materials_);
+            render_sky_and_horizon(sub,camera,*planet_,materials);
         }
-        render_world_scene_geometry(sub,camera,*world_,*materials_,*sun_,*planet_,options);
+        render_world_scene_geometry(sub,camera,*scene,materials,*sun_,*planet_,options);
         blit_frame(sub,pane);
         return true;
     }
@@ -695,6 +719,7 @@ private:
                 (std::max(1.0f,render_options_.display_detail)*160.0f);
             const auto level=native_mesh_level(object,depth,lod_scale);
             if(render_options_.drawn_levels)render_options_.drawn_levels->emplace_back(object.id,level.begin);
+            const float damage_shade=native_damage_shade(code,object.damage_level,planet_->damage_brightens);
             for(auto m=level.begin;m<level.end;++m){
                 const auto& mesh=object.meshes[m];
                 std::vector<math::Vec3> world;world.reserve(mesh.vertices.size());
@@ -703,7 +728,7 @@ private:
                     const auto p=object.world.apply({static_cast<float>(vtx.x)*object.scale.x,
                         static_cast<float>(vtx.y)*object.scale.y,static_cast<float>(vtx.z)*object.scale.z});
                     const auto n=vector_transform(object.world,{static_cast<float>(vtx.normal_x),static_cast<float>(vtx.normal_y),static_cast<float>(vtx.normal_z)});
-                    const float shade=!map&&sun_->light_flags!=0?native_vertex_light(*sun_,n,p):1.0f;
+                    const float shade=!map&&sun_->light_flags!=0?native_vertex_light(*sun_,n,p,damage_shade):1.0f;
                     world.push_back(p);
                     verts.push_back({cam.to_camera(p),static_cast<float>(vtx.u),static_cast<float>(vtx.v),shade});
                 }
@@ -730,7 +755,7 @@ private:
                         // Positional light uses polygon vertex 0 with each vertex's normal.
                         if(!map&&sun_->light_flags==0){
                             const auto& m=mesh.vertices[idx];
-                            vtx.shade=native_vertex_light(*sun_,vector_transform(object.world,{static_cast<float>(m.normal_x),static_cast<float>(m.normal_y),static_cast<float>(m.normal_z)}),p0);
+                            vtx.shade=native_vertex_light(*sun_,vector_transform(object.world,{static_cast<float>(m.normal_x),static_cast<float>(m.normal_y),static_cast<float>(m.normal_z)}),p0,damage_shade);
                         }
                         all&=vtx.c.z<cam.near_z?1u:vtx.c.z>cam.far_z?2u:0u;
                         in.push_back(vtx);
@@ -966,6 +991,38 @@ void render_first_person_cockpit(SoftwareFramebuffer& fb,const CockpitCamera& ca
             world_options.excluded_scene_root=backdrop->id;
         }
         render_world_scene_geometry(fb,view,*world,materials,sun,planet,world_options);
+        // 0x1000498d: in the cockpit view (DAT_10182988) FUN_1002ec00 keeps every class-0xa0
+        // part out of the world pass, and the first class-0xa0 object of the world list
+        // (DAT_1017d7b4, found by FUN_10004720: the player's REPR-4 window frames) is drawn
+        // last and alone (FUN_10029eb0) with the near plane at 8 (FUN_1002e9e0) and the cull
+        // 0x1002efd0. The frames therefore cover the world whatever its distance, and the
+        // camera's own near plane (161 at 640x480) does not cut the struts' near ends.
+        if(options.hide_detail_objects&&options.only_scene_root<0) {
+            std::unordered_map<std::int32_t,const SceneObject*> by_id;
+            for(const auto& object:world->objects)by_id.emplace(object.id,&object);
+            const auto shown=[&](const SceneObject& object) {
+                const SceneObject* node=&object;
+                for(std::size_t n=0;n<=world->objects.size();++n) {
+                    if(node->hidden)return false;
+                    const auto parent=by_id.find(node->parent_id);
+                    if(parent==by_id.end()||parent->second==node)break;
+                    node=parent->second;
+                }
+                return true;
+            };
+            const auto frames=std::find_if(world->objects.begin(),world->objects.end(),[&](const SceneObject& o) {
+                return (o.flags&0xf0u)==0xa0u&&shown(o);
+            });
+            if(frames!=world->objects.end()) {
+                auto cockpit_options=options;
+                cockpit_options.hide_detail_objects=false;
+                cockpit_options.only_scene_root=frames->id;
+                cockpit_options.near_plane=8.0f;
+                cockpit_options.cull_hidden_only=true;
+                cockpit_options.drawn_levels=nullptr;
+                render_world_scene_geometry(fb,view,*world,materials,sun,planet,cockpit_options);
+            }
+        }
     }
     render_profile.lap(1);
     if(options.enable_cockpit_frame)render_cockpit_canopy_frame(fb,resources,materials,options.view_mode);

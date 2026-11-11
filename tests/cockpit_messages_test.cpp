@@ -58,6 +58,30 @@ void queue_tests() {
     duplicates.update(1); // Frees only the active record, not the orphan slots.
     check(duplicates.push_message(7,-1,1), "retirement returns one pool slot");
 
+    // FUN_10030230 with the voice system on (0x10030257): a sound plays and nothing is shown;
+    // a record with no sound fails (0x10030275) and is not shown either.
+    struct Voice : NativeVoicePort {
+        bool enabled{true};
+        int started{};
+        bool voice_enabled() const override { return enabled; }
+        bool start_voice(std::int32_t, std::int32_t) override { ++started; return true; }
+        bool voice_playing() const override { return started > 0; }
+    } voice;
+    NativeMessageQueue voiced;
+    voiced.set_voice(&voice);
+    check(!voiced.push(NativeMessageRecord{0,"Drop Site: Omega successful"},std::nullopt,0,80) || !voiced.current(),
+          "a soundless record does not start while voices are on");
+    check(voiced.history().empty() && !voiced.displayed() && voice.started==0, "and puts no text on the HUD");
+    check(voiced.push(NativeMessageRecord{197,"Spoken"},std::nullopt,0) && voice.started==1 && voiced.current(),
+          "a record with a sound starts its voice");
+    check(voiced.history().empty() && !voiced.displayed(), "which shows no text either");
+    voice.enabled=false;
+    NativeMessageQueue silent;
+    silent.set_voice(&voice);
+    check(silent.push(NativeMessageRecord{0,"Drop Site: Omega successful"},std::nullopt,0,80) &&
+          silent.history().size()==1 && silent.displayed() && silent.displayed()->expires==0x712,
+          "with voices off the text shows for 0x712 ticks");
+
     NativeMessageQueue text;
     const std::string long_text(80,'x');
     check(text.push(NativeMessageRecord{0,long_text},std::nullopt,0), "long text starts");

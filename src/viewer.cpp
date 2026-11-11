@@ -1019,6 +1019,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
 
     PlanetEnvironment planet;
     ClimateEnvironment climate;
+    ViewportView view_chunk;
     SunLight sun;
     MissionInit mission_init;
     std::vector<MissionObjective> objectives;
@@ -1031,6 +1032,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     walk_bwd(project, world_entry, {}, [&](const BwdSource&, const Chunk& c, std::size_t) {
         if (c.tag == "PLNT") planet = decode_plnt(c.payload);
         else if (c.tag == "CLIM") climate = decode_clim(c.payload);
+        else if (c.tag == "VIEW") view_chunk = decode_view(c.payload);
         else if (c.tag == "LITE") sun = decode_lite(c.payload);
         else if (c.tag == "LTBL") lighting_table = decode_ltbl(c.payload);
         else if (c.tag == "PALG" && c.payload.size() >= 2) {
@@ -1078,7 +1080,8 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto chassis = options.player_model ? load_chassis_physics(project, *options.player_model)
                                               : load_mech_chassis(project, mek_entry);
     sim.init_mech(loadout, chassis.physics);
-    sim.init_environment(planet, climate);
+    sim.init_environment(planet, climate, view_chunk);
+    std::cout << "view distance " << view_chunk.far_distance << '\n'; // Camera +0x40, from VIEW.
     sim.bind_player_model(project, *chassis.model);
     launch_tick();
     sim.mission_manager().init(mission_init);
@@ -1193,7 +1196,10 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         // FUN_1002a970(slot, ticks, 2) (the enolagay blast): one step to the slot; mode 1 (the
         // damage flash) fades there over ticks / 2. Once it completes FUN_1002a910 fades back
         // to the previous slot over `ticks` (mode 2) or ticks / 2 (mode 1).
-        if (const auto flash = sim.take_palette_flash(); flash && mission_palette) {
+        // A flash (mode 1 or 2) that arrives while a fade is running is refused: FUN_1002a970
+        // has no start palette for it (0x1002a98b..0x1002a9a1) and returns 0.
+        const bool fading = palette_fade.active() || flash_return.has_value();
+        if (const auto flash = sim.take_palette_flash(); flash && mission_palette && !fading) {
             const auto back = palette_slot;
             const auto elapsed = std::max(1, sim.last_elapsed_ticks());
             const auto half = flash->ticks >> 1;
@@ -1225,8 +1231,27 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     };
     // FUN_1003bb70 reads CPTF/PITF/VPTF/HUDF only from the model of the mover with +0x10 == 0
     // (0x1003c625..0x1003c790): the paperdoll follows the player's model, not its MEK.
-    const auto cockpit = load_cockpit_resources(project, options.player_model ? options.player_model->filename
-                                                                              : mek_entry.filename);
+    // Every such mover's model is read in turn, so with two human slots (the disc's EN01STAR.BWD
+    // in a Trial of Grievance: a Mad Dog led by a +0x10 == 0 record) the last one's art stands.
+    std::string cockpit_model = options.player_model ? options.player_model->filename : mek_entry.filename;
+    {
+        const GpsUnitPlacement* first = nullptr;
+        const GpsUnitPlacement* last = nullptr;
+        for (const auto& gps : world_scene.gps_units)
+            if (gps.is_ai == 0) { if (!first) first = &gps; last = &gps; }
+        if (last && last != first) {
+            auto upper = [](std::string text) { for (auto& c : text) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return text; };
+            for (const auto& entry : project.entries()) {
+                if (entry.category != "BWD") continue;
+                if (last->bwd_id >= 0 ? entry.id == static_cast<std::uint16_t>(last->bwd_id) : upper(entry.name) == upper(last->bwd_name)) {
+                    cockpit_model = entry.filename;
+                    break;
+                }
+            }
+        }
+    }
+    const auto cockpit = load_cockpit_resources(project, cockpit_model);
+    std::cout << "cockpit art " << cockpit_model << '\n';
     launch_tick();
     CockpitRenderOptions render_options;
     render_options.modern_display = options.modern_display;
@@ -1303,6 +1328,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     using Texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>;
     SoftwareReplayBackend replay_backend;
     const bool replay_renderer = options.renderer == "replay";
+    int image_dumps = 0; // DAT_1018e090: the next mw2NNNN.888.
     auto render_sim_frame = [&](SDL_Renderer* renderer, int width, int height, Texture& texture) {
         if (!framebuffer || framebuffer->width() != width || framebuffer->height() != height)
             framebuffer.emplace(width, height);
@@ -1336,6 +1362,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         camera_clock = now;
         CockpitCamera camera;
         camera.set_record(view.camera);
+        camera.set_far_clip(view.far_distance); // Camera +0x40: the world's VIEW distance.
         // FUN_10026490 never drops the player's own model: in camera mode 0 (FUN_1002d0a0) it
         // selects REPR 4, the cockpit interior with the window frames (Simulation::
         // update_render_representations), and every other mode uses the distance LOD.
@@ -1345,6 +1372,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] = sky_ground.textured_ground;
         engine[static_cast<std::size_t>(NativeMenuSetting::LightAmplification)] = day_clock.night_vision;
         render_options.display_detail=engine[static_cast<std::size_t>(NativeMenuSetting::DisplayDetail)]?1.0f:2.0f;
+        render_options.hide_detail_objects=sim.native_hud().camera.cockpit_view; // DAT_10182988
         render_options.object_density=engine[static_cast<std::size_t>(NativeMenuSetting::ObjectDensity)]!=0;
         render_options.enable_hud=engine[static_cast<std::size_t>(NativeMenuSetting::Hud)]!=0;
         materials.texture_filter=engine[static_cast<std::size_t>(NativeMenuSetting::FilterTextures)]!=0;
@@ -1368,6 +1396,16 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             framebuffer->begin_deferred(gpu.get());
         }
 #endif
+        // 0x100048db: the camera's light vector is the LITO object's position, in world units
+        // where the LITE chunk's own vector is scaled by 1/65536.
+        if (const auto light = sim.light_object_position()) {
+            sun.dir_x = light->x;
+            sun.dir_y = light->y;
+            sun.dir_z = light->z;
+        }
+        if (static const bool trace = std::getenv("MW2_LIGHT_TRACE") != nullptr; trace)
+            std::fprintf(stderr, "light tick=%lld dir=%.1f,%.1f,%.1f flags=%d ambient=%d\n",
+                static_cast<long long>(sim.simulation_ticks()), sun.dir_x, sun.dir_y, sun.dir_z, sun.light_flags, sun.raw_ambient);
         std::vector<std::pair<std::int32_t, std::size_t>> drawn_levels;
         render_options.drawn_levels = &drawn_levels;
         render_first_person_cockpit(*framebuffer, camera, cockpit, sim, &world_scene,
@@ -1378,12 +1416,22 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             framebuffer->end_deferred();
             std::copy(replay_backend.frame().rgb().begin(), replay_backend.frame().rgb().end(), framebuffer->rgb().begin());
         }
+        // DUMP_GIF (FUN_1003e680): this frame, drawn before the "Image saved" bar starts.
+        const bool image_dump = sim.take_image_dump();
 #ifdef MECH2_HAS_VULKAN
         if (gpu) {
             framebuffer->end_deferred();
-            if (!gpu_presents) gpu->finish(framebuffer->rgb()); // The screenshots read the GPU frame.
+            // The screenshots read the GPU frame; a dumped frame is read instead of shown.
+            if (!gpu_presents || image_dump) gpu->finish(framebuffer->rgb());
         }
 #endif
+        if (image_dump && image_dumps < 1000) { // DAT_1018e090 < 1000.
+            const auto path = options.image_dump_dir.value_or(std::filesystem::path{}) / native_image_dump_name(image_dumps++);
+            const auto bytes = native_image_dump(width, height, framebuffer->rgb());
+            std::ofstream out(path, std::ios::binary); // A file that cannot be opened is skipped (0x1003e6cb).
+            if (out) out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            std::cout << "image dump " << path.string() << (out ? "" : " (not written)") << '\n';
+        }
         sky_ground.textured_sky = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedSky)] != 0;
         sky_ground.textured_ground = engine[static_cast<std::size_t>(NativeMenuSetting::TexturedGround)] != 0;
         if (options.graphics_registry) { // The setters save each value as the page is accepted.
@@ -1415,7 +1463,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         sim.present_native_audio();
 #ifdef MECH2_HAS_VULKAN
         if (gpu && gpu_presents) {
-            gpu->present();
+            if (!image_dump) gpu->present();
             return;
         }
 #endif
@@ -1998,6 +2046,7 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             // feeds back into the simulation.
             if (!options.commands.empty() || !options.keys.empty() || options.shot_dir)
                 render_sim_frame(renderer.get(), options.width, options.height, texture);
+            (void)sim.take_image_dump(); // Without a frame DUMP_GIF only shows its bar.
             sim.native_overlays().live_calls.clear(); // No music to pause headless.
             // Shot t is the frame drawn after update t, as the original's first frame follows
             // its first update (its HUD never sees the power state 0 of the first update).

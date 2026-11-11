@@ -391,6 +391,27 @@ entry; mission combat uses `NativeDamageState`. Native detached-part `+0x42`
 registry mutation and graphics cache eviction remain outside these controller
 checks. See [M6 completion](m6-completion-observations.md) for evidence and limits.
 
+## The torso nodes are set, not turned (2026-11-10)
+
+`FUN_100196a0` ends each 'Mech's update by writing its two torso nodes with `FUN_1000ffe0`,
+which builds a rotation from three angles and sets it:
+- the pitch node (mover `+0x64`, the model's THNG 1) to (minus the elevation, 0, 0) at
+  `0x1001a498`;
+- the twist node (`+0x60`, THNG 0) to (object `+0x68`, the twist, 0) at `0x1001a4da`.
+
+A TSK:3 rotation track only multiplies each frame's turn into its node (`FUN_10010020`), so
+whatever such a track has turned either node is gone when the node is drawn. Translation
+tracks (`FUN_1000fef0`) are untouched.
+
+The Firemoth binds tracks 12 to 14, all rotations, to its twist node: object 18, the head,
+whose child is the EYEO node. The port added them to the pose, pitching the head 3.2 degrees
+at a walk and 8.5 at a run. The eye went with it, but the camera's angles are the mover's, so
+the cockpit frames sank in the view: the top bar by 24 pixels at 10 s of
+`tnj2_playthrough.script` and about 50 at 15 s, where the original's stay put at a walk and
+move 27 pixels at a run, the hip's own 4 degrees. The four pose functions now drop rotation
+tracks bound to THNG 0 and 1 (`torso_rotation_track`), and the bar is within 6 pixels of the
+original's in five frames of three courses. It applies to every 'Mech, seen from outside too.
+
 ## MASC binding and ordering
 
 The loadout initializer `FUN_1003efc0` scans all96 critical-slot IDs in the eight

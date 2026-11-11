@@ -96,5 +96,9 @@ std::vector<Mesh> parse_wtb(std::span<const std::uint8_t> data);
 // keeping the normal of the largest truncated cross product and stopping at one of 17 or more.
 // Fewer than 3 vertices, or a polygon whose edges all have length 0, keep (1, 0, 0). A
 // zero-area triangle divides by zero, as the original does.
-std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices);
+// `scale` is the object's: FUN_1003fce0 stores each vertex as scale * record + offset
+// (DAT_1018e8d8..e0, DAT_1018e8cc..d4) before FUN_100294f0 runs, so an object scaled unevenly
+// (the TLAMTN mountains at 2, 1, 2) has the normals of its scaled faces.
+std::array<double, 3> native_face_normal(std::span<const Vertex> vertices, std::span<const std::uint16_t> indices,
+                                         const std::array<float, 3>& scale = {1.0f, 1.0f, 1.0f});
 } // namespace mech2

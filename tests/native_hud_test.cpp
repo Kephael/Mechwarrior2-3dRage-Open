@@ -31,7 +31,7 @@ struct Recorder final : NativeHudCanvas {
     std::vector<Line> lines;
     std::vector<Shape> shapes;
     struct Fill { NativeHudRect pane; std::uint8_t color; };
-    struct View { NativeHudView::Kind kind; NativeHudRect pane; float eye_y; };
+    struct View { NativeHudView::Kind kind; NativeHudRect pane; float eye_y; bool enhanced{}; float yaw{}, pitch{}, roll{}; };
     std::vector<Fill> fills;
     std::vector<View> views;
     void shape(std::int32_t id, std::int32_t x, std::int32_t y, const NativeHudRect&, std::int32_t recolor) override {
@@ -55,7 +55,7 @@ struct Recorder final : NativeHudCanvas {
     std::int32_t viewport_width() const override { return 320; }
     void fill(const NativeHudRect& p, std::uint8_t c) override { fills.push_back({p, c}); }
     bool view(const NativeHudView& v, const NativeHudRect& p) override {
-        views.push_back({v.kind, p, v.eye.y});
+        views.push_back({v.kind, p, v.eye.y, v.enhanced, v.yaw, v.pitch, v.roll});
         return true;
     }
     std::int32_t shape_frames(std::int32_t id) const override { return id == 181 ? 4 : 1; }
@@ -557,6 +557,79 @@ void target_placeholders() {
     std::cout << "[PASS] FUN_100215d0 NULLSEG / NULLOBJ placeholders\n";
 }
 
+// FUN_100229d0: the reticle is 0x6a unless the selected weapon record is ready (+0x08 == 1).
+// FUN_1003efc0 leaves the records past the MEK's weapons dead, so a 'Mech without weapons
+// (the training Firemoth) shows 0x6a, the gold broken circle.
+void reticle() {
+    NativeHudState s;
+    NativeHudInput in;
+    in.jump_fuel = -1;
+    in.power_state = 2;
+    in.reticle = math::Vec3{100.0f, 60.0f, 10.0f};
+    in.selected = 0;
+    const auto layout = native_hud_layout(nullptr, 320, 200, true);
+    NativeRandomSequence random;
+    const auto at_reticle = [](const Recorder& r) {
+        std::int32_t id = -1;
+        for (const auto& sh : r.shapes) if (sh.x == 100 && sh.y == 60) id = sh.id;
+        return id;
+    };
+    Recorder bare;
+    draw_native_hud(s, layout, in, {}, bare, false, &random);
+    const auto none = at_reticle(bare);
+    check(none >= 0x6a && none < 0x6d, "no weapons: reticle 0x6a");
+    in.weapons[0] = {23, 1, 0, -1}; // A ready medium laser.
+    in.selected_kind = 0;
+    Recorder armed;
+    draw_native_hud(s, layout, in, {}, armed, false, &random);
+    check(at_reticle(armed) - none == 0x79 - 0x6a, "a ready weapon: reticle 0x79");
+    in.weapons[0].state = 0;
+    Recorder cooling;
+    draw_native_hud(s, layout, in, {}, cooling, false, &random);
+    check(at_reticle(cooling) == none, "a cooling weapon: 0x6a again");
+    std::cout << "[PASS] FUN_100229d0 reticle without a ready weapon\n";
+}
+
+// FUN_100215d0 and FUN_10011c80's views. The target display's mode 1 is the image enhancement
+// (DAT_1018251c = 1), mode 2 the plain model; instrument 2's mode 5 draws the tracked shot's
+// camera with its pitch cleared, or clears the pane without one.
+void instrument_views() {
+    NativeHudState s;
+    NativeHudInput in;
+    in.jump_fuel = -1;
+    in.power_state = 2;
+    in.target = 0x201;
+    in.target_radius = 100.0f;
+    const auto layout = native_hud_layout(nullptr, 320, 200, true);
+    NativeRandomSequence random;
+    const auto view_of = [](const Recorder& r, NativeHudView::Kind kind) -> const Recorder::View* {
+        for (const auto& v : r.views) if (v.kind == kind) return &v;
+        return nullptr;
+    };
+    s.target_view_mode = 1;
+    Recorder first;
+    draw_native_hud(s, layout, in, {}, first, false, &random);
+    check(view_of(first, NativeHudView::Kind::Target) && view_of(first, NativeHudView::Kind::Target)->enhanced,
+        "target display 1 is the enhanced view");
+    s.target_view_mode = 2;
+    Recorder second;
+    draw_native_hud(s, layout, in, {}, second, false, &random);
+    check(view_of(second, NativeHudView::Kind::Target) && !view_of(second, NativeHudView::Kind::Target)->enhanced,
+        "target display 2 is the plain view");
+    s.target_view_mode = 0;
+    s.damage_mode = 5;
+    Recorder empty;
+    draw_native_hud(s, layout, in, {}, empty, false, &random);
+    check(!view_of(empty, NativeHudView::Kind::Ordnance) && !empty.fills.empty(), "no tracked shot: the pane is cleared");
+    in.ordnance = NativeCameraRecord{{10.0f, 20.0f, 30.0f}, 45.0f, 12.0f, 3.0f, 1.0f};
+    Recorder shot;
+    draw_native_hud(s, layout, in, {}, shot, false, &random);
+    const auto* ordnance = view_of(shot, NativeHudView::Kind::Ordnance);
+    check(ordnance && ordnance->eye_y == 20.0f && ordnance->yaw == 45.0f && ordnance->pitch == 0.0f && ordnance->roll == 3.0f,
+        "a tracked shot: its camera with the pitch cleared");
+    std::cout << "[PASS] FUN_100215d0 / FUN_10011c80 instrument views\n";
+}
+
 void objectives() {
     check(native_objective_clock(651600 + 10860 * 2 + 181 * 3 + 90) == "01:02:03.50", "FUN_10017960 clock");
     check(native_objective_time(3723) == "01:02:03", "FUN_100179f0 time");
@@ -1052,6 +1125,8 @@ int main() {
     animations();
     instrument_damage();
     target_placeholders();
+    reticle();
+    instrument_views();
     objectives();
     radar_math();
     ortho_camera();

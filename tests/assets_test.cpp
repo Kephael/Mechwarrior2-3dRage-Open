@@ -186,6 +186,19 @@ void face_normal_tests() {
     // (0,0,0) -> (0,0,10) -> (10,0,10): (C - B) x (B - A) = (10,0,0) x (0,0,10) points down.
     check(near(mech2::native_face_normal(v,tri),0,-1,0),"a triangle's normal is (C - B) x (B - A)");
     check(near(mech2::native_face_normal(v,tri_back),0,1,0),"reversing the winding flips the normal");
+    {
+        // FUN_1003fce0 scales the vertices before FUN_100294f0: a 45 degree slope stretched to
+        // (2, 1, 2), as the TLAMTN mountains are, has the normal of the flatter face.
+        std::vector<mech2::Vertex> s(3);
+        s[0].x=0;s[0].y=0;s[0].z=0; s[1].x=0;s[1].y=0;s[1].z=10; s[2].x=10;s[2].y=10;s[2].z=10;
+        const auto raw=mech2::native_face_normal(s,tri_back);
+        const double r=std::sqrt(0.5);
+        check(near(raw,-r,r,0),"an unscaled 45 degree slope");
+        const auto scaled=mech2::native_face_normal(s,tri_back,{2.0f,1.0f,2.0f});
+        const double l=std::sqrt(5.0);
+        check(near(scaled,-1/l,2/l,0),"the object's scale enters the face normal");
+        check(near(mech2::native_face_normal(s,tri_back,{-1.0f,1.0f,1.0f}),-r,-r,0),"a mirrored object flips its winding");
+    }
     // T_1LINE's quad: its stored normal is (0, 1, 0), which the loader negates to (0, -1, 0); its
     // winding faces up, so the original draws it from above.
     v[0].x=8565;v[0].z=-138; v[1].x=8565;v[1].z=300; v[2].x=-7315;v[2].z=300; v[3].x=-7315;v[3].z=-138;

@@ -82,10 +82,10 @@ as developer-only (debug), outside multiplayer:
 
 | Status | Functions | Bytes |
 | --- | ---: | ---: |
-| ported | 728 | 242864 |
+| ported | 729 | 243120 |
 | traced | 0 | 0 |
 | absorbed | 281 | 25143 |
-| platform | 126 | 23562 |
+| platform | 125 | 23306 |
 | library | 92 | 110861 |
 | dead | 15 | 1568 |
 | debug | 33 | 5056 |
@@ -1125,7 +1125,7 @@ as developer-only (debug), outside multiplayer:
 | 0x1003e510 | 192 | ported *net* | include/mech2/native_net.hpp:24 |
 | 0x1003e5d0 | 96 | absorbed | evidence/rea-systems-session.json:1 |
 | 0x1003e630 | 80 | ported | include/mech2/native_menu.hpp:113 |
-| 0x1003e680 | 256 | platform *net* | evidence/rea-loader-session.json:1 |
+| 0x1003e680 | 256 | ported *net* | src/sim.cpp:1562, src/viewer.cpp:1419 |
 | 0x1003e780 | 144 | absorbed | evidence/rea-ghidra-session.json:1, evidence/rea-loader-session.json:1 |
 | 0x1003e810 | 592 | absorbed | evidence/rea-session.json:1, evidence/rea-ghidra-session.json:1 |
 | 0x1003ea60 | 112 | absorbed | docs/asset-format-observations.md:6, evidence/rea-session.json:1 |

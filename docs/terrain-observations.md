@@ -118,9 +118,54 @@ The +36/+40 distance values are used by the auxiliary map renderer:
 `FUN_10003010` subtracts 1000 from its start and computes an end-minus-start span;
 `FUN_100040d0` maps a vertex's +24 integer minus a supplied distance and that
 start into a clamped 0..15 palette ramp. They are **not** the perspective camera's
-near/far planes. `FUN_1002e820` derives near distance from focal length; the
-initial camera far distance is 150000. +32 is additionally used by native jump
+near/far planes. `FUN_1002e820` derives near distance from focal length; the far
+distance is the world's `VIEW` chunk's (below). +32 is additionally used by native jump
 damping; the earlier claimed fog cutoff meaning was unsupported.
+
+## View distance (`VIEW`)
+
+`VIEW` has an 8-byte payload of two ints. `FUN_1003bb70`'s case at `0x1003bd10` stores them as
+floats in the one camera record `0x10182438`: the first at `+0x3c` (`0x10182474`, near) and the
+second at `+0x40` (`0x10182478`, far). The record starts at near 64 and far 150000.
+
+- **Near** is 64 in every world but TAUP's 0, and has no effect: `FUN_1002e820` overwrites
+  `+0x3c` with focal × 0.5 + 1 before a frame is drawn.
+- **Far** is the distance the world is drawn to. `FUN_1002e640` copies it to `DAT_10092f40`
+  (`0x1002e7bf`). `FUN_1002ec00` culls a node whose centre is farther than far + radius, or whose
+  depth − radius exceeds it, and `FUN_1002b370` rejects a face whose vertices all lie beyond it
+  (`0x1002b4f8`). The backdrop pass saves it, draws with 2^31 and restores it
+  (`0x1000492a`..`0x10004967`). Every view uses the same record, the instrument views too.
+
+| Far (units; 100 a metre) | Worlds |
+| ---: | --- |
+| 30000 | SILV |
+| 32000 | DOBE |
+| 35000 | AQUA OSAG SHEP WHIT |
+| 40000 | BLON COLB GOLD MARO PUCE |
+| 45000 | PERS |
+| 50000 | APAC FUCH GOUD ORAN PLUM RED_ SIOU TABB WHIZ YELL |
+| 55000 | CALI RUST |
+| 60000 | IROQ |
+| 70000 | CHED TEAL |
+| 75000 | CYAN NAVA |
+| 80000 | EDAM TAN_ |
+| 90000 | GOAT SABL |
+| 100000 | CIND PINK RICO TAUP |
+| 122000 | COLL |
+| 130000 | GREE PROV TERR |
+| 150000 | TRNJ TRNW |
+| 170000 | BRON |
+| 200000 | AMY_ BROW IREN JENN KIM_ SWIS UMBE |
+| 250000 | HUSK JACK SIAM |
+| 260000 | GREY |
+
+Until 2026-11-09 the port read the chunk as a camera object id, a viewport index and an unused
+distance, and drew every world to 150000: 41 worlds too far (Silver Staff five times) and 12
+not far enough. Original frames of Rust Heart, Blade Splint and Silent Thunder show nothing
+past the world's distance ([gameplay comparison](gameplay-comparison.md)). Port:
+`decode_view`, `Simulation::init_environment`, `NativeCameraState::far_distance`,
+`CockpitCamera::set_far_clip`. Since kind-2/7 meshes collide at their drawn level, the distance
+also decides which of them a shot or a 'Mech can meet.
 
 ## Lighting
 
@@ -136,6 +181,14 @@ length, multiplies by 5, applies ambient floor and object shading modifier,
 then caps the result at 1. For positional lighting it subtracts world vertex
 position from the configured light vector. `native_vertex_light()` implements
 these branches. It does not use Euclidean light normalization or negate the dot.
+
+The light vector is not fixed for the mission. A planet's `LITO` chunk names an object whose
+position the frame routine writes into it every frame (`0x100048db`; CHEDPLT1 and TEALPLT1),
+and the object shading modifier is the damage level of a mover part, by PLNT `+0x34`
+(`DAT_10182738`). PLNT `+0x38` == 0 (`DAT_1018e9a0`) would let an effect take the light over
+as a point light; every shipped planet stores 1. See
+[cockpit rendering](cockpit-rendering-observations.md) ("The cockpit pass, the light object and
+damage shading").
 
 ## Sky, ground, horizon and tables
 

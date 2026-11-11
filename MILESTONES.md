@@ -371,6 +371,35 @@ Ordered roughly by dependency. Each milestone should finish with tests, docs, an
 - Pixel equivalence with the Rage hardware is unverified: the port draws the ATI3DCIF state
   the original sets with its software rasteriser (and Vulkan matched to it), without the card.
 
+Closed on 2026-11-09 (an audit against cached original frames and `FUN_10036440`'s cases; see
+[gameplay-comparison.md](docs/gameplay-comparison.md)):
+- Each world is drawn to its `VIEW` chunk's distance (`0x1003bd10`), not to 150000.
+- A scaled object's face normals are its scaled faces' (`FUN_1003fce0`), so Silent Thunder's
+  mountains are no longer culled under the 'Mech.
+- A 'Mech without weapons shows the RCLINOP reticle (`FUN_100229d0`).
+- DUMP_GIF (CTRL+P) saves the frame; TOGGLE_AUTOEJECT and ENHANCED_VISION wait for the power-up.
+
+- The instrument views: target display 1 is the image enhancement and shows the target's full
+  model, no instrument view is textured, the rear and down views hide the player's 'Mech and
+  the ordnance view is drawn (`FUN_100215d0`, `FUN_10011c80`, `FUN_10011f50`). The capture shim
+  now places a pane's vertices at its viewport, so these panes can be compared.
+
+Closed on 2026-11-10 (frames of every single-player mission paired with the original's; the
+14 NetMech arenas load in neither game):
+- Blade Splint and the CHED Trial are lit from their `LITO` object's position (`0x100048db`).
+- The cockpit window frames are drawn in their own last pass with the near plane at 8
+  (`0x1000498d`), so the struts are whole and always in front.
+- The 'Mech controller's torso nodes ignore the gait's rotation tracks (`FUN_100196a0`), so
+  the cockpit no longer sinks in the view at speed.
+- With voices on no cockpit message shows text (`FUN_10030230`).
+- The GPS controller byte (`+0x0e`): a mover at 1 never thinks, only 2 is AI, and the last
+  human slot's star is the player team and its model the cockpit art. The ten Trials of
+  Grievance with the disc's `EN01STAR.BWD` now start and end as the original's do.
+- Mover parts are shaded by their damage level (`FUN_1002b370`).
+
+Open after it: Cold Crescent's footstep count is at the low edge of the original's two runs
+(589 to 609 against 627 and 682), where the sound channels are contended.
+
 Closed on 2026-10-23 (see [gameplay-comparison.md](docs/gameplay-comparison.md)):
 - MW2SND.CFG's detail flags: `sim-main` already read them (`FUN_100628b0`); the parse is now
   `native_apply_sound_config`, with a test.

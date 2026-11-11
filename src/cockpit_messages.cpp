@@ -194,15 +194,14 @@ void NativeMessageQueue::show(const NativeMessage& message, std::int64_t now) {
 
 bool NativeMessageQueue::start(NativeMessage& message, std::int64_t now) {
     if (voice_ && voice_->voice_enabled()) {
-        // 0x10030257: +0x14 cleared; a lone second sound is promoted; no sound shows text only
-        // and fails, since DAT_101839d0 stays zero (stock records carry no voice data).
+        // 0x10030257: +0x14 cleared; a lone second sound is promoted. A record with no sound
+        // and no voice data fails at 0x10030275 (-> 0x100302c4) before anything is shown: with
+        // the voice system on, no message puts text on the HUD (the FUN_10002c00 call at
+        // 0x10030372 needs a zero sound, which cannot reach it).
         message.expires = 0;
         auto first = message.first_sound, second = message.second_sound;
         if (first == 0 && second != 0) std::swap(first, second);
-        if (first == 0) {
-            if (!message.text.empty()) show(message, now);
-            return false;
-        }
+        if (first == 0) return false;
         return voice_->start_voice(first, second);
     }
     // FUN_10030230 without the voice system: FUN_10002c00 shows the text for 0x712 ticks.

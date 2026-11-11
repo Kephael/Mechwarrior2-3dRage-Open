@@ -1098,4 +1098,24 @@ void SoftwareReplayBackend::read_back(std::span<std::uint8_t> rgb, std::span<flo
     std::copy(target_->zbuffer().begin(), target_->zbuffer().end(), depth.begin());
 }
 
+std::vector<std::uint8_t> native_image_dump(int width, int height, std::span<const std::uint8_t> rgb) {
+    const auto pixels = static_cast<std::size_t>(std::max(width, 0)) * static_cast<std::size_t>(std::max(height, 0));
+    if (rgb.size() < pixels * 3) throw std::invalid_argument("image dump: frame smaller than its size");
+    std::vector<std::uint8_t> out;
+    out.reserve(4 + pixels * 3);
+    for (const int word : {width, height}) {
+        out.push_back(static_cast<std::uint8_t>(word & 0xff));
+        out.push_back(static_cast<std::uint8_t>((word >> 8) & 0xff));
+    }
+    // 0x1003e70f: (p & 0x7c00) >> 10 << 3, (p & 0x3e0) >> 5 << 11, (p & 0x1f) << 19; three bytes.
+    for (std::size_t i = 0; i < pixels * 3; ++i) out.push_back(static_cast<std::uint8_t>(rgb[i] & 0xf8));
+    return out;
+}
+
+std::string native_image_dump_name(int index) {
+    char name[16];
+    std::snprintf(name, sizeof name, "mw2%04d.888", index);
+    return name;
+}
+
 } // namespace mech2

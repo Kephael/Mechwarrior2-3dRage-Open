@@ -5,8 +5,8 @@
    "counts": {
     "absorbed": 281,
     "library": 92,
-    "platform": 126,
-    "ported": 728,
+    "platform": 125,
+    "ported": 729,
     "debug": 33,
     "dead": 15,
     "fragment:ported": 3
@@ -14,8 +14,8 @@
    "bytes": {
     "absorbed": 25143,
     "library": 110861,
-    "platform": 23562,
-    "ported": 242864,
+    "platform": 23306,
+    "ported": 243120,
     "debug": 5056,
     "dead": 1568,
     "fragment:ported": 734
@@ -20324,8 +20324,14 @@
      "address": "0x1003e680",
      "name": "FUN_1003e680",
      "size": 256,
-     "status": "platform",
-     "code": [],
+     "status": "ported",
+     "code": [
+      "src/sim.cpp:1562",
+      "src/viewer.cpp:1419",
+      "include/mech2/rasterizer.hpp:286",
+      "include/mech2/sim.hpp:116",
+      "include/mech2/viewer.hpp:95"
+     ],
      "trace": [
       "evidence/rea-loader-session.json:1"
      ],
@@ -20333,8 +20339,7 @@
      "callers": [
       "0x10036440"
      ],
-     "network": true,
-     "note": "In-game screenshot to mw2NNNN.888 (raw RGB); the port's --screenshot"
+     "network": true
     },
     {
      "address": "0x1003e780",

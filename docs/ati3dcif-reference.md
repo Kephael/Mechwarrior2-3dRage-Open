@@ -123,7 +123,10 @@ pass (`ev_3d9309eee9fa4c154973c5965546ef4a9823af505cf0829800cd649725abd19a`):
   (`FUN_100648a0`: 0, 1 or 2), 5 = 1, 10 = 3. `FUN_10063c40` sets 13 (the locked back
   buffer), 14 = (lock pitch + 1) / 2 in pixels, 15 = 3 and the 16 rectangle
   `{0x1df, 0, 0, 0x27f}`; the shim sorts the pair, so the order of the rectangle's words
-  does not matter.
+  does not matter. An instrument view sets 16 to its pane's rectangle (the target camera:
+  349, 20, 428, 122) and submits vertices relative to the pane with 13 still at the frame, so
+  the viewport is the origin of the vertex coordinates as well as their clip; the shim adds
+  its corner to every vertex.
 - `FUN_10064930` (Gouraud polygons, 5 = 0, 4 = 3) and `FUN_10064b60` (textured, 10 = 3 for
   attribute bit 1 else 0, 8 = 3 for `& 0x600` else 0, 6 = handle, 7 = 1, 5 = 1) fan each
   n-gon into `3 (n - 2)` vertex pointers and call `RenderPrimList`. `FUN_10064d30` (5 = 0,

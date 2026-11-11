@@ -37,7 +37,7 @@
     "audio_test": "passed: 411 SNDS (383 SFLX + 28 RIFF WAVE), 26 MUS CD-DA tracks, two's complement TABL deciphering, mixer & WAV export",
     "mission_test": "passed: 478 OBJL, 55 INIT, 52 SDSC, 10 PDSC chunks, MissionManager objective tracking & state evaluation",
     "sim_test": "passed: player zero-tick wreck deadline, 1810-tick stop, abort bookkeeping and existing regressions",
-    "viewer": "passed: Z-buffered perspective-correct .555 CEL texture mapping, color-key transparency, Mode 7 canopy translucency, Gouraud lighting, wireframe overlay, and 2D HUD overlay (--hud)",
+    "viewer": "passed: Z-buffered perspective-correct .555 CEL texture mapping, color-key transparency, opaque mode 7 (FUN_10026b30; it was drawn translucent until 2026-11-07), Gouraud lighting, wireframe overlay, and 2D HUD overlay (--hud)",
     "ai_test": "passed: all 9 .AIT decision tables, 1099 TSK scene tasks across types 0..5, 3D Ray-AABB slab intersection, 11-zone armor / 8-zone structure damage overflow, AiManager Patrol->Attack->Evade->Dead",
     "hud2d_test": "passed: 297 SHP shape tables (385 RLE shapes), 3 FONT bitmaps (128 glyphs), 17 TABL directories, 3 LUMA shade tables, 20 XYC layouts/RLE frames, 34 TEXT, 51 NTXT, MTAB (17 mechs), 2 DISP modules, render_hud_overlay",
     "rasterizer_test": "passed: 40-byte C3D_VTCF layout, 2D Sutherland-Hodgman clipper (FUN_100266f0), 2x2 RGB555 mipmap generator (FUN_100643b0), UV rotation (FUN_1002bcd0), Z-buffered perspective-correct textured rasterizer across all polygon modes (0..15), TIMBRWLF.BWD full .555 CEL texture mapping",
@@ -306,5 +306,28 @@
       "UBSAN_OPTIONS": "halt_on_error=1"
     },
     "interactive_smoke": "mech2 play window loop ran 8 s under SDL_VIDEODRIVER=dummy with no sanitizer report (no input events injected)"
+  },
+  "audit_2026_11_10_default_build": {
+    "status": "passed",
+    "date": "2026-11-10",
+    "suite_results": "90/90 tests passed (Release, ctest -j 6, 1836 s), the playthrough, GPU frame and window tests included",
+    "log": "scratch/audit-2026-11-10-tests.log",
+    "log_sha256": "32f484380646c3abfb3d594a05579b5659f6550ec68eb091858157d3075b370c",
+    "scope": "The audit of 2026-11-09 and the all-missions frame sweep of 2026-11-10 (docs/gameplay-comparison.md): view distance, scaled face normals, reticle, image dump, key gates, instrument views, GPS controller byte and player team, soundless messages, LITO light object, cockpit pass, torso nodes, damage shading",
+    "mutation_checks": "21 deliberate breaks of the fixes, each caught by its test (ten on 2026-11-09, eleven on 2026-11-10)",
+    "playthrough_tolerances": "tests/cheat_playthrough_test.py: fight-dependent sound counts of SILV, AQUA, GREY, CYAN and GOLD widened to the port's range over five neighbouring steps, each noted at its mission"
+  },
+  "audit_2026_11_10_sanitizer_build": {
+    "status": "passed",
+    "date": "2026-11-10",
+    "suite_results": "82/82 tests passed; zero compiler warnings. The playthrough, GPU frame, window and interactive-clock tests were not run under the sanitizers",
+    "log": "scratch/audit-2026-11-10-sanitize-tests.log",
+    "build_log": "scratch/audit-2026-11-10-sanitize-build.log",
+    "log_sha256": "b49b625ab031319d1aad21a82deecd2e936cf3946a539eaf3bfa658bbbe39eba",
+    "build_log_sha256": "3e985239d63a0e17b077d5ef9e74cdbfb5adbc94ff3d4bc7d62ad6db27e530f8",
+    "environment": {
+      "ASAN_OPTIONS": "detect_leaks=0",
+      "UBSAN_OPTIONS": "halt_on_error=1"
+    }
   }
 }

@@ -184,7 +184,7 @@ MW2.DLL defines 161 commands at `0x1018bed0`. Each entry consists of a 4-byte po
 | 88 | `0x58` | `PAUSE_GAME` | Simulation State |
 | 89 | `0x59` | `EXIT_SIM` | Simulation State |
 | 90 | `0x5A` | `ABOUT_BANNER` | UI & About |
-| 91 | `0x5B` | `DUMP_GIF` | Debug Screenshot |
+| 91 | `0x5B` | `DUMP_GIF` | Screenshot (`mw2NNNN.888`) |
 | 92 | `0x5C` | `DEBUG_CRITICAL_HITS_1` | Cheats & Debug |
 | 93 | `0x5D` | `DEBUG_CRITICAL_HITS_2` | Cheats & Debug |
 | 94 | `0x5E` | `DEBUG_CRITICAL_HITS_3` | Cheats & Debug |
@@ -580,6 +580,23 @@ the channels are busy at that priority, as during the lancemates' first fire at 
 | TOGGLE_MASC (0x56) | `DAT_101808d0` | `0x1001b291`: with MASC (+0x10c & 0x10) MASC flips with sound 0xcb (on) or 0xca (off) and message 0x1f; otherwise "Not equipped with MASC.". While on, every check more than 181 ticks apart draws RNG(60); 12 is "MASC malfunction." with sound 0xc9 and heat × 1.25 (difficulty +1 clear, power state 2). MASC multiplies the speed target by 1.5. |
 | JETTISON_AMMO (0x14) | `DAT_101808cc` | `FUN_10041a70`: the selected weapon's rounds (+0x20) go to 0 when it uses ammo and has some, with sound 0xb3 twice and "Ammo for current weapon jettisoned". The bins stay. |
 | PAUSE_GAME (0x58) | `DAT_1017f10c` | `FUN_10009f10`: pauses the timer (`DAT_1017f108`, sound 0xc6), as the main menu does; with the request pending any key unpauses (sound 0xf1 at 0x32). `FUN_10034f70` draws shape 0x61 centred in the band y 0.2..0.4 while paused. Network play drops the request. |
+
+### Commands that act at once
+
+`FUN_10036440` carries these out itself. Port: `Simulation::dispatch_command`.
+
+| Command | Case | Effect |
+| --- | --- | --- |
+| TOGGLE_AUTOEJECT (0x3c) | `0x10036823` | Nothing unless the player's mover has `+0x14 & 0x2000` (powered up since its last startup). Otherwise `DAT_1018033c` flips and the bar shows "Automatic ejection ON" or "Automatic ejection OFF" (`FUN_10002c00(text, 1, 0x16a, 0x32)`). |
+| ENHANCED_VISION (0xa7) | `0x10036ca0` | When `DAT_1018251c` is not 1 and the mover has `+0x14 & 0x2000`: it becomes 1, `DAT_10182520` is cleared and `FUN_10030660(0x1b, 1)` announces it. Otherwise it becomes 0, so the key also ends the xray code's 2, and without power it can only switch the enhancement off. |
+| DUMP_GIF (0x5b, CTRL+P) | `0x10036b59` | No debug gate. `FUN_1003e680` saves the frame buffer, then the bar shows "Image saved - MW2000?.888" (a fixed text). The file is `mw2%04d.888` in the current directory, numbered from 0 in each run and no further than 999: two 16-bit words, then every pixel as red, green and blue bytes, each 5-bit channel shifted left by 3. The two words come from locals the routine never sets ([original bugs](original-bugs.md)). |
+
+Until 2026-11-09 the port toggled the first two whatever the power state, showed no ejection
+text and had no DUMP_GIF. The port's file goes beside mw2prm.cfg under `sim-main` (the current
+directory under `play`), holds the frame at its own resolution with its width and height in the
+two words, and is the frame drawn before the bar appears. Tests: `test_commands` in
+`tests/sim_test.cpp`, `test_image_dump` in `tests/rasterizer_test.cpp`, `check_image_dump` in
+`tests/play_runtime_test.py`.
 
 ## 3. Extracted File Analysis
 

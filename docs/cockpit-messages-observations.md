@@ -52,6 +52,25 @@ Key pseudocode evidence:
 - `100301c0`: `ev_d665b1854da3de2b78b70bf84d613dd08beb002090c31c0b93f743e0bae32aca`
 - `10030230`: `ev_a20acfc0fa6d90c98e94b161b2ad4a50c5383f4ee7f352ffe59e8e9b0831da69`
 
+## Text only without the voice system (2026-11-10)
+
+`FUN_10030230` with the voice system on (`DAT_10183a70` and `DAT_101839f8 & 2`), read from
+`0x10030257`:
+- a lone second sound (`+8`) is promoted to the first;
+- with no sound at all, a record with voice data (`+0xc`) plays the data, and one without
+  returns 0 at `0x10030275`: nothing is played and nothing is shown;
+- a record with a sound starts the sample (`FUN_100316e0`) and shows nothing either.
+
+Ghidra's output has a `FUN_10002c00` call in this branch, for a zero sound that no path
+brings there. The text (`FUN_10002c00(text, 0, 0x712, 0x32)` at `0x1003039e`) belongs to the
+other branch alone, without the voice system. `-s` does not take that branch: it clears the
+sound flag, and WAIL32 is still opened.
+
+The port showed a soundless record's text with voices on: an order without an MTBL sound put
+"... successful." across the frame where the original shows nothing (the CHED Trial at 5 s,
+Trial 3 at 30 s). `NativeMessageQueue::start` now fails such a record without showing it.
+`FUN_1002a970` likewise refuses a flash (modes 1 and 2) while a palette fade is running.
+
 ## Order and mission results
 
 `FUN_1000a590` reports player-team orders once per index. Visible text becomes

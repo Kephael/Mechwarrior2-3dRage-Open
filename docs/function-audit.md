@@ -105,3 +105,40 @@ list `FUN_10035940` with its `FUN_10035900` suffix match, the debris launch
 values each, period 127), the gait scale `FUN_1000ecf0`, the camera modes
 `FUN_1002d3d0` / `FUN_1002d790` / `FUN_1002d920` / `FUN_1002d9f0` / `FUN_1002c910` and the
 reticle projection test `FUN_1002ea50`. All match the port; no code changed.
+
+## Faults the citations hid (2026-11-09)
+
+A function is "ported" here once the code cites it, which says nothing about whether the port
+does what it does. An audit against cached original frames and a case-by-case read of
+`FUN_10036440` ([gameplay comparison](gameplay-comparison.md)) found nine faults in functions
+this map already counted as ported or replaced (the last three after the capture shim was fixed
+to show the instrument panes):
+
+| Original | Fault | Now |
+| --- | --- | --- |
+| `FUN_1003bb70`, VIEW case `0x1003bd10` | The world's far distance was parsed and dropped; every world was drawn to 150000 | `NativeCameraState::far_distance` |
+| `FUN_1003fce0` / `FUN_100294f0` | Face normals were the unscaled mesh's, so an unevenly scaled object's faces were culled against the wrong plane | `native_face_normal`'s `scale` |
+| `FUN_100229d0` / `FUN_1003efc0` | An empty weapon record counted as ready: the wrong reticle on a 'Mech without weapons | `NativeHudWeapon::state` defaults to -1 |
+| `FUN_10036440` case 0x3c | TOGGLE_AUTOEJECT ignored the power-up flag and showed no text | `Simulation::dispatch_command` |
+| `FUN_10036440` case 0xa7 | ENHANCED_VISION ignored the power-up flag | `Simulation::dispatch_command` |
+| `FUN_10036440` case 0x5b, `FUN_1003e680` | DUMP_GIF (CTRL+P) was classed as platform code, replaced by `--screenshot`; the key did nothing | `native_image_dump`, `Simulation::take_image_dump` |
+| `FUN_100215d0` | Target display 1 was drawn lit and textured instead of as the image enhancement, at the main view's level of detail instead of representation 0 | `NativeHudView::enhanced`, `mover_representation_scene` |
+| `FUN_10011f50` | Instrument views kept their textures (`DAT_10182538` = 0xb00 turns them off) | `texture_disable_mask` in the canvas's `view` |
+| `FUN_10011c80` cases 3 to 5 | The rear and down views drew the player's own 'Mech; the ordnance view was not drawn | `NativeHudView::Kind::Ordnance`, `Simulation::track_latest_ordnance` |
+
+A sweep of every single-player mission against the original on 2026-11-10 found eight more:
+
+| Original | Fault | Now |
+| --- | --- | --- |
+| `FUN_1003bb70`, LITO case `0x1003ce52`; frame routine `0x100048db` | The light object was listed and never read: two worlds were lit straight down for the whole mission | `Scene::light_object_id`, `Simulation::light_object_position` |
+| Frame routine `0x1000498d`, `FUN_10004720`, `FUN_1002ec00` | The cockpit window frames were drawn in the world pass at the camera's near plane; the class-0xa0 pass was noted as having no objects | The cockpit pass of `render_first_person_cockpit` |
+| `FUN_100196a0` (`0x1001a498`, `0x1001a4da`) | Rotation tracks on the two torso nodes were kept, though the controller sets those rotations outright each frame | `torso_rotation_track` |
+| `FUN_10030230` | A soundless message showed its text with voices on | `NativeMessageQueue::start` |
+| `FUN_1003bb70` GPS case `0x1003d0d1`, `FUN_100121b0`, `FUN_10012560`, `FUN_100149b0` | The controller byte was read as "AI or not": controller 1 thought, and the player team was the player's own star | `NativeAiMover::controller`, `Simulation::bind_native_ai` |
+| `FUN_1003bb70` `0x1003c625` | The cockpit art was the player's model's, not the last human slot's | the play loop's `cockpit art` |
+| `FUN_1002b370` (`0x1002b8ee`) | The damage level's shading multiplier was not applied | `native_damage_shade` |
+| `FUN_10043430` (`0x1004395a`) | Its effect light is modelled and not drawn; PLNT `+0x38` turns it off in every shipped world, so nothing shows | `PlanetEnvironment::effect_lights` records the flag |
+
+`FUN_1003e680`'s row in the function map and its entry in `evidence/function-dispositions.json`
+were changed by hand to match (the map's inputs, the procedure lists and disassemblies, are not
+kept); the other rows are as generated on 2026-10-22.

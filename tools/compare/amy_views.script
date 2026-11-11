@@ -1,0 +1,12 @@
+# AMY_SCN1, Mad Dog: the instrument views. e targets the nearest enemy; F4 takes the target
+# display to 2, off and back to 1; then the rear view (F7), the down view (F8) and the HTAL (F6).
+8.0  tap 0
+8.5  tap E
+11.0 tap F4
+14.0 tap F4
+15.0 tap F4
+16.0 tap F7
+19.0 tap F7
+20.0 tap F8
+23.0 tap F8
+24.0 tap F6

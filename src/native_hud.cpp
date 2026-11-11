@@ -377,8 +377,16 @@ void draw_damage_display(const Context& c, const NativeHudPaperdoll& doll) {
         return;
     }
     default:
-        // FUN_100440e0 ordnance camera; without a tracked projectile the pane is cleared.
-        c.canvas.fill(p, 0);
+        // 0x10011ec0: the tracked shot's camera (FUN_100440e0) with its pitch cleared, the world
+        // drawn as for the rear view but with the player's 'Mech in it; without a tracked shot
+        // the pane is cleared.
+        if (c.in.ordnance) {
+            NativeHudView view{NativeHudView::Kind::Ordnance, c.in.ordnance->position, c.in.ordnance->yaw, 0.0f,
+                c.in.ordnance->roll, 2.0f, 0, false};
+            c.canvas.view(view, p);
+        } else {
+            c.canvas.fill(p, 0);
+        }
         label(0x103);
         return;
     }

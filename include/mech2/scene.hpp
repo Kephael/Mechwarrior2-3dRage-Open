@@ -139,6 +139,8 @@ struct Scene {
     std::int16_t mover_class{-1};
     std::vector<std::int32_t> thng_object_ids;
     std::int32_t eye_object_id{-1};
+    // LITO (0x1003ce52): the object whose position the light vector follows, -1 for none.
+    std::int32_t light_object_id{-1};
     std::array<std::int32_t, 8> pofo_object_ids{-1,-1,-1,-1,-1,-1,-1,-1};
     // OBJL {object, native damage location 1..8}; parts without one keep location 0.
     std::vector<std::pair<std::int32_t, std::int16_t>> object_locations;
@@ -348,6 +350,10 @@ void apply_wreck_subtree(Scene& world,std::int32_t root_id,const Scene& wreck);
 void bind_mover_representations(Scene& world,std::int32_t root,const Project&,const Entry&);
 void apply_mover_representations(Scene& world,math::Vec3 eye,float camera_scale,
     std::int32_t player_root,bool internal_camera);
+// A mover's subtree alone, in one representation: FUN_100215d0 calls FUN_100260a0(mover, 0)
+// before the target camera draws, so the target shows its full model whatever the distance
+// gave the main view. A destroyed mover keeps the parts it has.
+[[nodiscard]] Scene mover_representation_scene(const Scene& world,std::int32_t root,std::size_t representation);
 // FUN_10025620 load gate for a GT chunk with flag 0x8000 (object record byte +1 & 0x80): it
 // loads only with explosion chunks on (DAT_10181e9c) and a physical slot free (FUN_10015610).
 // Unrelated to XPLO effect selection. Rubble chunks carry no record, so no gate.

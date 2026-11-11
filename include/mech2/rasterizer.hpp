@@ -283,4 +283,12 @@ private:
     std::optional<SoftwareFramebuffer> target_;
 };
 
+// FUN_1003e680 (DUMP_GIF, CTRL+P): the file "mw2%04d.888" holds two 16-bit words and then
+// every pixel of the frame as red, green and blue bytes, each the 5:5:5 channel shifted left
+// by 3. The original writes the two words from locals it never sets; the port writes the
+// frame's width and height there. `rgb` is width * height * 3 bytes.
+[[nodiscard]] std::vector<std::uint8_t> native_image_dump(int width, int height, std::span<const std::uint8_t> rgb);
+// The name of dump `index` (DAT_1018e090, 0 to 999; no file is written past that).
+[[nodiscard]] std::string native_image_dump_name(int index);
+
 } // namespace mech2

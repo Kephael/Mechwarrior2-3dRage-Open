@@ -372,7 +372,7 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
 }
 
 void usage() {
-    std::cout << "MechWarrior 2 ATI binary reconstruction tools (not yet a playable game)\n"
+    std::cout << "MechWarrior 2 ATI reconstruction: the game (mech2 shell) and its tools\n"
               << "  mech2 info <MW2.PRJ>\n"
               << "  mech2 list <MW2.PRJ> [filename substring]\n"
               << "  mech2 validate <MW2.PRJ>\n"
@@ -1168,6 +1168,7 @@ int run(int argc, char** argv) {
             }
             options.sound_config_out = out;
             options.graphics_registry = shell_params_directory / "MW2.REG";
+            options.image_dump_dir = shell_params_directory; // The original's is its own directory.
         }
         // The shell's Cockpit Controls writes input.map beside mw2prm.cfg (FUN_1000d3a0).
         if (shell_params && !options.input_map) {
