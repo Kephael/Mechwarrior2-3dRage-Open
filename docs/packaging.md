@@ -124,8 +124,13 @@ ctest --test-dir build --output-on-failure
 ## Continuous integration
 
 `.github/workflows/packages.yml` builds, runs the tests that need no game files, packages
-and uploads on every push and pull request: Windows x86_64 (`windows-2025`, MSYS2 UCRT64,
-GCC), macOS arm64 (`macos-15`) and macOS x86_64 (`macos-15-intel`). Each job then checks its
+and uploads: Windows x86_64 (`windows-2025`, MSYS2 UCRT64, GCC), macOS arm64 (`macos-15`) and
+macOS x86_64 (`macos-15-intel`). It runs only when started by hand (Actions > packages > Run
+workflow, choosing `macos-arm64` (the default), `macos-x86_64`, `macos`, `windows` or `all`)
+or by pushing a `v*` tag, which builds everything. On a private repository a macOS minute
+counts as ten against the plan and a Windows minute as two; two macOS jobs that hung for three
+hours on 2026-11-11 used the month's minutes. The Windows package needs no runner: the
+cross-build above, run under Wine, covers it. Each job then checks its
 package away from the toolchain: the Windows programs run with only `System32` on the path,
 no library in the macOS bundle loads from Homebrew's folders, the bundle's signature
 verifies, and `run` with no game files returns 2 and creates the per-user folder. The
