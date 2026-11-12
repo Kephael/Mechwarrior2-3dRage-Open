@@ -179,7 +179,12 @@ Not yet run anywhere:
   keeps going (`-k 0`) so one run lists every such error. With that fixed both macOS jobs
   built and passed 49 of 50 tests; `vulkan_renderer_test` failed on arm64 for the reason
   above and aborted without output on x86_64, where it now reports the stage it was in.
-  The tests now run after the package and its checks. Still unknown: what aborts on the x86_64
+  The tests now run after the package and its checks. The next run built both disk
+  images and signed them, but the self-contained check found MoltenVK naming itself by
+  Homebrew's path: dylibbundler gives a bundle-relative id to the libraries it copies, and
+  MoltenVK goes in as an input. `bundle_dylibs.cmake` now renames any library in
+  `Contents/Frameworks` whose id is a path (checked with stand-in tools on Linux), the check
+  names the file at fault, and the upload and the tests run even when a check fails. Still unknown: what aborts on the x86_64
   runner, and whether the game itself would abort there instead of falling back to software.
 
 ## Open

@@ -35,6 +35,39 @@ if(failed)
     message(FATAL_ERROR "bundle_dylibs: dylibbundler failed (${failed})")
 endif()
 
+# Every library in Frameworks names itself by its place in the bundle. dylibbundler sets that
+# id for the libraries it copies, but MoltenVK goes in as an input (-x), so it would keep
+# Homebrew's path as its id. Nothing links to MoltenVK (the Vulkan loader opens it by the ICD
+# file's path), so the id changes no behaviour; it is set so that nothing in the bundle names
+# a folder outside it.
+file(GLOB bundled "${frameworks}/*.dylib")
+foreach(library IN LISTS bundled)
+    if(IS_SYMLINK "${library}")
+        continue()
+    endif()
+    execute_process(COMMAND otool -D "${library}" OUTPUT_VARIABLE listing RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "bundle_dylibs: otool -D failed on ${library}")
+    endif()
+    # "<file>:" on the first line, then the id if the library has one.
+    string(REPLACE "\n" ";" lines "${listing}")
+    set(id "")
+    list(LENGTH lines count)
+    if(count GREATER 1)
+        list(GET lines 1 id)
+        string(STRIP "${id}" id)
+    endif()
+    get_filename_component(name "${library}" NAME)
+    if(id AND NOT id MATCHES "^@")
+        message(STATUS "bundle_dylibs: ${name} was ${id}")
+        execute_process(COMMAND install_name_tool -id "@executable_path/../Frameworks/${name}" "${library}"
+            RESULT_VARIABLE failed)
+        if(failed)
+            message(FATAL_ERROR "bundle_dylibs: install_name_tool could not rename ${library}")
+        endif()
+    endif()
+endforeach()
+
 if(MECH2_BREW)
     execute_process(COMMAND "${MECH2_BREW}" deps --union sdl2 fluid-synth vulkan-loader molten-vk
         OUTPUT_VARIABLE formulas OUTPUT_STRIP_TRAILING_WHITESPACE)

@@ -45,8 +45,10 @@ jobs:
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
+        id: build
         run: cmake --build build -- -k 0
       - name: Package
+        id: package
         run: cd build && cpack
       - name: Check the package runs without the toolchain
         run: |
@@ -63,13 +65,15 @@ jobs:
           env PATH="/c/Windows/System32" APPDATA="$(cygpath -w "$PWD/appdata")" ./mech2.exe run || status=$?
           test "$status" -eq 2
           test -d appdata/mech2/game
+      # The package is uploaded and the tests run even when a check above fails.
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: mech2-windows-x86_64
           path: build/mech2-*-windows-x86_64.zip
           if-no-files-found: error
-      # Last, so a failing test still leaves the package and its checks above to look at.
       - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ctest --test-dir build --output-on-failure
 
   macos:
@@ -97,17 +101,27 @@ jobs:
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
+        id: build
         run: cmake --build build -- -k 0
       - name: Package
+        id: package
         run: cd build && cpack
       - name: Check the app is self-contained
         run: |
           hdiutil attach build/mech2-*-macos-${{ matrix.arch }}.dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
           app="$RUNNER_TEMP/mech2/Mech2.app"
           codesign --verify --deep --strict "$app"
-          # Nothing in the bundle may load from Homebrew's folders.
-          if find "$app" -type f \( -name '*.dylib' -o -path '*/MacOS/*' \) -exec otool -L {} + | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)'; then
-            echo "the bundle still loads libraries from outside itself" >&2
+          # Nothing in the bundle may load from, or name itself after, Homebrew's folders.
+          # otool -L lists a library's own id first, then what it loads.
+          outside=0
+          while IFS= read -r -d '' file; do
+            if otool -L "$file" | tail -n +2 | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)'; then
+              echo "  ^ in ${file#"$app"/}" >&2
+              outside=1
+            fi
+          done < <(find "$app" -type f \( -name '*.dylib' -o -path '*/MacOS/*' \) -print0)
+          if [ "$outside" -ne 0 ]; then
+            echo "the bundle still names libraries outside itself" >&2
             exit 1
           fi
           test -f "$app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json"
@@ -119,13 +133,15 @@ jobs:
           test "$status" -eq 2
           test -d "$RUNNER_TEMP/home/Library/Application Support/mech2/game"
           hdiutil detach "$RUNNER_TEMP/mech2"
+      # The package is uploaded and the tests run even when a check above fails.
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: mech2-macos-${{ matrix.arch }}
           path: build/mech2-*-macos-${{ matrix.arch }}.dmg
           if-no-files-found: error
-      # Last, so a failing test still leaves the package and its checks above to look at.
       # vulkan_renderer reports its differences and skips here: MoltenVK has no conservative
       # rasterisation, so its frames cannot equal the software reference.
       - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ctest --test-dir build --output-on-failure
