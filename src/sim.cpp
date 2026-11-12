@@ -4277,13 +4277,16 @@ void Simulation::detach_zones(std::int32_t owner, std::span<const NativeDamageEv
     // the child list newest first (FUN_1000fcb0 links each loaded child at its head).
     const auto zone_node = [&](std::int16_t zone) -> std::optional<std::size_t> {
         std::optional<std::size_t> hit;
-        const auto walk = [&](auto& self, std::size_t i) -> bool {
+        // A tree is no deeper than its node count; a cyclic parent chain stops there (a guard).
+        const auto walk = [&](auto& self, std::size_t i, std::size_t depth) -> bool {
             if (location_of(objects[i].id) == zone) { hit = i; return true; }
+            if (depth >= objects.size()) return false;
             for (std::size_t c = objects.size(); c-- > 0;)
-                if (objects[c].parent_id == objects[i].id && objects[c].id != objects[i].id && self(self, c)) return true;
+                if (objects[c].parent_id == objects[i].id && objects[c].id != objects[i].id && self(self, c, depth + 1))
+                    return true;
             return false;
         };
-        if (const auto r = index_of(root)) walk(walk, *r);
+        if (const auto r = index_of(root)) walk(walk, *r, 0);
         return hit;
     };
     bool detached = false;
@@ -4337,11 +4340,13 @@ void Simulation::detach_subtree(std::int32_t object_id, std::int32_t owner, bool
     };
     // FUN_10015940 registers the part's subtree, children first, then FUN_10015820 the part.
     std::vector<std::int32_t> order;
-    const auto collect = [&](auto& self, std::int32_t id) -> void {
-        for (const auto& child : objects) if (child.parent_id == id && child.id != id) self(self, child.id);
+    // A tree is no deeper than its node count; a cyclic parent chain stops there (a guard).
+    const auto collect = [&](auto& self, std::int32_t id, std::size_t depth) -> void {
+        if (depth < objects.size())
+            for (const auto& child : objects) if (child.parent_id == id && child.id != id) self(self, child.id, depth + 1);
         order.push_back(id);
     };
-    collect(collect, object_id);
+    collect(collect, object_id, 0);
     for (const auto id : order) {
         const auto i = index_of(id);
         if (!i) continue;

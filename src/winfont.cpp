@@ -75,6 +75,9 @@ std::vector<WinFont> parse_fon(std::span<const std::uint8_t> bytes) {
     if (u16(bytes, ne) != 0x454e) throw std::runtime_error("not an NE font file");
     auto at = ne + u16(bytes, ne + 0x24); // The resource table.
     const auto shift = u16(bytes, at);
+    // The alignment shift scales 16-bit offsets; a larger one than 15 is undefined to shift by
+    // on some widths and describes no real font.
+    if (shift > 15) throw std::runtime_error("FON alignment shift too large");
     at += 2;
     std::vector<WinFont> fonts;
     for (;;) {
@@ -85,7 +88,7 @@ std::vector<WinFont> parse_fon(std::span<const std::uint8_t> bytes) {
             if (type != 0x8008) continue; // RT_FONT
             const std::size_t offset = static_cast<std::size_t>(u16(bytes, at)) << shift;
             const std::size_t length = static_cast<std::size_t>(u16(bytes, at + 2)) << shift;
-            if (offset + length > bytes.size()) throw std::runtime_error("FON resource past the end");
+            if (offset > bytes.size() || length > bytes.size() - offset) throw std::runtime_error("FON resource past the end");
             fonts.push_back(parse_fnt(bytes.subspan(offset, length)));
         }
     }

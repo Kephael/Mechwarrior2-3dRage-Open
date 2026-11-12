@@ -113,7 +113,7 @@ std::vector<std::string> pe_strings(std::span<const std::uint8_t> pe, std::uint3
     std::vector<std::string> out;
     if (pe.size() < 0x40) return out;
     const auto read_va = [&](std::uint32_t at) -> std::optional<std::size_t> {
-        const auto nt = le32(pe, 0x3c);
+        const std::size_t nt = le32(pe, 0x3c); // Widened: e_lfanew near 2^32 must not wrap the check.
         if (nt + 0x78 > pe.size()) return std::nullopt;
         const auto sections = static_cast<std::size_t>(pe[nt + 6] | pe[nt + 7] << 8);
         const auto optional = nt + 0x18;
@@ -123,7 +123,7 @@ std::vector<std::string> pe_strings(std::span<const std::uint8_t> pe, std::uint3
             const auto s = table + i * 40;
             if (s + 40 > pe.size()) break;
             const auto rva = at - base, start = le32(pe, s + 12), size = le32(pe, s + 16);
-            if (rva >= start && rva < start + size) return le32(pe, s + 20) + (rva - start);
+            if (rva >= start && rva - start < size) return std::size_t{le32(pe, s + 20)} + (rva - start);
         }
         return std::nullopt;
     };

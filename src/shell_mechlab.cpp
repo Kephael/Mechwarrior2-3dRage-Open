@@ -335,8 +335,11 @@ std::optional<MechLabMech> load_mechlab_mech(std::span<const std::uint8_t> mek) 
     const auto weapon_count = raw.header[4], item_count = raw.header[5];
     if (weapon_count < 0 || item_count < 0) return std::nullopt;
     std::size_t at = 0x158;
-    const auto end = at + static_cast<std::size_t>(weapon_count + item_count) * 8;
-    if (end > mek.size()) return std::nullopt;
+    // Each count against the records that fit, before adding: their int32 sum can overflow.
+    const auto records = (mek.size() - at) / 8;
+    const auto weapons = static_cast<std::size_t>(weapon_count), items = static_cast<std::size_t>(item_count);
+    if (weapons > records || items > records - weapons) return std::nullopt;
+    const auto end = at + (weapons + items) * 8;
     for (std::int32_t i = 0; i < weapon_count; ++i, at += 8) raw.weapons.push_back({s32(mek, at), s32(mek, at + 4)});
     for (std::int32_t i = 0; i < item_count; ++i, at += 8) raw.items.push_back({s32(mek, at), s32(mek, at + 4)});
     for (; at < mek.size() && at < end + 0x32 && mek[at]; ++at) raw.name += static_cast<char>(mek[at]);

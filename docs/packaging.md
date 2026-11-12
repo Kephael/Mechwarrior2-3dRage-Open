@@ -76,7 +76,9 @@ cmake --build build-win && (cd build-win && cpack)
 ```
 
 That build is clang with libc++ where the workflow's is GCC with libstdc++, and without
-`pacman` it carries no licence texts.
+`pacman` it carries no licence texts. `fetch_msys2.py` checks each package against the
+SHA-256 in MSYS2's package database and refuses a file name that is not a plain package
+name; it does not check the database's own signature, as pacman would.
 
 ## macOS
 
@@ -191,8 +193,20 @@ Not yet run anywhere:
   Homebrew's path: dylibbundler gives a bundle-relative id to the libraries it copies, and
   MoltenVK goes in as an input. `bundle_dylibs.cmake` now renames any library in
   `Contents/Frameworks` whose id is a path (checked with stand-in tools on Linux), the check
-  names the file at fault, and the upload and the tests run even when a check fails. Still unknown: what aborts on the x86_64
-  runner, and whether the game itself would abort there instead of falling back to software.
+  names the file at fault, and the upload and the tests run even when a check fails.
+- **SDL3 in the app (2026-11-11).** The next run hung for hours right after mounting the
+  disk image, at the first command that started the app. Homebrew's `sdl2` is sdl2-compat,
+  the SDL2 API over SDL3: its library constructor opens `libSDL3.dylib` (first next to
+  itself, `@loader_path`) and, failing, shows an alert and aborts. Nothing links to SDL3, so
+  dylibbundler had left it out, and on the arm64 runner dyld's fallback search does not
+  reach `/opt/homebrew/lib`; the alert waited for a click nobody could give. A player's Mac
+  without Homebrew's SDL3 would have shown it and aborted. The install step now copies SDL3
+  into `Contents/Frameworks` as `libSDL3.dylib`, the check verifies it is there before
+  starting anything and starts the app with `DYLD_FALLBACK_LIBRARY_PATH=/usr/lib`, and every
+  job and step now has a time limit (60 or 90 minutes a job, 5 minutes a test), with the
+  package checks traced command by command. Still unknown: what aborted
+  `vulkan_renderer_test` on the x86_64 runner, and whether the game would abort there instead
+  of falling back to software; the test now names the stage it was in.
 
 ## Open
 

@@ -90,7 +90,9 @@ std::uint16_t iterate(const NativeAiWorld& world, const NativeAiMover& m, std::u
         for (;;) {
             previous = static_cast<std::uint16_t>(previous + 1);
             const auto index = static_cast<std::int16_t>(previous);
-            if (index < 0 || static_cast<std::size_t>(index) >= world.movers.size()) { result = 0xffff; break; }
+            // The result keeps the index in its low byte; past 255 a mission's movers cannot
+            // be named, and the next call would wrap to 0 and walk them again (a guard).
+            if (index < 0 || index > 0xff || static_cast<std::size_t>(index) >= world.movers.size()) { result = 0xffff; break; }
             if (leader_of(world, world.movers[static_cast<std::size_t>(index)].team) == world.player) { result = previous; break; }
             // 0x10013f91: with DAT_1017ffa4 the player's friends (FUN_10019400 == 0) qualify too.
             if (world.any_target && alliance_of(world, index) == 0) { result = previous; break; }
@@ -99,7 +101,9 @@ std::uint16_t iterate(const NativeAiWorld& world, const NativeAiMover& m, std::u
         for (;;) {
             previous = static_cast<std::uint16_t>(previous + 1);
             const auto index = static_cast<std::int16_t>(previous);
-            if (index < 0 || static_cast<std::size_t>(index) >= world.movers.size()) { result = 0xffff; break; }
+            // The result keeps the index in its low byte; past 255 a mission's movers cannot
+            // be named, and the next call would wrap to 0 and walk them again (a guard).
+            if (index < 0 || index > 0xff || static_cast<std::size_t>(index) >= world.movers.size()) { result = 0xffff; break; }
             if (alliance_of(world, index) != alliance_of(world, m.id) && alliance_of(world, index) != 2) {
                 result = previous;
                 break;

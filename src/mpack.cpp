@@ -43,6 +43,7 @@ std::span<const std::uint8_t> MPackDatabase::raw(std::int32_t id) const {
 
 std::vector<std::uint8_t> MPackDatabase::unpack(std::int32_t id) const {
     const auto entry = raw(id);
+    if (entry.size() < 4) invalid("truncated"); // Before subspan(4), which needs four bytes.
     return mpack_unpack(entry.subspan(4), u32(entry, 0));
 }
 

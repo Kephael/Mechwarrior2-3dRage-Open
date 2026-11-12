@@ -346,5 +346,21 @@
     "difference": "CYANSCN1 (Cold Crescent): sound 0x14f (WLK2STOP) starts 7 times against the test's 9 +- 1. long double arithmetic and exact functions match Linux bit for bit; sin, cos, atan and pow differ in the last bit between glibc and Wine's C library. GCC and clang on Linux agree on all 16.",
     "scope": "docs/packaging.md. Logs were kept in the session scratchpad only.",
     "not_covered": "Windows itself (Wine's C library is not Microsoft's), the workflow's GCC build, the remaining Python suites (scripted missions, training and Jade Falcon playthroughs, window tests)."
+  },
+  "hardening_2026_11_11_default_build": {
+    "status": "passed",
+    "date": "2026-11-11",
+    "suite_results": "92/92 tests passed (Release, GCC 16, ctest -j 12, 1771 s), the playthrough, GPU frame and window tests included",
+    "log": "scratch/hardening-2026-11-11-tests.log",
+    "log_sha256": "cde0313398418b094c54480293a8f48102b88e764550c9fb038075802e70f887",
+    "scope": "Guards from the 2026-11-11 security review (MILESTONES.md, milestone 11) and tests/hardening_test.cpp. hardening_test also passes in the clang build and in the Windows cross-build under Wine; run case by case against the code without the guards, 7 of its 8 cases fail (sanitizer build: UBSan, libstdc++ bounds assertions, or the 10 s limit on the two hangs)."
+  },
+  "hardening_2026_11_11_sanitizer_build": {
+    "status": "passed",
+    "date": "2026-11-11",
+    "suite_results": "80/80 unit and gated asset tests passed (ASan + UBSan, ctest -j 12), no compiler warnings; the playthrough and window tests are not run in this build",
+    "log": "scratch/hardening-2026-11-11-sanitize.log",
+    "log_sha256": "fbb74cd92126d885e2a5ee6910a0a3892ad2ee1f6ac06cb034e45a2f53d60a56",
+    "note": "vulkan_renderer now runs with tests/lsan.supp: the NVIDIA driver leaves two libdbus buffers at start-up, reproduced by a bare vkCreateInstance program without project code."
   }
 }

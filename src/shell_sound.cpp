@@ -86,7 +86,10 @@ void ShellVoice::mix(std::span<float> out, std::uint32_t rate) {
         if (i >= s.size()) {
             // AIL's loop count: 0 forever, else that many plays.
             if (remaining_ == 0 || --remaining_ > 0) {
-                position_ -= static_cast<double>(s.size());
+                // The remainder, which is the original's one subtraction whenever a step is
+                // shorter than the sound (exactly: x - y is exact for y <= x < 2y), and stays
+                // inside it when a sample rate makes the step longer.
+                position_ = std::fmod(position_, static_cast<double>(s.size()));
                 i = static_cast<std::size_t>(position_);
             } else {
                 playing_ = false;

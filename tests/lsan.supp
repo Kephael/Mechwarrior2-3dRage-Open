@@ -1,0 +1,8 @@
+# LeakSanitizer suppressions for vulkan_renderer_test under MECH2_SANITIZERS. Only system
+# libraries the GPU driver calls into belong here, never the project's own code.
+#
+# The NVIDIA driver (615.78) leaves two libdbus message buffers from its start-up, reached
+# from a dbus_connection_send_with_reply_and_block in the driver itself: a bare
+# vkCreateInstance / vkEnumeratePhysicalDevices program shows the same two leaks. Seen on
+# 2026-11-11 with the session unlocked; the run of 2026-11-10 did not report them.
+leak:libdbus-1.so

@@ -257,7 +257,10 @@ ShellRegistry::Result ShellRegistry::click(int x, int y, bool double_click) {
         for (const auto& item : panel())
             if (item.mission >= 0 && item.mission < current_->mission && x >= item.x && x < item.x + item.w &&
                 y >= item.y && y < item.y + item.h) {
-                chosen_ = shell_campaign(mode_)[static_cast<std::size_t>(item.mission)].world;
+                // A guard: a mode other than 0 or 1 (from a resumed mw2prm.cfg) has no campaign.
+                const auto campaign = shell_campaign(mode_);
+                if (static_cast<std::size_t>(item.mission) >= campaign.size()) return {};
+                chosen_ = campaign[static_cast<std::size_t>(item.mission)].world;
                 return {0x410, false};
             }
     int hit = -1;
@@ -1746,15 +1749,21 @@ void ShellTrials::refresh_names() {
 
 void ShellTrials::cycle(std::size_t star, std::size_t member, int direction) {
     auto c = chassis_[star][member];
+    // A guard: a chassis id outside the table (from a resumed mw2prm.cfg) starts from empty.
+    if (c < -1 || c >= chassis_count_) c = -1;
+    const auto prefix = [](std::int32_t id) {
+        const auto* chassis = shell_chassis(id);
+        return chassis ? std::string(chassis->prefix) : std::string();
+    };
     // Until FUN_10005687 takes it (a chassis over the slot's tonnage is refused).
     for (int guard = 0; guard < 64; ++guard) {
         std::string name;
         if (direction > 0) {
-            if (++c < chassis_count_) name = shell_chassis(c)->prefix;
+            if (++c < chassis_count_) name = prefix(c);
             else c = -1;
         } else {
             if (--c == -2) c = chassis_count_ - 1;
-            if (c >= 0) name = shell_chassis(c)->prefix;
+            if (c >= 0) name = prefix(c);
         }
         stars_.set(static_cast<std::int32_t>(star), -1, -1, -1, -1);
         if (stars_.member(static_cast<std::int32_t>(member), name.c_str(), nullptr) != 0) break;
@@ -1991,6 +2000,7 @@ std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::str
     Tokenizer tokens{text};
     while (tokens.at < text.size()) {
         // FUN_10020240 / FUN_100209e3: one page.
+        const auto page_start = tokens.at;
         ShellTextPage page;
         int line_y = y - line_height;                                // +0x10
         std::string line;
@@ -2072,6 +2082,8 @@ std::vector<ShellTextPage> layout_shell_text(const VfxFont& font, const std::str
         }
         if (!page.lines.empty() || !page.links.empty()) pages.push_back(std::move(page));
         if (done) break;
+        // A guard: a page that took nothing (a font taller than the box) would repeat forever.
+        if (tokens.at == page_start) break;
     }
     return pages;
 }
@@ -3445,7 +3457,10 @@ void ShellCockpitControls::count_devices() { // FUN_1000c51c
     for (std::size_t i = 0; i < config_.bindings.size(); ++i) {
         auto& b = config_.bindings[i];
         if (b.device < 0) continue;
-        if (static_cast<std::size_t>(b.device) < devices_.size()) used_[static_cast<std::size_t>(b.device)] = true;
+        if (static_cast<std::size_t>(b.device) < devices_.size()) {
+            // DAT_100587e0 has 16 entries; a device past them (15 joysticks) cannot be marked.
+            if (static_cast<std::size_t>(b.device) < used_.size()) used_[static_cast<std::size_t>(b.device)] = true;
+        }
         else b = {i < 7 ? 0 : 1, -1, 0, 0, -1, -1}; // FUN_1000cade with the raw index
     }
     used_count_ = 0;

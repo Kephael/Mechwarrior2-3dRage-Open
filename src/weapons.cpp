@@ -212,8 +212,12 @@ std::int16_t native_mek_rating(std::span<const std::uint8_t> data) {
         {5600, 1, 0}, {5650, 1, 0}, {5700, 2, 0}, {5750, 0, 0}, {5800, 2, 0}, {5850, 3, 0}, {5900, 2, 0},
         {6000, 1, 0}, {7000, 1, 0}, {8000, 0, 0}, {9000, 0, 0}}};
     if (data.size() < 24 + 8 * 40) return 0;
-    const auto u16 = [&](std::size_t o) { return static_cast<std::uint16_t>(data[o] | data[o + 1] << 8); };
+    // Reads past the end are 0: decode_mek checks the counts first, but this is public.
+    const auto u16 = [&](std::size_t o) {
+        return o + 2 <= data.size() ? static_cast<std::uint16_t>(data[o] | data[o + 1] << 8) : std::uint16_t{0};
+    };
     const auto f32 = [&](std::size_t o) {
+        if (o + 4 > data.size()) return 0.0f;
         return std::bit_cast<float>(static_cast<std::uint32_t>(data[o] | data[o + 1] << 8 | data[o + 2] << 16) |
             static_cast<std::uint32_t>(data[o + 3]) << 24);
     };

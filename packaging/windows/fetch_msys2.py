@@ -6,8 +6,12 @@ For cross-building the Windows package from Linux (docs/packaging.md):
     fetch_msys2.py <folder> SDL2 fluidsynth vulkan-loader vulkan-headers
 
 leaves the packages' files under <folder>/ucrt64. Needs bsdtar (libarchive).
+
+Each package is checked against the SHA-256 the package database lists for it, and its file
+name must be a plain name. The database itself comes over HTTPS from MSYS2's server; its
+signature (ucrt64.db.sig) is not checked, which pacman would do with MSYS2's keyring.
 """
-import io, re, sys, tarfile, subprocess, urllib.request, pathlib
+import hashlib, re, sys, subprocess, urllib.request, pathlib
 REPO = "https://repo.msys2.org/mingw/ucrt64/"
 out = pathlib.Path(sys.argv[1]); wanted = sys.argv[2:]
 (out / "pkgs").mkdir(parents=True, exist_ok=True)
@@ -34,10 +38,26 @@ while todo:
     if not n or n in done: continue
     done.append(n)
     todo += pkgs[n].get("DEPENDS", [])
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
 for n in sorted(done):
     f = pkgs[n]["FILENAME"][0]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+~-]*\.pkg\.tar\.(zst|xz)", f):
+        sys.exit(f"{n}: unexpected package file name {f!r}")
+    expected = pkgs[n].get("SHA256SUM", [None])[0]
+    if not expected:
+        sys.exit(f"{n}: the database lists no SHA-256")
     dest = out / "pkgs" / f
     if not dest.exists():
-        urllib.request.urlretrieve(REPO + f, dest)
+        part = dest.with_name(dest.name + ".part")
+        urllib.request.urlretrieve(REPO + f, part)
+        part.replace(dest)
+    if sha256(dest) != expected:
+        dest.unlink()
+        sys.exit(f"{n}: {f} does not match the database's SHA-256")
     subprocess.run(["bsdtar", "-xf", str(dest), "-C", str(out), "--exclude=.*"], check=True)
     print(n, pkgs[n]["VERSION"][0])
