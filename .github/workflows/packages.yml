@@ -19,6 +19,8 @@ jobs:
   windows:
     name: Windows x86_64 (MinGW-w64 UCRT)
     runs-on: windows-2025
+    # A hung step fails the job instead of holding a runner for GitHub's six-hour limit.
+    timeout-minutes: 90
     defaults:
       run:
         shell: msys2 {0}
@@ -30,6 +32,7 @@ jobs:
       # GCC, as on Linux: its long double is the x87's 80 bits, which the port's arithmetic
       # relies on (MSVC's is 64).
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        timeout-minutes: 30
         with:
           msystem: UCRT64
           update: true
@@ -45,16 +48,21 @@ jobs:
             mingw-w64-ucrt-x86_64-shaderc
             unzip
       - name: Configure
+        timeout-minutes: 10
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
         id: build
+        timeout-minutes: 45
         run: cmake --build build -- -k 0
       - name: Package
+        timeout-minutes: 20
         id: package
         run: cd build && cpack
       - name: Check the package runs without the toolchain
+        timeout-minutes: 10
         run: |
+          set -x
           mkdir check && cd check
           unzip -q ../build/mech2-*-windows-x86_64.zip
           cd mech2-*
@@ -76,12 +84,16 @@ jobs:
           path: build/mech2-*-windows-x86_64.zip
           if-no-files-found: error
       - name: Test
+        timeout-minutes: 20
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: ctest --test-dir build --output-on-failure
+        # Each test at most 5 minutes (CTest's default is 25), with its time and output.
+        run: ctest --test-dir build --output-on-failure --timeout 300
 
   macos:
     name: macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    # A hung step fails the job instead of holding a runner for GitHub's six-hour limit.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -104,18 +116,25 @@ jobs:
           # Nothing here pushes, so the token is not left in .git/config for later steps.
           persist-credentials: false
       - name: Install the libraries
+        timeout-minutes: 30
         run: brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
       - name: Configure
+        timeout-minutes: 10
         run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       # -k 0: keep going, so one run lists every file that fails to compile.
       - name: Build
         id: build
+        timeout-minutes: 45
         run: cmake --build build -- -k 0
       - name: Package
+        timeout-minutes: 20
         id: package
         run: cd build && cpack
       - name: Check the app is self-contained
+        timeout-minutes: 10
         run: |
+          # Trace each command, so a step that stops shows where.
+          set -x
           hdiutil attach build/mech2-*-macos-"$MECH2_ARCH".dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
           app="$RUNNER_TEMP/mech2/Mech2.app"
           codesign --verify --deep --strict "$app"
@@ -151,5 +170,7 @@ jobs:
       # vulkan_renderer reports its differences and skips here: MoltenVK has no conservative
       # rasterisation, so its frames cannot equal the software reference.
       - name: Test
+        timeout-minutes: 20
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: ctest --test-dir build --output-on-failure
+        # Each test at most 5 minutes (CTest's default is 25), with its time and output.
+        run: ctest --test-dir build --output-on-failure --timeout 300

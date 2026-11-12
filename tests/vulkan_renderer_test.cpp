@@ -16,6 +16,12 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstring>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -171,10 +177,19 @@ void test_drm_card_has_screen() {
 int main() {
     // A driver that aborts takes buffered output with it: write as it happens, and say where.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    // Only async-signal-safe calls in the handler: stdio could be holding its lock when the
+    // driver aborts.
     std::signal(SIGABRT, [](int) {
-        std::fputs("aborted during: ", stderr);
-        std::fputs(stage, stderr);
-        std::fputs("\n", stderr);
+        const auto say = [](const char* text) {
+#ifdef _WIN32
+            (void)_write(2, text, static_cast<unsigned>(std::strlen(text)));
+#else
+            (void)!write(2, text, std::strlen(text));
+#endif
+        };
+        say("aborted during: ");
+        say(stage);
+        say("\n");
         std::_Exit(134);
     });
     stage = "the DRM connector test";

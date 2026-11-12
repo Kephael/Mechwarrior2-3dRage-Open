@@ -1121,7 +1121,11 @@ struct VulkanRenderer::Impl {
             if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR) swapchain_stale = true;
             else check(presented, "vkQueuePresentKHR");
         }
-        check(vkWaitForFences(device, 1, &fence, VK_TRUE, std::numeric_limits<std::uint64_t>::max()), "vkWaitForFences");
+        // A frame takes milliseconds; a fence still unsignalled after 10 s means the device has
+        // stopped, and an error says so where an unbounded wait would freeze the program.
+        const VkResult waited = vkWaitForFences(device, 1, &fence, VK_TRUE, 10'000'000'000ull);
+        if (waited == VK_TIMEOUT) throw std::runtime_error("Vulkan: the GPU did not finish a frame within 10 s");
+        check(waited, "vkWaitForFences");
         check(vkResetFences(device, 1, &fence), "vkResetFences");
         ++stats.submissions;
         if ((read_color || read_depth) && !readback_buffer.coherent) {
