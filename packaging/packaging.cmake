@@ -87,10 +87,15 @@ elseif(APPLE)
         install(FILES "${MECH2_PACKAGE_DOCS}" DESTINATION .)
         # The Vulkan loader finds a bundle's driver in Contents/Resources/vulkan/icd.d.
         find_library(MECH2_MOLTENVK MoltenVK)
+        # Homebrew's sdl2 is sdl2-compat, which opens libSDL3.dylib when it loads (looking
+        # next to itself first) and, failing, shows an alert and aborts: SDL3 has to be in
+        # the bundle, though nothing links to it.
+        find_library(MECH2_SDL3 SDL3)
         find_program(MECH2_DYLIBBUNDLER dylibbundler)
         find_program(MECH2_BREW brew)
         install(CODE "set(MECH2_APP \"\${CMAKE_INSTALL_PREFIX}/Mech2.app\")
 set(MECH2_MOLTENVK \"${MECH2_MOLTENVK}\")
+set(MECH2_SDL3 \"${MECH2_SDL3}\")
 set(MECH2_DYLIBBUNDLER \"${MECH2_DYLIBBUNDLER}\")
 set(MECH2_BREW \"${MECH2_BREW}\")
 set(MECH2_ICD_TEMPLATE \"${CMAKE_CURRENT_LIST_DIR}/macos/MoltenVK_icd.json\")")

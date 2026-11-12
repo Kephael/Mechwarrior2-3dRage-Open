@@ -152,6 +152,14 @@ jobs:
             exit 1
           fi
           test -f "$app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json"
+          # sdl2-compat opens libSDL3.dylib when it loads, and without it shows an alert that
+          # nobody can close here: check the bundle carries it before starting the app.
+          if grep -q "libSDL3.dylib" "$app"/Contents/Frameworks/libSDL2*.dylib; then
+            test -f "$app/Contents/Frameworks/libSDL3.dylib"
+          fi
+          # Run with only the system's libraries outside the bundle: dyld's fallback search
+          # would otherwise find Homebrew's in /usr/local/lib on Intel.
+          export DYLD_FALLBACK_LIBRARY_PATH=/usr/lib
           "$app/Contents/MacOS/Mech2" --help > "$RUNNER_TEMP/help.txt"
           head -3 "$RUNNER_TEMP/help.txt"
           # No game files: the run command says where they go and returns 2.

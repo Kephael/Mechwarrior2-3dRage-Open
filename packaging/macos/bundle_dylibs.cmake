@@ -1,6 +1,7 @@
 # Install step (packaging/packaging.cmake): make Mech2.app self-contained. dylibbundler
 # copies the libraries the executable loads into Contents/Frameworks and points the
-# executable at them; MoltenVK goes in as the Vulkan loader's driver, named by an ICD file
+# executable at them; SDL3 goes in beside sdl2-compat, which opens it at load time;
+# MoltenVK goes in as the Vulkan loader's driver, named by an ICD file
 # in Contents/Resources/vulkan/icd.d; the result is signed ad hoc, which Apple Silicon
 # needs to run anything. The Homebrew formulas' licence files go to Contents/Resources/licenses.
 set(app "$ENV{DESTDIR}${MECH2_APP}")
@@ -17,6 +18,13 @@ if(MECH2_MOLTENVK)
     file(INSTALL "${MECH2_ICD_TEMPLATE}" DESTINATION "${app}/Contents/Resources/vulkan/icd.d")
 else()
     message(WARNING "bundle_dylibs: MoltenVK not found; the app will draw in software")
+endif()
+# sdl2-compat dlopens "libSDL3.dylib", first at @loader_path, which is Frameworks here.
+if(MECH2_SDL3)
+    get_filename_component(sdl3 "${MECH2_SDL3}" REALPATH)
+    file(COPY_FILE "${sdl3}" "${frameworks}/libSDL3.dylib")
+    file(CHMOD "${frameworks}/libSDL3.dylib" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+    list(APPEND extra -x "${frameworks}/libSDL3.dylib")
 endif()
 # Homebrew's libraries name each other through @rpath; tell dylibbundler where they are, and
 # give it no terminal to ask on, so a library it cannot find fails the step instead of
