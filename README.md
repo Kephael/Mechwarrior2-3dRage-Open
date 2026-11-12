@@ -1,136 +1,165 @@
 # MechWarrior 2 ATI reconstruction
 
-Binary-driven reverse engineering and modern C++20 reconstruction of the
-supplied MechWarrior 2 ATI 3D Rage edition.
+A C++20 reconstruction of MechWarrior 2: 31st Century Combat, ATI 3D Rage edition, rebuilt
+from the shipped binaries (`MW2.DLL`, `MW2SHELL.DLL`, `MECH2.EXE`) with REA and Ghidra.
+Ported routines cite the addresses of the original functions they come from, and the
+[docs](#documentation) record the evidence.
 
-**See [MILESTONES.md](MILESTONES.md)** for completed and remaining milestones, and
-[docs/established-findings.md](docs/established-findings.md) for verified findings, evidence
-manifests, and architecture documentation.
+The repository holds no game data. To play or to run the asset tests you need your own copy of
+the ATI 3D Rage edition.
 
-## Current status
+## Status
 
-- **Validation results are recorded in [the validation ledger](evidence/validation-status.json)** in both standard build and ASan/UBSan sanitizer build (`-Wall -Wextra -Wpedantic`).
-- **Complete 21 / 21 `MW2.PRJ` Archive Coverage (`10,896` resources)**:
-  - Decodes and validates every category in `extracted/MW2.PRJ`: `POLY` (6,574 WTBO meshes), `BWD` (1,672 world containers), `CEL` (1,404 `.555` textures), `SNDS` (411 `SFLX`/`RIFF` WAVE audio clips), `SHP` (297 VFX `"1.10"` RLE sprite tables / 385 shapes), `PAL` (161 `.COL` 6-bit palettes), `MEK` (97 mech loadouts), `MGEO` (55 mech physics definitions), `NTXT` (51 `.TXT` lists), `ANIM` (38 `.3DI` skeletal tracks), `TEXT` (34 ciphered `.XXT` strings), `MUS` (26 CD-DA cues), `HUD` (20 15-zone paperdoll diagrams), `XYC` (20 HUD bitmaps & RLE monitor frames), `TABL` (17 resource lookup directories), `AIT` (9 AI decision tables), `FONT` (3 VFX `"1.\0\0"` proportional bitmap fonts), `LUMA` (3 `16x256` shade tables), `DISP` (2 embedded `MZ` DLLs), `CPIT` (1 cockpit layout), and `MTAB` (`MECH.MTB` 17-chassis table).
-- **Scene Hierarchy & Bitmap Animation**:
-  - Assembles parent-child transform graphs, LOD representations, and scales across mechs and aircraft (`TIMBRWLF`, `AIRCRF1A`).
-  - 512-group / 512-binding state machine with tick wrapping, frame advance, and mode-2 loop stopping.
-  - Cycle-detected recursive BWD inclusion across 1,682 corpus roots with loose-file fallback.
-- **3D Polygon Rasterization & ATI3DCIF Pipeline**:
-  - Reconstructs the 40-byte `C3D_VTCF` vertex layout (`0x100e5180`), 2D Sutherland-Hodgman viewport clipper (`FUN_100266f0` / `FUN_10064eb0`), 2x2 RGB555 hardware mipmap generator (`FUN_100643b0`), canopy UV rotation (`FUN_1002bcd0`), and per-polygon material dispatcher (`FUN_10026b30` / `FUN_1002bd20`).
-  - Deterministic Z-buffered software triangle rasterizer (`SoftwareFramebuffer`) with perspective-correct $1/z, u/z, v/z$ interpolation, `.555` `CEL` texture sampling (`SPCAMO39.555`, `L1WOLFCL.555`, `V1DGNHOL.555`, `SPSKY004.555`, etc.), Mode 6/10 1-bit color-key transparency, opaque Mode 7 (the canopy's sky reflection), and Gouraud lighting.
-- **AI Decision Tables, BWD Scene Tasks, & 3D Combat Hit Detection**:
-  - Decodes all 9 `.AIT` tables and runs mission-bound native predicate/action dispatch, lance orders, formations, maneuvers and obstacle avoidance; see [AI observations](docs/ai-mission-observations.md). Synthetic unbound units retain a prototype fallback.
-  - Parses and executes all 1,099 `TSK` scene task chunks across all 6 task types (`EulerRotation`, `RepresentationCycling`, `CircularOrbitSweep`, `KeyframeAnimation`, `PositionalSound`, `SplinePathFollower` from `0x1018e928`).
-  - 3D Ray-AABB slab intersection (`FUN_1000da80`), 11-zone armor / 8-zone internal structure damage overflow (`MechHealthState`), and autonomous NPC combat (`AiManager`).
-- **2D Cockpit, HUD Overlay, VFX Shapes, & Fonts**:
-  - Decodes Miles VFX `"1.10"` RLE sprites (`FUN_1005f8f1`) and `"1.\0\0"` proportional bitmap fonts (`FUN_1006137f`).
-  - Software 2D HUD overlay compositor (`render_hud_overlay`) drawing the reticle, compass/torso-twist bar, speed/throttle/heat/jump-jet gauges, 15-zone color-coded BattleTech paperdoll damage diagram, weapon status list, and mission banner.
-- **Weapons, Input, Terrain, Audio, Mission, & Simulation**:
-  - Master 31-weapon catalog (`0x1018e9b8`), 97 `.MEK` loadouts, 161 input commands (`0x1018bed0`), `GAMEKEY.MAP` & `INPUT.MAP`, 55-world terrain environment (`PLNT`, `CLIM`, `LITE`, `HRZM`, `VIEW`, `LTBL`), 411 `SNDS` mixer & WAV exporter, BWD `OBJL` part damage locations, and integrated `Simulation` loop.
-- **Inspection & Playable Frontend**: SDL2 software renderer supporting Z-buffered perspective-correct `.555` `CEL` texture mapping, camera-space directional lighting, wireframe overlay, live 2D HUD overlay, and SDL2 audio callback (`--mode 1`, `--mode 2`, `--wireframe`, `--hud`, `--screenshot`, `mech2 play`).
-  - Vulkan play renderer: interactive `mech2 play` draws on the GPU with shaders that reproduce the software rasteriser per pixel (`--renderer`, [GPU renderer](docs/viewer.md#gpu-renderer)).
-  - Modern keyboard and mouse controls after MechWarrior 5: Clans (WASD throttle and turning, a captured mouse on the torso, mouse-button weapon groups), translated into the original's inputs ([modern controls](docs/viewer.md#modern-controls)).
+- **Single player works end to end.** That covers the menus, the mech lab, both clan
+  campaigns, training and the Trials of Grievance. All 54 single-player missions load and play.
+- **Checked against the original.** Scripted playthroughs of 42 missions are held to the
+  original's order times and sound counts. Frames of all 54 missions were compared with the
+  original's at 5, 10 and 15 seconds. See [gameplay-comparison.md](docs/gameplay-comparison.md).
+- **Multiplayer is not done.** NetMech runs only as an in-process loopback. There is no
+  network transport and no lobby, and the 14 NetMech arenas do not load (the original's don't
+  either when started as single-player missions).
+- **Known differences:**
+  - Fights do not repeat exactly from run to run, in either game, so they are compared
+    statistically.
+  - One footstep count in Cold Crescent sits at the low edge of the original's range.
+  - Nobody has compared the pictures pixel for pixel with real ATI Rage hardware.
+- **Windows and macOS packages exist but are only partly tested.** The Windows zip has run
+  under Wine but not on Windows. The macOS app has been built and tested on GitHub's runners,
+  but the latest fixes have not yet run on a Mac. See [packaging.md](docs/packaging.md).
 
-Milestone 4's reconstructed physics is integrated. The milestone 5/6 audit found
-incorrect field meanings and unsupported fidelity claims in the earlier handoffs.
-Combat now uses recovered world units, native tick scheduling, catalog fields and
-guidance equations. First-person play uses the chassis eye node, world geometry,
-original HUD resources and recovered camera projection. Mission-bound native AI, lock and order/radio report queues are integrated.
-Scripted playthroughs of 42 missions are held to the original's order times, and port frames
-have been compared with the original's in twelve
-([gameplay comparison](docs/gameplay-comparison.md)); the other worlds, multiplayer and real ATI
-hardware have not been compared, and passing unit tests does not establish full-game parity. See the [combat audit](docs/combat-fidelity-observations.md)
-and [rendering audit](docs/cockpit-rendering-observations.md).
+[MILESTONES.md](MILESTONES.md) has the full list of what is done and what is open.
+[validation-status.json](evidence/validation-status.json) records each test run.
 
-## Build and run
+## What you need
+
+- **The game files.** You need the game's folder (the one with `MW2.PRJ`, `DATABASE.MW2` and
+  `MW2SHELL.DLL`), for example the CD's contents. The CD's music tracks go in that folder as
+  `audio/trackNN.wav`. Inside this repository the game folder is `extracted/`, which git
+  ignores.
+- **To build on Linux:**
+  - CMake 3.20 or newer, Ninja, and a C++20 compiler (built with GCC 16 and clang 23).
+  - SDL2 (sdl2-compat works).
+  - FluidSynth, optional, for the menu music.
+  - The Vulkan loader, its headers and `glslc`, optional, for the GPU renderer.
+  - Python 3, optional, for the playthrough tests.
+
+## Build
 
 ```sh
-# Configure and build
-cmake -B build -G Ninja
-cmake --build build
-
-# Run all test suites (asset checks are gated on user-supplied files)
-ctest --test-dir build --output-on-failure
-
-# Release build for playing. The play window draws through Vulkan when a GPU supports it:
-# a frame costs about 4 ms in Release (18 ms in Debug) and play paces itself to 60 frames a
-# second. --renderer software draws on the CPU at 30-45 frames a second in Release and 8-10
-# in Debug. Test programs keep assert() live in either build.
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
-ctest --test-dir build-release --output-on-failure
-./build-release/mech2 shell extracted --save scratch/save
-# Modern resolutions: Options > Combat Variables > RESOLUTION and DISPLAY in the shell, Esc >
-# Graphics in a mission, or --resolution 1920x1080 / 3840x2160 and --fullscreen on play and
-# sim-main (docs/viewer.md).
-# Modern keyboard and mouse controls: Options > Combat Variables > CONTROLS (MODERN by default)
-# or Esc > Controls in a mission, or --controls modern on play; Options > Modern Controls edits
-# the mouse options and the bindings, kept in the save directory's MECH2CTL.CFG.
-
-# A start that finds the game files itself (what the Windows and macOS packages use): the
-# folder named once, MECH2_GAME_DIR, or ~/.local/share/mech2/game; saves in ~/.local/share/mech2/save.
-./build-release/mech2 run extracted
-
-# Build and test with AddressSanitizer and UndefinedBehaviorSanitizer
-cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
-cmake --build build-sanitize
-ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-sanitize --output-on-failure
 ```
 
-## Tools CLI
+A Debug build (`cmake -B build -G Ninja`) is much slower to play but easier to debug.
+
+## Play
 
 ```sh
-# Archive inventory and full 21-category validation
-./build/mech2 info extracted/MW2.PRJ
-./build/mech2 validate extracted/MW2.PRJ
-
-# Combat simulation harness with optional 2D HUD PPM snapshot
-./build/mech2 sim extracted/MW2.PRJ PROVPLT1.BWD TBR00STD.MEK --ticks 60 --fire --hud-ppm hud.ppm
-
-# Textured 3D scene viewer with 2D HUD overlay and screenshot export
-./build/mech2 view-scene extracted/MW2.PRJ TIMBRWLF.BWD --hud --screenshot timbrwlf_hud.bmp --mode 1
-./build/mech2 play extracted/MW2.PRJ AMY_SCN1.BWD TBR00STD.MEK --ticks 0 --screenshot play_hud.bmp
-
-# Export Wavefront OBJ with normals and UVs
-./build/mech2 scene-obj extracted/MW2.PRJ TIMBRWLF.BWD timberwolf.obj
-
-# Trace recursive BWD inclusion
-./build/mech2 trace-bwd extracted/MW2.PRJ TIMBRWLF.BWD --summary
+./build-release/mech2 run /path/to/game
 ```
 
-## Documentation and evidence
+`run` remembers the folder, so later starts need no argument. It keeps pilots, settings and key
+bindings in `~/.local/share/mech2/save` and never writes to the game folder. The developer
+form is `mech2 shell <game folder> --save <folder>`.
 
-- [Milestones](MILESTONES.md)
-- [Packaging for Windows and macOS](docs/packaging.md)
-- [Established Findings & Architecture Summary](docs/established-findings.md)
-- [Evidence Index](evidence/index.json) (212 retained REA/Ghidra records across 7 bundles)
-- [3D Polygon Rasterization and ATI3DCIF Pipeline Observations](docs/rasterizer-observations.md)
-- [AI, Scene Tasks, and 3D Combat Observations](docs/ai-observations.md)
-- [2D HUD, VFX Shapes, Fonts, and Resource Table Observations](docs/hud2d-observations.md)
-- [Sound and Audio Observations](docs/audio-observations.md)
-- [Mission Objectives and Triggers](docs/mission-observations.md)
-- [Weapon and Firing Observations](docs/weapon-observations.md)
-- [Input and Control Observations](docs/input-observations.md)
-- [Terrain and Environment Observations](docs/terrain-observations.md)
-- [Gameplay, Animation, Cockpit and Mission Observations](docs/gameplay-observations.md)
-- [Material, Texture and Lighting Observations](docs/material-observations.md)
-- [Scene Assembly Observations](docs/scene-observations.md)
-- [Texture Table Observations](docs/texture-table-observations.md)
-- [Viewer Guide and Controls](docs/viewer.md)
-- [Asset Formats](docs/asset-format-observations.md)
-- [Binary Inventory](docs/binary-inventory.md)
-- [Transforms and Matrix Math](docs/transform-observations.md)
-- [World Byte Observations](docs/world-byte-observations.md)
+- **Display and controls.** Options > Combat Variables in the menus sets the resolution,
+  fullscreen and the control scheme. Esc during a mission opens the same settings.
+- **Modern controls** (the default): WASD drives and the mouse turns the torso. G is the
+  autopilot, Tab picks the next nav point, and Ctrl+Q leaves the mission.
+- **Classic controls** use the original's keys from `GAMEKEY.MAP` and `INPUT.MAP`.
+  [viewer.md](docs/viewer.md) lists both schemes.
+- **Rendering.** Missions draw with Vulkan when the GPU supports it, otherwise in software.
+  `--renderer software` forces the software renderer.
+- **Music.** The menu music is MIDI and needs a General MIDI SoundFont (`.sf2` or `.sf3`).
+  Set `MECH2_SOUNDFONT` to its path, or put the file in the game folder, in
+  `~/.local/share/mech2`, or in `/usr/share/soundfonts`. Without one the music is silent.
 
+## Windows and macOS
 
-Jump harness example: `./build/mech2 sim extracted/MW2.PRJ PROVPLT1.BWD
-NVA00STD.MEK --ticks 60 --jumpjets`. Interactive play uses J for vertical jets
-and the original Insert/PageUp/Home/End directional jet keys. Weapon and inspect
-controls use the original defaults: Space fires the selected weapon, Enter cycles
-it, NumLock and keypad `/` and `*` fire groups 1–3, `;` fires the current group,
-`'` selects the next group, `\` toggles group fire, Shift+1–3 assigns the selected
-weapon to a group, and `i` (INSPECT_TARGET) designates. Under the classic controls every key
-comes from GAMEKEY.MAP and INPUT.MAP through the native poller
-([input](docs/input-observations.md)); the modern controls are described in the
-[viewer guide](docs/viewer.md#modern-controls).
+[packaging.md](docs/packaging.md) describes the Windows zip and the macOS disk image. Neither
+contains any game data: on first start each one tells the player where to copy their game
+files. It also covers building the Windows package from Linux with llvm-mingw and testing it
+under Wine.
+
+The `packages` GitHub workflow builds and tests both packages. It runs only when started by
+hand or when a `v*` tag is pushed. Its macOS jobs run on a self-hosted Mac by default.
+
+## Tests
+
+```sh
+ctest --test-dir build-release --output-on-failure
+```
+
+- **Unit tests** need nothing else.
+- **Asset tests** run when `extracted/` holds the game files.
+- **Playthrough tests** replay missions and compare them with numbers recorded from the
+  original game. The window tests run under Xvfb and are skipped without it. The whole suite
+  takes about 30 minutes.
+
+To build with AddressSanitizer and UndefinedBehaviorSanitizer:
+
+```sh
+cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
+cmake --build build-sanitize
+ctest --test-dir build-sanitize --output-on-failure
+```
+
+The original game itself runs under Wine with a stand-in `ATI3DCIF.DLL` that records its
+frames, sounds and state for comparison: see [original-capture.md](docs/original-capture.md).
+
+## Tools
+
+`mech2 --help` lists the commands. Besides `run` and `shell` they include:
+
+- inspecting and validating `MW2.PRJ`: `info`, `list`, `validate`, `inspect`;
+- exporting: `extract`, `obj`, `scene-obj`, `texture`, `palette`;
+- viewing a model or scene: `view`, `view-scene`;
+- starting a mission directly: `play`, `sim`, `sim-main`;
+- decoding the other formats: `mpack` (DATABASE.MW2), `smk` (videos), `shp` (shapes),
+  `shell-music` (the menu music).
+
+## Documentation
+
+- **Project:**
+  - [MILESTONES.md](MILESTONES.md)
+  - [established-findings.md](docs/established-findings.md)
+  - [function-map.md](docs/function-map.md) (every function of the binaries and its port status)
+  - [function-audit.md](docs/function-audit.md)
+  - [original-bugs.md](docs/original-bugs.md)
+- **Checking against the original:**
+  - [gameplay-comparison.md](docs/gameplay-comparison.md)
+  - [original-capture.md](docs/original-capture.md)
+  - [ati3dcif-reference.md](docs/ati3dcif-reference.md)
+  - [combat-fidelity-observations.md](docs/combat-fidelity-observations.md)
+- **Running and packaging:**
+  - [viewer.md](docs/viewer.md)
+  - [packaging.md](docs/packaging.md)
+- **Formats and binaries:**
+  - [asset-format-observations.md](docs/asset-format-observations.md)
+  - [binary-inventory.md](docs/binary-inventory.md)
+  - [world-byte-observations.md](docs/world-byte-observations.md)
+  - [texture-table-observations.md](docs/texture-table-observations.md)
+- **Subsystems:**
+  - [scene](docs/scene-observations.md), [transforms](docs/transform-observations.md),
+    [rasterizer](docs/rasterizer-observations.md), [materials](docs/material-observations.md),
+    [cockpit rendering](docs/cockpit-rendering-observations.md), [HUD](docs/hud2d-observations.md)
+  - [cockpit messages](docs/cockpit-messages-observations.md), [terrain](docs/terrain-observations.md),
+    [AI](docs/ai-observations.md), [AI in missions](docs/ai-mission-observations.md),
+    [missions](docs/mission-observations.md), [gameplay](docs/gameplay-observations.md)
+  - [weapons](docs/weapon-observations.md), [chassis](docs/chassis-observations.md),
+    [input](docs/input-observations.md), [audio](docs/audio-observations.md),
+    [shell](docs/shell-observations.md), [network](docs/network-observations.md),
+    [runtime integration](docs/runtime-integration-observations.md)
+  - physics: [movement](docs/physics-movement-observations.md),
+    [movement modifiers](docs/physics-movement-modifiers-observations.md),
+    [gait](docs/physics-gait-runtime-observations.md), [vertical](docs/physics-vertical-observations.md),
+    [airborne](docs/physics-airborne-observations.md),
+    [jump controls](docs/physics-jump-controls-observations.md),
+    [jump integration](docs/physics-jump-integration-observations.md),
+    [collision](docs/physics-collision-observations.md),
+    [mover collision](docs/physics-mover-collision-observations.md),
+    [terrain contact](docs/physics-terrain-contact-observations.md),
+    [damage](docs/physics-damage-runtime-observations.md), [power](docs/physics-power-observations.md),
+    [thermal](docs/physics-thermal-observations.md)
+- **Evidence:** [evidence/](evidence/) holds the REA/Ghidra evidence ledgers and the
+  validation record.
