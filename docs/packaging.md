@@ -129,6 +129,13 @@ no library in the macOS bundle loads from Homebrew's folders, the bundle's signa
 verifies, and `run` with no game files returns 2 and creates the per-user folder. The
 packages are workflow artifacts; nothing publishes a release.
 
+The workflow is checked with [zizmor](https://docs.zizmor.sh) (`uvx zizmor --offline
+--persona pedantic .github/workflows/`, no findings on 2026-11-11): its actions are pinned to
+commits, with the release named beside each, checkout leaves no token behind, and scripts
+read the matrix through the environment. The `auditor` persona adds one note per step, the
+Windows job's `msys2 {0}` shell, which is how setup-msys2 is meant to be used. Offline,
+zizmor skips the audits that ask GitHub about the pinned commits.
+
 ## What has and has not been run
 
 On Linux (2026-11-11):

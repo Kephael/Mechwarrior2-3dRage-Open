@@ -23,10 +23,13 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Nothing here pushes, so the token is not left in .git/config for later steps.
+          persist-credentials: false
       # GCC, as on Linux: its long double is the x87's 80 bits, which the port's arithmetic
       # relies on (MSVC's is 64).
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
         with:
           msystem: UCRT64
           update: true
@@ -66,7 +69,7 @@ jobs:
           test "$status" -eq 2
           test -d appdata/mech2/game
       # The package is uploaded and the tests run even when a check above fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: mech2-windows-x86_64
@@ -93,8 +96,13 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
+      # For the scripts: they read the environment rather than expanding ${{ }} into code.
+      MECH2_ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Nothing here pushes, so the token is not left in .git/config for later steps.
+          persist-credentials: false
       - name: Install the libraries
         run: brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
       - name: Configure
@@ -108,7 +116,7 @@ jobs:
         run: cd build && cpack
       - name: Check the app is self-contained
         run: |
-          hdiutil attach build/mech2-*-macos-${{ matrix.arch }}.dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
+          hdiutil attach build/mech2-*-macos-"$MECH2_ARCH".dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
           app="$RUNNER_TEMP/mech2/Mech2.app"
           codesign --verify --deep --strict "$app"
           # Nothing in the bundle may load from, or name itself after, Homebrew's folders.
@@ -134,7 +142,7 @@ jobs:
           test -d "$RUNNER_TEMP/home/Library/Application Support/mech2/game"
           hdiutil detach "$RUNNER_TEMP/mech2"
       # The package is uploaded and the tests run even when a check above fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         with:
           name: mech2-macos-${{ matrix.arch }}
