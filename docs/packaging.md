@@ -130,7 +130,25 @@ workflow, choosing `macos-arm64` (the default), `macos-x86_64`, `macos`, `window
 or by pushing a `v*` tag, which builds everything. On a private repository a macOS minute
 counts as ten against the plan and a Windows minute as two; two macOS jobs that hung for three
 hours on 2026-11-11 used the month's minutes. The Windows package needs no runner: the
-cross-build above, run under Wine, covers it. Each job then checks its
+cross-build above, run under Wine, covers it.
+
+The macOS jobs run on a self-hosted Mac by default (the run's `mac_runner` choice, `github`
+for GitHub's), which spends no minutes. To make a Mac one:
+
+1. On the Mac: the Xcode command-line tools (`xcode-select --install`) and Homebrew. The job
+   installs its libraries with `brew install`, into that Homebrew.
+2. On GitHub: Settings > Actions > Runners > New self-hosted runner > macOS, with the Mac's
+   architecture (ARM64 for Apple Silicon). Run the commands it shows in a folder on the Mac,
+   accepting the default labels at `./config.sh`; they include `self-hosted`, `macOS` and
+   `ARM64` or `X64`, which the job asks for.
+3. `./run.sh` takes jobs while its terminal is open; `./svc.sh install` and `./svc.sh start`
+   run it as a launch agent instead.
+
+An Apple Silicon Mac takes the `macos-arm64` choice; the Intel job waits for an Intel Mac,
+so a tag (which builds both) waits for one too. The runner runs whatever the workflow says
+on that Mac as its user: the workflow starts only by hand or from a tag, so only people who
+can write to the repository can start it, and it must not be given a pull-request trigger
+while a self-hosted runner serves it (zizmor's auditor persona notes the runner). Each job then checks its
 package away from the toolchain: the Windows programs run with only `System32` on the path,
 no library in the macOS bundle loads from Homebrew's folders, the bundle's signature
 verifies, and `run` with no game files returns 2 and creates the per-user folder. The
