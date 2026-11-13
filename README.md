@@ -35,22 +35,96 @@ the ATI 3D Rage edition.
 - **The game files.** You need the game's folder (the one with `MW2.PRJ`, `DATABASE.MW2` and
   `MW2SHELL.DLL`), for example the CD's contents. The CD's music tracks go in that folder as
   `audio/trackNN.wav`. Inside this repository the game folder is `extracted/`, which git
-  ignores.
-- **To build on Linux:**
-  - CMake 3.20 or newer, Ninja, and a C++20 compiler (built with GCC 16 and clang 23).
-  - SDL2 (sdl2-compat works).
-  - FluidSynth, optional, for the menu music.
-  - The Vulkan loader, its headers and `glslc`, optional, for the GPU renderer.
-  - Python 3, optional, for the playthrough tests.
+  ignores. The program builds and its unit tests run without the game files.
+- **A build environment:** either Docker or Podman for the dev container, or the packages
+  listed under [On Arch Linux](#on-arch-linux).
 
 ## Build
 
+Every step below is a command that runs unattended, followed by what success looks like, so a
+person or an AI agent can follow it as written. Run the commands from the repository's root.
+
+### In the dev container
+
+`.devcontainer/` describes the build environment: Arch Linux with the compilers and libraries
+the project is built and tested with. An editor that supports Dev Containers (VS Code,
+JetBrains IDEs or the `devcontainer` CLI) opens it with "Reopen in Container", and the
+commands below then run without the `dev` prefix. Without an editor:
+
 ```sh
+podman build -t mech2-dev .devcontainer
+dev() { podman run --rm -v "$PWD":/work:Z -w /work --userns=keep-id mech2-dev "$@"; }
+
+dev cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+dev cmake --build build-release
+dev ./build-release/mech2 --help
+```
+
+With Docker, build the image with `docker build -t mech2-dev .devcontainer` and define
+`dev() { docker run --rm -v "$PWD":/work -w /work -u "$(id -u):$(id -g)" mech2-dev "$@"; }`.
+
+- **Configure succeeded** when it prints none of the "unavailable" lines listed under
+  [What each library adds](#what-each-library-adds).
+- **The build succeeded** when `cmake --build` exits with status 0 and prints no `warning:`
+  lines. A second run prints `ninja: no work to do`.
+- **`--help` succeeded** when it prints the command list, starting with
+  `MechWarrior 2 ATI reconstruction`.
+
+The container has no display, GPU or sound, so it is for building and testing. On Arch
+Linux the binary it builds also runs on the host; on other systems, build on the host to play.
+
+The container and the host cannot share a build folder: CMake records the folder's absolute
+path, and the container sees the repository at `/work`, so configuring a folder made on the
+other side fails with `CMakeCache.txt directory ... is different`. If you also build on the
+host, give the container its own folder, for example `build-dev` in place of `build-release`.
+
+### On Arch Linux
+
+```sh
+sudo pacman -S --needed base-devel cmake ninja git pkgconf sdl2-compat fluidsynth \
+    soundfont-fluid vulkan-headers vulkan-icd-loader shaderc python xorg-server-xvfb \
+    xorg-xauth libxtst
 cmake -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-release
 ```
 
-A Debug build (`cmake -B build -G Ninja`) is much slower to play but easier to debug.
+Success looks the same as in the dev container.
+
+### Other Linux distributions
+
+Install the equivalents of the packages in `.devcontainer/Dockerfile`, then run the same
+`cmake` commands. Only Arch Linux has been tested. The code needs a compiler with full C++20
+support; it is built with GCC 16 and clang 23, and older compilers are untested.
+
+### What each library adds
+
+CMake says which optional libraries it could not find. Each one costs a feature, not the
+build:
+
+| Configure message | What is missing |
+|---|---|
+| `SDL2 unavailable: building asset tools and core without viewer` | the window: no `run`, `shell` or interactive `play` |
+| `FluidSynth unavailable: the shell's music is silent` | the menu music |
+| `Vulkan SDK or glslc unavailable: play draws in software only` | the GPU renderer |
+
+### Debug and sanitizer builds
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+```
+
+A Debug build is much slower to play but easier to debug. For a build with
+AddressSanitizer and UndefinedBehaviorSanitizer:
+
+```sh
+cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
+cmake --build build-sanitize
+ctest --test-dir build-sanitize --output-on-failure -E '^original_(cockpit_play|play_runtime|scripted_missions|cheat_playthroughs|training_playthroughs|falcon_playthroughs|sim_main_handover|interactive_clock|modern_controls_window|settings_window|fullscreen_window|gpu_frames)$'
+```
+
+The sanitizer run leaves out the playthrough and window tests, which are too slow under the
+sanitizers.
 
 ## Play
 
@@ -76,13 +150,37 @@ form is `mech2 shell <game folder> --save <folder>`.
 
 ## Windows and macOS
 
-[packaging.md](docs/packaging.md) describes the Windows zip and the macOS disk image. Neither
-contains any game data: on first start each one tells the player where to copy their game
-files. It also covers building the Windows package from Linux with llvm-mingw and testing it
-under Wine.
+The Windows zip and the macOS disk image hold the program and the libraries it loads, and no
+game data: on first start each one tells the player where to copy their game files.
+[packaging.md](docs/packaging.md) has the details.
 
-The `packages` GitHub workflow builds and tests both packages. It runs only when started by
-hand or when a `v*` tag is pushed. Its macOS jobs run on a self-hosted Mac by default.
+**Windows, in an MSYS2 UCRT64 shell:**
+
+```sh
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,SDL2,fluidsynth,vulkan-headers,vulkan-loader,shaderc}
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cd build && cpack
+```
+
+The zip is `build/mech2-<version>-windows-x86_64.zip`. These are the commands the `packages`
+workflow runs. The same zip can be cross-built on Linux with llvm-mingw and tested under Wine:
+see packaging.md.
+
+**macOS, with Homebrew:**
+
+```sh
+brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cd build && cpack
+```
+
+The disk image is `build/mech2-<version>-macos-<arch>.dmg`.
+
+The `packages` GitHub workflow builds and tests both. It runs only when started by hand or
+when a `v*` tag is pushed, and its macOS jobs run on a self-hosted Mac by default. Building
+locally does not need it.
 
 ## Tests
 
@@ -90,22 +188,35 @@ hand or when a `v*` tag is pushed. Its macOS jobs run on a self-hosted Mac by de
 ctest --test-dir build-release --output-on-failure
 ```
 
-- **Unit tests** need nothing else.
-- **Asset tests** run when `extracted/` holds the game files.
-- **Playthrough tests** replay missions and compare them with numbers recorded from the
-  original game. The window tests run under Xvfb and are skipped without it. The whole suite
-  takes about 30 minutes.
+Prefix the command with `dev` in the dev container. The run succeeded when it ends with
+`100% tests passed`.
 
-To build with AddressSanitizer and UndefinedBehaviorSanitizer:
-
-```sh
-cmake -B build-sanitize -G Ninja -DMECH2_SANITIZERS=ON
-cmake --build build-sanitize
-ctest --test-dir build-sanitize --output-on-failure
-```
+- **Without the game files** CMake registers only the 51 tests that need nothing else, and
+  they take seconds.
+- **With the game files** in `extracted/` when CMake configures (configure again after adding
+  them), it also registers the asset tests and the playthrough tests. The playthrough tests
+  replay missions and compare them with numbers recorded from the original game. The full
+  suite of 92 tests takes about 45 minutes one test at a time, or about 30 with `-j 12`.
+  `-E '^original_'` leaves out every test that needs the game files.
+- **Tests that need hardware report themselves skipped**, not failed, when it is missing.
+  In the dev container that is three: `vulkan_renderer` and `original_gpu_frames` (no GPU)
+  and `original_fullscreen_window` (no KWin). ctest still ends with `100% tests passed` and
+  lists them under "The following tests did not run". The window tests run under Xvfb.
 
 The original game itself runs under Wine with a stand-in `ATI3DCIF.DLL` that records its
 frames, sounds and state for comparison: see [original-capture.md](docs/original-capture.md).
+
+## Notes for automated agents
+
+- **Never commit game files.** The game files are copyrighted. `extracted/`, `scratch/`, the
+  build folders and the game's file types are in `.gitignore`; keep them out of commits.
+- **Follow the project's rules.** They are in [MILESTONES.md](MILESTONES.md) under "Ground
+  rules": strict C++20, no compiler warnings, a clean sanitizer build, and every
+  reconstructed routine's original address recorded in the docs.
+- **Building and testing need no network access** once the dev container image or the
+  packages are installed.
+- **Don't start the `packages` workflow** unless the task needs the Windows or macOS
+  packages; it runs on the maintainer's Mac.
 
 ## Tools
 

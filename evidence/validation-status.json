@@ -362,5 +362,21 @@
     "log": "scratch/hardening-2026-11-11-sanitize.log",
     "log_sha256": "fbb74cd92126d885e2a5ee6910a0a3892ad2ee1f6ac06cb034e45a2f53d60a56",
     "note": "vulkan_renderer now runs with tests/lsan.supp: the NVIDIA driver leaves two libdbus buffers at start-up, reproduced by a bare vkCreateInstance program without project code."
+  },
+  "packaging_2026_11_12_windows_under_wine": {
+    "status": "passed except the mouse tests and one known sound count",
+    "date": "2026-11-12",
+    "suite_results": "Windows zip cross-built from main 28d58fe (llvm-mingw 20261104, MSYS2 UCRT64 packages fetched and checksum-verified by fetch_msys2.py) and run from the unpacked zip in a fresh Wine 11.21 prefix: 80/80 C++ tests; play_cockpit, play_runtime, sim_main_handover, gpu_frames, training (10), Jade Falcon (16) and AI-pilot playthroughs pass; the first-start dialog and the shell from %APPDATA%\\mech2\\game work",
+    "differences": "cheat playthroughs: CYANSCN1 WLK2STOP 7 against 9 +- 1 (C library last bits, as on 2026-11-11). interactive_clock: 249 passes in 3.99 s, fixed in src/viewer.cpp by pacing to a deadline (240 in 3.98 s after). modern_controls_window and settings_window: no relative mouse motion arrives under Wine from Xvfb's XTEST pointer; with SDL_MOUSE_RELATIVE_MODE_WARP=1 the torso turns 9.5 of 10 degrees.",
+    "scope": "docs/packaging.md. Logs in the session scratchpad only.",
+    "not_covered": "Windows itself; macOS."
+  },
+  "devcontainer_2026_11_13": {
+    "status": "passed",
+    "date": "2026-11-13",
+    "suite_results": "README.md's dev container steps followed as written with Podman 6.2.0 (rootless) in a fresh clone of main 5872ca8 plus the uncommitted .devcontainer/ and README: the image builds in 58 s; configure prints no 'unavailable' line; the build exits 0 with no warnings; --help prints the command list; a second build prints 'ninja: no work to do'. Without game files: 51/51 tests, vulkan_renderer skipped. With extracted/ copied in and configured again: 92 tests, 89 passed and vulkan_renderer, original_gpu_frames and original_fullscreen_window skipped, in 2593 s run one at a time; the window tests pass under Xvfb.",
+    "log": "scratch/dc-ctest-full.log",
+    "log_sha256": "edea934af7469ecd770d40ff4940545deb8ee4c221db15ec6596b9193ca785ce",
+    "not_covered": "Docker; devcontainer.json through an editor or the devcontainer CLI (running the CLI from npm was not permitted in the session)."
   }
 }

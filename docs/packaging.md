@@ -195,6 +195,28 @@ The Windows package, cross-built on Linux and run under Wine 11.21 (not on Windo
   clang on Linux agree on all 16, so it is the library and not the compiler. Wine's C
   library is not Microsoft's, so Windows itself may differ again.
 
+Again on 2026-11-12, from main at 28d58fe, with the MSYS2 libraries fetched afresh by
+`fetch_msys2.py` (every package matched its SHA-256), in a new Wine prefix:
+
+- Every DLL the programs import is in the zip or is Windows' own (13 `api-ms-win-crt-*`
+  forwarders of the Universal CRT, and advapi32, cfgmgr32, dsound, gdi32, imm32, kernel32,
+  ole32, oleaut32, setupapi, shell32, shlwapi, user32, version, winmm, ws2_32).
+- A player's first start works: `mech2w.exe` started bare shows the dialog; with the game
+  copied to `%APPDATA%\mech2\game` it opens the shell and plays the intro, with the saves
+  beside it.
+- 80 C++ tests pass, and so do the cockpit, runtime, hand-over and GPU frame tests and the
+  training (10), Jade Falcon (16) and AI-pilot playthroughs. The cheat playthroughs differ
+  only in Cold Crescent's WLK2STOP count, as above.
+- **The frame pacing ran fast**, 249 passes in 3.99 s: the loop slept the rest of each 1/60 s
+  rounded down to whole milliseconds, so wherever sleeping is exact a pass took 16 ms. It
+  now sleeps to a deadline 1/60 s after the last one's, rounded up, and gives 240 passes in
+  3.98 s under Wine; the Linux play, window, fullscreen, clock and GPU frame tests still pass.
+- **The mouse tests fail under Wine on a bare Xvfb**: relative motion never arrives (0°
+  where 10° is expected), while the keys do. SDL takes relative motion from raw input on
+  Windows, and Wine delivers none from Xvfb's XTEST pointer here. With
+  `SDL_MOUSE_RELATIVE_MODE_WARP=1` SDL warps the cursor instead and the torso turns 9.5°, so
+  the game's mouse handling works; whether raw input works needs Windows itself.
+
 Not yet run anywhere:
 
 - **Windows itself**: the package has only run under Wine. Unchecked there: the DPI
@@ -239,5 +261,9 @@ Not yet run anywhere:
   zip therefore carries. Whoever publishes the zip should either accept that or build
   FluidSynth without readline.
 - **The repository has no licence file**, so the packages state none for the port itself.
+- **The Linux archive is not portable.** It is `bin/mech2` alone, linked against the system's
+  SDL2, FluidSynth, Vulkan loader and audio libraries, and it needs glibc 2.43 or newer
+  (built on Arch Linux with 2.44). A Linux package for other distributions would need an
+  older build base, or an AppImage or Flatpak.
 - No installer, no icon, no Linux package beyond a plain `.tar.gz` of the binary, no
   Windows-on-ARM build.

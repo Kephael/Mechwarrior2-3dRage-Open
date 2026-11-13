@@ -1,0 +1,13 @@
+{
+    // The environment in .devcontainer/Dockerfile; README.md says how to use it with or
+    // without an editor.
+    "name": "mech2",
+    "build": { "dockerfile": "Dockerfile" },
+    "remoteUser": "dev",
+    "updateRemoteUserUID": true,
+    "customizations": {
+        "vscode": {
+            "extensions": ["ms-vscode.cmake-tools"]
+        }
+    }
+}
