@@ -2220,6 +2220,9 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
     const auto loop_counter = last_counter;
     const auto loop_ticks = sim.simulation_ticks();
     auto final_pass_counter = last_counter;
+    // The pacing's schedule: one pass every 1/60 s from the loop's start (see the end of a pass).
+    const auto pass_period = static_cast<Uint64>(counter_rate / 60.0);
+    auto pass_deadline = last_counter;
     long passes = 0, clamped = 0;
     double lost_seconds = 0.0;
     double busy_seconds = 0.0; // Pass time before the pacing sleep: what the frames cost.
@@ -2385,11 +2388,17 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
         if (port_menu)
             if (const auto next = take_port_menu_changes(sim.native_overlays(), port_settings)) apply_port_settings(*next);
         if (options.frame_stall_ms > 0) SDL_Delay(static_cast<Uint32>(options.frame_stall_ms));
-        // Pace the passes to about 60 a second (the original runs at 2 to 3 ticks a frame);
-        // only the remainder of the budget is slept.
-        const double spent = static_cast<double>(SDL_GetPerformanceCounter() - pass_counter) / counter_rate;
+        // Pace the passes to 60 a second (the original runs at 2 to 3 ticks a frame). Each pass
+        // has a deadline 1/60 s after the last one's, and the sleep rounds up to it: SDL_Delay
+        // takes whole milliseconds, and a sleep of the remainder rounded down gave 16 ms passes,
+        // 62.5 a second, wherever sleeping is exact (Windows, Wine). A pass that ends after
+        // its deadline starts the schedule again from now rather than catching up.
+        const auto pass_end = SDL_GetPerformanceCounter();
+        const double spent = static_cast<double>(pass_end - pass_counter) / counter_rate;
         busy_seconds += spent;
-        if (spent < 1.0 / 60.0) SDL_Delay(static_cast<Uint32>((1.0 / 60.0 - spent) * 1000.0));
+        pass_deadline += pass_period;
+        if (pass_end >= pass_deadline) pass_deadline = pass_end;
+        else SDL_Delay(static_cast<Uint32>(std::ceil(static_cast<double>(pass_deadline - pass_end) * 1000.0 / counter_rate)));
         if (options.run_seconds &&
             static_cast<double>(SDL_GetPerformanceCounter() - loop_counter) / counter_rate >= *options.run_seconds)
             running = false;
