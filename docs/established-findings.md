@@ -1,5 +1,5 @@
-> Current status (2026-10-19): use [MILESTONES.md](../MILESTONES.md) and
-> [milestone-handoff.md](../milestone-handoff.md). Milestone 4's current scope is
+> Current status: use [MILESTONES.md](../MILESTONES.md) and
+> [validation-status.json](../evidence/validation-status.json). Milestone 4's current scope is
 > integrated; the milestone 5/6 audit corrected false native claims and reopened
 > combat acceptance. Historical progress notes below are not current milestone
 > status. See [combat](combat-fidelity-observations.md) and

@@ -10,7 +10,7 @@ Completion rests on binary evidence and automated tests. Manual, hands-on verifi
 and side-by-side comparison with the original game are not completion requirements.
 M6 includes the native world queue, LOD/model selection, cockpit/MFD integration,
 projectile/effect geometry, cameras, overlays and live menu callbacks. Validation is
-recorded in [the current handoff](milestone-handoff.md). Original ATI hardware is
+recorded in [validation-status.json](evidence/validation-status.json). Original ATI hardware is
 unavailable; hardware pixel equivalence and synchronized original combat comparison
 remain unverified and are not milestone completion gates.
 
