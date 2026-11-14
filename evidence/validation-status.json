@@ -378,5 +378,19 @@
     "log": "scratch/dc-ctest-full.log",
     "log_sha256": "edea934af7469ecd770d40ff4940545deb8ee4c221db15ec6596b9193ca785ce",
     "not_covered": "Docker; devcontainer.json through an editor or the devcontainer CLI (running the CLI from npm was not permitted in the session)."
+  },
+  "cold_crescent_footsteps_2026_11_13": {
+    "status": "closed: not a port bug",
+    "date": "2026-11-13",
+    "suite_results": "CYANSCN1 with tools/compare/cyan_playthrough.script. Original (shim MW2_CIF_SOUND_REQUESTS): 876 footstep (0xd6) requests, 244 refused, 632 started; refusals 157 to 400 s, 34 from 400 to 640 s. A fourth original to 408 s (with MW2_CIF_STATIC): 148 refused to 400 s, lancemate 2 through the gate at 220 s. Port at 0.0147: 876 requests, 290 refused, 586 started; 165 refused to 400 s, 122 from 400 to 640 s, lancemate 2 inside the compound. Port at 0.0145, 0.0148 and 0.0149: lancemate 2 outside; 713 started at 0.0148 (mission not won, like the third original), 615 at 0.0149 (won). Release build at main 81b7ffb.",
+    "logs": {
+      "scratch/original-cache/c2f517ddcb30c45a64be/files/sound.log": "42a24fabfa0313d31dedac0662b0757ef7d22cd457837d82997cc7c9a60eaa9f",
+      "scratch/footsteps-2026-11-13/original-to-408s-sound.log": "672cfe04c3050136d9b10e14c78c30e667ca6c457e1c3724c1c06822bf340764",
+      "scratch/footsteps-2026-11-13/port-0.0147-trace.txt": "5db9c035bcb339a74e9c6b2dc740a14330b6607c3bf9af7f591c8199bd96597f",
+      "scratch/footsteps-2026-11-13/port-0.0148-out.txt": "388fb8082aec49c1f7f618116fc9f6d8f80a7d29f3387ff8bbc46baa6f0d5f54",
+      "scratch/footsteps-2026-11-13/port-0.0149-out.txt": "86fc1af6e61267236e5a0945903a73b463eebc626590908830752652d061ae4e"
+    },
+    "scope": "docs/gameplay-comparison.md (Cold Crescent's footsteps), docs/original-capture.md (the request and contact logs), tools/compare/compare_sound.py (start ticks).",
+    "not_covered": "More original runs to put a distribution on the count; the gate's outcome is a fight's, so one more run on each side is one more sample."
   }
 }

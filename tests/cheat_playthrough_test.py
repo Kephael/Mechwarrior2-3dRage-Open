@@ -153,10 +153,15 @@ RUNS = [
     # 0.5 s. The weapons, impacts and bumps (MECBLDC1 along the fences) follow the fights and the
     # slides and are left out, and MECBYHLX (the lock's seek tone) too: the port's pool refused
     # it (eight 0x32 channels of footsteps and autocannon fire) where the original's had room.
-    # The player's footsteps (MECFSMED) share that pool, so their count follows the fights too:
-    # a second run of the original (2026-11-09) started 682 where the first started 627, with
-    # 97 MISLTRCK for 81 and 2 BET75 for 3; the port starts 589 to 609, the difference lying
-    # between 160 and 640 s, where enemies fire around the 'Mech. At five steps from 0.0145 to
+    # The player's footsteps (MECFSMED) share that pool, so their count follows the fights too.
+    # Three runs of the original started 627, 682 and 632 (2026-10-29, 11-09, 11-13; the second
+    # with 97 MISLTRCK for 81 and 2 BET75 for 3), the last of 876 requests, as many as the port
+    # makes; up to 400 s both refuse about as many (157 and, in a fourth run, 148 against 165).
+    # After that the count depends on whether lancemate 2 follows the player through the gate at
+    # 220 s: in two originals it stays outside and wanders off, in the fourth and in the port at
+    # 0.0146 and 0.0147 it comes in, and it and two enemies walk within earshot from 440 to
+    # 600 s. Here the port starts 586; at 0.0148 and 0.0149, where it stays outside, 713 and 615
+    # (docs/gameplay-comparison.md, "Cold Crescent's footsteps"). At five steps from 0.0145 to
     # 0.0149 the port's gate order 27 comes 0.9 to 4.9 s early (5.0), with 67 to 79 MISLTRCK, 1 to
     # 6 RUN2WLK (0x11a), 1 or 2 STOP2WLK (0x12e) and 1 to 4 BET75, so those have 16, 3, 1 and 1.
     ("CYANSCN1.BWD", "cyan_playthrough.script", 0.0147,

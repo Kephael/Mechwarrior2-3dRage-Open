@@ -242,6 +242,24 @@ the port's `--audio-wav` log, which prints the same arguments per start. The Win
 reaches PulseAudio, so the samples play in real time and the voice messages end when they
 would on hardware, which the mission-end timing depends on.
 
+The log holds only the samples that got a channel. With `MW2_CIF_SOUND_REQUESTS=1` as well
+(2026-11-13) it also gets a `req` line for every `FUN_100316e0` call from `FUN_10031890`
+(`0x100318bf`: the positional and direct sounds) and `FUN_10031960` (`0x10031989`: the cockpit
+sounds): `snd frame= tick= req at= id= delay= vol= pri= -> result`, the result being the
+channel taken or the refusal (-8 a full pool of equal or higher priorities, -10 the sound's
+instance limit, -11 no volume). The port's `MW2_SOUND_TRACE=1` prints the same requests with
+their results, and also the positional ones out of earshot (-11), which `FUN_100318d0` never
+passes on. With `MW2_CIF_STATIC=1` it gets a `static m= r= pos= node= nr=` line for each
+contact movers 1 to 8 make in `FUN_100196a0`'s first `FUN_1000bd50` call (`0x10019d95`): the
+mover, its position and the ray-list node it met (world centre and radius), or `other=` the
+mover it met; the port's `MW2_COLLISION_TRACE=1` prints its NPCs' contacts.
+
+`compare_sound.py` takes a start's tick from the first setter after its init other than the
+rate: `FUN_10030df0` sets the rate before `FUN_100316e0` stores the start tick, so that line
+still shows the previous sample's. Before 2026-11-13 it read it there, and a sample that took a
+channel from one waiting out its distance delay, and lost the channel during its own, counted
+as heard (Cold Crescent's original run: 1209 NONFOOT starts for 1170).
+
 ## RNG draw trace
 
 Set `MW2_CIF_RNG` to a Windows path and the shim logs every `FUN_1003b6f0` draw, one line

@@ -2297,10 +2297,50 @@ part by its damage level (`1 - level / 15`, or `1 + level / 15` on 16 planets), 
 did not apply.
 
 Two things the pairs do not settle. Cold Crescent's footsteps (the playthrough test's
-`MECFSMED` count) are 627 and 682 in two runs of the original and 589 to 609 in the port; the
-difference lies between 160 and 640 s, where enemies fire round the 'Mech and the eight
-channels are contended. And the planet flag for `FUN_10043430`'s effect light is off in every
-shipped world, so that light is not ported beyond its state.
+`MECFSMED` count) were 627 and 682 in two runs of the original and 589 to 609 in the port,
+settled on 2026-11-13 as the fight's course (next section). And the planet flag for
+`FUN_10043430`'s effect light is off in every shipped world, so that light is not ported beyond
+its state.
+
+## Cold Crescent's footsteps (2026-11-13)
+
+The port started fewer of the player's footsteps (`MECFSMED`, 0xd6) on Cold Crescent than the
+original: 586 at the test's step 0.0147 against 627 and 682. The original's sound log holds
+only the samples that got a channel, so the shim now also logs every request with its result
+(`MW2_CIF_SOUND_REQUESTS`, [original-capture.md](original-capture.md)), and a third original
+run was made with it (cached as `c2f517ddcb30c45a64be`), a fourth to 408 s with the movers'
+contacts as well (`MW2_CIF_STATIC`). Logs and scripts are in `scratch/footsteps-2026-11-13/`.
+
+What agrees:
+- **The requests.** The third original asked for 876 footsteps and started 632; the port asks
+  for the same 876 and starts 586. The gait is the original's.
+- **The pool.** Every early end in the original's log is a takeover by a higher priority, as
+  `FUN_10030df0` does and the port models; channels come free at the sample's end (within a few
+  ticks of the mixer's latency); bump sounds (`MECBLDC1`) are requested as often on both sides
+  (40 to 211 per 40 s against 48 to 219 from 160 to 360 s).
+- **The first 400 s.** Between 160 and 400 s eight channels are about 95% busy on both sides,
+  mostly with NPC footsteps (`NONFOOT`, 0x103) waiting out their distance delay, and both
+  refuse about as many footsteps: 157 and 148 in two originals against 165.
+
+What differs is 400 to 640 s: the original refused 34 footsteps, the port 122, with 648 NPC
+footstep requests against 1336. In the original two NPCs are within earshot (50000 units) then,
+in the port five: lancemate 2 and enemies 3 and 4. They are there because of the gate. The
+player enters the walled complex at 187 s; lancemate 2 (state 5, follow) reaches the gate
+behind it at about 220 s, its formation offsets agreeing with the original's within 2000 units
+up to then. In two original runs it passed outside, walked south along the east fence and then
+west, and was 100000 to 250000 units away after 440 s; in the fourth it went through the gate,
+as the port's does at 0.0147. Whether it goes in turns on the fight there (in the fourth run it
+had bumped enemy 7 at 209.8 s), and the port takes both courses too: outside at steps 0.0145,
+0.0148 and 0.0149, inside at 0.0146 and 0.0147. Run outside, the port's NPCs near the player
+after 440 s match the original's (2.0, 2.0, 2.0 and 2.0 from 440 to 600 s at 0.0148 against
+2.0, 2.0, 1.9 and 1.0), and the port starts 713 footsteps at 0.0148 and 615 at 0.0149. So the
+count follows the fight, like the weapons' sounds, and is not a port bug. The 0.0148 run also
+ends without success, like the third original's.
+
+The comparison script had a fault of its own: `compare_sound.py` took a start's tick from the
+rate setter after the init, which still shows the previous sample's, and counted samples taken
+over during their own distance delay as heard (1209 NPC footsteps in the 2026-11-09 log for
+1170). It now skips that line.
 
 **The playthrough tests after it.** Dropping the torso tracks moves every 'Mech's aim node a
 little, and four fights took another course: Burning Chrome, Aquiline Fire, Cold Crescent and

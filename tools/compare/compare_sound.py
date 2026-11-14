@@ -93,11 +93,18 @@ def read_original(path, sizes=None):
             others.append(e)
             continue
         # The init line still shows the handle's previous start tick; the new one comes with
-        # the first setter after the sample starts.
+        # the first setter after the sample starts. The rate setter right after the init does
+        # not count: FUN_10030df0 calls it before FUN_100316e0 stores the start tick, so it
+        # still shows the previous sample's, a future one when that sample was taken over
+        # during its distance delay.
         start = dict(e, vol=None, pan=None, rate=None, st=None)
         later = by_handle[e["handle"]]
         for j in later[position[i] + 1:]:
             f = events[j]
+            if f["what"] == "rate" and f["tick"] == e["tick"]:
+                if start["rate"] is None:
+                    start["rate"] = f["v"]
+                continue
             if f["what"] in ("init", "start", "end") and start["st"] is None and f["st"] is not None \
                     and f["st"] > f["tick"]:
                 # Stolen or replaced before its delayed start tick: never heard.

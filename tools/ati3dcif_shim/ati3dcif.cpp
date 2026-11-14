@@ -999,8 +999,8 @@ extern "C" void __cdecl rng_record(u32 caller, u32 bound, u32 esi) {
 // result with ECX, EDX and the arguments. Used for FUN_10020940 (the avoidance side) at
 // 0x100205bf and FUN_100154a0 (the fire line) at 0x10023514.
 enum CallTag : u32 { kCallSide = 1, kCallLine = 2, kCallGround = 3, kCallThrottle = 4, kCallTransition = 5,
-                     kCallShot = 6, kCallMechHit = 7 };
-u8 g_call_trampolines[18][96];
+                     kCallShot = 6, kCallMechHit = 7, kCallSound = 8, kCallStatic = 9 };
+u8 g_call_trampolines[19][96];
 i32 g_mech_hit_victim = -1;  // FUN_100145a0's victim, for the projectile end that follows.
 
 i32 mover_of(const u8* base, u32 pointer) {
@@ -1085,6 +1085,71 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
         if (g_rng_used + n > sizeof g_rng_buffer) rng_flush();
         for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
         (void)result;
+        return;
+    }
+    if (tag == kCallSound) {
+        // FUN_100316e0 (ECX the distance delay, EDX the angle; args the sound id, data, volume,
+        // master, pan, rate, forced channel and priority word) and its result: the channel
+        // taken, or a refusal (-8 every pool channel busy at an equal or higher priority).
+        if (!g_sound) return;
+        append(line, n, sizeof line, "snd frame=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " req at=0x");
+        append_u(line, n, sizeof line, frame[2] - 5 - reinterpret_cast<u32>(base) + 0x10000000u, 16);
+        append(line, n, sizeof line, " id=0x");
+        append_u(line, n, sizeof line, frame[3], 16);
+        append(line, n, sizeof line, " delay=");
+        append_i(line, n, sizeof line, static_cast<i32>(frame[0]));
+        append(line, n, sizeof line, " vol=");
+        append_i(line, n, sizeof line, static_cast<i32>(frame[5]));
+        append(line, n, sizeof line, " pri=0x");
+        append_u(line, n, sizeof line, frame[10] & 0xffffu, 16);
+        append(line, n, sizeof line, " -> ");
+        append_i(line, n, sizeof line, static_cast<i32>(result));
+        sound_write(line, n);
+        return;
+    }
+    if (tag == kCallStatic) {
+        // FUN_1000bd50 from FUN_100196a0 (0x10019d95): ECX the mover, EDX where it leaves the
+        // static node it met; args the mover met (pointer to its object pointer), the move
+        // and the resolved position. A nonzero result is a contact: the mover, its position,
+        // the node's world centre (+0x34) and radius (+0x40), or the other mover's id.
+        if (!g_sound || !result) return;
+        i32 who = -1;  // DAT_10113e50 holds the objects; an object's mover is at +0x20.
+        for (i32 k = 0; k < mw2_i32(base, 0x101807f0) && k < 64; ++k) {
+            const u32 record = static_cast<u32>(mw2_i32(base, 0x10113e50 + static_cast<u32>(k) * 4));
+            if (record && *reinterpret_cast<const u32*>(record + 0x20) == frame[0]) who = k;
+        }
+        if (who < 1 || who > 8) return;
+        const u8* object = *reinterpret_cast<u8* const*>(frame[0]);
+        append(line, n, sizeof line, "snd frame=");
+        append_u(line, n, sizeof line, g_frame);
+        append(line, n, sizeof line, " tick=");
+        append_i(line, n, sizeof line, mw2_i32(base, 0x1017ef94));
+        append(line, n, sizeof line, " static m=");
+        append_i(line, n, sizeof line, who);
+        append(line, n, sizeof line, " r=");
+        append_i(line, n, sizeof line, static_cast<i32>(result));
+        put_pos(" pos=", object);
+        const u8* node = frame[1] ? *reinterpret_cast<u8* const*>(frame[1]) : nullptr;
+        if (node) {
+            append(line, n, sizeof line, " node=");
+            for (u32 k = 0; k < 3; ++k) {
+                if (k) append(line, n, sizeof line, ",");
+                append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(node + 0x34 + k * 4)));
+            }
+            append(line, n, sizeof line, " nr=");
+            append_i(line, n, sizeof line, f(*reinterpret_cast<const u32*>(node + 0x40)));
+        }
+        // The mover slot is not cleared on a static contact, so it is read only without one.
+        const u8* other = !node && frame[3] ? *reinterpret_cast<u8* const*>(frame[3]) : nullptr;
+        if (other) {
+            append(line, n, sizeof line, " other=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(other + 4));
+        }
+        sound_write(line, n);
         return;
     }
     if (tag == kCallMechHit) {  // FUN_100145a0 at 0x10042e18: ECX the shooter, EDX the victim.
@@ -1335,6 +1400,29 @@ bool install_call_hook(u8* base, u32 site_va, u32 args, CallTag tag, u8* t) {
     for (int i = 0; i < 4; ++i) site[1 + i] = static_cast<u8>(jump >> (8 * i));
     VirtualProtect(site, 5, old, &old);
     return true;
+}
+
+// MW2_CIF_SOUND_REQUESTS=1, with MW2_CIF_SOUND: a "req" line in the sound log for every
+// FUN_100316e0 call from FUN_10031890 (0x100318bf: the positional and direct sounds) and
+// FUN_10031960 (0x10031989: the cockpit sounds) with its result. The sound log otherwise holds
+// only the samples that got a channel, not the requests the full pool refused.
+void install_sound_requests() {
+    char flag[8];
+    u8* base = const_cast<u8*>(mw2_base());
+    if (!g_sound || !base) return;
+    // MW2_CIF_STATIC=1: also the contacts of movers 1..8 from FUN_100196a0's first
+    // FUN_1000bd50 call (0x10019d95), as "static" lines in the sound log.
+    if (GetEnvironmentVariableA("MW2_CIF_STATIC", flag, sizeof flag) - 1 < sizeof flag - 1)
+        (void)install_call_hook(base, 0x10019d95, 7, kCallStatic, g_call_trampolines[18]);
+    if (!(GetEnvironmentVariableA("MW2_CIF_SOUND_REQUESTS", flag, sizeof flag) - 1 < sizeof flag - 1)) return;
+    const bool positional = install_call_hook(base, 0x100318bf, 8, kCallSound, g_call_trampolines[16]);
+    const bool cockpit = install_call_hook(base, 0x10031989, 8, kCallSound, g_call_trampolines[17]);
+    char line[80]; u32 n = 0;
+    append(line, n, sizeof line, "snd requests positional=");
+    append_u(line, n, sizeof line, positional);
+    append(line, n, sizeof line, " cockpit=");
+    append_u(line, n, sizeof line, cockpit);
+    sound_write(line, n);
 }
 
 void install_rng_trace() {
@@ -1779,6 +1867,7 @@ u32 __stdcall ATI3DCIF_Init() {
     if (!g_initialised) {
         read_environment();
         install_sound_log();
+        install_sound_requests();
         g_initialised = true;
         log_line("ATI3DCIF_Init (clean-room software shim)");
     }

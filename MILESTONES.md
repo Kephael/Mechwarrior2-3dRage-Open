@@ -421,8 +421,12 @@ Closed on 2026-11-10 (frames of every single-player mission paired with the orig
   Grievance with the disc's `EN01STAR.BWD` now start and end as the original's do.
 - Mover parts are shaded by their damage level (`FUN_1002b370`).
 
-Open after it: Cold Crescent's footstep count is at the low edge of the original's two runs
-(589 to 609 against 627 and 682), where the sound channels are contended.
+Closed on 2026-11-13: Cold Crescent's footstep count, at the low edge of the original's two runs
+(586 against 627 and 682), follows the fight. Both sides request the same 876 footsteps and
+refuse as many until 400 s; after that it depends on whether lancemate 2 follows the player
+through the compound's gate at 220 s, which both the original and the port do in some runs and
+not in others (the port starts 713 and 615 at steps where it stays outside). See
+[gameplay-comparison.md](docs/gameplay-comparison.md).
 
 Closed on 2026-10-23 (see [gameplay-comparison.md](docs/gameplay-comparison.md)):
 - MW2SND.CFG's detail flags: `sim-main` already read them (`FUN_100628b0`); the parse is now

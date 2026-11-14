@@ -20,8 +20,8 @@ the ATI 3D Rage edition.
   either when started as single-player missions).
 - **Known differences:**
   - Fights do not repeat exactly from run to run, in either game, so they are compared
-    statistically.
-  - One footstep count in Cold Crescent sits at the low edge of the original's range.
+    statistically. Sounds that follow the fights vary with them, such as Cold Crescent's
+    footsteps, which fewer free sound channels cut short when more 'Mechs walk nearby.
   - Nobody has compared the pictures pixel for pixel with real ATI Rage hardware.
 - **Windows and macOS packages exist but are only partly tested.** The Windows zip has run
   under Wine but not on Windows. The macOS app has been built and tested on GitHub's runners,
