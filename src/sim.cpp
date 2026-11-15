@@ -151,6 +151,7 @@ void Simulation::init_mech(MechLoadout loadout, MechPhysics physics) {
     sound_requests_.clear();
     sound_emitters_.clear();
     sound_emitter_due_.clear();
+    face_cycles_.clear();
     override_requested_ = false;
     manual_collision_peers_=false;
     collision_self_id_ = 0;
@@ -2955,6 +2956,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
         }
     }
     tasks_.step(delta_time, player_pos);
+    update_face_cycles();
     if (bound_scene_) {
         // Only a pose that changed recomputes the world matrices, and only a change to an
         // object with geometry or children rebuilds the static obstacles.
@@ -2978,8 +2980,7 @@ void Simulation::step_controls(float delta_time, const AnalogControlState& contr
                         local.rotation = math::make_transform(st->euler_angles_deg).rotation;
                         place(obj, local);
                         break;
-                    case SceneTaskType::RepresentationCycling:
-                        obj.selector = st->active_representation;
+                    case SceneTaskType::FaceColorCycling: // update_face_cycles
                         break;
                     case SceneTaskType::CircularOrbitSweep:
                         // FUN_1000fef0 adds to the node's translation and FUN_1000ff90 multiplies
@@ -3166,6 +3167,7 @@ void Simulation::attach_sound(NativeSoundRuntime* runtime) {
     sound_requests_.clear();
     sound_emitters_.clear();
     sound_emitter_due_.clear();
+    face_cycles_.clear();
 }
 
 void Simulation::show_message_text() {
@@ -3303,6 +3305,56 @@ void Simulation::dispatch_native_sounds() {
                 request.priority = 0x32;
                 sound_runtime_->request(request, sound_listener_);
             }
+        }
+    }
+}
+
+// FUN_1000edc0, the TSK type 1 handler: it rewrites the attribute words of its object's mesh
+// (FUN_100295a0) from its list of numbers, shifted one face along for every period of the tick
+// counter (native_face_cycle_word). The words are mode 0, so a mesh the file stores as outlines
+// (mode 2: Golden Spade's shield dome TL1SHIEL, every word 0x2070) is drawn as flat palette
+// colours that run round it. FUN_10008c10 runs the handler once its due tick comes round and
+// sets it the TSK period word ahead (FUN_10008ac0: due at once), and FUN_10025260 runs a
+// chunk's list only while the chunk is loaded.
+//
+// The mesh is the node's current level (+0x20): the level created last (FUN_10029110) until a
+// draw picks one (FUN_10029b30). The handler reads the face count once, from the level current
+// on its first run (0x1000ef13, kept while it is not -1), and from then on writes that many
+// faces of whichever level is current, as far as that level has them (FUN_100295a0's bound).
+// Golden Spade's plasma slabs (S_APOWRA..D: a four-face slab, then a one-face far level) so
+// cycle one face only: the far quad, and the near slab's top with its sides left as stored.
+void Simulation::update_face_cycles() {
+    if (!bound_scene_) return;
+    std::size_t index = 0;
+    for (const auto& task : tasks_.tasks()) {
+        if (task.type != SceneTaskType::FaceColorCycling) continue;
+        if (index == face_cycles_.size()) face_cycles_.push_back({simulation_ticks_, -1});
+        auto& cycle = face_cycles_[index++];
+        if (simulation_ticks_ < cycle.due || task.face_words.empty()) continue;
+        if (task.chunk && tasks_.paused(task.object_id)) continue;
+        cycle.due = simulation_ticks_ + task.param1;
+        for (auto& object : bound_scene_->objects) {
+            if (object.id != task.object_id) continue;
+            // A level is one mesh block: its WTBOs' faces are numbered on from one another
+            // (FUN_10029380 appends to the block's face array).
+            const auto levels = native_mesh_levels(object);
+            if (levels.empty()) break;
+            const auto drawn = drawn_levels_.find(object.id);
+            auto current = levels.front();
+            for (const auto& level : levels) {
+                if (drawn != drawn_levels_.end() ? level.begin == drawn->second : level.begin > current.begin) current = level;
+            }
+            std::int32_t faces = 0;
+            for (std::size_t m = current.begin; m < current.end; ++m)
+                faces += static_cast<std::int32_t>(object.meshes[m].faces.size());
+            if (cycle.count < 0) cycle.count = faces;
+            std::int32_t face = 0;
+            for (std::size_t m = current.begin; m < current.end && face < cycle.count; ++m)
+                for (auto& f : object.meshes[m].faces) {
+                    if (face >= cycle.count) break;
+                    f.attr = native_face_cycle_word(task, static_cast<std::size_t>(face++), simulation_ticks_);
+                }
+            break;
         }
     }
 }

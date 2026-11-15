@@ -3,7 +3,7 @@
   {
    "from": "0x10029550",
    "status": "absorbed",
-   "note": "Representation lookup shared by the ported REPR cycling task (FUN_1000edc0)"
+   "note": "Vertex and face counts of a node's mesh, for the face colour cycling task (FUN_1000edc0)"
   },
   {
    "from": "0x10029580",
@@ -802,7 +802,7 @@
    "from": "0x100295a0",
    "status": "absorbed",
    "force": true,
-   "note": "Face attribute store (REPR cycling task, ai-observations.md)"
+   "note": "Face attribute store (face colour cycling task, ai-observations.md)"
   },
   {
    "from": "0x100295e0",

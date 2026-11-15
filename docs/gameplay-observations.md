@@ -191,7 +191,9 @@ Stored in mission BWD files. Up to 128 navpoints per mission:
 
 Dispatched to 6 core behavior routines stored in `PTR_FUN_1018e928` (`0x1018e928`):
 - **Task 0 (`0x1000ef60`)**: Continuous Euler rotation (`"<obj_id>;<rx>,<ry>,<rz>,<period_sec>"`).
-- **Task 1 (`0x1000edc0`)**: Representation / frame cycling (`"<obj_id>;<rep0>,<rep1>,..."`).
+- **Task 1 (`0x1000edc0`)**: Face colour cycling (`"<obj_id>;<n0>,<n1>,..."`): every period it rewrites the
+  attribute word of each face of the object's mesh from the list, one face further along (running lights,
+  Golden Spade's shield dome). See [ai-observations.md](ai-observations.md), section 2.2.
 - **Task 2 (`0x1000f130`)**: Circular orbit / turret sweep (`"<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"`).
 - **Task 3 (`0x1000e5b0`)**: Keyframe animation track playback (`"<obj_id>;<anim_id>,<flags>[,<track_idx>]"`).
 - **Task 4 (`0x1000f370`)**: 3D Positional sound emitter (`"<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"`).

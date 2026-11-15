@@ -1278,11 +1278,45 @@ extern "C" void __cdecl call_record(u32 tag, u32 result, const u32* frame) {
 // A hook that logs before the call: the CALL rel32 at the site goes to a trampoline that
 // passes its PUSHAD block (EDI, ESI, EBP, ESP, EBX, EDX, ECX, EAX, then the return address and
 // the stack arguments) to pre_record and jumps on to the original function.
-enum PreTag : u32 { kPreEnd = 1, kPreEffect = 2 };
+enum PreTag : u32 { kPreEnd = 1, kPreEffect = 2, kPreFace = 3, kPreRemap = 4 };
 
 extern "C" void __cdecl pre_record(u32 tag, const u32* regs) {
     const u8* base = mw2_base();
     if (!base) return;
+    if (tag == kPreFace || tag == kPreRemap) {
+        // MW2_CIF_FACES, in the frame MW2_CIF_PRIMS logs, among its primitives. "remap": the
+        // face FUN_1002a0c0 is asked to map (ECX the face record, the argument its attribute
+        // word; +0x20 points at the mesh header, whose words 0 and 2 and dword +0x24 the map
+        // reads). "face": the polygon FUN_10026b30 is handed (ECX its vertex count, the
+        // arguments the mapped attribute and the clip mask); its primitives follow.
+        if (!g_prims || g_frame != g_prims_frame) return;
+        char line[160]; u32 n = 0;
+        if (tag == kPreFace) {
+            append(line, n, sizeof line, "face attr=0x");
+            append_u(line, n, sizeof line, regs[9] & 0xffffu, 16);
+            append(line, n, sizeof line, " n=");
+            append_i(line, n, sizeof line, static_cast<i32>(regs[6]));
+            append(line, n, sizeof line, " mask=0x");
+            append_u(line, n, sizeof line, regs[10], 16);
+        } else {
+            const u8* face = reinterpret_cast<const u8*>(regs[6]);
+            const u8* header = *reinterpret_cast<const u8* const*>(face + 0x20);
+            append(line, n, sizeof line, "remap attr=0x");
+            append_u(line, n, sizeof line, regs[9] & 0xffffu, 16);
+            append(line, n, sizeof line, " header=0x");
+            append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(header), 16);
+            append(line, n, sizeof line, ",0x");
+            append_u(line, n, sizeof line, *reinterpret_cast<const u16*>(header + 2), 16);
+            append(line, n, sizeof line, " kind=");
+            append_i(line, n, sizeof line, *reinterpret_cast<const i32*>(header + 0x24));
+            append(line, n, sizeof line, " depth=");
+            append_i(line, n, sizeof line, static_cast<i32>(__builtin_bit_cast(float, regs[10])));
+        }
+        append(line, n, sizeof line, "\n");
+        u32 written = 0;
+        WriteFile(g_prims, line, n, &written, nullptr);
+        return;
+    }
     if (tag == kPreEffect) {
         // FUN_100433b0 (the effect spawn): EDX the type and flags, ECX the shooter, the args
         // the position and the back point; the site is the return address less 5.
@@ -1344,7 +1378,7 @@ extern "C" void __cdecl pre_record(u32 tag, const u32* regs) {
     for (u32 k = 0; k < n; ++k) g_rng_buffer[g_rng_used++] = line[k];
 }
 
-u8 g_pre_trampolines[14][32];
+u8 g_pre_trampolines[16][32];
 
 bool install_pre_hook(u8* base, u32 site_va, PreTag tag, u8* t) {
     u8* site = base + (site_va - 0x10000000u);
@@ -1399,6 +1433,36 @@ bool install_call_hook(u8* base, u32 site_va, u32 args, CallTag tag, u8* t) {
     const u32 jump = reinterpret_cast<u32>(t) - reinterpret_cast<u32>(site + 5);
     for (int i = 0; i < 4; ++i) site[1 + i] = static_cast<u8>(jump >> (8 * i));
     VirtualProtect(site, 5, old, &old);
+    return true;
+}
+
+// A pre-hook on a function reached through a pointer: the MOV that loads the pointer (its
+// immediate at imm_va, already relocated) is given a trampoline that records and jumps on,
+// and so is the pointer itself (slot_va) when it already holds the function.
+bool install_pointer_hook(u8* base, u32 imm_va, u32 slot_va, PreTag tag, u8* t) {
+    u8* imm = base + (imm_va - 0x10000000u);
+    u8* slot = base + (slot_va - 0x10000000u);
+    u32 target = 0;
+    for (int i = 0; i < 4; ++i) target |= static_cast<u32>(imm[i]) << (8 * i);
+    u32 k = 0;
+    const auto put = [&](u8 b) { t[k++] = b; };
+    const auto put32 = [&](u32 v) { for (int i = 0; i < 4; ++i) put(static_cast<u8>(v >> (8 * i))); };
+    put(0x60);                                              // PUSHAD
+    put(0x54);                                              // PUSH ESP (the PUSHAD block)
+    put(0x68); put32(tag);                                  // PUSH tag
+    put(0xb8); put32(reinterpret_cast<u32>(&pre_record)); put(0xff); put(0xd0);
+    put(0x83); put(0xc4); put(0x08);                        // ADD ESP, 8
+    put(0x61);                                              // POPAD
+    put(0x68); put32(target); put(0xc3);                    // PUSH the original; RET
+    u32 old = 0;
+    if (!VirtualProtect(t, 32, 0x40, &old) || !VirtualProtect(imm, 4, 0x40, &old)) return false;
+    const u32 hook = reinterpret_cast<u32>(t);
+    for (int i = 0; i < 4; ++i) imm[i] = static_cast<u8>(hook >> (8 * i));
+    VirtualProtect(imm, 4, old, &old);
+    u32 live = 0;
+    for (int i = 0; i < 4; ++i) live |= static_cast<u32>(slot[i]) << (8 * i);
+    if (live == target)
+        for (int i = 0; i < 4; ++i) slot[i] = static_cast<u8>(hook >> (8 * i));
     return true;
 }
 
@@ -1497,6 +1561,14 @@ void install_rng_trace() {
         static const u32 sites[12] = {0x1000cb91, 0x10015a8b, 0x10016fd9, 0x1001c213, 0x1001c296, 0x1001c2ad,
                                       0x10043399, 0x10043b36, 0x1004440d, 0x10044437, 0x1004445c, 0x1004484e};
         for (u32 k = 0; k < 12; ++k) (void)install_pre_hook(base, sites[k], kPreEffect, g_pre_trampolines[2 + k]);
+    }
+    // MW2_CIF_FACES=1, with MW2_CIF_PRIMS and MW2_CIF_PRIMS_FRAME: the logged frame also lists
+    // every face the attribute map FUN_1002a0c0 is given ("remap") and every polygon the
+    // dispatcher FUN_10026b30 draws ("face", before its primitives). The world reaches both
+    // through the pointers 0x10182548 / 0x1018254c that 0x100046c6 and 0x100046d0 load.
+    if (GetEnvironmentVariableA("MW2_CIF_FACES", flag, sizeof flag) - 1 < sizeof flag - 1) {
+        (void)install_pointer_hook(base, 0x100046c6 + 6, 0x10182548, kPreRemap, g_pre_trampolines[14]);
+        (void)install_pointer_hook(base, 0x100046d0 + 6, 0x1018254c, kPreFace, g_pre_trampolines[15]);
     }
 }
 

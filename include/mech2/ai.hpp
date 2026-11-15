@@ -123,7 +123,7 @@ std::vector<AitTable> load_all_ait_tables(const PrjArchive& archive);
 
 enum class SceneTaskType : std::uint16_t {
     EulerRotation         = 0, // FUN_1000ef60: "<obj_id>;<rx>,<ry>,<rz>,<period_sec>"
-    RepresentationCycling = 1, // FUN_1000edc0: "<obj_id>;<rep0>,<rep1>,..."
+    FaceColorCycling      = 1, // FUN_1000edc0: "<obj_id>;<n0>,<n1>,..." (palette indices)
     CircularOrbitSweep    = 2, // FUN_1000f130: "<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"
     KeyframeAnimation     = 3, // FUN_1000e5b0: "<obj_id>;<anim_id>,<flags>,<track_idx>"
     PositionalSound       = 4, // FUN_1000f370: "<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"
@@ -150,8 +150,10 @@ struct SceneTask {
     math::Vec3 rotation_degrees{};
     float period_seconds{0.0f};
 
-    // Type 1: Representation / frame cycling (up to 16 int16 IDs)
-    std::vector<std::int16_t> representation_ids;
+    // Type 1: face colour cycling. FUN_1000edc0 keeps up to 16 numbers, each shifted left 4
+    // (0x1000ee64): a mode 0 face word whose palette index, (light << 4) | (colour >> 4) in
+    // LAB_1002a0c0, is the number. See native_face_cycle_word.
+    std::vector<std::uint16_t> face_words;
 
     // Type 2: Circular orbit / turret sweep
     float orbit_radius{0.0f};
@@ -179,11 +181,19 @@ SceneTask parse_tsk_chunk(std::span<const std::uint8_t> payload);
 std::vector<SceneTask> extract_bwd_scene_tasks(const BwdDocument& chunks);
 std::vector<SceneTask> extract_bwd_scene_tasks(std::span<const std::uint8_t> bwd_bytes);
 
+// FUN_1000edc0's run (message 1, 0x1000eebe..0x1000ef3d): face `face` of the object's mesh (FUN_100295a0)
+// takes word[(face + (now / period) % count) % count], `now` being the tick counter
+// DAT_1017ef94 and a zero period counting as 1. FUN_10008c10 runs it every `period` ticks, so
+// the colours step one face along the mesh each period: the lights of a runway or a tower run,
+// and Golden Spade's shield dome (33 nine times and 34 once, every 10 ticks) is solid dark blue
+// with one brighter facet in ten moving round it. 0 for a task without numbers.
+[[nodiscard]] std::uint16_t native_face_cycle_word(const SceneTask& task, std::size_t face,
+                                                   std::uint32_t now) noexcept;
+
 struct SceneObjectTaskState {
     std::int32_t object_id{0};
     math::Vec3 position{};
     math::Vec3 euler_angles_deg{};
-    std::int16_t active_representation{0};
     float orbit_angle_deg{0.0f};
     float tangential_speed{0.0f};
     // FUN_1000f130's accumulated moves of the object's node: the sum of its type 2 tasks'
@@ -224,6 +234,7 @@ public:
     // FUN_10025260 runs a chunk's own task list only while the chunk is loaded: tasks of these
     // objects hold still (their timers do not advance).
     void set_paused_objects(std::unordered_set<std::int32_t> objects) { paused_ = std::move(objects); }
+    [[nodiscard]] bool paused(std::int32_t object_id) const noexcept { return paused_.contains(object_id); }
 
     [[nodiscard]] const std::vector<SceneTask>& tasks() const noexcept { return tasks_; }
     [[nodiscard]] const SceneObjectTaskState* find_object_state(std::int32_t object_id) const noexcept;

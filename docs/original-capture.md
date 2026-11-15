@@ -224,6 +224,18 @@ pixels the same way names it), and up to eight vertices as `x,y:r,g,b`. It shows
 shim's rasteriser. A `begin` line gives the pass's draw pointer, pitch and viewport, and `state`
 lines its state changes, in order among the primitives. Like the RNG log it stays in the prefix; run with `--no-cache`.
 
+`MW2_CIF_FACES=1` (with the two above, and `MW2_CIF_RNG` set, since the hooks are installed
+with its trace) adds two kinds of line to that frame. `remap attr=0x.. header=0x..,0x.. kind=..
+depth=..` is each face the main view's material map `LAB_1002a0c0` is given: the face's
+attribute word as it stands in memory, the first two words of its mesh header (`+0x20` of
+the face record) and the header's `+0x24`. `face attr=0x.. n=.. mask=0x..` is each polygon the
+dispatcher `FUN_10026b30` is handed, before its primitives: the mapped word, the vertex count
+and the clip mask. Both functions are reached through the pointers `0x10182548` and
+`0x1018254c`; the shim redirects the immediates of the two `MOV`s at `0x100046c6` that load
+them. It tells what a face's attribute is when it is drawn, which the file does not: Golden
+Spade's shield dome is stored as `0x2070` (mode 2, outlines) and drawn as `0x0210` / `0x0220`
+(mode 0), because the TSK type 1 task rewrites its faces (ai-observations.md, section 2.2.1).
+
 ## WAIL32 call log
 
 Set `MW2_CIF_SOUND` to a Windows path and the shim redirects `MW2.DLL`'s import-table entries

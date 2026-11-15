@@ -148,13 +148,14 @@ Master 64-chunk BWD tag dictionary reverse-engineered from `0x1018e7a0` and `FUN
   paperdoll damage zones (Head, CT front/rear, LT front/rear, RT front/rear, LA, LAW, RA, RAW, LL, LF, RL, RF).
 - **Mech Physics (`MGEO` / `MGDF`)**: 55 files in PRJ. Seven-word payload: standing ground clearance, four unresolved integer-to-float fields, torso twist angle limit (`1/65536` degrees), collision radius. Earlier mass/speed/rate/armor labels were inferred and have been corrected using mover consumers. See [physics-movement-observations.md](physics-movement-observations.md).
 - **Navpoints (`NAVP` / `NAVO`)**: World coordinates (X, Y, Z), yaw heading (degrees), type, flags, trigger radius (`* 100.0`), 21-byte name string.
-- **AI Task Trees (`TSK`)**: Dispatched to 6 core behavior routines at `0x1018e928`:
-  Task 0 (`0x1000ef60`): Patrol navpoint route.
-  Task 1 (`0x1000edc0`): Escort and formation follow leader.
-  Task 2 (`0x1000f130`): Combat engagement / attack target.
-  Task 3 (`0x1000e5b0`): Sentry / defend area.
-  Task 4 (`0x1000f370`): Free hunt / search and destroy.
-  Task 5 (`0x1000f4f0`): Tactical retreat / evacuation.
+- **Scene tasks (`TSK`)**: Dispatched to 6 handlers at `0x1018e928` (they animate scene objects; they are
+  not AI orders; see [ai-observations.md](ai-observations.md), section 2.2):
+  Task 0 (`0x1000ef60`): Continuous Euler rotation.
+  Task 1 (`0x1000edc0`): Face colour cycling (running lights, Golden Spade's shield dome).
+  Task 2 (`0x1000f130`): Circular orbit / turret sweep.
+  Task 3 (`0x1000e5b0`): Keyframe animation track.
+  Task 4 (`0x1000f370`): Positional sound emitter.
+  Task 5 (`0x1000f4f0`): Spline path follower.
 
 ### Weapons and loadout pipeline
 

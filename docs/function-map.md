@@ -764,7 +764,7 @@ as developer-only (debug), outside multiplayer:
 | 0x100294b0 | 16 | absorbed | evidence/rea-ai-hud-session.json:1 |
 | 0x100294c0 | 48 | ported | include/mech2/native_hud.hpp:479 |
 | 0x100294f0 | 96 | absorbed | docs/physics-vertical-observations.md:114, docs/physics-vertical-observations.md:173 |
-| 0x10029550 | 48 | absorbed | Representation lookup shared by the ported REPR cycling task (FUN_1000edc0) |
+| 0x10029550 | 48 | absorbed | Vertex and face counts of a node's mesh, for the face colour cycling task (FUN_1000edc0) |
 | 0x10029580 | 32 | debug | Object-tree walk with a callback, for the debug overlay's counts |
 | 0x100295a0 | 48 | absorbed | docs/ai-observations.md:83 |
 | 0x100295d0 | 16 | ported | include/mech2/native_sound.hpp:85 |

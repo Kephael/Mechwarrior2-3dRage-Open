@@ -616,6 +616,52 @@ void test_simulation_synthetic() {
         assert(std::abs(scene.objects[0].local.translation.y - st->position.y) < 0.01f);
     }
 
+    // 11. TSK type 1 (FUN_1000edc0) writes the node's current level, with the face count it
+    // read on its first run. Golden Spade's plasma slabs (S_APOWRA: a four-face slab, then a
+    // one-face level from 25000) start on the level created last, so the count is 1: the
+    // original draws a near slab's top as the cycled colour and its sides as stored (0x1270),
+    // which the shim's MW2_CIF_FACES log shows as one 0x210..0x240 and one 0x1270 face a slab.
+    {
+        mech2::Scene scene;
+        mech2::SceneObject slab;
+        slab.id = 60; slab.raw_id = 60; slab.parent_id = -1; slab.raw_parent_id = -1;
+        mech2::Mesh near_level, far_level;
+        near_level.name = "s-1powra_1"; near_level.flags = 0x1000;
+        near_level.faces.resize(4);
+        far_level.name = "s-2powra_25000"; far_level.flags = 0x1000;
+        far_level.faces.resize(1);
+        for (auto& f : near_level.faces) f.attr = 0x1270;
+        far_level.faces[0].attr = 0x1270;
+        slab.meshes = {near_level, far_level};
+        scene.objects.push_back(slab);
+
+        mech2::Simulation cycle_sim;
+        cycle_sim.init_mech(loadout, physics);
+        cycle_sim.init_environment(planet, climate);
+        cycle_sim.bind_world_scene(&scene);
+        mech2::SceneTask tsk;
+        tsk.type = mech2::SceneTaskType::FaceColorCycling;
+        tsk.object_id = 60;
+        tsk.param1 = 10;
+        tsk.face_words = {0x210, 0x220, 0x230};
+        cycle_sim.task_runner().add_task(tsk);
+
+        mech2::AnalogControlState c;
+        cycle_sim.step(0.05f, c);
+        const auto& meshes = scene.objects[0].meshes;
+        // Never drawn: the far level is current, and its one face is the count.
+        assert(meshes[1].faces[0].attr == mech2::native_face_cycle_word(tsk, 0, cycle_sim.simulation_ticks()));
+        for (const auto& f : meshes[0].faces) assert(f.attr == 0x1270);
+        // A draw of the near level makes it current: its first face cycles, the rest stay.
+        const std::pair<std::int32_t, std::size_t> drawn[] = {{60, 0}};
+        cycle_sim.record_drawn_levels(drawn);
+        const auto far_word = meshes[1].faces[0].attr;
+        for (int k = 0; k < 4; ++k) cycle_sim.step(0.05f, c); // 36 ticks: the task is due again.
+        assert(std::find(tsk.face_words.begin(), tsk.face_words.end(), meshes[0].faces[0].attr) != tsk.face_words.end());
+        for (std::size_t f = 1; f < 4; ++f) assert(meshes[0].faces[f].attr == 0x1270);
+        assert(meshes[1].faces[0].attr == far_word);
+    }
+
     std::cout << "test_simulation_synthetic: PASSED\n";
 }
 

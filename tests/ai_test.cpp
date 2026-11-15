@@ -106,7 +106,7 @@ void test_tsk_chunks_in_archive(const mech2::PrjArchive& archive, const std::fil
 
     assert(total_tsk == 1099);
     assert(counts_by_type[mech2::SceneTaskType::EulerRotation] == 74);
-    assert(counts_by_type[mech2::SceneTaskType::RepresentationCycling] == 345);
+    assert(counts_by_type[mech2::SceneTaskType::FaceColorCycling] == 345);
     assert(counts_by_type[mech2::SceneTaskType::CircularOrbitSweep] == 93);
     assert(counts_by_type[mech2::SceneTaskType::KeyframeAnimation] == 289);
     assert(counts_by_type[mech2::SceneTaskType::PositionalSound] == 191);
@@ -134,7 +134,7 @@ void test_scene_task_runner() {
     mech2::SceneTaskRunner runner;
     // Type 0: Euler rotation ("0;0,360,0,8" -> 45 deg/sec Y rotation)
     runner.add_task(make_raw_tsk(0, 0, 0, "0;0,360,0,8"));
-    // Type 1: Representation cycling ("1;9,10,11,10", param1 = 35 ticks)
+    // Type 1: face colour cycling ("1;9,10,11,10", param1 = 35 ticks)
     runner.add_task(make_raw_tsk(1, 35, 0, "1;9,10,11,10"));
     // Type 2: Circular orbit ("2;1500,10,1,0" -> radius 1500, period 10s)
     runner.add_task(make_raw_tsk(2, 0, 0, "2;1500,10,1,0"));
@@ -163,9 +163,26 @@ void test_scene_task_runner() {
         assert(approx_eq(paused.find_object_state(0)->euler_angles_deg.y, 90.0f));
     }
 
-    // Check Type 1 (obj 1): 2.0s * 181 = 362 ticks; 362 / 35 = 10; 10 % 4 = 2 -> rep 11
-    const auto* st1 = runner.find_object_state(1);
-    assert(st1 != nullptr && st1->active_representation == 11);
+    {   // Type 1, FUN_1000edc0: each number is kept << 4, and face i takes the word
+        // (i + (now / period) % count) % count along. At tick 362 with a period of 35 the
+        // list has stepped 10 % 4 = 2 places.
+        const auto task = make_raw_tsk(1, 35, 0, "1;9,10,11,10");
+        assert(task.type == mech2::SceneTaskType::FaceColorCycling);
+        assert((task.face_words == std::vector<std::uint16_t>{0x90, 0xa0, 0xb0, 0xa0}));
+        assert(mech2::native_face_cycle_word(task, 0, 362) == 0xb0);
+        assert(mech2::native_face_cycle_word(task, 1, 362) == 0xa0);
+        assert(mech2::native_face_cycle_word(task, 2, 362) == 0x90);
+        assert(mech2::native_face_cycle_word(make_raw_tsk(1, 0, 0, "1;9,10"), 0, 3) == 0xa0); // Period 0 is 1.
+        // Golden Spade's shield dome (GOLDARE8.BWD object 3, TL1SHIEL). The original at tick
+        // 13702 drew faces 0-4, 16-19 and 31-34 with word 0x210 (palette 0x21) and face 15
+        // with 0x220 (the shim's MW2_CIF_FACES log): 13702 / 10 = 1370, a whole number of turns.
+        const auto dome = make_raw_tsk(1, 10, 0, "3;33,33,33,33,33,34,33,33,33,33");
+        for (const std::size_t face : {0u, 1u, 2u, 3u, 4u, 16u, 17u, 18u, 19u, 31u, 32u, 33u, 34u})
+            assert(mech2::native_face_cycle_word(dome, face, 13702) == 0x210);
+        assert(mech2::native_face_cycle_word(dome, 15, 13702) == 0x220);
+        assert(mech2::native_face_cycle_word(dome, 14, 13712) == 0x220); // One face on, ten ticks later.
+        assert(mech2::native_face_cycle_word(mech2::SceneTask{}, 0, 0) == 0);
+    }
 
     // Check Type 2 (obj 2): 2.0s / 10.0s * 360 = 72 deg orbit angle. FUN_1000f130 moves the
     // object along the tangent at its old angle, 2 s x 1500 x 2pi / 10 = 1885 units toward

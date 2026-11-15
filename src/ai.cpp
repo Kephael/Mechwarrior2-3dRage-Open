@@ -237,6 +237,13 @@ std::vector<AitTable> load_all_ait_tables(const PrjArchive& archive) {
 // 2. BWD Scene Task (TSK) Chunk Parser & Executor
 // ============================================================================
 
+std::uint16_t native_face_cycle_word(const SceneTask& task, std::size_t face, std::uint32_t now) noexcept {
+    const std::size_t count = task.face_words.size();
+    if (count == 0) return 0;
+    const std::uint32_t period = task.param1 != 0 ? task.param1 : 1u;
+    return task.face_words[(face + (now / period) % count) % count];
+}
+
 SceneTask parse_tsk_chunk(std::span<const std::byte> payload) {
     std::span<const std::uint8_t> u8_span(
         reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
@@ -289,14 +296,14 @@ SceneTask parse_tsk_chunk(std::span<const std::uint8_t> payload) {
             task.period_seconds = parse_float32(args[3]);
             break;
         }
-        case SceneTaskType::RepresentationCycling: {
-            // FUN_1000edc0: "<obj_id>;<rep0>,<rep1>,..." (up to 16 int16 representation IDs)
+        case SceneTaskType::FaceColorCycling: {
+            // FUN_1000edc0: "<obj_id>;<n0>,<n1>,..." (up to 16 numbers, each kept << 4)
             if (args.empty() || args.size() > 16) {
-                throw std::runtime_error("TSK Type 1 requires 1..16 representation IDs: " + task.raw_descriptor);
+                throw std::runtime_error("TSK Type 1 requires 1..16 colour numbers: " + task.raw_descriptor);
             }
-            task.representation_ids.reserve(args.size());
+            task.face_words.reserve(args.size());
             for (const auto& a : args) {
-                task.representation_ids.push_back(static_cast<std::int16_t>(parse_int32(a)));
+                task.face_words.push_back(static_cast<std::uint16_t>(parse_int32(a) << 4));
             }
             break;
         }
@@ -390,9 +397,7 @@ void SceneTaskRunner::load_tasks(std::vector<SceneTask> tasks) {
 
 void SceneTaskRunner::add_task(SceneTask task) {
     auto& state = get_or_create_state(task.object_id);
-    if (task.type == SceneTaskType::RepresentationCycling && !task.representation_ids.empty()) {
-        state.active_representation = task.representation_ids.front();
-    } else if (task.type == SceneTaskType::KeyframeAnimation) {
+    if (task.type == SceneTaskType::KeyframeAnimation) {
         state.keyframe_is_angular = (task.track_index >= 3);
     }
     tasks_.push_back(std::move(task));
@@ -475,17 +480,10 @@ void SceneTaskRunner::step(float dt_seconds, math::Vec3 listener_pos) {
                 }
                 break;
             }
-            case SceneTaskType::RepresentationCycling: {
-                // FUN_1000edc0: cycles representation IDs every param1 ticks (at 181 ticks/sec)
-                if (!task.representation_ids.empty()) {
-                    const float ticks_per_step = std::max(1.0f, static_cast<float>(task.param1));
-                    const float total_ticks = elapsed * kTicksPerSecond;
-                    const std::size_t idx = static_cast<std::size_t>(total_ticks / ticks_per_step) %
-                                            task.representation_ids.size();
-                    st.active_representation = task.representation_ids[idx];
-                }
+            case SceneTaskType::FaceColorCycling:
+                // FUN_1000edc0 writes the mesh's face words from the tick counter, on
+                // FUN_10008c10's schedule: Simulation::update_face_cycles.
                 break;
-            }
             case SceneTaskType::CircularOrbitSweep: {
                 // FUN_1000f130 (0x1000f276..): nothing unless the first integer field is set
                 // (+0x14). Each run moves the object's local translation by the tangent step,

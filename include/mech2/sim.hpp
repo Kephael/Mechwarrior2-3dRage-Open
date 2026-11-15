@@ -517,6 +517,9 @@ private:
     std::vector<NativeSoundRequest> pending_sounds_, sound_requests_;
     std::vector<NativeSoundEmitter> sound_emitters_;
     std::vector<std::uint32_t> sound_emitter_due_; // Each emitter task's due tick (FUN_10008c10).
+    // Each TSK type 1 task's due tick and its face count (-1 until its first run), in task order.
+    struct FaceCycle { std::uint32_t due{}; std::int32_t count{-1}; };
+    std::vector<FaceCycle> face_cycles_;
     std::optional<std::int64_t> track_warning_tick_; // DAT_1008e040
     std::int32_t power_sound_phase_{}; // DAT_101810d0
     bool lock_tone_played_{};          // DAT_101810d4: MECXLOCK once per lock
@@ -561,6 +564,7 @@ private:
     void process_native_notifications();
     void dispatch_native_sounds();
     void update_sound_emitters();
+    void update_face_cycles();
     std::int32_t last_elapsed_ticks_{};
     NativeControlRecord* control_record_{};
     NativeCameraImpulse hit_camera_impulse_; // Latest FUN_1001c450 request from a player hit.

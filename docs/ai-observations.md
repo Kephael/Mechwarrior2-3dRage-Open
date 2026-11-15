@@ -80,11 +80,46 @@ Attack sub-states (`mech + 0x170` when `state == 3`, table at `0x1017fdb0`):
 | Type | Handler VA | Indexed `BWD` Count | Raw `MW2.PRJ` Count | Descriptor Format & Semantics |
 |---|---|---|---|---|
 | `0` | `0x1000ef60` | 71 | 74 | `"<obj_id>;<rx>,<ry>,<rz>,<period_sec>"` (e.g., `"0;0,360,0,8"`). Computes Euler angular rates over `period_sec * 181.0f` ticks and rotates the object (`FUN_10010020`). |
-| `1` | `0x1000edc0` | 342 | 345 | `"<obj_id>;<rep0>,<rep1>,..."` (e.g., `"0;9,10,11,10"`). Cycles up to 16 `int16` representation IDs every `param1` ticks (`FUN_100295a0`). |
+| `1` | `0x1000edc0` | 342 | 345 | `"<obj_id>;<n0>,<n1>,..."` (e.g., `"0;9,10,11,10"`). Face colour cycling: keeps up to 16 numbers, each shifted left 4, and every `param1` ticks writes face `i` of the object's mesh the word `(i + (now / param1) % count) % count` along the list (`FUN_100295a0`); section 2.2.1. |
 | `2` | `0x1000f130` | 82 | 93 | `"<obj_id>;<radius>,<period_sec>,<flag1>[,<flag2>]"` (e.g., `"2;1500,10,1,0"`). Incremental circle: idle unless `flag1` is set; each run moves the object along the tangent and turns it about its own y (section 2.4). |
 | `3` | `0x1000e5b0` | 253 | 289 | `"<obj_id>;<anim_id>,<flags>[,<track_idx>]"` (e.g., `"1;37,129,0"`). Plays linear (`track_idx < 3`) or angular (`track_idx >= 3`) keyframe track. |
 | `4` | `0x1000f370` | 173 | 191 | `"<obj_id>;<max_dist>,<sound_name>[,<loop_flag>]"` (e.g., `"0;150000,helicptr,1"`). Resolves `sound_name` in `SNDS` (`TABL:11`) and attenuates 3D volume linearly up to `max_dist` (`FUN_10031ac0`). |
 | `5` | `0x1000f4f0` | 102 | 107 | `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` (e.g., `"2;oneshot,norotate,bridge"`). Spline path follower supporting `oneshot`/`loop`/`repeat` and `rotate`/`norotate`. |
+#### 2.2.1 TSK Type 1: face colour cycling (`FUN_1000edc0`)
+- **Init (message 0):** the numbers after the `;` are read with `strtol` (base 0, `0x1000ee5f`), at most 16
+  (`0x1000ee55`), and stored shifted left 4 (`0x1000ee64`). The object is looked up in the chunk table (`FUN_10024c10`,
+  `FUN_10024cb0`); a task whose object is not there is dropped.
+- **Run (message 1, `0x1000eebe`):** the mesh is the node's (`*(*object)`), and the faces written are
+  those of its current level (mesh `+0x20`). The face count is read once (`FUN_10029550`, `0x1000ef13`),
+  on the first run, and kept while it is not -1. Then for every face `i` below that count,
+  `FUN_100295a0(mesh, i, word[(i + (now / period) % count) % count])` (`0x1000ef1d..0x1000ef3d`) stores
+  the word as the face's attribute (`+0x00` of the 0x24-byte face record), if the current level has a
+  face `i`. `now` is the tick counter `DAT_1017ef94` and `period` the TSK's first word (0 counts as 1);
+  `FUN_10008c10` runs the task once per period.
+- **Which level:** `FUN_10029110` makes each level current as `FUN_10029120` creates it, and
+  `FUN_10029b30` makes the level it draws current. `SimMain` runs the chunk lists once before any frame
+  (`FUN_10024be0` under "UpdateGeoCache...") and then each frame before the draw, so the count is that
+  of the level created last (the last in the WTB), and each run writes the level the last frame drew.
+  A level that is not current keeps the words it had.
+- **What it draws:** a stored number `n << 4` is a mode 0 word, and the main view's material map
+  (`LAB_1002a0c0`, `0x1002a310`) turns mode 0 into palette index `(light << 4) | (colour >> 4)`, which is `n`.
+  So the faces are flat palette colours that step one face along the mesh each period, whatever the WTB
+  stored for them. Some of the meshes these tasks drive are stored as mode 2 (outline) faces with an RGB
+  triple: Golden Spade's shield dome `TL1SHIEL` (64 faces, every word `0x2070`, RGB 0,0,255) has
+  `"3;33,33,33,33,33,34,33,33,33,33"` with period 10, so it is a solid shell of palette 0x21 (0,0,124 there)
+  with every tenth face 0x22 (0,0,196), moving one face every 10 ticks.
+- **Evidence:** the shim's `MW2_CIF_FACES=1` log (with `MW2_CIF_PRIMS` and `MW2_CIF_PRIMS_FRAME`) lists, for
+  one frame, each face the material map is given and each polygon the dispatcher draws. At tick 13702 of
+  Golden Spade the dome's visible faces (0-4, 15-19, 31-34) arrive as `0x0210`, face 15 as `0x0220`, and are
+  drawn as untextured triangles 0,0,124 and 0,0,196; no line primitive is submitted while the dome is on
+  screen. The port had read the list as representation IDs and drew the stored outlines.
+- **A count of one:** the shield generator's 24 plasma slabs (`S_APOWRA`..`D`, GOLDARE8 objects 9, 11,
+  13, 15, 27, ...) are a four-face slab (`s-1powra_1`: top, two sides, bottom, all `0x1270`, flat red)
+  followed by a one-face level from 25000 (`s-2powra_25000`). The count is the far level's 1, so only
+  face 0 cycles: the near slab's top runs through palette 0x21..0x24 and its sides stay red. At tick
+  27258 the log has, for each of the 24 slabs, one face `0x0210`..`0x0240` and one `0x1270`. The port
+  (`Simulation::update_face_cycles`, with the renderer's drawn levels) does the same.
+
 ### 2.3 TSK Type 5 Spline Path Follower & `PTBL` Integration (`FUN_1000f4f0`, `FUN_1000f863`)
 - **Path Resolution:**
   - `path_name` in descriptor `"<obj_id>;<loop_mode>,<rotate_mode>,<path_name>"` resolves against `PTBL` chunks loaded via `FUN_100406a0` (`0x100406a0`).
