@@ -1113,7 +1113,26 @@ Evidence: `evidence/rendering-ledger.json` (`light_object`, `cockpit_pass`, `dam
   state 4 (`0x10017783`). `FUN_1001e990` then counts it (`DAT_101810dc`) and
   `FUN_1001c130(3n)` fades to palette 0x11 with `FUN_1002a970(0x11, ticks, 1)`, ticks
   `trunc(3n / 15 * 362)` (362 from the sixth). Mode 1 fades there over ticks / 2 and back
-  over ticks / 2; mode 2 (the enolagay blast) jumps there and fades back over ticks.
+  over ticks / 2; mode 2 (the enolagay blast) sets up the same ramp, runs one step of it
+  (`DAT_10182780 = 1`) and fades back over ticks from the slot's palette (`FUN_1002a910`
+  -> `FUN_1002a970(DAT_10182778, DAT_1018277c, 0)`). None of this reaches the screen
+  through the palette: a 16-bit display never shows the display palette, and the HUD's
+  colour table and the flat faces' float table are rewritten only by `FUN_1002a860`, which
+  a flash never calls (terrain-observations.md, "Two palettes"). What a flash shows is its
+  slot's polygon light colour (`DAT_101827a8`: red for 0x11, none for 0x12). Cold
+  Crescent's Terraformer blast (the type-0x16 effect on mover 13 at 604.7 s of the cheat
+  playthrough, PALG slot 18 = ALLWHT.COL) therefore leaves the HUD green: in the original
+  the 523 HUD pixels sampled stay 2,210,2 from 603 to 630 s, and the blast shows nothing of
+  its own from 766 m away. The port had stepped the HUD's colours with the display palette
+  and showed a white HUD for some twenty seconds.
+- **The view lurch beside it is a hit.** In that recording the cockpit frame drops against the
+  screen at 601.0, 605.0 and 608.5 s, each as the player's hit counter steps (254 to 255
+  between ticks 110087 and 110103): `FUN_1001c450`'s camera impulse for a projectile that
+  hits the player (combat-fidelity-observations.md). The horizon moves 18 pixels of 480 in
+  0.2 s, is back after 0.57 s and sits one pixel the other way until 0.9 s, the three keys'
+  36, 90 and 36 ticks. The port's impulse (`native_physics_camera_impulse`) moves its cockpit
+  the same way: a strut 19 pixels of 640 at 0.17 s after a hit from the side, back by 0.67 s.
+  The sky that greys through the same seconds is the cloud texture's per-frame scroll.
 - **Gamma.** mw2snd.cfg +0x28 (shipped 9) picks one of 16 curves (`FUN_10007c20`)
   applied by `0x10007ce0` to the 8-bit display drivers' palette uploads. The ATI edition
   sets a 16-bit display mode, so the curve never reaches the screen; the menu record that

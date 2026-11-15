@@ -1222,14 +1222,20 @@ int run_playable_sim(const Project& project, const Entry& world_entry, const Ent
             if (const auto fade = day_clock.update(sim.simulation_ticks(), instrument0_damaged)) begin_fade(*fade);
         }
         if (!palette_fade.active()) return;
-        // FUN_1002a910 steps the display palette (FUN_1005eb30); the float table follows only
-        // when a fade ends with no fade back pending (DAT_10182768 -> FUN_1002a820 ->
-        // FUN_1002a860), from the slot FUN_1002abe0 last set.
+        // FUN_1002a910 steps the display palette (FUN_1005eb30), which a 16-bit display never
+        // shows: the 2D fills take their colour from the table FUN_1005f8d6 indexes
+        // (0x1019461c), and FUN_1002a860 alone writes it whole (0x1002a8d8), with the float
+        // table, when a fade ends with no fade back pending (DAT_10182768 -> FUN_1002a820),
+        // from the slot FUN_1002abe0 last set. So the HUD's colours hold through a fade,
+        // through a flash and through its fade back (the Terraformer's blast leaves them
+        // green), and change at once when a day-clock or night-vision fade ends.
         palette_fade.advance();
-        materials.palette = decode_pal(palette_fade.current);
         if (!palette_fade.active() && !flash_return) {
             const auto loaded = raw_palette(palette_slots[loaded_slot]);
-            if (loaded.size() == 768) materials.palette_floats = build_palette_float_table(decode_pal(loaded));
+            if (loaded.size() == 768) {
+                materials.palette = decode_pal(loaded);
+                materials.palette_floats = build_palette_float_table(materials.palette);
+            }
         }
     };
     // FUN_1003bb70 reads CPTF/PITF/VPTF/HUDF only from the model of the mover with +0x10 == 0

@@ -40,9 +40,12 @@ reset it. So a mission performs one day-phase fade, 362 ticks on that third
 frame, and never cycles again even when the phase boundary passes.
 
 **Two palettes.** A fade steps only the display palette (`FUN_1002a910` ->
-`FUN_1005eb30`), which the 2D fills read (`FUN_1005f8d6`). The float table
-`DAT_10086880` that colours flat faces (`FUN_10026f90`) is written only by
-`FUN_1002a860`, which loads a PALG slot's resource whole. `FUN_1002a820` (main loop,
+`FUN_1005eb30`, then the display driver's set-palette call), which a 16-bit display
+never shows. The 2D fills take their colour from the 16-bit table `FUN_1005f8d6` indexes
+(`0x1019461c`), and the flat faces from the float table `DAT_10086880` (`FUN_10026f90`);
+both are written only by `FUN_1002a860` (the table's 256 `FUN_1005f8b8` calls at
+`0x1002a8d8`), which loads a PALG slot's resource whole. So HUD colours and flat faces
+hold through a fade and change at once when it ends. `FUN_1002a820` (main loop,
 after `FUN_1002a910`) calls it when a fade has ended with no fade back pending
 (`DAT_10182768`), for the slot in `DAT_10182770`; only `FUN_1002abe0` (the day clock and
 night vision) and `FUN_1002ac00` write that slot, so a damage flash (`FUN_1002a970`
@@ -90,7 +93,8 @@ When the flag is set, `FUN_1002bd20` (textured world polygons) and
 `FUN_1002c630`/`FUN_1002c740` (sky, backdrop and ground quads) write the light
 color into every vertex, in place of white or the `+0x38` vertex light, and
 enable `TMAP_LIGHT`. Night vision therefore shows textures modulated green and
-unshaded. Palette polygons and HUD colors follow the slot-12 palette fade.
+unshaded. Palette polygons and HUD colours take the slot-12 palette when its fade ends
+(`FUN_1002a860`, above), not step by step.
 
 `NativeDayClock::set_night_vision/toggle_night_vision/update(now, damaged)` and
 `native_light_color()` reconstruct this. `Simulation::dispatch_command(Infrared)`
