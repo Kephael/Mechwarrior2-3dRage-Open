@@ -14,7 +14,9 @@ the ATI 3D Rage edition.
   campaigns, training and the Trials of Grievance. All 54 single-player missions load and play.
 - **Checked against the original.** Scripted playthroughs of 42 missions are held to the
   original's order times and sound counts. Frames of all 54 missions were compared with the
-  original's at 5, 10 and 15 seconds. See [gameplay-comparison.md](docs/gameplay-comparison.md).
+  original's at 5, 10 and 15 seconds. [Comparing with the original under
+  Wine](#comparing-with-the-original-under-wine) explains how;
+  [gameplay-comparison.md](docs/gameplay-comparison.md) records what each comparison found.
 - **Multiplayer is not done.** NetMech runs only as an in-process loopback. There is no
   network transport and no lobby, and the 14 NetMech arenas do not load (the original's don't
   either when started as single-player missions).
@@ -203,8 +205,113 @@ Prefix the command with `dev` in the dev container. The run succeeded when it en
   and `original_fullscreen_window` (no KWin). ctest still ends with `100% tests passed` and
   lists them under "The following tests did not run". The window tests run under Xvfb.
 
-The original game itself runs under Wine with a stand-in `ATI3DCIF.DLL` that records its
-frames, sounds and state for comparison: see [original-capture.md](docs/original-capture.md).
+The playthrough tests don't start the original game. Their scripts were first played on the
+original under Wine, and the tests hold the port to what those runs recorded (see the next
+section).
+
+## Comparing with the original under Wine
+
+The port is checked against the original game itself, run under Wine on Linux. The
+side-by-side screenshots and videos, the recorded order times and sound counts the
+playthrough tests use, and the findings in [gameplay-comparison.md](docs/gameplay-comparison.md)
+all come from this harness.
+
+### How the original runs
+
+- **Your own copy of the game runs unmodified.** `MECH2.EXE` and `MW2.DLL` run under Wine at
+  the original's 640x480, on a virtual X display (Xvfb) so nothing appears on your desktop.
+  No game file is patched on disk.
+- **One library is replaced.** The game draws through `ATI3DCIF.DLL`, ATI's driver library for
+  the 3D Rage card, which can't run without that card. [tools/ati3dcif_shim](tools/ati3dcif_shim)
+  is a clean-room stand-in written from `MW2.DLL`'s own calls into it, with no ATI code.
+- **The stand-in draws in software.** It draws the game's triangles with its own rasteriser on
+  the CPU; no GPU is used. Everything the game decides (AI, physics, random numbers, which
+  faces it draws and in what colour) is the original's own code, but the final pixels are the
+  stand-in's, not a Rage card's. Compare geometry, colours and layout; don't expect the exact
+  texture filtering or edge pixels of the real card.
+
+### Setting it up
+
+You need Wine, Xvfb, ImageMagick, ffmpeg (for video) and LLVM's `clang`, `lld-link` and
+`llvm-dlltool`, plus the game files in `extracted/`. The first command makes a separate Wine
+prefix and copies the game into it; it checks that `MW2.DLL` is the ATI edition's and never
+writes to `extracted/`. The second builds the stand-in library.
+
+```sh
+MW2_SCRATCH="$PWD/scratch/original-runtime" bash tools/ati3dcif_shim/setup_prefix.sh
+bash tools/ati3dcif_shim/build.sh scratch/original-runtime/shim-build
+```
+
+Setup succeeded when it prints `Ready:`, and the build when it prints `built` and the path
+of `ATI3DCIF.DLL`.
+
+### Running the same input on both
+
+- **A comparison is a key script.** Each line is `<seconds> <down|up|tap> <SDL key name>`;
+  [tools/compare](tools/compare) has one for each mission played through, such as
+  `gold_playthrough.script`.
+- **Both games start the clock at the same point.** Time zero is the mission loop's first frame
+  (the stand-in logs it as `frame 0`). The port plays the script headless, by default at
+  0.05 s per update, the original's clock. The original gets the same keys through XTest and
+  runs in real time, so its captures land within about 0.13 s of the port's.
+
+```sh
+export MW2_MECH2="$PWD/build-release/mech2"
+# Amy's canned minute: screenshots of both every 5 s.
+# scratch/gameplay-compare/pairs/t<seconds>.png has the original on the left.
+tools/compare/compare_gameplay.sh tools/compare/amy_60s.script scratch/gameplay-compare 60 5
+# A 30 s side-by-side video: scratch/comparison-video/side-by-side.mp4
+tools/compare/make_comparison_video.sh tools/compare/amy_video_30s.script scratch/comparison-video 30
+# The original alone, with a 60 fps recording of its screen (orig-video.mkv)
+python3 tools/compare/run_original_script.py tools/compare/gold_playthrough.script \
+  scratch/gold-original --mission goldscn1 --seconds 60 --video
+```
+
+For another mission, `MW2_WORLD`, `MW2_MEK` and `MW2_MISSION` pick it and `MW2_PORT_ARGS` adds
+port options. Give the original's mission in lower case. The playthrough tests in `tests/`
+show the mech, update length and options each mission's script is played with on the port.
+
+### What a run of the original records
+
+Everything goes to files in the output folder; nothing is sent anywhere. The stand-in imports
+only KERNEL32's file, environment, thread and memory functions.
+
+- **Always:**
+  - screenshots;
+  - the stand-in's log;
+  - `probe.log`, read from `MW2.DLL`'s memory every 5 frames: each 'Mech's position,
+    heading, AI state, power state and heat.
+- **With `--video`:** a lossless recording of the game area, picture only.
+- **With `--sound`:** the game runs with sound on, and `sound.log` gets a line for each sound
+  sample it starts. The audio itself isn't recorded.
+- **With `MW2_CIF_*` variables**, more:
+  - random-number draws;
+  - shots and hits;
+  - effects;
+  - AI state changes;
+  - every face drawn in one frame.
+
+  The stand-in gets these by patching a few call sites in the loaded `MW2.DLL`, in memory, to
+  log their arguments. [original-capture.md](docs/original-capture.md) describes each one.
+
+### Comparing the records
+
+- `compare_probe.py` puts each 'Mech's position and AI state in the two games side by side.
+- `compare_sound.py` matches sound starts by sound and time.
+- `compare_results.py` compares the files both games write at a mission's end: the order
+  times, the result and the statistics.
+- `compass_track.py` reads heading changes off the HUD's compass in a run of screenshots.
+
+### Things to know
+
+- **Fights don't repeat exactly**, in either game, so they are compared over several runs.
+  The original's real-time frames shift its inputs slightly, and the course of a fight
+  follows. A difference that one run of the original also shows is not a port bug.
+- **Run one original at a time.** Every run uses the same virtual display (`:87`), and the
+  launcher stops the prefix's Wine server when it finishes.
+- **Original runs are cached** in `scratch/original-cache`, keyed by the script, the options,
+  the stand-in library, the game files and the Wine version. A cached run is one sample of the
+  original: `--refresh` runs it again and `--no-cache` skips the cache.
 
 ## Notes for automated agents
 
@@ -215,6 +322,8 @@ frames, sounds and state for comparison: see [original-capture.md](docs/original
   reconstructed routine's original address recorded in the docs.
 - **Building and testing need no network access** once the dev container image or the
   packages are installed.
+- **Run the original under Wine one instance at a time.** See [Things to
+  know](#things-to-know).
 - **Don't start the `packages` workflow** unless the task needs the Windows or macOS
   packages; it runs on the maintainer's Mac.
 
