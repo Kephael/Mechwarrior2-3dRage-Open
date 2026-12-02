@@ -117,6 +117,7 @@ name; it does not check the database's own signature, as pacman would.
 
 ```
 brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
+export PKG_CONFIG_PATH="$(brew --prefix readline)/lib/pkgconfig"   # fluidsynth.pc requires readline, which is keg-only
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure

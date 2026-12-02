@@ -48,7 +48,15 @@ if(MECH2_VIEWER)
         target_compile_definitions(mech2_app PRIVATE MECH2_HAS_VIEWER=1)
         # The shell's music: FluidSynth with a General MIDI SoundFont found at run time.
         pkg_check_modules(FLUIDSYNTH QUIET IMPORTED_TARGET fluidsynth)
-        if(TARGET PkgConfig::FLUIDSYNTH)
+        # When pkg-config knows fluidsynth.pc but not a package in its Requires.private, CMake
+        # still makes the target, with no library in it, and the link fails. Homebrew's
+        # readline is keg-only, so its readline.pc is off the search path.
+        if(TARGET PkgConfig::FLUIDSYNTH AND NOT FLUIDSYNTH_LINK_LIBRARIES)
+            message(WARNING "pkg-config knows fluidsynth but not every package it requires, so it "
+                "names no library to link. Put the folders of their .pc files in PKG_CONFIG_PATH "
+                "(with Homebrew: $(brew --prefix readline)/lib/pkgconfig). Building without "
+                "FluidSynth: the shell's music is silent.")
+        elseif(TARGET PkgConfig::FLUIDSYNTH)
             target_link_libraries(mech2_app PRIVATE PkgConfig::FLUIDSYNTH)
             target_compile_definitions(mech2_app PRIVATE MECH2_HAS_FLUIDSYNTH=1)
         else()
