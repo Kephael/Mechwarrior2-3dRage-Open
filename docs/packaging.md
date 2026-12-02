@@ -266,9 +266,17 @@ Not yet run anywhere:
   into `Contents/Frameworks` as `libSDL3.dylib`, the check verifies it is there before
   starting anything and starts the app with `DYLD_FALLBACK_LIBRARY_PATH=/usr/lib`, and every
   job and step now has a time limit (60 or 90 minutes a job, 5 minutes a test), with the
-  package checks traced command by command. Still unknown: what aborted
-  `vulkan_renderer_test` on the x86_64 runner, and whether the game would abort there instead
-  of falling back to software; the test now names the stage it was in.
+  package checks traced command by command.
+- **The Intel runner's Vulkan abort (2026-12-02).** `vulkan_renderer_test` aborted on
+  `macos-15-intel` while creating the renderer. Under lldb the abort is in Metal itself:
+  `vkCreateInstance` reaches MoltenVK's `MVKPhysicalDevice::initMetalFeatures`, whose
+  `newArgumentEncoderWithArguments:` call ends in `-[MTLIOAccelDevice
+  newIndirectArgumentEncoderWithLayout:]`, which calls `abort()`. The runner is a virtual
+  machine and its paravirtual GPU does not implement argument encoders; a real Mac's GPU
+  driver does. Any Vulkan program aborts there, the game included (it cannot fall back to
+  software from an abort inside `vkCreateInstance`), so the job skips that test. Whether a
+  player can get the software renderer from the packaged start on such a machine has not
+  been checked.
 
 ## Open
 

@@ -143,10 +143,14 @@ jobs:
           # steps round differently from the original's (docs/packaging.md).
           - runner: macos-15
             arch: arm64
+            skip_tests: ""
           # Intel, which also runs on Apple Silicon under Rosetta: the x87's 80 bits, as on
-          # Linux and Windows.
+          # Linux and Windows. The runner is a virtual machine whose paravirtual GPU aborts in
+          # Metal (-[MTLIOAccelDevice newIndirectArgumentEncoderWithLayout:]) when MoltenVK
+          # probes its features in vkCreateInstance, so no Vulkan program runs there.
           - runner: macos-15-intel
             arch: x86_64
+            skip_tests: ^vulkan_renderer$
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
@@ -224,18 +228,12 @@ jobs:
       # rasterisation, so its frames cannot equal the software reference. The Vulkan loader
       # reports its errors and warnings, which MoltenVK's own log lines follow.
       - name: Test
-        id: test
         timeout-minutes: 20
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           VK_LOADER_DEBUG: error,warn
+          MECH2_SKIP_TESTS: ${{ matrix.skip_tests }}
         run: tools/ci/test.sh
-      # vulkan_renderer_test aborts on the Intel runner while creating the renderer, and neither
-      # the loader nor MoltenVK says why: the backtrace, as an annotation.
-      - name: Backtrace the GPU test
-        if: ${{ !cancelled() && steps.test.outcome == 'failure' }}
-        timeout-minutes: 5
-        run: tools/ci/annotate.sh bash -c 'lldb --batch -o run -k "bt all" -k "quit 1" -- build/vulkan_renderer_test < /dev/null; exit 1'
 
   # A v* tag whose every job passed becomes a release with the three packages. The tag must
   # name CMakeLists.txt's version (v0.1.0 for 0.1.0; v0.1.0-rc1 is a pre-release of it).
