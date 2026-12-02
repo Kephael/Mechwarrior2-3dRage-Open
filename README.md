@@ -166,8 +166,9 @@ cd build && cpack
 ```
 
 The zip is `build/mech2-<version>-windows-x86_64.zip`. These are the commands the `packages`
-workflow runs. The same zip can be cross-built on Linux with llvm-mingw and tested under Wine:
-see packaging.md.
+workflow runs on GitHub's Windows runner. The same zip can be cross-built on Linux with
+llvm-mingw and tested under Wine, which is what the workflow does by default: see
+packaging.md.
 
 **macOS, with Homebrew:**
 
@@ -181,8 +182,9 @@ cd build && cpack
 The disk image is `build/mech2-<version>-macos-<arch>.dmg`.
 
 The `packages` GitHub workflow builds and tests both. It runs only when started by hand or
-when a `v*` tag is pushed, and its macOS jobs run on a self-hosted Mac by default. Building
-locally does not need it.
+when a `v*` tag is pushed. By default its jobs run on self-hosted runners: the Windows zip
+is cross-built and tested under Wine on a Linux machine, the disk images are built on a Mac.
+Building locally does not need it.
 
 ## Tests
 
@@ -325,7 +327,8 @@ only KERNEL32's file, environment, thread and memory functions.
 - **Run the original under Wine one instance at a time.** See [Things to
   know](#things-to-know).
 - **Don't start the `packages` workflow** unless the task needs the Windows or macOS
-  packages; it runs on the maintainer's Mac.
+  packages; it runs on the maintainer's machines (a Linux runner for Windows, a Mac for
+  macOS).
 
 ## Tools
 

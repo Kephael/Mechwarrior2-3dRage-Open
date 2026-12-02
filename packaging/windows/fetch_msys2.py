@@ -5,7 +5,10 @@ For cross-building the Windows package from Linux (docs/packaging.md):
 
     fetch_msys2.py <folder> SDL2 fluidsynth vulkan-loader vulkan-headers
 
-leaves the packages' files under <folder>/ucrt64. Needs bsdtar (libarchive).
+leaves the packages' files under <folder>/ucrt64 and, in <folder>/dll-owners.txt, which
+package each DLL came from (a name and a package per line, tab-separated), which
+packaging/windows/bundle_dlls.cmake reads for the licence texts where there is no pacman to
+ask. Needs bsdtar (libarchive).
 
 Each package is checked against the SHA-256 the package database lists for it, and its file
 name must be a plain name. The database itself comes over HTTPS from MSYS2's server; its
@@ -44,6 +47,7 @@ def sha256(path):
         for block in iter(lambda: file.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+owners = []
 for n in sorted(done):
     f = pkgs[n]["FILENAME"][0]
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+~-]*\.pkg\.tar\.(zst|xz)", f):
@@ -60,4 +64,7 @@ for n in sorted(done):
         dest.unlink()
         sys.exit(f"{n}: {f} does not match the database's SHA-256")
     subprocess.run(["bsdtar", "-xf", str(dest), "-C", str(out), "--exclude=.*"], check=True)
+    members = subprocess.run(["bsdtar", "-tf", str(dest)], capture_output=True, check=True).stdout.decode().splitlines()
+    owners += [f"{m.rsplit('/', 1)[1]}\t{n}\n" for m in members if re.fullmatch(r"ucrt64/bin/[^/]+\.dll", m, re.IGNORECASE)]
     print(n, pkgs[n]["VERSION"][0])
+(out / "dll-owners.txt").write_text("".join(owners))

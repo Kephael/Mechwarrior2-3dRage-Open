@@ -50,6 +50,13 @@ if(WIN32)
     list(APPEND mech2_dll_dirs "${mech2_compiler_dir}")
     list(REMOVE_DUPLICATES mech2_dll_dirs)
     set(MECH2_DLL_DIRS "${mech2_dll_dirs}" CACHE STRING "Folders searched for the DLLs to ship beside the programs")
+    # Cross-built from Linux there is no pacman to say which MSYS2 package a DLL came from:
+    # fetch_msys2.py's list says it instead, and llvm-mingw's own licence files cover the
+    # runtime DLLs that come from the compiler.
+    set(mech2_dll_owners "")
+    if(MSYS2_ROOT AND EXISTS "${MSYS2_ROOT}/dll-owners.txt")
+        set(mech2_dll_owners "${MSYS2_ROOT}/dll-owners.txt")
+    endif()
 
     install(TARGETS ${mech2_programs} RUNTIME DESTINATION .)
     install(FILES "${MECH2_PACKAGE_DOCS}" DESTINATION .)
@@ -59,6 +66,8 @@ if(WIN32)
     endforeach()
     install(CODE "set(MECH2_PROGRAMS \"${mech2_program_files}\")
 set(MECH2_DLL_DIRS \"${MECH2_DLL_DIRS}\")
+set(MECH2_DLL_OWNERS \"${mech2_dll_owners}\")
+set(MECH2_LLVM_MINGW_ROOT \"${LLVM_MINGW_ROOT}\")
 set(MECH2_OBJDUMP \"${CMAKE_OBJDUMP}\")")
     install(SCRIPT "${CMAKE_CURRENT_LIST_DIR}/windows/bundle_dlls.cmake")
 

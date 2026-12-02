@@ -12,9 +12,9 @@
 #include "mech2/scene.hpp"
 #include "mech2/sim.hpp"
 #include "mech2/textures.hpp"
+#include "mech2/launcher.hpp"
 #ifdef MECH2_HAS_VIEWER
 #include "mech2/fluid_synth.hpp"
-#include "mech2/launcher.hpp"
 #include "mech2/viewer.hpp"
 #include "mech2/display_settings.hpp"
 #include "mech2/modern_controls.hpp"
@@ -376,8 +376,9 @@ void run_sim(const mech2::Project& project, const std::string& bwd_name, const s
               << "  Mission Status: " << (sim.mission_manager().is_success() ? "SUCCESS" : (sim.mission_manager().is_failed() ? "FAILED" : "IN_PROGRESS")) << '\n';
 }
 
-// Set by the windowed entry point: errors go to a dialog, since nobody sees a console.
-bool gui_start = false;
+// Set by the windowed entry point: errors go to a dialog, since nobody sees a console. Only
+// a build with the viewer has the dialogs that read it.
+[[maybe_unused]] bool gui_start = false;
 
 void usage() {
     std::cout << "MechWarrior 2 ATI reconstruction: the game (mech2 shell) and its tools\n"

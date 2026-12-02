@@ -75,8 +75,10 @@ cmake -B build-win -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-win && (cd build-win && cpack)
 ```
 
-That build is clang with libc++ where the workflow's is GCC with libstdc++, and without
-`pacman` it carries no licence texts. `fetch_msys2.py` checks each package against the
+That build is clang with libc++ where MSYS2's is GCC with libstdc++. With no `pacman` to
+ask, the licence texts come from `fetch_msys2.py`'s list of which package each DLL came from
+(`dll-owners.txt` in its folder) and, for the DLLs from llvm-mingw (`libc++`, `libunwind`),
+from llvm-mingw's own licence files. `fetch_msys2.py` checks each package against the
 SHA-256 in MSYS2's package database and refuses a file name that is not a plain package
 name; it does not check the database's own signature, as pacman would.
 
@@ -124,16 +126,45 @@ ctest --test-dir build --output-on-failure
 ## Continuous integration
 
 `.github/workflows/packages.yml` builds, runs the tests that need no game files, packages
-and uploads: Windows x86_64 (`windows-2025`, MSYS2 UCRT64, GCC), macOS arm64 (`macos-15`) and
-macOS x86_64 (`macos-15-intel`). It runs only when started by hand (Actions > packages > Run
-workflow, choosing `macos-arm64` (the default), `macos-x86_64`, `macos`, `windows` or `all`)
-or by pushing a `v*` tag, which builds everything. On a private repository a macOS minute
-counts as ten against the plan and a Windows minute as two; two macOS jobs that hung for three
-hours on 2026-11-11 used the month's minutes. The Windows package needs no runner: the
-cross-build above, run under Wine, covers it.
+and uploads: Windows x86_64, macOS arm64 and macOS x86_64. It runs only when started by hand
+(Actions > packages > Run workflow, choosing `macos-arm64` (the default), `macos-x86_64`,
+`macos`, `windows` or `all`) or by pushing a `v*` tag, which builds everything.
 
-The macOS jobs run on a self-hosted Mac by default (the run's `mac_runner` choice, `github`
-for GitHub's), which spends no minutes. To make a Mac one:
+Every job runs on a self-hosted runner by default, which spends none of the plan's minutes:
+the Windows package on a Linux machine, the macOS ones on a Mac. The run's `windows_runner`
+and `mac_runner` choices (`github`) send a job to GitHub's own runners instead (`windows-2025`
+with MSYS2's GCC, `macos-15`, `macos-15-intel`), where on a private repository a macOS minute
+counts as ten against the plan and a Windows minute as two; two macOS jobs that hung for
+three hours on 2026-11-11 used the month's minutes.
+
+### The Windows job on a Linux runner
+
+The job is the cross-build above: llvm-mingw's release 20261104 (pinned by its SHA-256 and
+kept between runs in the runner's tool cache), MSYS2's current libraries from
+`fetch_msys2.py`, and the host's `glslc` for the shaders. The package checks and the tests
+run under Wine, in a new prefix each run, on Xvfb. Compared with GitHub's Windows runner the
+compiler is clang with libc++ rather than GCC with libstdc++, the programs run under Wine
+rather than Windows, and the licence texts come from `fetch_msys2.py`'s list rather than
+`pacman`. MSYS2's portaudio, lame and libvorbis install no licence folder, so neither job's
+package carries their texts. To make a Linux x86-64 machine the runner:
+
+1. Install the tools. On Ubuntu: `sudo apt-get install -y --no-install-recommends git cmake
+   ninja-build pkgconf libarchive-tools glslc wine xvfb xauth unzip` (the script below prints Arch's
+   line). Without the recommended packages there is no software Vulkan driver, so
+   `vulkan_renderer_test` skips rather than comparing a software device's frames, and the
+   install takes about 1.4 GB rather than 1.6. Debian and Ubuntu keep `wineserver` in
+   `/usr/lib/x86_64-linux-gnu/wine`; the job looks for it there.
+2. On GitHub: Settings > Actions > Runners > New self-hosted runner, and copy the token that
+   follows `--token`. It lasts an hour.
+3. On the machine, as the user the runner should run as: `RUNNER_TOKEN=<token>
+   tools/ci/setup_runner.sh`. It downloads the runner (checked against the release's
+   SHA-256) into `~/mech2-ci/actions-runner`, registers it with the labels `self-hosted`,
+   `Linux`, `X64` and `mech2`, which the job asks for, and runs it as the systemd user service
+   `mech2-runner` with lingering on, so it starts at boot without a login.
+
+### The macOS jobs on a Mac
+
+To make a Mac the runner:
 
 1. On the Mac: the Xcode command-line tools (`xcode-select --install`) and Homebrew. The job
    installs its libraries with `brew install`, into that Homebrew.
@@ -145,21 +176,28 @@ for GitHub's), which spends no minutes. To make a Mac one:
    run it as a launch agent instead.
 
 An Apple Silicon Mac takes the `macos-arm64` choice; the Intel job waits for an Intel Mac,
-so a tag (which builds both) waits for one too. The runner runs whatever the workflow says
-on that Mac as its user: the workflow starts only by hand or from a tag, so only people who
-can write to the repository can start it, and it must not be given a pull-request trigger
-while a self-hosted runner serves it (zizmor's auditor persona notes the runner). Each job then checks its
-package away from the toolchain: the Windows programs run with only `System32` on the path,
-no library in the macOS bundle loads from Homebrew's folders, the bundle's signature
-verifies, and `run` with no game files returns 2 and creates the per-user folder. The
-packages are workflow artifacts; nothing publishes a release.
+so a tag (which builds both) waits for one too.
+
+### What the jobs check
+
+A self-hosted runner runs whatever the workflow says on its machine as its user: the
+workflow starts only by hand or from a tag, so only people who can write to the repository
+can start it, and it must not be given a pull-request trigger while self-hosted runners
+serve it (zizmor's auditor persona notes the runners). Each job then checks its package
+away from the toolchain: the Windows programs run with only Windows' own folders on the
+path, no library in the macOS bundle loads from Homebrew's folders, the bundle's signature
+verifies, and `run` with no game files returns 2 and creates the per-user folder (under
+Wine, the prefix's `%APPDATA%`, which Wine takes from its registry and not from the
+environment). The package must hold the licence texts of SDL2 and llvm-mingw. The packages
+are workflow artifacts; nothing publishes a release.
 
 The workflow is checked with [zizmor](https://docs.zizmor.sh) (`uvx zizmor --offline
 --persona pedantic .github/workflows/`, no findings on 2026-11-11): its actions are pinned to
 commits, with the release named beside each, checkout leaves no token behind, and scripts
 read the matrix through the environment. The `auditor` persona adds one note per step, the
-Windows job's `msys2 {0}` shell, which is how setup-msys2 is meant to be used. Offline,
-zizmor skips the audits that ask GitHub about the pinned commits.
+`windows-github` job's `msys2 {0}` shell, which is how setup-msys2 is meant to be used.
+Offline, zizmor skips the audits that ask GitHub about the pinned commits. It has not been
+run since the Linux runner's Windows job was added (2026-11-25).
 
 ## What has and has not been run
 
