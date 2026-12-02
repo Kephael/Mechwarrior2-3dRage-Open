@@ -860,7 +860,7 @@ void Simulation::respawn_player() {
                 if (chunks_[c].active && chunks_[c].object_id == saved.id) remove_chunk(c);
             for (auto& object : bound_scene_->objects)
                 if (object.id == saved.id) { object = saved; native_scene_relink(*bound_scene_, object); }
-            std::erase(detached_parts_, std::pair{std::int32_t{-1}, static_cast<std::int32_t>(saved.raw_id)});
+            std::erase(detached_parts_, std::pair{std::int32_t{-1}, saved.raw_id});
         }
     }
     player_shattered_ = false;

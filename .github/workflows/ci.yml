@@ -1,0 +1,275 @@
+# Builds and tests the engine on Linux, Windows and macOS, and packages it for Windows and
+# macOS (docs/packaging.md); a v* tag publishes the packages as a GitHub release. The packages
+# hold no game data. Tests that need the game files are not registered here: CMake adds them
+# only when extracted/ exists.
+#
+# Everything runs on GitHub's own runners, which cost nothing on a public repository. No job
+# may run on a self-hosted runner: on a public repository a pull request from a fork could
+# run its own code there.
+#
+# A failing build or test step repeats its errors and its output's end as annotations
+# (tools/ci/annotate.sh), which show on the run's page and the pull request.
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    # A hung step fails the job instead of holding a runner for GitHub's six-hour limit.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, so the token is not left in .git/config for later steps.
+          persist-credentials: false
+      - name: Install the libraries
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkgconf libsdl2-dev libfluidsynth-dev libvulkan-dev glslc
+      - name: Configure
+        timeout-minutes: 10
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      # -k 0: keep going, so one run lists every file that fails to compile.
+      - name: Build
+        timeout-minutes: 45
+        run: tools/ci/annotate.sh cmake --build build -- -k 0
+      # Each test at most 5 minutes (CTest's default is 25), with its time and output.
+      - name: Test
+        timeout-minutes: 20
+        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+
+  windows:
+    name: Windows x86_64
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GCC, as on Linux: its long double is the x87's 80 bits, which the port's arithmetic
+      # relies on (MSVC's is 64).
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        timeout-minutes: 30
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-fluidsynth
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-vulkan-loader
+            mingw-w64-ucrt-x86_64-shaderc
+            unzip
+      - name: Configure
+        timeout-minutes: 10
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        id: build
+        timeout-minutes: 45
+        run: tools/ci/annotate.sh cmake --build build -- -k 0
+      - name: Package
+        id: package
+        timeout-minutes: 20
+        run: cd build && cpack
+      - name: Check the package runs without the toolchain
+        timeout-minutes: 10
+        run: |
+          set -x
+          mkdir check && cd check
+          unzip -q ../build/mech2-*-windows-x86_64.zip
+          cd mech2-*
+          ls
+          test -f mech2w.exe && test -f SDL2.dll && test -f README.txt
+          # The licence texts of the libraries it ships. MSYS2's SDL2 is sdl2-compat over SDL3,
+          # so SDL's are in licenses/sdl2-compat and licenses/SDL3.
+          ls licenses
+          ls licenses | grep -i '^sdl'
+          # Only Windows' own folder on the path: every other DLL must be in the package.
+          env PATH="/c/Windows/System32" ./mech2.exe --help > help.txt
+          head -3 help.txt
+          # No game files: the run command says where they go and returns 2.
+          status=0
+          env PATH="/c/Windows/System32" APPDATA="$(cygpath -w "$PWD/appdata")" ./mech2.exe run || status=$?
+          test "$status" -eq 2
+          test -d appdata/mech2/game
+      # The package is uploaded and the tests run even when a check above fails.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        with:
+          name: mech2-windows-x86_64
+          path: build/mech2-*-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Test
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple Silicon: long double is 64 bits there, so the simulation's extended-precision
+          # steps round differently from the original's (docs/packaging.md).
+          - runner: macos-15
+            arch: arm64
+          # Intel, which also runs on Apple Silicon under Rosetta: the x87's 80 bits, as on
+          # Linux and Windows.
+          - runner: macos-15-intel
+            arch: x86_64
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      # For the scripts: they read the environment rather than expanding ${{ }} into code.
+      MECH2_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the libraries
+        timeout-minutes: 30
+        run: brew install ninja pkg-config sdl2 fluid-synth vulkan-headers vulkan-loader molten-vk shaderc dylibbundler
+      - name: Configure
+        timeout-minutes: 10
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        id: build
+        timeout-minutes: 45
+        run: tools/ci/annotate.sh cmake --build build -- -k 0
+      - name: Package
+        id: package
+        timeout-minutes: 20
+        run: cd build && cpack
+      - name: Check the app is self-contained
+        timeout-minutes: 10
+        run: |
+          # Trace each command, so a step that stops shows where.
+          set -x
+          hdiutil attach build/mech2-*-macos-"$MECH2_ARCH".dmg -mountpoint "$RUNNER_TEMP/mech2" -nobrowse -readonly
+          app="$RUNNER_TEMP/mech2/Mech2.app"
+          codesign --verify --deep --strict "$app"
+          # Nothing in the bundle may load from, or name itself after, Homebrew's folders.
+          # otool -L lists a library's own id first, then what it loads.
+          outside=0
+          while IFS= read -r -d '' file; do
+            if otool -L "$file" | tail -n +2 | grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)'; then
+              echo "::error::${file#"$app"/} names a library outside the bundle"
+              outside=1
+            fi
+          done < <(find "$app" -type f \( -name '*.dylib' -o -path '*/MacOS/*' \) -print0)
+          if [ "$outside" -ne 0 ]; then
+            exit 1
+          fi
+          test -f "$app/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json"
+          # sdl2-compat opens libSDL3.dylib when it loads, and without it shows an alert that
+          # nobody can close here: check the bundle carries it before starting the app.
+          if grep -q "libSDL3.dylib" "$app"/Contents/Frameworks/libSDL2*.dylib; then
+            test -f "$app/Contents/Frameworks/libSDL3.dylib"
+          fi
+          # Run with only the system's libraries outside the bundle: dyld's fallback search
+          # would otherwise find Homebrew's in /usr/local/lib on Intel.
+          export DYLD_FALLBACK_LIBRARY_PATH=/usr/lib
+          "$app/Contents/MacOS/Mech2" --help > "$RUNNER_TEMP/help.txt"
+          head -3 "$RUNNER_TEMP/help.txt"
+          # No game files: the run command says where they go and returns 2.
+          status=0
+          HOME="$RUNNER_TEMP/home" "$app/Contents/MacOS/Mech2" run || status=$?
+          test "$status" -eq 2
+          test -d "$RUNNER_TEMP/home/Library/Application Support/mech2/game"
+          hdiutil detach "$RUNNER_TEMP/mech2"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        with:
+          name: mech2-macos-${{ matrix.arch }}
+          path: build/mech2-*-macos-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          retention-days: 30
+      # vulkan_renderer reports its differences and skips here: MoltenVK has no conservative
+      # rasterisation, so its frames cannot equal the software reference.
+      - name: Test
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+
+  # A v* tag whose every job passed becomes a release with the three packages. The tag must
+  # name CMakeLists.txt's version (v0.1.0 for 0.1.0; v0.1.0-rc1 is a pre-release of it).
+  # Run again on the same tag, the packages replace the release's and its text is kept.
+  release:
+    name: Release
+    needs: [linux, windows, macos]
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mech2-*
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          base="${version%%-*}"
+          ls -l dist
+          count=0
+          for file in dist/*; do
+            case "${file##*/}" in
+              "mech2-$base-windows-x86_64.zip" | "mech2-$base-macos-arm64.dmg" | "mech2-$base-macos-x86_64.dmg")
+                count=$((count + 1)) ;;
+              *)
+                echo "::error::${file##*/} is not a package of version $base: does $TAG match CMakeLists.txt's version?"
+                exit 1 ;;
+            esac
+          done
+          if [ "$count" -ne 3 ]; then
+            echo "::error::expected 3 packages, found $count"
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            sed "s/@VERSION@/$base/g" packaging/release-notes.md > "$RUNNER_TEMP/notes.md"
+            prerelease=()
+            if [ "$version" != "$base" ]; then
+              prerelease=(--prerelease)
+            fi
+            gh release create "$TAG" dist/* --verify-tag --title "mech2 $version" \
+              --notes-file "$RUNNER_TEMP/notes.md" "${prerelease[@]}"
+          fi
