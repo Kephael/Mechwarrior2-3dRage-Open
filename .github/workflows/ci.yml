@@ -50,10 +50,10 @@ jobs:
       - name: Build
         timeout-minutes: 45
         run: tools/ci/annotate.sh cmake --build build -- -k 0
-      # Each test at most 5 minutes (CTest's default is 25), with its time and output.
+      # Each test at most 5 minutes, and a failed one run again for its output (tools/ci/test.sh).
       - name: Test
         timeout-minutes: 20
-        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+        run: tools/ci/test.sh
 
   windows:
     name: Windows x86_64
@@ -127,7 +127,7 @@ jobs:
       - name: Test
         timeout-minutes: 20
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+        run: tools/ci/test.sh
 
   macos:
     name: macOS ${{ matrix.arch }}
@@ -213,11 +213,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       # vulkan_renderer reports its differences and skips here: MoltenVK has no conservative
-      # rasterisation, so its frames cannot equal the software reference.
+      # rasterisation, so its frames cannot equal the software reference. The Vulkan loader
+      # reports its errors and warnings, which MoltenVK's own log lines follow.
       - name: Test
         timeout-minutes: 20
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: tools/ci/annotate.sh ctest --test-dir build --output-on-failure --timeout 300
+        env:
+          VK_LOADER_DEBUG: error,warn
+        run: tools/ci/test.sh
 
   # A v* tag whose every job passed becomes a release with the three packages. The tag must
   # name CMakeLists.txt's version (v0.1.0 for 0.1.0; v0.1.0-rc1 is a pre-release of it).
